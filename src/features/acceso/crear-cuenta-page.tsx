@@ -1,3 +1,4 @@
+import { AlertCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
@@ -23,6 +24,8 @@ export function CrearCuentaPage() {
   const [celular, setCelular] = useState(() => (inicial ? formatearMientrasEscribe(inicial) : ''))
   const [mail, setMail] = useState('')
   const [intento, setIntento] = useState(false)
+  // Los campos que la persona ya dejó atrás (Lau, 30/11: no avisar del celular mientras escribe el nombre).
+  const [vistos, setVistos] = useState<Set<'nombre' | 'celular' | 'mail'>>(new Set())
   const [yaTiene, setYaTiene] = useState(false)
   const [mandando, setMandando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
@@ -38,8 +41,9 @@ export function CrearCuentaPage() {
     mail: !mailValido(mail) ? 'Ese mail no parece completo. Revisalo o dejalo vacío.' : null,
   }
   const valido = !errores.nombre && !errores.celular && !errores.mail
-  // Si el botón está apagado, se dice qué falta (A5).
-  const falta = errores.nombre ?? errores.celular ?? errores.mail
+  // Si el botón está apagado, se dice qué falta (A5), pero sólo de un campo que ya dejó:
+  // el que está escribiendo ahora, o los que todavía no tocó, no se reclaman.
+  const falta = (['nombre', 'celular', 'mail'] as const).map((k) => (vistos.has(k) ? errores[k] : null)).find(Boolean) ?? null
 
   async function seguir() {
     setIntento(true)
@@ -76,20 +80,25 @@ export function CrearCuentaPage() {
       tituloCompu="En un minuto arrancás."
       tituloCelu="En un minuto arrancás."
       encabezado={{
-        titulo: 'Creá tu cuenta',
-        bajada: 'Sin contraseñas: te llega un código por WhatsApp.',
+        titulo: 'Armemos tu campo',
+        bajada: 'Sin contraseñas: entrás con un código.',
       }}
     >
       <form
         className="contents"
         noValidate
+        onBlurCapture={(ev) => {
+          const ac = ev.target instanceof HTMLInputElement ? ev.target.getAttribute("autocomplete") : null
+          const k = ac === 'given-name' ? 'nombre' : ac === 'tel-national' ? 'celular' : ac === 'email' ? 'mail' : null
+          if (k && !vistos.has(k)) setVistos((v) => new Set(v).add(k))
+        }}
         onSubmit={(ev) => {
           ev.preventDefault()
           void seguir()
         }}
       >
         {/* Nombre y Apellido: apilados en el celular, al lado en la compu. */}
-        <div className="grid gap-3.5 md:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3">
           <CampoTexto
             etiqueta="Nombre"
             autoComplete="given-name"
@@ -112,7 +121,7 @@ export function CrearCuentaPage() {
             setCelular(v)
             setYaTiene(false)
           }}
-          ayuda="Acá te llega el código para entrar y los avisos del campo."
+          ayuda="Te llega el código y los avisos del campo."
           falta={celular && !e164 ? (queFaltaCelular(celular) ?? undefined) : undefined}
           error={yaTiene ? 'Ese número ya tiene cuenta.' : errorDe('celular')}
         >
@@ -133,13 +142,19 @@ export function CrearCuentaPage() {
           autoComplete="email"
           value={mail}
           onChange={(e) => setMail(e.target.value)}
-          ayuda="Para mandarte las facturas del plan y lo que pida tu contador."
+          ayuda="Para las facturas del plan."
           error={errorDe('mail')}
         />
         {fallo && <TarjetaWhatsApp tipo="error" pie={fallo} />}
-        {!valido && !mandando && <p className="-mb-2 text-[13.5px] font-semibold text-texto-suave">{falta}</p>}
+        {/* Lo que falta, como guía y no como reto: aparece recién cuando empezó a completar (30/11). */}
+        {!valido && !mandando && falta && (
+          <p role="status" className="-mb-1 flex items-center gap-2.5 rounded-[12px] border border-[#e9b598] bg-[#fdeee4] px-3.5 py-2.5 text-[14px] font-medium text-[#9a3d17]">
+            <AlertCircle aria-hidden className="size-[18px] shrink-0" strokeWidth={2.2} />
+            {falta}
+          </p>
+        )}
         <BotonPrincipal type="submit" icono="Celular" cargando={mandando} disabled={mandando || !valido}>
-          {mandando ? 'Mandando el código…' : 'Mandame el código'}
+          {mandando ? 'Enviando el código…' : 'Recibir el código'}
         </BotonPrincipal>
         <Legales aceptas />
       </form>
@@ -150,14 +165,6 @@ export function CrearCuentaPage() {
             boton: (
               <BotonChico type="button" onClick={() => navigate('/login', { state: { celular: e164 ?? undefined } })}>
                 Entrá
-              </BotonChico>
-            ),
-          },
-          {
-            texto: '¿Cambiaste de número?',
-            boton: (
-              <BotonChico type="button" onClick={() => navigate('/cambie-de-numero')}>
-                Te ayudamos
               </BotonChico>
             ),
           },

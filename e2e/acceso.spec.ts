@@ -13,7 +13,7 @@ test('A1 → A2 → adentro: el código correcto entra solo', async ({ page }) =
 test('A1: un número sin cuenta no recibe código y ofrece crearla', async ({ page }) => {
   await page.goto('/login')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill('2999111222')
-  await page.getByRole('button', { name: 'Mandame el código' }).click()
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
   await expect(page.getByText('Ese número no tiene cuenta')).toBeVisible()
   await page.getByRole('button', { name: 'Crear la cuenta con este número' }).click()
   await expect(page).toHaveURL(/\/registro$/)
@@ -24,7 +24,7 @@ test('A1: un número sin cuenta no recibe código y ofrece crearla', async ({ pa
 test('A2: tres códigos mal y el código se anula', async ({ page }) => {
   await page.goto('/login')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Mandame el código' }).click()
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
   const campo = page.locator('#codigo')
   await campo.fill('000001')
@@ -41,7 +41,7 @@ test('A2: pegar el mensaje entero de WhatsApp completa el código y entra', asyn
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/login')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Mandame el código' }).click()
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
   await page.evaluate(
     (c) =>
@@ -60,7 +60,7 @@ test('A3: con un número que ya tiene cuenta, avisa y ofrece entrar', async ({ p
   await page.getByLabel('Nombre').fill('Otra')
   await page.getByLabel('Apellido').fill('Persona')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Mandame el código' }).click()
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
   await expect(page.getByText('Ese número ya tiene cuenta.')).toBeVisible()
   await page.getByRole('button', { name: 'Entrar con este número' }).click()
   await expect(page).toHaveURL(/\/login$/)
@@ -73,8 +73,9 @@ test('A3: el mail es opcional, pero si se escribe tiene que estar completo', asy
   await page.getByLabel('Apellido').fill('Risso')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill('2241600999')
   await page.getByLabel('Tu mail, si querés').fill('daniel@')
-  // El botón queda apagado y abajo dice qué falta.
-  await expect(page.getByRole('button', { name: 'Mandame el código' })).toBeDisabled()
+  // Mientras escribe no se reclama nada; al dejar el campo, el botón sigue apagado y dice qué falta.
+  await page.getByLabel('Tu mail, si querés').blur()
+  await expect(page.getByRole('button', { name: 'Recibir el código' })).toBeDisabled()
   await expect(page.getByText('Ese mail no parece completo').first()).toBeVisible()
   await expect(page).toHaveURL(/\/registro$/)
 })
@@ -111,7 +112,7 @@ test('A5 afuera: un solo camino, escribirnos desde el número nuevo, sin pedir e
   await page.goto('/login')
   await page.getByRole('button', { name: 'Te ayudamos' }).click()
   await expect(page).toHaveURL(/\/cambie-de-numero$/)
-  await expect(page.getByText(/Escribinos y lo cambiamos/).filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByText(/Contanos el número nuevo y lo cambiamos/).filter({ visible: true }).first()).toBeVisible()
   // Ya no se cambia solo (Lau, 25/11): ni «lo cambiás vos» ni «lo cambia el dueño».
   await expect(page.getByText('Todavía tengo Troppero abierto')).toHaveCount(0)
   await expect(page.getByText('Me invitó el dueño')).toHaveCount(0)

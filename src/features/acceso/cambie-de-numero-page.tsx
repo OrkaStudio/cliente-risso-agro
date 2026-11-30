@@ -20,17 +20,18 @@ export function CambieDeNumeroPage() {
       encabezado={{
         // En un renglón (Lau, 25/11): título corto y lo justo para actuar.
         titulo: '¿Número nuevo?',
-        bajada: 'Escribinos y lo cambiamos.',
+        bajada: 'Contanos el número nuevo y lo cambiamos. Tu campo queda igual.',
       }}
     >
       {link && (
         <a href={link} target="_blank" rel="noreferrer" className="inline-flex h-14 w-full items-center justify-between rounded-full bg-principal py-2 pr-2 pl-[26px] text-[16.5px] font-bold text-principal-texto hover:bg-terracota-600">
-          Escribinos por WhatsApp
+          Escribile al equipo
           <span className="grid size-12 place-items-center rounded-full bg-[#dcf8c6] text-[#1fae55]">
             <LogoWhatsapp className="size-5" />
           </span>
         </a>
       )}
+      {link && <p className="-mt-2 text-center text-[14px] text-texto-suave">Te responde una persona de Troppero, por WhatsApp.</p>}
       <Preguntas
         filas={[
           {

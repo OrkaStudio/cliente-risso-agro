@@ -141,7 +141,7 @@ export function TeInvitaronPage() {
       </dl>
       {fallo && <TarjetaWhatsApp tipo="error" pie={fallo} />}
       <BotonPrincipal icono="Celular" cargando={mandando} disabled={mandando} onClick={() => void entrar()}>
-        {mandando ? 'Mandando el código…' : 'Entrar con mi celular'}
+        {mandando ? 'Enviando el código…' : 'Entrar con mi celular'}
       </BotonPrincipal>
       <Legales aceptas />
     </AccesoLayout>

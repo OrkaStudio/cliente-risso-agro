@@ -33,7 +33,7 @@ export function MuestraPage() {
               </div>
             ))}
             <div className="flex max-w-sm flex-col gap-3">
-              <BotonPrincipal icono="Celular">Mandame el código</BotonPrincipal>
+              <BotonPrincipal icono="Celular">Recibir el código</BotonPrincipal>
               <BotonPrincipal icono="Celular" cargando>
                 Mandando el código
               </BotonPrincipal>

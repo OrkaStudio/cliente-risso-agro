@@ -232,7 +232,7 @@ test('invitar con sólo «No ve» y «Avisa» es por WhatsApp: sin link a la app
   await despejarGuia(vet)
   await vet.goto('/login')
   await vet.getByLabel('Tu celular, el que tiene WhatsApp').fill(numero)
-  await vet.getByRole('button', { name: 'Mandame el código' }).click()
+  await vet.getByRole('button', { name: 'Recibir el código' }).click()
   await vet.waitForURL('**/login/codigo')
   await vet.waitForTimeout(800)
   await vet.locator('#codigo').fill(codigoDelLog(`549${numero}`))

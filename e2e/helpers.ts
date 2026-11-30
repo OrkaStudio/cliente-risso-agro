@@ -9,12 +9,12 @@ import { expect, type Page } from '@playwright/test'
 export const CELULAR_E2E = '2240000001'
 export const CODIGO_E2E = '123456'
 
-/** Entra como lo hace la gente: celular → «Mandame el código» → el código. */
+/** Entra como lo hace la gente: celular → «Recibir el código» → el código. */
 export async function entrar(page: Page) {
   await despejarGuia(page)
   await page.goto('/login')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Mandame el código' }).click()
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
   // Con 6 números entra solo.
   await page.locator('#codigo').fill(CODIGO_E2E)

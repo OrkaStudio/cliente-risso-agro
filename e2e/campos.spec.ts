@@ -63,7 +63,7 @@ test('en el celular el Modo Campo sigue abriendo', async ({ browser }) => {
   const page = await context.newPage()
   await page.goto('/login')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Mandame el código' }).click()
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
   await page.locator('#codigo').fill(CODIGO_E2E)
   await expect(page.getByRole('navigation', { name: 'Modo Campo' })).toBeVisible()

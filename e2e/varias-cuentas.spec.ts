@@ -41,7 +41,7 @@ async function entrarComoVete(page: Page) {
   await despejarGuia(page)
   await page.goto('/login')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR)
-  await page.getByRole('button', { name: 'Mandame el código' }).click()
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
   await page.locator('#codigo').fill(CODIGO_E2E)
 }

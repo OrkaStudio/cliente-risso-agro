@@ -1,39 +1,26 @@
-import { useContext, useEffect, useRef } from 'react'
-import { ConTrazo, EscenaAcceso, FranjaMapa } from './escena-acceso'
-import { Logo } from '@/components/tropero/logo'
-import { DentroDelFondo } from './fondo-contexto'
+import { useEffect, useRef } from 'react'
+import { ConTrazo } from './escena-acceso'
 
-// Marco de las pantallas de Acceso (página 35, sección Acceso).
-// Compu (≥ md): foto a la izquierda (760 de 1440) con el título grande abajo y
-// el formulario de 420 centrado a la derecha.
-// Celular y compu, el mismo sistema (Lau 13/11): la foto del campo cubre toda la
-// pantalla; arriba, el sello de la marca y la frase; el formulario, en una
-// tarjeta crema sobre la foto (abajo en el celular, a la derecha en la compu).
-// No hay corte entre foto y formulario que resolver.
-
-const FOTOS = { campo: 'campo' } as const
+// Marco de cada pantalla de Acceso (Lau, 30/11): el título con el trazo de la landing,
+// la bajada y el formulario. En la compu va en una card clara centrada; en el celular,
+// directo sobre el fondo. El fondo y la barra los pone <FondoAcceso>.
 
 export function AccesoLayout({
-  foto = 'campo',
-  tituloCompu,
   tituloCelu,
   encabezado,
   pie,
   children,
 }: {
-  foto?: keyof typeof FOTOS
-  /** El título grande sobre la foto, en la compu. */
-  tituloCompu: string
-  /** El título sobre la foto, en el celular (cambia según el estado). */
+  /** Ya no se muestra (el panel de la derecha se sacó el 30/11); queda por compatibilidad. */
+  tituloCompu?: string
+  /** El título cuando no hay encabezado (cambia según el estado). */
   tituloCelu: string
-  /** Título y bajada del formulario (sólo en la compu, como en la 35). */
+  /** Título y bajada del formulario. */
   encabezado?: { titulo: string; bajada?: React.ReactNode }
-  /** Lo que va debajo de la tarjeta, sobre la foto (los links legales del login). */
+  /** Lo que va al pie del formulario (los links legales del login). */
   pie?: React.ReactNode
   children: React.ReactNode
 }) {
-  void FOTOS[foto]
-  const enFondo = useContext(DentroDelFondo)
   const raiz = useRef<HTMLDivElement>(null)
   // Con el teclado abierto, el botón principal queda a la vista (QA 10/11, A2).
   useEffect(() => {
@@ -55,64 +42,25 @@ export function AccesoLayout({
       window.visualViewport?.removeEventListener('resize', alCambiar)
     }
   }, [])
-  return (
-    <div ref={raiz} className="sin-barra relative isolate flex h-full flex-col overflow-y-auto md:w-[54%] md:overflow-y-auto">
-      {/* Fuera de <FondoAcceso> la pantalla pone su propia escena. */}
-      {!enFondo && <EscenaAcceso />}
-      {/* En la compu, la frase de cada pantalla va sobre el mapa, a la derecha (Lau, 26/11). */}
-      <p className="titulo-display pointer-events-none fixed top-[52px] left-[calc(54%+40px)] z-0 hidden max-w-[min(440px,calc(46%-80px))] text-[clamp(28px,2.4vw,36px)] leading-[1.02] tracking-[-0.035em] text-superficie md:block">
-        <ConTrazo texto={tituloCompu} claro />
-      </p>
-      {/* El formulario, directo sobre la aurora: sin tarjeta, como la landing. */}
-      <main className="flex w-full flex-1 flex-col px-[22px] pt-3 pb-[max(20px,env(safe-area-inset-bottom))] md:px-[clamp(40px,6vw,96px)] md:pt-28 md:pb-10">
-        <div className="mx-auto flex w-full max-w-[400px] flex-col gap-[16px] md:my-auto md:mx-0 bajo:gap-3">
-          <FranjaMapa />
-          {encabezado ? (
-            <div className="flex flex-col gap-2">
-              <h1 className="titulo-display text-[clamp(36px,9.5vw,52px)] leading-[1] tracking-[-0.035em] text-balance text-texto md:text-[clamp(32px,2.6vw,40px)]">
-                <ConTrazo texto={encabezado.titulo} />
-              </h1>
-              {encabezado.bajada && <p className="mt-1.5 text-[16px] leading-[1.4] text-texto-suave md:text-[17px]">{encabezado.bajada}</p>}
-            </div>
-          ) : (
-            <h1 className="titulo-display text-[clamp(36px,9.5vw,52px)] leading-[1] tracking-[-0.035em] text-texto">
-              <ConTrazo texto={tituloCelu} />
-            </h1>
-          )}
-          {children}
-          {pie}
+    const t = encabezado ? encabezado.titulo : tituloCelu
+    return (
+      <div ref={raiz} className="card-acceso flex w-full max-w-[420px] flex-col gap-4 md:max-w-[520px] md:gap-5 md:rounded-[32px] md:bg-[#fffaf3]/90 md:px-12 md:py-10 md:shadow-[0_40px_100px_-40px_rgb(120_60_10/.45),inset_0_0_0_1px_rgb(255_255_255/.9)] md:backdrop-blur-md [@media(max-height:860px)]:gap-3.5 [@media(max-height:860px)]:md:py-8 [@media(max-height:860px)_label]:text-[13.5px] [@media(max-height:860px)_input]:h-12">
+        <div className="flex flex-col items-center gap-2.5 text-center">
+          <h1 className="text-[clamp(30px,8vw,36px)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance text-[#33261a] md:text-[clamp(36px,3.4vw,50px)] [@media(max-height:860px)]:text-[34px]">
+            <ConTrazo texto={t} />
+          </h1>
+          {encabezado?.bajada && <p className="text-[16.5px] leading-[1.45] text-[#6b5d50] md:text-[17.5px]">{encabezado.bajada}</p>}
         </div>
-      </main>
-    </div>
-  )
+        {children}
+        {pie}
+      </div>
+    )
 }
 
-/** El fondo del acceso: la escena de la landing con el campo (ver escena-acceso). */
-export function FotoDeFondo() {
-  return <EscenaAcceso />
-}
-
-/** El logo en sus colores, sobre la aurora (26/11: sin pastilla, el fondo ya es claro). */
-export function Sello() {
-  return (
-    <span className="inline-flex items-center">
-      <Logo alto={24} className="md:hidden" />
-      <Logo alto={26} className="hidden md:block" />
-    </span>
-  )
-}
-
-/**
- * Las preguntas al pie («¿Primera vez? [Creá tu cuenta]»), una o varias,
- * alineadas sobre el mismo eje: las preguntas terminan
- * en el centro y los botones arrancan ahí, así forman dos columnas prolijas en
- * vez de filas centradas cada una por su lado.
- */
+/** Las salidas al pie («¿Primera vez? Creá tu cuenta →»): centradas, la acción en semibold con flecha, sin cajas (30/11). */
 export function Preguntas({ filas }: { filas: { texto: string; boton: React.ReactNode }[] }) {
-  // Cada fila centrada y en una sola línea; la acción va como texto de color, sin caja (Lau 12/11: con
-  // dos píldoras se veía desordenado).
   return (
-    <div className="flex flex-col items-center border-t border-borde pt-3 text-[14.5px] text-texto-suave md:text-[15px] [&_button]:min-h-10 [&_button]:border-0 [&_button]:px-1 [&_button]:hover:bg-transparent [&_button]:hover:underline">
+    <div className="flex flex-col items-center gap-1 border-t border-[#33261a]/10 pt-5 text-[15px] text-[#6b5d50] [&_button]:min-h-10 [&_button]:gap-1 [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-1 [&_button]:font-semibold [&_button]:text-[#b8562b] [&_button]:after:transition-transform [&_button]:after:content-['→'] [&_button]:hover:bg-transparent [&_button]:hover:after:translate-x-0.5">
       {filas.map((f) => (
         <div key={f.texto} className="flex items-center justify-center gap-1 whitespace-nowrap">
           <span>{f.texto}</span>

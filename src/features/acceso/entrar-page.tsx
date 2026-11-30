@@ -9,7 +9,7 @@ import { leerEnvio, marcarEnviado, pedirCodigo } from './envio'
 
 type Estado = 'base' | 'mandando' | 'sin-cuenta' | 'sin-senal' | 'error'
 
-/** A1 · Entrar: el celular y «Mandame el código». */
+/** A1 · Entrar: el celular y «Recibir el código». */
 export function EntrarPage() {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
@@ -45,8 +45,8 @@ export function EntrarPage() {
   }
 
   const principal = {
-    base: { texto: 'Mandame el código', icono: 'Celular' as const, accion: mandar },
-    mandando: { texto: 'Mandando el código…', icono: 'Celular' as const, accion: () => {} },
+    base: { texto: 'Recibir el código', icono: 'Celular' as const, accion: mandar },
+    mandando: { texto: 'Enviando el código…', icono: 'Celular' as const, accion: () => {} },
     'sin-cuenta': {
       texto: 'Crear la cuenta con este número',
       icono: 'Celular' as const,
@@ -61,7 +61,7 @@ export function EntrarPage() {
       tituloCompu="Tu campo, donde lo dejaste."
       tituloCelu="Entrá con tu celular."
       pie={<Legales sobreFoto />}
-      encabezado={{ titulo: 'Entrá a tu campo', bajada: 'Tus animales, tus potreros y tu plata.' }}
+      encabezado={{ titulo: 'Volvé a tu campo', bajada: 'Te mandamos un código y entrás.' }}
     >
       <form
         className="contents"

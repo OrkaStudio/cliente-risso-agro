@@ -18,6 +18,14 @@
    de 1,8 MB de TTF, con los ejes variables intactos. Se regeneran desde las
    TTF originales con fontTools.subset (ver el commit del 25/09/2026).
    Archivo SIN tabla DSIG (la original la trae y Chrome la rechaza). */
+/* Geist, la letra de troppero.com: sólo en el acceso, que es el puente con la landing (30/11). */
+@font-face {
+  font-family: "Geist";
+  src: url("./assets/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 @font-face {
   font-family: "Archivo";
   src: url("./assets/fonts/Archivo-Variable.woff2") format("woff2");
@@ -1063,3 +1071,10 @@
 .sin-barra { scrollbar-width: none; }
 .sin-barra::-webkit-scrollbar { display: none; }
 
+
+/* Acceso en pantallas bajas de compu (1280×720): la card se compacta para que el registro entre sin scroll. */
+@media (min-width: 768px) and (max-height: 760px) {
+  .card-acceso { gap: 10px; padding-top: 22px; padding-bottom: 22px; }
+  .card-acceso h1 { font-size: 30px; }
+  .card-acceso input { height: 44px; }
+}

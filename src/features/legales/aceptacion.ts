@@ -4,7 +4,7 @@ import { VERSION_LEGALES } from './textos'
 export type Via = 'registro' | 'invitacion' | 'actualizacion'
 const CLAVE = 'troppero-acepto-legales'
 
-/** Al tocar «Mandame el código» con «Al seguir aceptás…» abajo: se anota para registrarlo al entrar. */
+/** Al tocar «Recibir el código» con «Al seguir aceptás…» abajo: se anota para registrarlo al entrar. */
 export function recordarQueAcepto(via: 'registro' | 'invitacion') {
   try {
     sessionStorage.setItem(CLAVE, JSON.stringify({ via, version: VERSION_LEGALES }))
