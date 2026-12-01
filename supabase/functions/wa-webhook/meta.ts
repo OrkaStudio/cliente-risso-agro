@@ -173,6 +173,16 @@ export async function leidoYEscribiendo(wamid: string): Promise<void> {
   }
 }
 
+/** Reacción sobre un mensaje de la persona (TASK-077, ronda 3): ⏳ mientras se trabaja, 👍 para un «gracias».
+ * Emoji vacío la saca. Nunca frena la respuesta: si falla, sólo queda en el log. */
+export async function reaccionar(telefono: string, wamid: string, emoji: string): Promise<void> {
+  try {
+    await graph(`${phoneId()}/messages`, { messaging_product: 'whatsapp', recipient_type: 'individual', to: telefono, type: 'reaction', reaction: { message_id: wamid, emoji } })
+  } catch (e) {
+    console.warn('reaccionar', e instanceof Error ? e.message : e)
+  }
+}
+
 /** Error de Meta que vale la pena reintentar: 5xx, 429 o la red. */
 class Pasajero extends Error {}
 

@@ -47,7 +47,7 @@ const HERRAMIENTAS: HerramientaAsistente[] = [
   },['alcance']),
   definir('ver_pendientes','Recupera propuestas propias todavía sin ejecutar cuando la persona pide verlas, retomarlas o corregirlas. No hace falta consultar pendientes para preparar una carga nueva.',{}),
   definir('proponer_registro','Prepara una carga para confirmar, sin ejecutarla. Lo que no tenga operación específica puede ir como nota. Para corregir usa referencia_propuesta. Fuente obligatoria.',registro,['tipo','fuente']),
-  definir('descartar_propuesta','Descarta una propuesta propia a pedido del productor. No borra registros confirmados.',{ referencia: cadena, fuente: cadena },['referencia','fuente']),
+  definir('descartar_propuesta','Pide descartar una propuesta propia: el servidor le pregunta a la persona con botones antes de descartar (ronda 3, E4). No borra registros confirmados.',{ referencia: cadena, fuente: cadena },['referencia','fuente']),
 ]
 function entrada(raw: unknown, claves: string[]): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
@@ -70,6 +70,11 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   const pendientes = new Map<string, store.PropuestaAsistente>(), fuentesLeidas = new Set<string>(), ambiguas=new Set<string>()
   const mapas: { nombre?: string; potrero?: string }[] = [], devoluciones: store.EvidenciaAsistente[] = []
   const seccionesLeidas = new Set<Seccion>(), propuestasMostradas=new Set<string>()
+  // Las que se prepararon o corrigieron en este turno (no las que sólo se miraron) y las que se pidió descartar.
+  const propuestasNuevas=new Set<string>(), aDescartar=new Map<string,{id:string;revision:string}>()
+  // Los lugares de los que se habló en el turno: el servidor ofrece «Ver mapa» sin volver a llamar al modelo (TASK-077).
+  const lugaresUsados = new Map<string,{campoId:string;potreroId?:string}>()
+  const usarLugar=(campoId?:string,potreroId?:string)=>{if(campoId)lugaresUsados.set(campoId+':'+(potreroId??''),{campoId,potreroId})}
   const stocks=new Map<string,{estado:string;categorias:{categoria:string;cabezas:number}[]}>()
   const referenciar = <T extends { id: string }>(mapa: Map<string,T>, prefijo: string, valor: T) => {
     const ref = [...mapa].find(([, x]) => x.id === valor.id)?.[0] ?? `${prefijo}:${mapa.size + 1}`
@@ -89,7 +94,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     }
     seccionesLeidas.add('hacienda')
     const campo=ctx.campos.find(c=>c.potreros.some(p=>p.id===potreroId))
-    return {...guardado,alcance:{tipo:'potrero',campo:campo?.nombre??null,potrero:campo?.potreros.find(p=>p.id===potreroId)?.nombre??null}}
+    // El total lo suma el servidor: el modelo sumó mal las categorías del 7B (dijo 13, eran 15).
+    return {...guardado,total_cabezas:guardado.categorias.reduce((n,c)=>n+c.cabezas,0),alcance:{tipo:'potrero',campo:campo?.nombre??null,potrero:campo?.potreros.find(p=>p.id===potreroId)?.nombre??null}}
   }
   const lugares = (o: Record<string, unknown>) => {
     const c = texto(o,'campo'), p = texto(o,'potrero'), campo = c ? resolverCampo(c,ctx.campos) : null
@@ -97,8 +103,10 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     if (p) {
       const lugar=resolverReferenciaPotrero(p,ctx.campos,campo?.ok.id)
       if (!('ok' in lugar)) return { estado:'ambiguo_o_no_encontrado' as const }
+      usarLugar(lugar.ok.campo.id,lugar.ok.potrero.id)
       return { estado:'resuelto' as const,campo:lugar.ok.campo,potrero:lugar.ok.potrero }
     }
+    usarLugar(campo?.ok.id)
     return { estado:'resuelto' as const,campo:campo?.ok,potrero:undefined }
   }
   const detallePropuesta = (p: store.PropuestaAsistente) => ({ referencia:referenciar(pendientes,'propuesta',p),
@@ -159,7 +167,10 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           else ambiguas.delete(ref)
         }
         seccionesLeidas.add('hacienda')
+        // Ronda 3 (D1): si la cuenta no tiene ninguna caravana, se dice eso y no se pide el formato del número.
+        const caravanas=filas.length?undefined:(await store.leerDatos(v,'hacienda',tx=>tx<{n:number}[]>`select count(*)::int as n from caravana where empresa_id=${v.empresa_id} and vigente`))[0]?.n??0
         return {estado:filas.length?nombre==='buscar_animales'?'consultado':filas.length===1?'encontrado':'ambiguo':'no_encontrado',buscados,
+          ...(caravanas===0?{caravanas_en_la_cuenta:0,nota:'La cuenta no tiene ninguna caravana cargada: ningún animal se puede buscar por número todavía. Decilo así; no pidas el formato del número.'}:{}),
           sinCoincidencia:buscados.filter(b=>!filas.some(a=>[a.visual,a.rfid].some(n=>n?.trim().toLowerCase()===b.toLowerCase()))),
           coincidencia:'exacta_sin_equivalencia_de_ceros_o_prefijos',truncado:filas.length>200,animales:filas.slice(0,200).map(a=>({
             referencia:referenciar(animales,'animal',a),coincideCon:buscados.filter(b=>[a.visual,a.rfid].some(n=>n?.trim().toLowerCase()===b.toLowerCase())),identificador:a.identificador,categoria:a.categoria,estado:a.estado,
@@ -237,9 +248,9 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
       if (nombre==='descartar_propuesta') {
         const ref=texto(o,'referencia'),p=ref&&pendientes.get(ref),fuente=texto(o,'fuente')
         if (!p||!fuente||!io.mensaje.includes(fuente)) return invalida()
-        const r=await store.descartarPropuesta(v,p.id,p.revision)
-        if (r) pendientes.delete(ref!)
-        return {estado:r?'descartada':'propuesta_cambio'}
+        // Ronda 3 (E4): el bot nunca descarta solo; el servidor pregunta con botones «Sí, descartar» / «No».
+        aDescartar.set(p.id,{id:p.id,revision:p.revision})
+        return {estado:'confirmacion_pedida',detalle:'El servidor le pregunta con botones si la descarta. No digas que la descartaste ni la vuelvas a describir.'}
       }
       if (nombre==='proponer_registro') {
         const fuente=texto(o,'fuente'),fuentes=[io.mensaje,...io.historial.filter(m=>m.autor==='productor').map(m=>m.texto)]
@@ -359,14 +370,16 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           :tipo==='movimiento'?`Movimiento de ${fichas?.length??'?'} animales a ${texto(datos,'destino')??'destino por indicar'}`
           :tipo==='alta'?`Alta de ${op.cantidad??'?'} ${op.categoria??'animales'}`
           :tipo==='vacunacion'?`${op.vacuna??'Vacuna por indicar'} para ${fichas?.length??'?'} animales`:descripcion
-        const resumen=`${detalle} ${donde} (${fecha})`.replace(/\s+/g,' ').trim()
+        // Ronda 3 (E2): «qué · dónde · cuándo», cada cosa una vez; el lugar no se repite dentro de la descripción.
+        const que=tipo==='lluvia'?`Lluvia de ${op.mm??'?'} mm`:tipo==='vacunacion'||tipo==='muerte'||tipo==='movimiento'||tipo==='alta'||tipo==='gasto'?detalle:sinLugar(String(detalle??''),l)
+        const resumen=[que,l.potrero?`${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?.nombre??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()
         const guardados=faltantes.length?{tipo:'incompleta',entrada:datos,faltantes,seccion}:op
         const normalizada=Object.fromEntries(Object.entries(op).filter(([k])=>k!=='entrada').sort(([a],[b])=>a.localeCompare(b)))
         const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(normalizada)))
         const clave=[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('')
         const p=await store.proponer(v,mensajeId,{clave,seccion,datos:guardados,resumen,fuente,incompleta:!!faltantes.length,
           anterior:anterior?{id:anterior.id,revision:anterior.revision}:undefined})
-        propuestasMostradas.add(p.id)
+        propuestasMostradas.add(p.id);propuestasNuevas.add(p.id)
         return {...detallePropuesta(p),contextoVerificado:{hacienda,diferencia}}
       }
       return invalida()
@@ -375,6 +388,18 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
       throw e
     }
   }
-  return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,
+  return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,propuestasNuevas,aDescartar,lugaresUsados,
     contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos})}
+}
+/** «Se murió un animal con caravana 77 en el 9B (La Porteña).» → «Se murió un animal con caravana 77»: el lugar va aparte. */
+export function sinLugar(descripcion:string,l:{campo?:{nombre:string}|null;potrero?:{nombre:string}|null}):string{
+  let t=descripcion.replace(/\s+/g,' ').trim()
+  const esc=(x:string)=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+  if(l.potrero)t=t.replace(new RegExp(`\\s*(en|del|de)\\s+(el\\s+)?(potrero\\s+)?${esc(l.potrero.nombre)}\\b`,'gi'),'')
+  if(l.campo)t=t.replace(new RegExp(`\\s*\\(${esc(l.campo.nombre)}\\)|\\s*(en|de)\\s+${esc(l.campo.nombre)}\\b`,'gi'),'')
+  t=t.replace(/\s*\(?\b(hoy|\d{4}-\d{2}-\d{2})\b\)?/gi,'').replace(/\s+([,.])/g,'$1').replace(/^[,.\s]+|[,.\s]+$/g,'')
+  // Lo que viene después del primer punto suele repetir o explicar: queda en la charla, no en la carga.
+  const primera=t.split(/(?<=\.)\s/)[0].replace(/\.$/,'')
+  const corto=[...primera].length>90?[...primera].slice(0,89).join('')+'…':primera
+  return corto?corto.charAt(0).toUpperCase()+corto.slice(1):descripcion.slice(0,90)
 }

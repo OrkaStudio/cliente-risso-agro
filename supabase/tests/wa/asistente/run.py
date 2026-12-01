@@ -5,13 +5,14 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--modelo-real',action='store_true')
 p.add_argument('--repeticiones',type=int,default=1)
 p.add_argument('--caso',default='')
+p.add_argument('--etiqueta',default='',help='Nombre de la corrida, p. ej. base o prompt-v2 (TASK-077)')
 a=p.parse_args()
 if not 1<=a.repeticiones<=5:p.error('Repeticiones entre 1 y 5')
 if a.modelo_real and not os.environ.get('ANTHROPIC_API_KEY'):p.error('Configurar clave QA por variable, sin pegarla en el chat')
 here=Path(__file__).resolve().parent
 root=here.parents[3]
 name='tropero-wa-asistente-20261123';port='55443'
-cached=list(Path.home().glob('.npm/_npx/*/node_modules/@deno/linux-x64-glibc/deno'))
+cached=[c for pat in ('linux-x64-glibc','darwin-arm64','darwin-x64') for c in Path.home().glob('.npm/_npx/*/node_modules/@deno/'+pat+'/deno')]
 deno=shutil.which('deno') or (str(cached[-1]) if cached else None)
 assert deno,'Deno no disponible'
 assert not subprocess.check_output(['docker','ps','-a','--filter','name=^/'+name+'$','--format','{{.Names}}'],text=True).strip(),'No tocar un contenedor preexistente'
@@ -30,7 +31,7 @@ try:
         sql(funcion.group(0))
     env=dict(os.environ,SUPABASE_DB_URL='postgres://postgres:qa_asistente_only@127.0.0.1:'+port+'/postgres',
         SUPABASE_URL='https://qa.invalid',SUPABASE_SERVICE_ROLE_KEY='qa_service_only',WA_QA_ASISTENTE='1',
-        WA_QA_MODELO_REAL='1' if a.modelo_real else '0',WA_QA_REPETICIONES=str(a.repeticiones),WA_QA_CASO=a.caso)
+        WA_QA_MODELO_REAL='1' if a.modelo_real else '0',WA_QA_REPETICIONES=str(a.repeticiones),WA_QA_CASO=a.caso,WA_QA_ETIQUETA=a.etiqueta)
     def snapshot():
         files=sorted((root/'supabase/functions').rglob('*.ts'))+[root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']
         return hashlib.sha256(json.dumps([(str(f.relative_to(root)),hashlib.sha256(f.read_bytes()).hexdigest()) for f in files]).encode()).hexdigest()

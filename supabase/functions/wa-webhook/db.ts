@@ -915,11 +915,11 @@ export async function potrerosDibujados(v: Vinculo): Promise<PotreroDibujado[]> 
 /** Campo y polígonos con el rol del usuario, y acotados a la empresa del vínculo. */
 export function datosMapa(v: Vinculo, campoId: string, mostrarHacienda = true): Promise<MapaCampo | null> {
   return comoUsuario(v, async tx => {
-    const [campo] = await tx<{ id: string; nombre: string; contorno: unknown }[]>`select c.id,c.nombre,to_jsonb(c)->'contorno' as contorno from campo c where c.id=${campoId} and c.empresa_id=${v.empresa_id}
+    const [campo] = await tx<{ id: string; nombre: string; contorno: unknown; hectareas: number | null }[]>`select c.id,c.nombre,to_jsonb(c)->'contorno' as contorno,(to_jsonb(c)->>'hectareas')::float8 as hectareas from campo c where c.id=${campoId} and c.empresa_id=${v.empresa_id}
       and exists(select 1 from miembro_empresa where user_id=${v.user_id} and empresa_id=${v.empresa_id})`
     if (!campo) return null
     // Cabezas activas (vista con security_invoker: respeta RLS) y la última recorrida de cada potrero.
-    const potreros = await tx<MapaCampo['potreros']>`select p.id,p.nombre,p.poligono,to_jsonb(p)->>'estado_ciclo' as "estadoCiclo",
+    const potreros = await tx<MapaCampo['potreros']>`select p.id,p.nombre,p.poligono,(to_jsonb(p)->>'hectareas')::float8 as hectareas,to_jsonb(p)->>'estado_ciclo' as "estadoCiclo",
         case when ${mostrarHacienda} then coalesce((select s.cabezas from v_stock_potrero s where s.potrero_id=p.id and s.empresa_id=${v.empresa_id}),0)::int end as cabezas,
         (select max(r.fecha)::text from observacion_potrero o join recorrida r on r.id=o.recorrida_id
           where o.potrero_id=p.id and r.empresa_id=${v.empresa_id}) as "ultimaRecorrida",
@@ -930,6 +930,14 @@ export function datosMapa(v: Vinculo, campoId: string, mostrarHacienda = true): 
       from potrero p join campo c on c.id=p.campo_id
       where c.id=${campo.id} and c.empresa_id=${v.empresa_id} and p.empresa_id=${v.empresa_id} order by p.nombre`
     if (!mostrarHacienda) for (const p of potreros) delete p.cabezas
+    else {
+      // Qué hay en cada potrero, para la lista debajo del croquis (TASK-077: «mostrarle los animales que tiene en cada potrero»).
+      const cats = await tx<{ potrero_id: string; categoria: string; cabezas: number }[]>`select a.potrero_id, a.categoria::text as categoria, count(*)::int as cabezas
+        from animal a join potrero p on p.id = a.potrero_id
+        where p.campo_id = ${campo.id} and a.empresa_id = ${v.empresa_id} and a.estado = 'activo'
+        group by a.potrero_id, a.categoria order by count(*) desc, a.categoria`
+      for (const p of potreros) p.categorias = cats.filter((c) => c.potrero_id === p.id).map(({ categoria, cabezas }) => ({ categoria, cabezas }))
+    }
     // Un campo que todavía no usa recorridas no se llena de «nunca».
     if (!potreros.some(p => p.ultimaRecorrida)) for (const p of potreros) delete p.ultimaRecorrida
     const infra = await tx<{ id: string; tipo: ElementoMapa['tipo']; apodo: string | null; lat: number; lng: number; linea: [number, number][] | null }[]>`
@@ -938,6 +946,30 @@ export function datosMapa(v: Vinculo, campoId: string, mostrarHacienda = true): 
         and tipo::text in ('molino','tanque','bebedero','energizador','tranquera','electrico') order by created_at limit 150`
     return { ...campo, potreros, infraestructura: infra.map(i => ({ id: i.id, tipo: i.tipo, nombre: i.tipo, apodo: i.apodo, punto: [i.lat, i.lng] as [number, number], linea: i.linea })) }
   })
+}
+
+/** La persona pidió cargar algo hace poco (15 min) y todavía no lo dijo: después de guardar o descartar se le vuelve a preguntar. */
+export async function veniaACargar(v: Vinculo, mensajeId: string): Promise<boolean> {
+  const [r] = await sql<{ t: string | null }[]>`select coalesce(cuerpo #>> '{text,body}', cuerpo #>> '{interactive,button_reply,title}') as t from wa_mensaje
+    where vinculo_id=${v.id} and empresa_id=${v.empresa_id} and direccion='entrante' and id<>${mensajeId}
+      and created_at >= now() - interval '15 minutes' order by created_at desc limit 1`
+  return /\b(cargar algo|quiero cargar)\b/i.test(r?.t ?? '')
+}
+
+/** Si en las últimas 24 h ya se le ofreció a esta persona terminar sus pendientes (o pidió dejarlo para mañana). */
+export async function pendientesOfrecidosHoy(v: Vinculo): Promise<boolean> {
+  const filas = await sql`select 1 from wa_mensaje where vinculo_id=${v.id} and empresa_id=${v.empresa_id}
+    and created_at >= now() - interval '24 hours' and cuerpo::text like '%wapend|%' limit 1`
+  return filas.length > 0
+}
+
+/** El archivo de WhatsApp de un mapa idéntico mandado en esta cuenta hace menos de 29 días (Meta lo guarda 30). */
+export async function mediaMapaReciente(v: Vinculo, hash: string): Promise<string | null> {
+  const [r] = await sql<{ media: string }[]>`select cuerpo->'image'->>'id' as media from wa_mensaje
+    where empresa_id=${v.empresa_id} and direccion='saliente' and tipo='image' and cuerpo->'tropero_mapa'->>'hash'=${hash}
+    and cuerpo->'image'->>'id' is not null and created_at >= now() - interval '29 days'
+    order by created_at desc limit 1`
+  return r?.media ?? null
 }
 
 /** Referencia elegida por el usuario, registrada sólo tras enviar el mapa; no GPS. */
@@ -1140,4 +1172,36 @@ async function crearCuenta(telefono: string, meta: { nombre: string; apellido: s
   if (!res.ok) throw new Error(`No se pudo crear la cuenta (${res.status})`)
   const u = (await res.json()) as { id: string }
   return u.id
+}
+
+/**
+ * Las cargas que el último mensaje del bot (de los últimos 30 min) ofreció guardar con botones: un «sí» o «guardalas»
+ * escrito a esa pregunta las guarda igual que el botón (ronda 3, E3). Devuelve marcas `id.revision` (completas o cortas).
+ */
+export async function propuestasOfrecidas(v: Vinculo): Promise<string[]> {
+  const [r] = await sql<{ cuerpo: Record<string, unknown> }[]>`select cuerpo from wa_mensaje
+    where vinculo_id=${v.id} and direccion='saliente' and created_at >= now() - interval '30 minutes' order by created_at desc limit 1`
+  const accion = (r?.cuerpo as { interactive?: { action?: { buttons?: { reply?: { id?: string } }[] } } } | undefined)?.interactive?.action
+  const ids = (accion?.buttons ?? []).map((b) => b.reply?.id ?? '')
+  for (const id of ids) {
+    const uno = id.match(/^waas\|si\|([0-9a-f-]{36})\|([0-9a-f-]{36})$/i)
+    if (uno) return [`${uno[1]}.${uno[2]}`]
+    const todas = id.match(/^waas\|todas\|si\|([0-9a-f.,]{17,})$/i)
+    if (todas) return todas[1].split(',')
+  }
+  return []
+}
+
+/** Las cargas que la persona dejó «para después» en el último día: no frenan lo nuevo (ronda 3, E2). */
+export async function propuestasPospuestas(v: Vinculo): Promise<Set<string>> {
+  const filas = await sql<{ id: string }[]>`select coalesce(cuerpo #>> '{interactive,button_reply,id}', '') as id from wa_mensaje
+    where vinculo_id=${v.id} and direccion='entrante' and created_at >= now() - interval '1 day'
+      and coalesce(cuerpo #>> '{interactive,button_reply,id}', '') like 'waas|%luego|%'`
+  const marcas = new Set<string>()
+  for (const f of filas) {
+    const partes = f.id.split('|')
+    if (partes[1] === 'luego') marcas.add(partes[2].slice(0, 8))
+    if (partes[1] === 'todas' && partes[2] === 'luego') for (const t of partes[3].split(',')) marcas.add(t.slice(0, 8))
+  }
+  return marcas
 }

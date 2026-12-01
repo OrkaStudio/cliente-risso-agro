@@ -82,7 +82,7 @@ export function noRecuerdaPotrero(texto: string, p: Pendiente | null): boolean {
  * en la imagen basta el tipo, porque el potrero ya se ve. El apodo sólo distingue dos iguales. */
 export type ElementoMapa = { id: string; tipo: 'molino' | 'tanque' | 'bebedero' | 'energizador' | 'tranquera' | 'electrico'; nombre: string; apodo?: string | null; nuevo?: boolean; punto?: [number, number]; linea?: [number, number][] | null; falla?: string | null }
 /** cabezas y ultimaRecorrida son opcionales: si no vienen, el cartel queda como siempre. null = nunca recorrido. */
-export type MapaCampo = { id: string; nombre: string; contorno?: unknown; potreros: { id: string; nombre: string; poligono: unknown; estadoCiclo?: string | null; cabezas?: number; ultimaRecorrida?: string | null; ultimaObservacion?: { fecha: string; agua: string | null; electrico: string | null; novedad: string | null } | null }[]; alertas?: string[]; equipos?: {id:string;lat:number;lng:number}[]; infraestructura?: ElementoMapa[] }
+export type MapaCampo = { id: string; nombre: string; contorno?: unknown; hectareas?: number | null; potreros: { id: string; nombre: string; poligono: unknown; hectareas?: number | null; estadoCiclo?: string | null; cabezas?: number; categorias?: { categoria: string; cabezas: number }[]; ultimaRecorrida?: string | null; ultimaObservacion?: { fecha: string; agua: string | null; electrico: string | null; novedad: string | null } | null }[]; alertas?: string[]; equipos?: {id:string;lat:number;lng:number}[]; infraestructura?: ElementoMapa[] }
 
 export type MapaIO = {
   datos: (campoId: string) => Promise<MapaCampo | null>
@@ -111,3 +111,23 @@ export async function atenderMapa(campo: Campo, io: MapaIO, pregunta?: string): 
   await io.enviarImagen(imagen.bytes, [...caption].slice(0, 1024).join(''), campo.id, imagen.bytes[0] === 255 ? 'image/jpeg' : 'image/png')
   return true
 }
+
+/**
+ * Hectáreas de un polígono dibujado ([lat, lng][]), para el potrero que no tiene la superficie cargada
+ * (ronda 3, C1: «no estamos diciendo las hectáreas del campo y por potrero»). Es lo que se dibujó, no un supuesto.
+ */
+export function hectareasDibujadas(poligono: unknown): number | null {
+  if (!Array.isArray(poligono) || poligono.length < 3) return null
+  const pts = poligono.filter((p): p is [number, number] => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite))
+  if (pts.length < 3) return null
+  const lat0 = pts.reduce((a, p) => a + p[0], 0) / pts.length
+  const xy = pts.map(([lat, lng]) => [lng * 111_320 * Math.cos((lat0 * Math.PI) / 180), lat * 110_540])
+  let a = 0
+  for (let i = 0; i < xy.length; i++) { const [x1, y1] = xy[i], [x2, y2] = xy[(i + 1) % xy.length]; a += x1 * y2 - x2 * y1 }
+  const ha = Math.abs(a) / 2 / 10_000
+  return ha > 0 ? ha : null
+}
+
+/** La superficie que se le dice al productor: la cargada; si no hay, la del dibujo. */
+export const hectareasDe = (x: { hectareas?: number | null; poligono?: unknown }): number | null =>
+  x.hectareas != null && Number(x.hectareas) > 0 ? Number(x.hectareas) : hectareasDibujadas(x.poligono)

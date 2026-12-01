@@ -54,10 +54,11 @@ import { actualizarPasoTurno, continuarTurno, incorporarTurno, reubicarObservaci
 import * as meta from './meta.ts'
 import { atenderMapa, campoParaMapa, comandoMapa, elegirMapa, noRecuerdaPotrero, type PedidoMapa } from '../_shared/wa/mapa.ts'
 import { imagenMapa } from './mapa-imagen.ts'
+import { iniciarReloj, marcar, cerrarReloj } from './reloj.ts'
 import { asistenteHabilitado,atenderAsistente,botonAsistente } from './asistente.ts'
 import { conContextoRecorrida } from '../_shared/wa/recorrida-turno.ts'
 import { poligonoMapa } from '../_shared/wa/mapa-svg.ts'
-import { colaHabilitada, tomarTrabajo, terminarTrabajo, canalEnRevision,canalesConTrabajo } from './cola.ts'
+import { colaHabilitada, tomarTrabajo, terminarTrabajo, canalesConTrabajo, reclamarCaidos, cerrarTurnoCaido } from './cola.ts'
 import { atenderPiloto } from './piloto.ts'
 import { atenderInfra, cargarEnUbicacion, ofrecerCarga, type IOInfra } from './infra.ts'
 import { potreroCercano } from '../_shared/wa/infraestructura.ts'
@@ -118,6 +119,11 @@ Deno.serve(async (req) => {
     console.warn('wa-webhook: firma inválida')
     return new Response('bad signature', { status: 401 })
   }
+  // Al lado de la base (TASK-077): Meta llama desde EE.UU. y Supabase ejecuta la función en la región más cercana
+  // a quien llama (us-east-2), lejos de la base (sa-east-1). Cada consulta cruzaba el continente: el contexto de un
+  // «Hola» tardaba 2,3 s. Se reenvía igual (mismo cuerpo, misma firma) a São Paulo; si el reenvío falla, se procesa acá.
+  const reenvio = await alLadoDeLaBase(req, crudo)
+  if (reenvio) return reenvio
 
   let body: { entry?: { changes?: { value?: Record<string, unknown> }[] }[] }
   try {
@@ -153,6 +159,20 @@ Deno.serve(async (req) => {
   return fallas.length ? new Response('retry', { status: 503 }) : new Response('ok')
 })
 
+const REGION_BASE = 'sa-east-1'
+async function alLadoDeLaBase(req: Request, crudo: string): Promise<Response | null> {
+  const region = Deno.env.get('SB_REGION'), base = Deno.env.get('SUPABASE_URL')
+  if (!region || region === REGION_BASE || !base || req.headers.get('x-troppero-reenvio')) return null
+  try {
+    const r = await fetch(`${base}/functions/v1/wa-webhook?forceFunctionRegion=${REGION_BASE}`, {
+      method: 'POST', body: crudo, signal: AbortSignal.timeout(20_000),
+      headers: { 'content-type': 'application/json', 'x-hub-signature-256': req.headers.get('x-hub-signature-256') ?? '', 'x-troppero-reenvio': region },
+    })
+    if (r.status >= 500) return null
+    return new Response(await r.text(), { status: r.status })
+  } catch (e) { console.error('reenvío a la región de la base', e); return null }
+}
+
 /** Guarda el mensaje (una sola vez por wamid) y deja el procesamiento en segundo plano. */
 async function recibir(m: MensajeMeta): Promise<void> {
   const vinculo = await db.vinculoDe(m.from) ?? await db.vincularAccesoWhatsapp(m.from)
@@ -162,20 +182,19 @@ async function recibir(m: MensajeMeta): Promise<void> {
   if (!mensajeId) return // Meta lo reenvió: ya se procesó.
   const tarea = turnos.ejecutar(m.from, async () => {
     if (!vinculo || !colaHabilitada(vinculo.empresa_id)) return procesar(m, mensajeId, await db.vinculoDe(m.from))
-    await drenarCola(vinculo,true)
+    await drenarCola(vinculo)
   }).catch((e) => console.error('procesar', e))
   const rt = (globalThis as unknown as { EdgeRuntime?: { waitUntil: (task: Promise<unknown>) => void } }).EdgeRuntime
   if (rt?.waitUntil) rt.waitUntil(tarea)
   else await tarea
 }
 
-async function drenarCola(vinculo:db.Vinculo,avisar=false):Promise<void>{
+async function drenarCola(vinculo:db.Vinculo):Promise<void>{
     for (let i = 0; i < 8; i++) {
       const job = await tomarTrabajo(vinculo.id)
-      if (!job) {
-        if (avisar && await canalEnRevision(vinculo.id)) await responder(vinculo, vinculo.telefono, { texto: 'Hay un mensaje cuyo guardado necesita revisión. Conservé los siguientes en espera para evitar duplicados. Contactá a Fran o Lau antes de reenviarlos.' })
-        break
-      }
+      // tomarTrabajo pasa a revisión lo que quedó colgado; se avisa antes de atender lo nuevo.
+      await avisarCaidos(vinculo).catch((e) => console.error('avisar caídos', e))
+      if (!job) break
       try {
         const actual = await db.vinculoDe(vinculo.telefono)
         // La cuenta de la conversación puede cambiar entre mensajes (varias cuentas, 14/11): la persona no.
@@ -183,10 +202,43 @@ async function drenarCola(vinculo:db.Vinculo,avisar=false):Promise<void>{
         if ((job.cuerpo as MensajeMeta).from !== vinculo.telefono) throw new Error('Mensaje de otro vínculo')
         const origen=(job.cuerpo as MensajeMeta).troppero_origen
         if(origen&&(origen.actor_id!==actual!.user_id||origen.vinculo_id!==actual!.id))throw new Error('El titular del mensaje cambió; requiere revisión')
-        await procesar(job.cuerpo as MensajeMeta, job.mensajeId, actual)
+        iniciarReloj(job.mensajeId)
+        try { await procesar(job.cuerpo as MensajeMeta, job.mensajeId, actual) } finally { cerrarReloj(job.mensajeId, { tipo: (job.cuerpo as MensajeMeta).type }) }
         await terminarTrabajo(job.mensajeId, job.token)
-      } catch (e) { await terminarTrabajo(job.mensajeId, job.token, true); throw e }
+      } catch (e) {
+        await terminarTrabajo(job.mensajeId, job.token, true)
+        await alertarEquipo(`mensaje ${job.mensajeId} quedó en revisión (${e instanceof Error ? e.message : 'error'})`, vinculo)
+        throw e
+      }
     }
+}
+
+/** Un mensaje que murió a mitad de camino recibe una sola respuesta honesta, y el equipo se entera (TASK-077). */
+async function avisarCaidos(v: db.Vinculo): Promise<void> {
+  for (const c of await reclamarCaidos(v.id)) {
+    if (c.turnoAsistente) await cerrarTurnoCaido(c.mensajeId)
+    await alertarEquipo(`mensaje ${c.mensajeId} ${c.tomado ? 'se cortó mientras se procesaba' : 'quedó sin tomar más de 23 h'}`, v)
+    // Si la respuesta ya salía o salió, no se agrega una disculpa que la contradiga.
+    if (c.salida === 'enviando' || c.salida === 'enviada') continue
+    const cita = c.texto ? `«${c.texto.length > 60 ? c.texto.slice(0, 57).trimEnd() + '…' : c.texto}»` : c.tipo === 'audio' ? 'tu audio' : 'tu mensaje'
+    const texto = !c.tomado
+      ? `Me quedó sin contestar ${cita}, de hace más de un día. Si todavía hace falta, mandámelo de nuevo.`
+      : c.turnoAsistente
+        // En el asistente, escribir no guarda nada: sólo el botón confirma.
+        ? `Se me cortó mientras respondía ${cita} y no quedó nada cargado. ¿Me lo mandás de nuevo?`
+        : `Se me cortó mientras procesaba ${cita}. Lo revisamos con el equipo para no cargarlo dos veces.`
+    await responder(v, v.telefono, { texto }).catch((e) => console.error('aviso caído', e))
+  }
+}
+
+/** Aviso al equipo: siempre en los logs y, si está configurado, por WhatsApp. Sin el contenido del mensaje.
+ * Ojo: WhatsApp sólo entrega si ese número le escribió al bot en las últimas 24 h (si no, hace falta una plantilla). */
+async function alertarEquipo(motivo: string, v: db.Vinculo): Promise<void> {
+  const texto = `Troppero · alerta del bot: ${motivo}. Cuenta ${v.empresa_id}, número terminado en ${v.telefono.slice(-4)}.`
+  console.error('ALERTA wa-webhook', texto)
+  for (const tel of (Deno.env.get('WA_ALERTA_TELEFONOS') ?? '').split(',').map((t) => t.trim()).filter(Boolean)) {
+    await responder(null, tel, { texto }).catch((e) => console.error('alerta equipo', e))
+  }
 }
 
 async function responder(v: db.Vinculo | null, to: string, m: Mensaje): Promise<void> {
@@ -225,6 +277,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     return
   }
   if (!previo) await meta.leidoYEscribiendo(m.id)
+  marcar(mensajeId, 'leido_y_escribiendo')
 
   // Aceptar o no la invitación de otro campo: con el botón, en cualquier momento.
   const invitacion = leerBotonInvitacion(m.interactive?.button_reply?.id)
@@ -273,7 +326,8 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   // Mientras espera la cuenta de lo anterior, nada sigue un hilo: todo se suma a la pregunta.
   // Los botones de la planilla de vacunación y de los documentos responden a una propuesta
   // abierta en la cuenta actual (cada uno lo comprueba contra su captura): son hilo (unión, 18/11).
-  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|waas\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
+  // Los botones del asistente siguen en la cuenta de la charla (los de TASK-077 también: mapa, opciones y pendientes).
+  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|(?:waas|wamapa|waop|wapend)\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
   const hilo = !sinCuenta && (botonDelHilo || v.pendiente !== null || (varias && pilotoHabilitado && (await pilotoStore.pendiente(v).catch(() => null)) !== null))
   if (varias && (confirmada || hilo)) {
     v = { ...v, cuenta: cuentas.find((c) => c.id === v!.empresa_id)?.nombre ?? null }
@@ -283,6 +337,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
 
   const hoy = hoyAR()
   const ctx = { ...await db.contexto(v, hoy),fechaMensaje:await db.fechaDeEntrada(v,mensajeId), semanalHabilitado: Deno.env.get('WA_WEEKLY_ENABLED') === 'true', pilotoHabilitado }
+  marcar(mensajeId, 'contexto')
   // Lo que el dueño le habilitó (permisos, 13/11). Sin membresía, vinculoDe ya devolvió null.
   const niveles = ctx.niveles ?? null
 
@@ -1311,9 +1366,14 @@ async function confirmarRecorrida(v: db.Vinculo, ctx: Contexto, capturaId: strin
  * potrero de lo que dijo "acá"; si no, la guarda para el próximo mensaje.
  */
 async function enviarImagenMapa(v: db.Vinculo, bytes: Uint8Array, caption: string, campoId: string, capturaId: string | null): Promise<void> {
-  const mediaId = await meta.subirImagen(bytes, bytes[0] === 255 ? 'troppero-mapa.jpg' : 'troppero-mapa.png')
-  const r = await meta.enviarImagen(v.telefono, mediaId, enLaCuenta({ texto: caption }, v.cuenta).texto)
-  await db.guardarSaliente({ wamid: r.wamid, telefono: v.telefono, vinculo: v, cuerpo: { ...r.cuerpo, tropero_mapa: { campo_id: campoId, captura_id: capturaId } } })
+  // El mismo dibujo ya subido a WhatsApp se reusa (Meta guarda el archivo 30 días): no se vuelve a subir (TASK-077).
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  const texto = enLaCuenta({ texto: caption }, v.cuenta).texto
+  const previo = await db.mediaMapaReciente(v, hash).catch(() => null)
+  let r: Awaited<ReturnType<typeof meta.enviarImagen>> | null = null
+  if (previo) r = await meta.enviarImagen(v.telefono, previo, texto).catch(() => null)
+  if (!r) r = await meta.enviarImagen(v.telefono, await meta.subirImagen(bytes, bytes[0] === 255 ? 'troppero-mapa.jpg' : 'troppero-mapa.png'), texto)
+  await db.guardarSaliente({ wamid: r.wamid, telefono: v.telefono, vinculo: v, cuerpo: { ...r.cuerpo, tropero_mapa: { campo_id: campoId, captura_id: capturaId, hash } } })
 }
 
 async function ubicacion(

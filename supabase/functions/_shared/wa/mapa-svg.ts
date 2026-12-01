@@ -252,3 +252,161 @@ export function svgMapa(datos: MapaCampo, fecha: string, fondo?: FondoSatelital,
   const svg =`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="#131b16"/><g font-family="Inter" fill="#131b16">${background}${elements.join('')}${infra.lineas.join('')}${infra.sanos.join('')}${labels.join('')}${infra.destacados.join('')}${infra.textos([...ocupados, ...infra.cajas]).join('')}<rect width="${width}" height="${mapY}" fill="#fbfaf6"/><rect y="${mapY + mapH}" width="${width}" height="${height - mapY - mapH}" fill="#fff8ed"/>${detalles}<text x="26" y="24" font-size="15" font-weight="700" letter-spacing=".4" fill="#a9552c">troppero</text><text x="26" y="62" font-size="33" font-weight="800">${xml(datos.nombre.slice(0, 38))}${foco ? ` · ${xml(foco.nombre.slice(0, 12))}` : ''}</text>${total}${leyenda}<rect x="16" y="94" width="44" height="72" rx="8" fill="#fbfaf6" fill-opacity=".9"/><path d="M38 152 L38 119 M29 133 L38 119 L47 133" fill="none" stroke="#131b16" stroke-width="3"/><text x="31" y="114" font-size="18">N</text><text x="16" y="${height - 14}" font-size="17" fill="#65584a">${fondo ? 'Imagen de referencia' : 'Croquis sin fondo satelital'} · ${fondo ? xml(fondo.atribucion.slice(0, 155)) : 'Contornos según la app.'}</text></g></svg>`
   return { svg, dibujados: valid.length, faltantes, width, height }
 }
+
+// ── Croquis (TASK-077, 30/11) ─────────────────────────────────────────────────
+// El mismo croquis que la app (src/features/mapa/croquis-dibujo.tsx): los potreros reales sobre
+// pasto, el nombre adentro y el elegido en terracota. Sin satélite: no depende de un proveedor,
+// no tiene licencia de por medio y se dibuja en milisegundos. El satélite queda para dibujar el campo.
+const CROQUIS = { fondo: '#aab78d', pasto: '#c9d2b4', borde: '#fbfaf6', principal: '#b85c2e', texto: '#131b16', alerta: '#ce4936' }
+/** El punto más adentro de un polígono y la distancia al borde más cercano: ahí entra el nombre. */
+function lugarDelNombre(poly: Pt[], obstaculos: { x: number; y: number; w: number; h: number }[] = []): { at: Pt; r: number } {
+  const xs = poly.map(p => p[0]), ys = poly.map(p => p[1])
+  const left = Math.min(...xs), top = Math.min(...ys), width = Math.max(...xs) - left, height = Math.max(...ys) - top
+  let at: Pt = poly[0], r = 0
+  for (let x = 0; x < 28; x++) for (let y = 0; y < 28; y++) {
+    const p: Pt = [left + width * (x + .5) / 28, top + height * (y + .5) / 28]
+    if (!inside(p, poly)) continue
+    let nearest = Infinity
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], dx = b[0] - a[0], dy = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+      nearest = Math.min(nearest, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy))
+    }
+    // Un ícono cuenta como un borde más: el nombre se corre en vez de quedar tapado.
+    for (const o of obstaculos) nearest = Math.min(nearest, Math.max(0, Math.hypot(Math.max(o.x - p[0], 0, p[0] - o.x - o.w), Math.max(o.y - p[1], 0, p[1] - o.y - o.h))))
+    if (nearest > r) { r = nearest; at = p }
+  }
+  return { at, r }
+}
+const GRIS = '#6b6358'
+/** El tipo de novedad lleva su color sólo en el ícono (color = significado). */
+const NOVEDAD = {
+  agua: { color: '#3f86b8', glifo: '<path d="M0-15C7-6 10 0 10 5a10 10 0 0 1-20 0c0-5 3-11 10-20z" fill="#fff"/>' },
+  electrico: { color: '#d29a1e', glifo: '<path d="M3-15L-8 2h7l-3 13 12-18h-7z" fill="#fff"/>' },
+  otro: { color: CROQUIS.principal, glifo: '<rect x="-2.6" y="-13" width="5.2" height="16" rx="2.6" fill="#fff"/><circle cy="10" r="3.2" fill="#fff"/>' },
+}
+export function svgCroquis(datos: MapaCampo, focoId?: string, hoy?: string): { svg: string; dibujados: number; faltantes: string[]; width: number; height: number } | null {
+  // Siempre el campo entero: el potrero pedido se reconoce entre sus vecinos (como en la ficha del animal).
+  const geo = geometriaMapa(datos)
+  if (!geo) return null
+  const { valid, faltantes, width, mapW, mapH, mapX, mapY, point } = geo
+  const elegido = focoId ? valid.find(p => p.id === focoId) ?? null : null
+  if (focoId && !elegido) throw new Error('El potrero solicitado no tiene un dibujo disponible')
+  const escala = width / 600 // el croquis de la app mide 600 de ancho
+  const formas: string[] = [], textos: string[] = [], nombres: { x: number; y: number; w: number; h: number }[] = []
+  const contorno = poligonoMapa(datos.contorno)
+  if (contorno) formas.push(`<polygon points="${contorno.map(point).map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ')}" fill="${CROQUIS.pasto}" fill-opacity=".45" stroke="${CROQUIS.borde}" stroke-width="${2 * escala}" stroke-dasharray="${7 * escala} ${6 * escala}"/>`)
+  const infra = capaInfraestructura(datos.infraestructura ?? [], point, false, { x: mapX, y: mapY, w: mapW, h: mapH })
+  // El elegido al final: su borde no queda tapado por los vecinos.
+  const ordenados = [...valid].sort((a, b) => Number(a.id === elegido?.id) - Number(b.id === elegido?.id))
+  for (const p of ordenados) {
+    const si = p.id === elegido?.id, puntos = p.points.map(point)
+    const coords = puntos.map(v => v.map(n => n.toFixed(1)).join(',')).join(' ')
+    formas.push(`<polygon points="${coords}" fill="${si ? CROQUIS.principal : CROQUIS.pasto}" stroke="${CROQUIS.borde}" stroke-width="${(si ? 4 : 3) * escala}" stroke-linejoin="round"/>`)
+    if (datos.alertas?.includes(p.id)) formas.push(`<polygon points="${coords}" fill="none" stroke="${CROQUIS.alerta}" stroke-width="${3 * escala}" stroke-linejoin="round"/>`)
+    // Los textos van después de todas las formas: ningún vecino los tapa.
+    const { at, r } = lugarDelNombre(puntos, infra.cajas)
+    const nombre = p.nombre.replace(/\s+/g, ' ').trim()
+    const t = Math.max(12 * escala, Math.min(30 * escala, (2 * r * .85) / (.5 * nombre.length + .2), r * 1.1)) * (si ? 1.15 : 1)
+    if (r * 2 < t * .9 && !si) continue
+    const tinta = si ? CROQUIS.borde : CROQUIS.texto
+    const wn = .5 * t * nombre.length + 10
+    nombres.push({ x: at[0] - wn / 2, y: at[1] - t * .7, w: wn, h: t * 1.6 })
+    const n = typeof p.cabezas === 'number' && Number.isFinite(p.cabezas) && p.cabezas > 0 ? p.cabezas : 0
+    const td = Math.max(30, t * .5), anchoDato = td * (.62 * String(n).length + 2.1), conDato = n > 0 && r * 2 >= Math.max(anchoDato + 16, t * 1.7)
+    const y = conDato ? at[1] - t * .2 : at[1]
+    textos.push(`<text x="${at[0].toFixed(1)}" y="${(y + t * .35).toFixed(1)}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="${t.toFixed(1)}" fill="${tinta}">${xml(nombre)}</text>`)
+    if (conDato) {
+      const cy = y + t * .35 + td * 1.05
+      // El dato en una píldora clara que se lee sobre cualquier verde.
+      textos.push(`<rect x="${(at[0] - anchoDato / 2).toFixed(1)}" y="${(cy - td * .95).toFixed(1)}" width="${anchoDato.toFixed(1)}" height="${(td * 1.3).toFixed(1)}" rx="${(td * .65).toFixed(1)}" fill="${si ? '#fff' : '#fbfaf6'}" fill-opacity="${si ? 1 : .88}"/>`)
+      textos.push(`<text x="${at[0].toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" font-size="${td.toFixed(1)}" fill="${si ? CROQUIS.principal : CROQUIS.texto}"><tspan font-family="Archivo" font-weight="800">${n}</tspan><tspan font-family="Inter" font-weight="500" font-size="${(td * .78).toFixed(1)}"> cab.</tspan></text>`)
+    }
+  }
+  // La leyenda se lee en el teléfono: la imagen de 1400 px se ve a ~1/4, así que la letra va de 32 px para arriba.
+  const recientes = novedadesRecientes(datos, focoId, hoy)
+  const cabezas = datos.potreros.every(p => typeof p.cabezas === 'number' && Number.isFinite(p.cabezas)) ? datos.potreros.reduce((n, p) => n + p.cabezas!, 0) : null
+  const cab = elegido ? (typeof elegido.cabezas === 'number' ? elegido.cabezas : null) : cabezas
+  const titulo = xml((elegido ? elegido.nombre : datos.nombre).slice(0, 30))
+  const margen = 32, anchoMapa = width - 2 * margen, k = anchoMapa / width
+  const arriba = 250, finMapa = arriba + mapH * k
+  // Qué hay en cada potrero, debajo del mapa (TASK-077, C1: «mostrarle los animales que tiene en cada potrero»).
+  // Resuelve también los potreros chicos, donde el número no entra en el dibujo (B2).
+  const conHacienda = valid.filter(p => (elegido ? p.id === elegido.id : true) && (p.categorias?.length ?? 0) > 0)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
+  const filaHacienda = elegido ? 140 : 96, altoHacienda = conHacienda.length ? 110 + conHacienda.length * filaHacienda + 16 : 0
+  const base = finMapa + altoHacienda
+  const fila = 150, inicio = base + 120
+  const alto = recientes.length ? inicio + Math.min(recientes.length, 3) * fila + (recientes.length > 3 ? 70 : 24) : base + margen
+  const hacienda = conHacienda.length ? `<text x="48" y="${finMapa + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">Hacienda<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}"> · por potrero</tspan></text>`
+    + `<rect x="32" y="${finMapa + 110}" width="${width - 64}" height="${conHacienda.length * filaHacienda}" rx="32" fill="#fff"/>`
+    + conHacienda.map((p, i) => {
+      const y = finMapa + 110 + i * filaHacienda, total = p.categorias!.reduce((n, c) => n + c.cabezas, 0)
+      const partes = p.categorias!.map(c => `${c.cabezas} ${c.cabezas === 1 ? c.categoria : plural(c.categoria)}`)
+      // Lo que entra en un renglón; el resto se cuenta.
+      // Lo que entra en un renglón (dos si es el potrero elegido, que va solo); el resto se cuenta.
+      const renglones: string[] = [''], max = p.id === elegido?.id ? 2 : 1
+      let usados = 0
+      for (const x of partes) {
+        const prueba = renglones.at(-1) ? `${renglones.at(-1)} · ${x}` : x
+        if (prueba.length <= 44) { renglones[renglones.length - 1] = prueba; usados++; continue }
+        if (renglones.length >= max) break
+        renglones.push(x); usados++
+      }
+      if (usados < partes.length) renglones[renglones.length - 1] += ` · +${partes.length - usados} más`
+      const linea = renglones[0], segunda = renglones[1]
+      const ancho = Math.max(96, [...p.nombre].length * 26 + 40)
+      return (i ? `<rect x="64" y="${y}" width="${width - 128}" height="2" fill="#efe9de"/>` : '')
+        + `<rect x="60" y="${y + 18}" width="${ancho}" height="60" rx="30" fill="${p.id === elegido?.id ? CROQUIS.principal : CROQUIS.pasto}"/><text x="${60 + ancho / 2}" y="${y + 62}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="42" fill="${p.id === elegido?.id ? '#fff' : CROQUIS.texto}">${xml(p.nombre)}</text>`
+        + `<text x="${84 + ancho}" y="${y + 62}" font-size="36" fill="${CROQUIS.texto}"><tspan font-family="Archivo" font-weight="800">${total}</tspan><tspan font-family="Inter" font-weight="400" font-size="32" fill="${GRIS}">  ${xml(linea)}</tspan></text>`
+        + (segunda ? `<text x="${84 + ancho + 52}" y="${y + 108}" font-family="Inter" font-weight="400" font-size="32" fill="${GRIS}">${xml(segunda)}</text>` : '')
+    }).join('') : ''
+  // Encabezado
+  const chip = (x: number, valor: string, unidad: string) => {
+    const w = unidad ? valor.length * 26 + unidad.length * 17.5 + 56 : valor.length * 21 + 56
+    return { w, svg: `<rect x="${x}" y="150" width="${w}" height="70" rx="35" fill="#fff"/><text x="${x + 28}" y="198" font-size="38" fill="${CROQUIS.texto}"><tspan font-family="Archivo" font-weight="800">${valor}</tspan><tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}"> ${unidad}</tspan></text>` }
+  }
+  // Arriba: el nombre grande y dos píldoras con lo que importa («138 cabezas», «12 potreros» o el campo del potrero).
+  const c1 = cab === null ? null : chip(48, String(cab), cab === 1 ? 'cabeza' : 'cabezas')
+  const c2 = chip(48 + (c1 ? c1.w + 16 : 0), elegido ? xml(datos.nombre.slice(0, 24)) : String(datos.potreros.length), elegido ? '' : 'potreros')
+  const cabecera = `<text x="48" y="112" font-family="Archivo" font-weight="800" font-size="84" fill="${CROQUIS.texto}" letter-spacing="-1.5">${titulo}</text>${c1?.svg ?? ''}${c2.svg}`
+  // Novedades
+  const cortar = (s: string, n: number) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s
+  const pie = recientes.slice(0, 3).map((a, i) => {
+    const y = inicio + i * fila, ic = NOVEDAD[a.tipo]
+    // Cada novedad en su tarjeta: el ícono dice qué pasó (rayo, gota, «!»), la frase en negrita y dónde y cuándo abajo.
+    return `<rect x="32" y="${y}" width="${width - 64}" height="${fila - 18}" rx="32" fill="#fff"/><g transform="translate(100 ${y + (fila - 18) / 2})"><circle r="36" fill="${ic.color}"/><g transform="scale(1.45)">${ic.glifo}</g></g>`
+      + `<text x="164" y="${y + 58}" font-family="Inter" font-weight="600" font-size="40" fill="${CROQUIS.texto}">${xml(cortar(a.texto, 50))}</text><text x="164" y="${y + 104}" font-family="Inter" font-weight="400" font-size="32" fill="${GRIS}">Potrero ${xml(a.potrero)} · ${a.cuando}</text>`
+  }).join('')
+  const resto = recientes.length - 3
+  const mas = resto > 0 ? `<text x="${width / 2}" y="${inicio + 3 * fila + 36}" text-anchor="middle" font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}">+${resto} ${resto === 1 ? 'novedad' : 'novedades'} más · pedímelas por acá</text>` : ''
+  const tituloPie = recientes.length ? `<text x="48" y="${base + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">Novedades<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}"> · del último mes</tspan></text>` : ''
+  const mapa = `<g transform="translate(${margen} ${arriba}) scale(${k.toFixed(4)}) translate(0 ${-mapY})"><rect x="${mapX}" y="${mapY}" width="${mapW}" height="${mapH}" fill="${CROQUIS.fondo}" rx="${(40 / k).toFixed(1)}"/>${formas.join('')}${infra.lineas.join('')}${infra.sanos.join('')}${textos.join('')}${infra.destacados.join('')}${infra.textos([...nombres, ...infra.cajas]).join('')}</g>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${alto}" viewBox="0 0 ${width} ${alto}"><rect width="${width}" height="${alto}" fill="#f4efe6"/><g font-family="Inter" fill="${CROQUIS.texto}">${mapa}${cabecera}${hacienda}${tituloPie}${pie}${mas}</g></svg>`
+  return { svg, dibujados: valid.length, faltantes, width, height: alto }
+}
+
+/** «Eléctrico cortado y molino no anda», «hace 13 días»: lo que pasó en cada potrero en el último mes, lo más nuevo primero. */
+function novedadesRecientes(datos: MapaCampo, focoId?: string, hoy?: string) {
+  const dia = (f: string) => Date.UTC(+f.slice(0, 4), +f.slice(5, 7) - 1, +f.slice(8, 10)) / 864e5
+  const hoyDia = hoy ? dia(hoy) : null
+  return datos.potreros.filter(p => !focoId || p.id === focoId).flatMap(p => {
+    const o = p.ultimaObservacion
+    if (!o?.fecha) return []
+    const dias = hoyDia === null ? null : Math.round(hoyDia - dia(o.fecha))
+    if (dias !== null && (dias < 0 || dias > 31)) return []
+    // La nota del productor sin repetir el potrero: «Falta agua en el potrero 5B.» → «Falta agua».
+    const nota = (o.novedad ?? '').replace(new RegExp(`\\s*en el potrero\\s+${p.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), '').replace(/[.\s]+$/, '').trim()
+    const partes = [o.agua === 'seca' ? 'aguada seca' : o.agua === 'baja' ? 'poca agua' : '', o.electrico === 'cortado' ? 'eléctrico cortado' : '', nota].filter(Boolean)
+    if (!partes.length) return []
+    const texto = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0]
+    const cuando = dias === null ? o.fecha.split('-').reverse().slice(0, 2).join('/') : dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`
+    const tipo: 'agua' | 'electrico' | 'otro' = o.agua === 'seca' || o.agua === 'baja' || /agua/i.test(nota) ? 'agua' : o.electrico === 'cortado' || /el[eé]ctric/i.test(nota) ? 'electrico' : 'otro'
+    return [{ potrero: p.nombre, fecha: o.fecha, texto: texto[0].toUpperCase() + texto.slice(1), cuando, tipo }]
+  }).sort((a, b) => b.fecha.localeCompare(a.fecha) || a.potrero.localeCompare(b.potrero, 'es', { numeric: true }))
+}
+
+/** «vaca» → «vacas», «toro» → «toros»: las categorías de Hacienda en plural. */
+function plural(c: string): string {
+  return /[aeiouáéó]$/i.test(c) ? c + 's' : c + 'es'
+}

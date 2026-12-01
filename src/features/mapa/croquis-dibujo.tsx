@@ -98,30 +98,40 @@ function Dibujo({
   const dy = (alto - altoGeo * escala) / 2
   const xy = ([lat, lng]: LatLng) => [dx + (lng - minLng) * k * escala, dy + (maxLat - lat) * escala] as const
   const camino = (p: LatLng[]) => p.map((q, i) => `${i ? 'L' : 'M'}${xy(q).map((n) => n.toFixed(1)).join(' ')}`).join(' ') + ' Z'
-  const centro = (p: LatLng[]) => {
+  const ordenados = [...dibujados].sort((x, y) => Number(x.id === elegido) - Number(y.id === elegido))
+
+  // El nombre va en el punto más adentro del potrero (lejos de todos sus bordes), no en el
+  // promedio de los vértices: en un potrero irregular el promedio cae afuera o encima del vecino.
+  const lugar = (p: LatLng[]) => {
     const c = p.map(xy)
-    return [c.reduce((t, q) => t + q[0], 0) / c.length, c.reduce((t, q) => t + q[1], 0) / c.length] as const
+    const xs = c.map((q) => q[0]), ys = c.map((q) => q[1])
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    let mejor = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: 0 }
+    for (let i = 0; i < 24; i++)
+      for (let j = 0; j < 24; j++) {
+        const x = x0 + ((x1 - x0) * (i + 0.5)) / 24, y = y0 + ((y1 - y0) * (j + 0.5)) / 24
+        if (!dentro(c, x, y)) continue
+        const r = alBorde(c, x, y)
+        if (r > mejor.r) mejor = { x, y, r }
+      }
+    return mejor
   }
-  // El nombre, lo más grande que entre en el potrero. Con muchos potreros chicos se achica;
-  // si ni así entra, no se escribe (el elegido siempre).
-  const tamano = (p: LatLng[], nombre: string) => {
-    const c = p.map(xy)
-    const w = Math.max(...c.map((q) => q[0])) - Math.min(...c.map((q) => q[0]))
-    const h = Math.max(...c.map((q) => q[1])) - Math.min(...c.map((q) => q[1]))
-    const entra = Math.min((w * 0.8) / (0.55 * nombre.length + 0.2), h / 1.6)
-    return { t: Math.max(12, Math.min(30, entra)), entra: entra >= 12 }
+  // El nombre, lo más grande que entre alrededor de ese punto. Con muchos potreros chicos se achica;
+  // si ni así entra, no se escribe (el elegido siempre). El dato sólo si también entra.
+  const rotulo = (p: Potrero & { poligono: LatLng[] }, d: string | null | undefined) => {
+    const { x, y, r } = lugar(p.poligono)
+    const t = Math.max(12, Math.min(30, (2 * r * 0.85) / (0.5 * p.nombre.length + 0.2), r * 1.1))
+    const td = t * 0.55
+    return { x, y, t, entra: r * 2 >= t * 0.9, conDato: !!d && r * 2 >= Math.max(0.47 * td * d.length, t * 1.6) }
   }
 
   return (
     <svg viewBox={`0 0 ${ANCHO} ${alto.toFixed(0)}`} className={cn('block h-auto w-full rounded-[16px] bg-pasto-oscuro', className)} preserveAspectRatio="xMidYMid meet" role="group" aria-label={`Croquis de ${campo.nombre}`}>
       {campo.contorno && campo.contorno.length >= 3 && <path d={camino(campo.contorno)} fill="var(--color-pasto)" fillOpacity={0.45} stroke="var(--color-superficie)" strokeWidth={2} strokeDasharray="7 6" />}
       {/* El elegido al final: su borde no queda tapado por los vecinos. */}
-      {[...dibujados].sort((x, y) => Number(x.id === elegido) - Number(y.id === elegido)).map((p) => {
+      {ordenados.map((p) => {
         const si = p.id === elegido
         const off = apagado?.(p) ?? false
-        const [cx, cy] = centro(p.poligono)
-        const { t, entra } = tamano(p.poligono, p.nombre)
-        const conNombre = entra || si
         const d = dato?.(p)
         const tocable = !!onElegir && !off
         return (
@@ -143,17 +153,54 @@ function Dibujo({
               strokeWidth={pintar && si ? 6 : si ? 4 : 3}
               strokeLinejoin="round"
             />
-            {conNombre && <text x={cx} y={d ? cy - t * 0.15 : cy} textAnchor="middle" dominantBaseline="middle" fontFamily="var(--font-cifra)" fontWeight={800} fontSize={si ? t * 1.15 : t} fill={si && !pintar ? 'var(--color-superficie)' : 'var(--color-texto)'} className="pointer-events-none select-none">
-              {p.nombre}
-            </text>}
-            {conNombre && d && (
-              <text x={cx} y={cy + t * 0.85} textAnchor="middle" dominantBaseline="middle" fontSize={t * 0.55} fontWeight={600} fill={si && !pintar ? 'var(--color-superficie)' : 'var(--color-texto)'} className="pointer-events-none select-none">
-                {d}
-              </text>
-            )}
           </g>
         )
       })}
+      {/* Los nombres van encima de todos los potreros: ningún vecino los tapa. Los toques pasan a la forma de abajo. */}
+      <g className="pointer-events-none select-none" aria-hidden>
+        {ordenados.map((p) => {
+          const si = p.id === elegido
+          const off = apagado?.(p) ?? false
+          const d = dato?.(p)
+          const { x, y, t, entra, conDato } = rotulo(p, d)
+          if (!entra && !si) return null
+          const tinta = si && !pintar ? 'var(--color-superficie)' : 'var(--color-texto)'
+          const yNombre = conDato ? y - t * 0.15 : y
+          return (
+            <g key={p.id} className={cn(off && 'opacity-45')}>
+              <text x={x} y={yNombre} textAnchor="middle" dominantBaseline="middle" fontFamily="var(--font-cifra)" fontWeight={800} fontSize={si ? t * 1.15 : t} fill={tinta}>
+                {p.nombre}
+              </text>
+              {conDato && (
+                <text x={x} y={yNombre + t} textAnchor="middle" dominantBaseline="middle" fontSize={t * 0.55} fontWeight={600} fill={tinta}>
+                  {d}
+                </text>
+              )}
+            </g>
+          )
+        })}
+      </g>
     </svg>
   )
+}
+
+/** ¿El punto cae adentro del polígono? (regla par-impar) */
+function dentro(c: (readonly [number, number])[], x: number, y: number): boolean {
+  let si = false
+  for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+    const [xi, yi] = c[i], [xj, yj] = c[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) si = !si
+  }
+  return si
+}
+
+/** Distancia del punto al borde más cercano del polígono. */
+function alBorde(c: (readonly [number, number])[], x: number, y: number): number {
+  let m = Infinity
+  for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+    const [ax, ay] = c[j], [bx, by] = c[i], vx = bx - ax, vy = by - ay, l = vx * vx + vy * vy
+    const t = l ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l)) : 0
+    m = Math.min(m, Math.hypot(x - ax - t * vx, y - ay - t * vy))
+  }
+  return m
 }

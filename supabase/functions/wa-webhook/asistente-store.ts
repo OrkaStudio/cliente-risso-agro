@@ -79,10 +79,16 @@ export async function registrarPaso(v: Vinculo, mensajeId: string, paso: PasoAsi
 export type PropuestaAsistente = {
   id: string; revision: string; captura_id: string; seccion: Seccion; datos: Record<string, unknown>
   resumen: string; estado: 'incompleta' | 'propuesta' | 'confirmada' | 'descartada'; resultado: unknown
+  /** Cuándo se preparó (YYYY-MM-DD, hora argentina): para avisar «del 13/11» con contexto. */
+  fecha?: string
+  /** Cuándo se preparó, ISO: lo de las últimas 2 horas es «lo de recién» y se resuelve antes de seguir (ronda 3, E2). */
+  creada?: string
 }
 export async function propuestas(v: Vinculo): Promise<PropuestaAsistente[]> {
   return conAlcance(v, async (tx, niveles) => {
-    const filas = await tx<PropuestaAsistente[]>`select id,revision,captura_id,seccion,datos,resumen,estado,resultado
+    const filas = await tx<PropuestaAsistente[]>`select id,revision,captura_id,seccion,datos,resumen,estado,resultado,
+        to_char(created_at at time zone 'America/Argentina/Buenos_Aires','YYYY-MM-DD') as fecha,
+        to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as creada
       from interno.wa_asistente_propuesta where vinculo_id=${v.id} and actor_id=${v.user_id} and empresa_id=${v.empresa_id}
         and estado in ('incompleta','propuesta') order by updated_at desc,id limit 12`
     return filas.filter(p => cargaSeccion(niveles, p.seccion) || veSeccion(niveles, p.seccion))
@@ -125,11 +131,15 @@ export async function proponer(v: Vinculo, mensajeId: string, p: {
 export type MensajeHistoria={autor:'productor'|'tropero';texto:string;fecha:string}
 export async function historial(v:Vinculo,mensajeId:string,buscar?:string):Promise<MensajeHistoria[]> {
   return conAlcance(v,async(tx,niveles)=>{
-    const filas=await tx<{texto:string|null;fecha:string;respuesta:Record<string,unknown>|null}[]>`
-      select left(coalesce(t.texto,m.cuerpo #>> '{text,body}',m.cuerpo #>> '{document,caption}',m.cuerpo #>> '{image,caption}',
+    const filas=await tx<{texto:string|null;fecha:string;respuesta:Record<string,unknown>|null;saliente:string|null}[]>`
+      select left(coalesce(t.texto,m.cuerpo #>> '{text,body}',m.cuerpo #>> '{interactive,button_reply,title}',m.cuerpo #>> '{interactive,list_reply,title}',m.cuerpo #>> '{document,caption}',m.cuerpo #>> '{image,caption}',
         (select c.texto from captura c where c.mensaje_id=m.id and c.user_id=${v.user_id} and c.empresa_id=${v.empresa_id}
           and c.entrada='audio' order by c.created_at,c.id limit 1)),4000) as texto,
-        to_char(m.created_at at time zone 'America/Argentina/Buenos_Aires','YYYY-MM-DD HH24:MI') as fecha,t.respuesta
+        to_char(m.created_at at time zone 'America/Argentina/Buenos_Aires','YYYY-MM-DD HH24:MI') as fecha,t.respuesta,
+        -- Lo que el servidor contestó sin modelo (saludo, «Mañana», resumen, botones): también es parte de la charla (ronda 2).
+        case when t.mensaje_id is null then (select left(coalesce(s.cuerpo #>> '{text,body}',s.cuerpo #>> '{interactive,body,text}'),1500)
+          from wa_mensaje s where s.vinculo_id=m.vinculo_id and s.direccion='saliente'
+            and s.created_at>m.created_at and s.created_at<m.created_at+interval '2 minutes' order by s.created_at limit 1) end as saliente
       from wa_mensaje m join wa_mensaje actual on actual.id=${mensajeId}
       left join interno.wa_asistente_turno t on t.mensaje_id=m.id and t.vinculo_id=${v.id} and t.actor_id=${v.user_id} and t.empresa_id=${v.empresa_id}
       where actual.vinculo_id=${v.id} and actual.empresa_id=${v.empresa_id} and actual.telefono=${v.telefono}
@@ -138,7 +148,10 @@ export async function historial(v:Vinculo,mensajeId:string,buscar?:string):Promi
           m.cuerpo #>> '{troppero_origen,actor_id}'=${v.user_id} and m.cuerpo #>> '{troppero_origen,vinculo_id}'=${v.id}
           else t.mensaje_id is not null or exists(select 1 from captura c where c.mensaje_id=m.id
             and c.user_id=${v.user_id} and c.empresa_id=${v.empresa_id}) end)
-        and m.created_at<actual.created_at and m.created_at>=actual.created_at-interval '90 days'
+        and m.created_at<actual.created_at
+        -- La charla de hoy, no la de hace días (TASK-077): con 90 días el bot releía sus propias respuestas viejas y
+        -- repetía pendientes en cada mensaje («sigo con las tres observaciones…»). Lo anterior se busca con buscar_historial.
+        and m.created_at>=actual.created_at-(case when ${buscar??null}::text is null then interval '12 hours' else interval '90 days' end)
         and (${buscar??null}::text is null or position(lower(${buscar??''}) in lower(coalesce(t.texto,m.cuerpo::text)))>0)
       order by m.created_at desc,m.id desc limit ${buscar?8:18}`
     return filas.reverse().flatMap(f=>{
@@ -147,6 +160,7 @@ export async function historial(v:Vinculo,mensajeId:string,buscar?:string):Promi
       const respuesta=f.respuesta?.mensaje as {texto?:string}|undefined
       if(respuesta?.texto&&Array.isArray(secciones)&&secciones.every(s=>['campos','hacienda','plata'].includes(s)&&veSeccion(niveles,s as Seccion)))
         r.push({autor:'tropero',texto:respuesta.texto.slice(0,4000),fecha:f.fecha})
+      else if(!f.respuesta&&f.saliente)r.push({autor:'tropero',texto:f.saliente,fecha:f.fecha})
       return r
     })
   })
@@ -221,7 +235,7 @@ export async function descartarPropuesta(v: Vinculo,id: string,revision: string)
 /** Sólo lo invoca un botón firmado del vínculo, nunca una herramienta del modelo. */
 export async function confirmarPropuesta(v: Vinculo,id: string,revision: string,
   ejecutar:(tx:Tx,p:PropuestaAsistente)=>Promise<{tabla:string;id:string;detalle:string}>,
-):Promise<{estado:string;detalle?:string}> {
+):Promise<{estado:string;detalle?:string;tabla?:string}> {
   return conAlcance(v,async(tx,niveles)=>{
     const [p]=await tx<PropuestaAsistente[]>`select * from interno.wa_asistente_propuesta where id=${id}
       and vinculo_id=${v.id} and actor_id=${v.user_id} and empresa_id=${v.empresa_id} for update`
@@ -235,7 +249,7 @@ export async function confirmarPropuesta(v: Vinculo,id: string,revision: string,
     await tx`update interno.wa_asistente_propuesta set estado='confirmada',resultado=${tx.json(json(resultado))},updated_at=now() where id=${p.id}`
     await tx`update captura set estado='confirmada',escrito_tabla=${resultado.tabla},escrito_id=${resultado.id},updated_at=now()
       where id=${p.captura_id} and user_id=${v.user_id} and empresa_id=${v.empresa_id}`
-    return {estado:'confirmada',detalle:resultado.detalle}
+    return {estado:'confirmada',detalle:resultado.detalle,tabla:resultado.tabla}
   })
 }
 export async function resultadoPropuesta(v:Vinculo,id:string,revision:string) {

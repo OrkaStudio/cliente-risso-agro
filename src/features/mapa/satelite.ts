@@ -1,10 +1,22 @@
 import L from 'leaflet'
 import { atribucionGoogle, googleTilesDisponible, sesionGoogle, urlTilesGoogle } from '@/lib/google-tiles'
 
-const ESRI =
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-const ESRI_CAMINOS =
-  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'
+// Esri con clave de ArcGIS Location Platform (cuenta de Troppero, TASK-077): el uso comercial
+// sin clave no tiene licencia. La clave es pública pero va restringida a app.troppero.com en
+// ArcGIS. Sin clave (desarrollo local, o antes de cargarla en Vercel) sigue el servicio abierto.
+const CLAVE_ESRI = import.meta.env.VITE_ARCGIS_KEY as string | undefined
+const ESRI = CLAVE_ESRI
+  ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${CLAVE_ESRI}`
+  : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+// Con clave, los caminos están en otro servicio (el de referencia no existe en la versión con licencia).
+const ESRI_CAMINOS = CLAVE_ESRI
+  ? `https://basemaps-api.arcgis.com/arcgis/rest/services/World_Transportation/MapServer/tile/{z}/{y}/{x}?token=${CLAVE_ESRI}`
+  : 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'
+// La atribución es condición de la licencia: «Powered by Esri» y las fuentes de la imagen.
+const ATRIBUCION_ESRI = 'Powered by Esri · Esri, Vantor, Earthstar Geographics y la comunidad GIS'
+
+/** Un cuadro del satélite de Esri (para las muestras que no usan Leaflet). */
+export const tileEsri = (z: number, y: number, x: number) => ESRI.replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x))
 
 /**
  * La imagen satelital del mapa (la misma que Campos): Esri siempre, y Google
@@ -21,7 +33,7 @@ export function ponerSatelite(map: L.Map): () => void {
   L.tileLayer(ESRI, { maxZoom: 21, maxNativeZoom: 6, keepBuffer: 10, zIndex: -1, updateWhenZooming: false, updateWhenIdle: false }).addTo(map)
   L.tileLayer(ESRI, { maxZoom: 21, maxNativeZoom: 9, minZoom: 0, keepBuffer: 6, zIndex: 0, updateWhenZooming: false }).addTo(map)
   // Conserva más cuadros alrededor de la vista: al moverse, los bordes ya están.
-  const esri = L.tileLayer(ESRI, { maxZoom: 19, maxNativeZoom: 17, attribution: '© Esri', keepBuffer: 6, zIndex: 1 }).addTo(map)
+  const esri = L.tileLayer(ESRI, { maxZoom: 19, maxNativeZoom: 17, attribution: ATRIBUCION_ESRI, keepBuffer: 6, zIndex: 1 }).addTo(map)
   const caminos = L.tileLayer(ESRI_CAMINOS, { maxZoom: 19, maxNativeZoom: 17, opacity: 0.9, keepBuffer: 6, zIndex: 3 }).addTo(map)
   let vivo = true
   void (async () => {

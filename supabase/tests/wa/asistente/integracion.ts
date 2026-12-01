@@ -263,7 +263,10 @@ const mediaEntrante=new Map<string,{bytes:Uint8Array;mime:string}>([
   ['qa-audio',{bytes:new Uint8Array([79,103,103,83]),mime:'audio/ogg'}],
   ['qa-csv',{bytes:new TextEncoder().encode('Animal;Producto;Día\n48;Aftosa;'+hoyAR()+'\n49;Aftosa;'+hoyAR()),mime:'text/csv'}],
 ])
-let transcripcion='',seq=0,fallarEnvio=false
+let transcripcion='',seq=0,fallarEnvio=false,subidasMedia=0,peticionesSatelite=0
+const reenvios:{firma:string|null;origen:string|null}[]=[]
+// Las reacciones (⏳ mientras piensa, 👍 a un «gracias») no son mensajes: se registran aparte (ronda 3).
+const reacciones:{wamid:string;emoji:string}[]=[]
 let ultimaRespuestaSimulada:RespuestaModelo|undefined
 let responderModelo:(p:Record<string,unknown>)=>RespuestaModelo=()=>({stop_reason:'end_turn',content:[{type:'text',text:'¿Qué necesitás revisar del campo?'}]})
 const pedirHerramientas=(...h:{nombre:string;entrada:unknown}[]):RespuestaModelo=>({stop_reason:'tool_use',content:h.map((x,i)=>({type:'tool_use',id:'qa_tool_'+(++seq)+'_'+i,name:x.nombre,input:x.entrada}))})
@@ -302,15 +305,18 @@ globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   if(url.includes('graph.facebook.com')){
     const media=mediaEntrante.get(url.split('/').at(-1)!)
     if(media)return Response.json({url:'https://qa.invalid/media/'+url.split('/').at(-1),mime_type:media.mime})
-    if(url.endsWith('/media'))return Response.json({id:'qa-file-out-'+(++seq)})
+    if(url.endsWith('/media')){subidasMedia++;return Response.json({id:'qa-file-out-'+(++seq)})}
     const cuerpo=JSON.parse(String(init?.body))
+    if(cuerpo.type==='reaction'){reacciones.push({wamid:cuerpo.reaction.message_id,emoji:cuerpo.reaction.emoji});return Response.json({messages:[{id:'qa-out-'+(++seq)}]})}
     if(cuerpo.status!=='read'){
       if(fallarEnvio)throw Error('Fallo de entrega simulado')
       salidas.push(cuerpo)
     }
     return Response.json({messages:[{id:'qa-out-'+(++seq)}]})
   }
-  if(url.includes('arcgisonline.com'))return new Response('',{status:503})
+  if(url.startsWith('https://qa.invalid/functions/v1/wa-webhook?forceFunctionRegion=sa-east-1')){reenvios.push({firma:new Headers(init?.headers).get('x-hub-signature-256'),origen:new Headers(init?.headers).get('x-troppero-reenvio')});return new Response('ok')}
+  if(url.includes('api.open-meteo.com'))return Response.json({daily:{time:['2026-01-01','2026-01-02'],precipitation_sum:[3,4]}})
+  if(url.includes('arcgisonline.com')||url.includes('arcgis.com')){peticionesSatelite++;return new Response('',{status:503})}
   throw Error('Red externa bloqueada en QA: '+url)
 }) as typeof fetch
 await import('../../../functions/wa-webhook/index.ts')
@@ -350,8 +356,8 @@ await test('Un webhook duplicado no repite el razonamiento ni crea otra propuest
   let llamadas=0
   responderModelo=()=>{llamadas++;return finalizar('Hola, ¿cómo viene el campo?')}
   const wamid='qa-duplicado-'+crypto.randomUUID()
-  await firmado(v1,{type:'text',text:{body:'Hola'}},wamid)
-  await firmado(v1,{type:'text',text:{body:'Hola'}},wamid)
+  await firmado(v1,{type:'text',text:{body:'cuántas hay en La Porteña?'}},wamid)
+  await firmado(v1,{type:'text',text:{body:'cuántas hay en La Porteña?'}},wamid)
   assert(llamadas===1)
   assert((await admin`select 1 from interno.wa_asistente_turno`).length===1)
 })
@@ -548,15 +554,235 @@ await test('La pregunta anterior se recupera, pero las respuestas con permiso re
   try{assert(!(await store.historial(v1,b.id)).some(m=>m.autor==='tropero'&&m.texto.includes('9B')))}
   finally{await admin`update miembro_empresa set rol='dueno',niveles=null where user_id=${U1} and empresa_id=${E1}`}
 })
+await test('Un turno caído no frena la cola: una sola disculpa y el mensaje siguiente se atiende (TASK-077)',async()=>{
+  responderModelo=()=>finalizar('Hola, ¿cómo viene el campo?')
+  await enviarTexto(v1,'podés pasarme un mapa de cada campo?')
+  const [muerto]=await admin<{mensaje_id:string}[]>`select mensaje_id from interno.wa_asistente_turno order by created_at desc limit 1`
+  // Simula el 26/11: el proceso murió por CPU con el turno abierto y sin respuesta enviada.
+  await admin`update interno.wa_asistente_turno set estado='procesando',salida_estado='pendiente',respuesta=null where mensaje_id=${muerto.mensaje_id}`
+  await admin`update interno.wa_cola set estado='procesando',token=gen_random_uuid(),tomado_at=now()-interval '6 minutes',terminado_at=null where mensaje_id=${muerto.mensaje_id}`
+  const a=await enviarTexto(v1,'cuántas hay en La Porteña?'),t=textoSalida(a)
+  assert(/se me cort[oó].*mapa de cada campo.*no qued[oó] nada cargado/is.test(t),'Sin disculpa: '+t)
+  assert(/c[oó]mo viene el campo/i.test(t),'No atendió el mensaje nuevo: '+t)
+  assert(!/contact[aá] a fran|necesita revisi[oó]n/i.test(t),t)
+  const [cerrado]=await admin`select estado,salida_estado from interno.wa_asistente_turno where mensaje_id=${muerto.mensaje_id}`
+  assert(cerrado.estado==='error'&&cerrado.salida_estado==='revision',JSON.stringify(cerrado))
+  const b=await enviarTexto(v1,'Gracias')
+  assert(!/se me cort/i.test(textoSalida(b)),'Repitió la disculpa: '+textoSalida(b))
+})
+await test('Hasta tres mapas por turno, en croquis y sin satélite: el campo y dos potreros salen juntos y repetir uno no suma otro (TASK-077)',async()=>{
+  let ronda=0,cuarto:unknown
+  responderModelo=p=>{
+    if(++ronda===1)return pedirHerramientas({nombre:'mostrar_mapa',entrada:{alcance:'campo',campo:'La Porteña'}},{nombre:'mostrar_mapa',entrada:{alcance:'potrero',campo:'La Porteña',potrero:'9B'}},{nombre:'mostrar_mapa',entrada:{alcance:'potrero',campo:'La Porteña',potrero:'8B'}})
+    if(ronda===2)return pedirHerramientas({nombre:'mostrar_mapa',entrada:{alcance:'potrero',campo:'La Porteña',potrero:'9B'}})
+    cuarto=ultimosResultados(p)[0]
+    return finalizar('Te mando La Porteña, el 9B y el 8B.')
+  }
+  const a=await enviarTexto(v1,'Mostrame La Porteña, el 9B y el 8B')
+  const imagenes=a.filter(x=>x.type==='image')
+  assert(imagenes.length===3,'Imágenes: '+imagenes.length)
+  // El croquis no sale a la red: ningún pedido al satélite.
+  assert(!peticionesSatelite,'Pidió el satélite')
+  assert(imagenes.some(x=>/\*9B\* de La Porteña/.test((x.image as {caption:string}).caption)),JSON.stringify(imagenes.map(x=>(x.image as {caption:string}).caption)))
+  assert((cuarto as {estado?:string})?.estado==='generado','Repetir un mapa ya preparado no cuenta como otro: '+JSON.stringify(cuarto))
+})
+await test('«Ver mapa»: se ofrece al hablar de un potrero y al tocarlo manda el croquis sin llamar al modelo (TASK-077)',async()=>{
+  let ronda=0
+  responderModelo=()=>++ronda===1?pedirHerramientas({nombre:'resolver_lugar',entrada:{campo:'La Porteña',potrero:'9B'}}):finalizar('En el 9B de La Porteña hay 2 vacas.')
+  const a=await enviarTexto(v1,'cuántas hay en el 9B?')
+  const ids=botonesSalida(a)
+  assert(ids.includes(`wamapa|${C1}|${P9}`),'Sin «Ver mapa»: '+JSON.stringify(ids))
+  assert(!a.some(x=>x.type==='image'),'No debía mandar el mapa sin que lo pidan')
+  const antes=peticiones.length
+  const b=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:`wamapa|${C1}|${P9}`,title:'Ver mapa'}}})
+  assert(peticiones.length===antes,'El botón volvió a llamar al modelo')
+  const img=b.find(x=>x.type==='image')
+  assert(img&&/^\*9B\* de La Porteña · .*2 cabezas$/.test((img.image as {caption:string}).caption),JSON.stringify(b))
+})
+await test('«Ver mapa» de otro campo o con un id inventado no muestra nada ajeno (TASK-077)',async()=>{
+  const ajeno=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:`wamapa|${C2}`,title:'Ver mapa'}}})
+  assert(!ajeno.some(x=>x.type==='image')&&/ya no está disponible/i.test(textoSalida(ajeno)),JSON.stringify(ajeno))
+  const roto=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'wamapa|nada|x',title:'Ver mapa'}}})
+  assert(!roto.some(x=>x.type==='image'),JSON.stringify(roto))
+})
+await test('Un mapa idéntico ya mandado se reusa sin volver a subir la imagen a WhatsApp (TASK-077)',async()=>{
+  responderModelo=()=>finalizar('Listo.')
+  const id=`wamapa|${C1}`
+  subidasMedia=0
+  await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id,title:'Ver mapa'}}})
+  await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id,title:'Ver mapa'}}})
+  assert(subidasMedia===1,'Subidas a WhatsApp: '+subidasMedia)
+})
+await test('Un saludo solo se contesta al instante, sin modelo y con opciones (TASK-077, A1)',async()=>{
+  const antes=peticiones.length
+  const a=await enviarTexto(v1,'Hola')
+  assert(peticiones.length===antes,'El saludo llamó al modelo')
+  assert(/hola/i.test(textoSalida(a))&&botonesSalida(a).includes('waop|¿Cómo viene el campo?'),JSON.stringify(a))
+  const b=await enviarTexto(v1,'qué podés hacer?')
+  assert(peticiones.length===antes&&/como a un encargado/.test(textoSalida(b))&&/9B|8B|\d+[A-Z]/.test(textoSalida(b)),'La ayuda llamó al modelo o salió otra cosa: '+textoSalida(b))
+})
+await test('Una opción tocada vuelve como si la hubiera escrito y el formato sale para WhatsApp (TASK-077)',async()=>{
+  let recibido=''
+  responderModelo=p=>{recibido=JSON.stringify(p.messages);return finalizar('Tenés **186 cabezas**.\n- **La Porteña:** 138\n¿Te mando el mapa?\n[[Sí|No]]')}
+  const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|¿Cuántas hay en el 9B?',title:'Cuántas en el 9B'}}})
+  assert(recibido.includes('¿Cuántas hay en el 9B?'),'La opción no llegó como texto')
+  const t=textoSalida(a)
+  assert(!t.includes('**')&&t.includes('*186 cabezas*')&&t.includes('• *La Porteña:* 138')&&!t.includes('[['),t)
+  assert(JSON.stringify(botonesSalida(a))===JSON.stringify(['waop|Sí','waop|No']),JSON.stringify(botonesSalida(a)))
+})
+await test('Los pendientes de otro día se ofrecen una sola vez por día, con contexto y botones (TASK-077, A1/B5)',async()=>{
+  await propuestaDe(v1,'Anotá 30 milímetros en La Porteña',{tipo:'lluvia',campo:'La Porteña',mm:30})
+  await admin`update interno.wa_asistente_propuesta set created_at=now()-interval '3 days'`
+  // El mensaje con el que se preparó la propuesta ya fue atendido (si no, la cola lo procesa antes que el nuevo).
+  await admin`update interno.wa_cola set estado='completo'`
+  await admin`update interno.wa_asistente_turno set estado='respondido',salida_estado='enviada'`
+  responderModelo=()=>finalizar('En La Porteña hay 3 cabezas.')
+  const a=await enviarTexto(v1,'cuántas hay en La Porteña?'),t=textoSalida(a)
+  assert(/sin terminar/i.test(t)&&/30/.test(t)&&botonesSalida(a).includes('wapend|ver'),t)
+  const b=await enviarTexto(v1,'y en el 9B?')
+  assert(!/sin terminar/i.test(textoSalida(b)),'Volvió a ofrecer los pendientes el mismo día: '+textoSalida(b))
+  const c=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'wapend|ver',title:'Sí, terminarlas'}}})
+  assert(/30/.test(textoSalida(c))&&botonesSalida(c).some(x=>x.startsWith('waas|si|')),JSON.stringify(c))
+})
+await test('Ronda 2: «Cómo viene el campo» lo arma el servidor al instante, por campo y sin modelo (TASK-077)',async()=>{
+  const antes=peticiones.length
+  const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|¿Cómo viene el campo?',title:'Cómo viene el campo'}}}),t=textoSalida(a)
+  assert(peticiones.length===antes,'Usó el modelo')
+  assert(/\*La Porteña\*/.test(t)&&/\d+ cabezas/.test(t)&&!/según/i.test(t)&&!/potreros/.test(t)&&!/🟡|🔵|\(zona\)/.test(t),t)
+  assert(botonesSalida(a).filter(b=>b.startsWith('wamapa|')).length===(await admin`select count(*)::int n from campo where empresa_id=${v1.empresa_id}`)[0].n,'Un mapa por campo: '+JSON.stringify(botonesSalida(a)))
+  const b=await enviarTexto(v1,'buen día, cómo viene todo?')
+  assert(peticiones.length===antes&&/La Porteña/.test(textoSalida(b)),'El resumen escrito no salió al instante')
+})
+await test('Ronda 2: «Cargar algo» pregunta al instante, «Mañana» no promete una hora y la charla lo recuerda (TASK-077)',async()=>{
+  const antes=peticiones.length
+  const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|Quiero cargar algo',title:'Cargar algo'}}})
+  assert(peticiones.length===antes&&/qué querés cargar/i.test(textoSalida(a)),textoSalida(a))
+  const b=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'wapend|luego',title:'Mañana'}}})
+  assert(/primera vez que me escribas/.test(textoSalida(b))&&!/te lo recuerdo/.test(textoSalida(b)),textoSalida(b))
+  let historia=''
+  responderModelo=p=>{historia=JSON.stringify(p.messages);return finalizar('Dale.')}
+  await enviarTexto(v1,'llovieron 5 mm en La Porteña')
+  assert(historia.includes('primera vez que me escribas')&&/qué querés cargar/i.test(historia),'Las respuestas al instante no quedaron en la charla')
+})
+await test('Ronda 2: después de descartar, si venía a cargar algo, se lo vuelve a preguntar (TASK-077)',async()=>{
+  const {p}=await propuestaDe(v1,'Anotá 40 mm en La Porteña',{tipo:'lluvia',campo:'La Porteña',mm:40})
+  await admin`update interno.wa_cola set estado='completo'`
+  await admin`update interno.wa_asistente_turno set estado='respondido',salida_estado='enviada'`
+  await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|Quiero cargar algo',title:'Cargar algo'}}})
+  const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:`waas|no|${p.id}|${p.revision}`,title:'Descartar'}}})
+  assert(/descartada/i.test(textoSalida(a))&&/qué querés cargar/i.test(textoSalida(a)),textoSalida(a))
+})
+await test('Ronda 2: lejos de la base, el webhook se reenvía a São Paulo con la misma firma y no se procesa dos veces (TASK-077)',async()=>{
+  Deno.env.set('SB_REGION','us-east-2');Deno.env.set('SUPABASE_URL','https://qa.invalid')
+  const antes=peticiones.length,n=reenvios.length
+  try{await enviarTexto(v1,'cuántas hay en el 9B?')}finally{Deno.env.delete('SB_REGION')}
+  assert(reenvios.length===n+1&&reenvios.at(-1)!.firma?.startsWith('sha256=')&&reenvios.at(-1)!.origen==='us-east-2',JSON.stringify(reenvios))
+  assert(peticiones.length===antes,'Lo procesó también lejos de la base')
+})
+// ── Ronda 3 (30/11, hasta E4) ─────────────────────────────────────────────────────────────────────────────────
+const limpiarCargas=async()=>{
+  await admin`update interno.wa_asistente_propuesta set estado='descartada' where estado in ('propuesta','incompleta')`
+  await admin`update interno.wa_cola set estado='completo'`
+  await admin`update interno.wa_asistente_turno set estado='respondido',salida_estado='enviada' where salida_estado<>'enviada'`
+}
+/** El modelo prepara estas cargas en una vuelta y cierra con `cierre`. */
+async function cargarPorModelo(v:db.Vinculo,texto:string,entradas:Record<string,unknown>[],cierre='Dale.'){
+  let ronda=0
+  responderModelo=()=>++ronda===1?pedirHerramientas(...entradas.map(e=>({nombre:'proponer_registro',entrada:{fuente:texto,...e}}))):finalizar(cierre)
+  const antes=peticiones.length
+  const salida=await enviarTexto(v,texto)
+  return {salida,vueltas:peticiones.length-antes}
+}
+await test('Ronda 3: la carga la muestra el servidor en una tarjeta (qué, dónde, cuándo una vez), sin otra vuelta del modelo y con ⏳ mientras piensa',async()=>{
+  await limpiarCargas()
+  const n=reacciones.length
+  const {salida,vueltas}=await cargarPorModelo(v1,'se murió la 77 en el 9B',[{tipo:'observacion',potrero:'9B',descripcion:'Se murió un animal con caravana 77 en el 9B (La Porteña). La caravana no figura en Hacienda.'}],'⚠️ La caravana 77 no figura en Hacienda.\n\n¿La dejo lista para confirmar?')
+  const t=textoSalida(salida)
+  assert(vueltas===2,'Vueltas del modelo: '+vueltas)
+  assert(/\*Se murió un animal con caravana 77\*/.test(t)&&(t.match(/9B/g)??[]).length===1&&/9B de La Porteña · \d\d\/\d\d/.test(t),t)
+  assert(/no figura en Hacienda/.test(t)&&!/confirmar\?/.test(t),t)
+  assert(JSON.stringify(botonesSalida(salida.filter(x=>x.type==='interactive')))!=='[]'&&botonesSalida(salida).some(b=>b.startsWith('waas|si|')),JSON.stringify(botonesSalida(salida)))
+  const r=reacciones.slice(n)
+  assert(r.length===2&&r[0].emoji==='⏳'&&r[1].emoji===''&&r[0].wamid===r[1].wamid,JSON.stringify(r))
+})
+await test('Ronda 3: para seguir se resuelve lo de antes; al guardarlo aparece lo nuevo, y un «sí» escrito guarda (E2, E3)',async()=>{
+  await limpiarCargas()
+  await cargarPorModelo(v1,'se cortó el eléctrico del 9B',[{tipo:'observacion',potrero:'9B',electrico:'cortado',descripcion:'Eléctrico cortado'}])
+  const {salida}=await cargarPorModelo(v1,'llovieron 22 mm en La Porteña',[{tipo:'lluvia',campo:'La Porteña',mm:22}])
+  const t=textoSalida(salida),bs=botonesSalida(salida)
+  assert(/Antes de guardar esto, quedó sin resolver/.test(t)&&/Eléctrico cortado/.test(t)&&!/\*Lluvia de 22 mm\*/.test(t),t)
+  assert(bs.length===3&&bs[2].startsWith('waas|luego|'),JSON.stringify(bs))
+  const g=await pulsar(v1,bs[0]),tg=textoSalida(g)
+  assert(/✅ \*Guardado:\* Eléctrico cortado/.test(tg)&&/Lo ves en la app, en \*Campos\*/.test(tg)&&/\*Sigue:\*/.test(tg)&&/Lluvia de 22 mm/.test(tg),tg)
+  const s=await enviarTexto(v1,'si'),ts=textoSalida(s)
+  assert(/✅ \*Guardado:\* Lluvia de 22 mm/.test(ts),ts)
+  assert((await store.propuestas(v1)).every(p=>p.estado!=='propuesta'),'Quedó algo sin guardar')
+})
+await test('Ronda 3: «Después» deja lo anterior para mañana y muestra lo nuevo (E2)',async()=>{
+  await limpiarCargas()
+  await cargarPorModelo(v1,'falta agua en el 9B',[{tipo:'observacion',potrero:'9B',agua:'seca',descripcion:'Falta agua'}])
+  const {salida}=await cargarPorModelo(v1,'llovieron 7 mm en La Porteña',[{tipo:'lluvia',campo:'La Porteña',mm:7}])
+  const luego=botonesSalida(salida).find(b=>b.startsWith('waas|luego|'))!
+  const d=await pulsar(v1,luego),td=textoSalida(d)
+  assert(/Queda para después/.test(td)&&/Lluvia de 7 mm/.test(td)&&!/Falta agua/.test(td.split('Sigue')[1]??''),td)
+  const otra=await cargarPorModelo(v1,'llovieron 3 mm en La Porteña',[{tipo:'lluvia',campo:'La Porteña',mm:3}])
+  assert(!/Falta agua/.test(textoSalida(otra.salida)),'Lo pospuesto volvió a frenar: '+textoSalida(otra.salida))
+})
+await test('Ronda 3: tres cargas juntas se guardan con un botón o se ven una por una (E3)',async()=>{
+  await limpiarCargas()
+  const {salida}=await cargarPorModelo(v1,'en el 9B falta agua, en el 8B el eléctrico cortado y el 9B tiene mucho pasto',[
+    {tipo:'observacion',potrero:'9B',agua:'seca',descripcion:'Falta agua'},{tipo:'observacion',potrero:'8B',electrico:'cortado',descripcion:'Eléctrico cortado'},
+    {tipo:'observacion',potrero:'9B',descripcion:'Mucho pasto'}],'Dejé preparadas tres observaciones.\n\n¿Las confirmo?')
+  const t=textoSalida(salida),bs=botonesSalida(salida)
+  assert(/\*3 cargas para guardar\* · La Porteña/.test(t)&&/1\. 💧 Falta agua · 9B/.test(t)&&/2\. ⚡ Eléctrico cortado · 8B/.test(t)&&!/confirmo\?/.test(t),t)
+  assert(bs.length===3&&/^waas\|todas\|si\|/.test(bs[0])&&/^waas\|todas\|ver\|/.test(bs[1])&&/^waas\|todas\|no\|/.test(bs[2]),JSON.stringify(bs))
+  const una=await pulsar(v1,bs[1])
+  assert(/^1 de 3/.test(textoSalida(una))&&botonesSalida(una).length===2,textoSalida(una))
+  const todas=await pulsar(v1,bs[0]),tt=textoSalida(todas)
+  assert(/✅ \*Guardé 3 cargas\*/.test(tt),tt)
+  const otra=await pulsar(v1,bs[0])
+  assert(/cambi/i.test(textoSalida(otra))&&!/Guardé/.test(textoSalida(otra)),'Guardó dos veces: '+textoSalida(otra))
+})
+await test('Ronda 3: «deshacé lo último» no descarta solo; pregunta y descarta recién con el botón (E4)',async()=>{
+  await limpiarCargas()
+  await cargarPorModelo(v1,'llovieron 11 mm en La Porteña',[{tipo:'lluvia',campo:'La Porteña',mm:11}])
+  let ronda=0
+  responderModelo=p=>{
+    if(++ronda===1)return pedirHerramientas({nombre:'ver_pendientes',entrada:{}})
+    if(ronda===2){const ref=JSON.stringify(p.messages).match(/"referencia\\":\\"([^\\"]+)/)?.[1];return pedirHerramientas({nombre:'descartar_propuesta',entrada:{referencia:ref,fuente:'deshacé lo último'}})}
+    return finalizar('✅ Descarté la lluvia.')
+  }
+  const a=await enviarTexto(v1,'deshacé lo último'),t=textoSalida(a)
+  assert(/¿Descarto «Lluvia de 11 mm»\?/.test(t)&&!/Descarté/.test(t),t)
+  assert((await store.propuestas(v1)).some(p=>p.estado==='propuesta'),'Descartó sin preguntar')
+  const si=botonesSalida(a).find(b=>/^waas\|todas\|no\|/.test(b))!
+  const d=await pulsar(v1,si)
+  assert(/Descartada/.test(textoSalida(d))&&!(await store.propuestas(v1)).length,textoSalida(d))
+})
+await test('Ronda 3: un «gracias» se contesta con 👍, sin texto ni modelo; más de 3 opciones salen como lista (C3)',async()=>{
+  const antes=peticiones.length,n=reacciones.length
+  const a=await enviarTexto(v1,'gracias genio')
+  assert(!a.length&&peticiones.length===antes&&reacciones.slice(n).some(r=>r.emoji==='👍'),JSON.stringify(a))
+  responderModelo=()=>finalizar('Hay un potrero 1 en cada campo.\n\n¿Cuál querés ver?\n[[1A|1B|1C|1D]]')
+  const b=await enviarTexto(v1,'mostrame el 1')
+  const i=b.find(x=>x.type==='interactive')?.interactive as {type:string;action:{sections:{rows:{id:string}[]}[]}}|undefined
+  assert(i?.type==='list'&&i.action.sections[0].rows.length===4,JSON.stringify(b))
+})
+await test('Ronda 3: si la cuenta no tiene caravanas, la búsqueda lo dice (D1)',async()=>{
+  const d=await directo(v2,'la vaca 4521 está en el 3B?')
+  const n=(await admin`select count(*)::int n from caravana where empresa_id=${v2.empresa_id} and vigente`)[0].n
+  const r=await d.t.ejecutar('buscar_animal',{identificador:'4521'}) as {estado:string;caravanas_en_la_cuenta?:number}
+  assert(r.estado==='no_encontrado'&&(n===0?r.caravanas_en_la_cuenta===0:r.caravanas_en_la_cuenta===undefined),JSON.stringify(r))
+})
 await test('Una entrega fallida queda para revisión y no repite propuestas al reenviar el mismo webhook',async()=>{
   let llamadas=0
   responderModelo=()=>{llamadas++;return finalizar('Hola, ¿cómo viene el campo?')}
   const wamid='qa-envio-fallido-'+crypto.randomUUID()
   fallarEnvio=true
-  try{await firmado(v1,{type:'text',text:{body:'Hola'}},wamid)}finally{fallarEnvio=false}
+  try{await firmado(v1,{type:'text',text:{body:'cuántas hay en La Porteña?'}},wamid)}finally{fallarEnvio=false}
   const [t]=await admin`select salida_estado from interno.wa_asistente_turno`
   assert(t.salida_estado==='revision')
-  await firmado(v1,{type:'text',text:{body:'Hola'}},wamid)
+  await firmado(v1,{type:'text',text:{body:'cuántas hay en La Porteña?'}},wamid)
   assert(llamadas===1)
 })
 
@@ -642,7 +868,17 @@ await test('Esquema anterior: dueño conserva acceso, invitado sin niveles no he
     for(const n of niveles)await admin`update miembro_empresa set niveles=${n.niveles==null?null:admin.json(n.niveles)} where user_id=${n.user_id} and empresa_id=${n.empresa_id}`
   }
 })
-const mediciones:{caso:string;repeticion:number;ms:number;conversacion:unknown[];llamadas:unknown[]}[]=[]
+type MedicionTurno={productor:string;ms:number;rondas:number;entrada:number;salida:number;rehechas:number;largo:number;markdown:boolean;herramientas:string[];estado:string}
+const mediciones:{caso:string;repeticion:number;ms:number;ok:boolean;objetivo:boolean;error?:string;turnos:MedicionTurno[];conversacion:unknown[];llamadas:unknown[]}[]=[]
+// Métricas por turno (TASK-077): lo que se compara entre corridas.
+const medirTurnos=async():Promise<MedicionTurno[]>=>{
+  const filas=await admin<{texto:string;estado:string;ms:number;pasos:{uso?:{entrada?:number;salida?:number};cierre?:unknown;llamadas?:{herramienta:string}[]}[];respuesta:{mensaje?:{texto?:string}}|null}[]>`
+    select texto,estado,(extract(epoch from updated_at-created_at)*1000)::int as ms,pasos,respuesta from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
+  return filas.map(t=>{const texto=t.respuesta?.mensaje?.texto??'';return {productor:t.texto,estado:t.estado,ms:t.ms,rondas:t.pasos.length,
+    entrada:t.pasos.reduce((a,p)=>a+(p.uso?.entrada??0),0),salida:t.pasos.reduce((a,p)=>a+(p.uso?.salida??0),0),
+    rehechas:t.pasos.filter(p=>p.cierre).length,largo:texto.length,markdown:/\*\*[^*]+\*\*|^#+ /m.test(texto),
+    herramientas:t.pasos.flatMap(p=>(p.llamadas??[]).map(l=>l.herramienta))}})
+}
 async function prepararModelo(){
   await admin`delete from evento where empresa_id=${E1}`
   await admin`delete from animal where empresa_id=${E1} and id<>all(${[A48,A49,A048]}::uuid[])`
@@ -656,26 +892,36 @@ const llamadasDe=async()=>{
   const turnos=await admin<{pasos:{llamadas:unknown[]}[]}[]>`select pasos from interno.wa_asistente_turno where vinculo_id=${v1.id} and actor_id=${U1} and empresa_id=${E1} order by created_at`
   return turnos.flatMap(t=>t.pasos.flatMap(p=>p.llamadas)) as {herramienta:string;entrada:Record<string,unknown>;resultado:Record<string,unknown>}[]
 }
-async function casoReal(nombre:string,repeticion:number,fn:()=>Promise<void>){
+async function casoReal(nombre:string,repeticion:number,fn:()=>Promise<void>,opciones:{objetivo?:boolean}={}){
   const filtro=Deno.env.get('WA_QA_CASO')??''
   if(filtro&&!new RegExp(filtro,'i').test(nombre))return
-  await test(`Claude conectado ${repeticion}: ${nombre}`,async()=>{
+  // Un caso «objetivo» describe lo que todavía queremos lograr: se mide y se informa, pero no frena la corrida.
+  const correr=async()=>{
     await prepararModelo();const inicio=performance.now();realActivo=true
+    let ok=false,error:string|undefined
     try{
       await fn()
-      const filas=await admin<{estado:string;texto:string;respuesta:{mensaje?:{texto?:string}}}[]>`select estado,texto,respuesta from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
+      const filas=await admin<{estado:string}[]>`select estado from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
       assert(filas.length&&filas.every(t=>t.estado==='respondido'),'El recorrido terminó en fallback o con error')
+      ok=true
+    }catch(e){
+      error=String(e)
+      const filas=await admin`select estado,texto,respuesta,pasos from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
+      fallidas.push({caso:nombre,repeticion,objetivo:!!opciones.objetivo,turnos:filas.map(t=>({estado:t.estado,respuesta:t.respuesta,pasos:t.pasos})),modelo:respuestasDiagnostico.slice(-2)})
+      console.error('DIAGNOSTICO',JSON.stringify({caso:nombre,repeticion,objetivo:!!opciones.objetivo,error}))
+      if(!opciones.objetivo)throw e
+    }finally{
+      realActivo=false
+      const filas=await admin<{texto:string;respuesta:{mensaje?:{texto?:string}}|null}[]>`select texto,respuesta from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
       const llamadas=await llamadasDe()
-      mediciones.push({caso:nombre,repeticion,ms:Math.round(performance.now()-inicio),
+      mediciones.push({caso:nombre,repeticion,ms:Math.round(performance.now()-inicio),ok,objetivo:!!opciones.objetivo,error,turnos:await medirTurnos(),
         conversacion:filas.map(t=>({productor:t.texto,troppero:t.respuesta?.mensaje?.texto})),
         llamadas:llamadas.map(l=>({herramienta:l.herramienta,estado:l.resultado.estado}))})
-    }catch(e){
-      const filas=await admin`select estado,texto,respuesta,pasos from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
-      fallidas.push({caso:nombre,repeticion,turnos:filas.map(t=>({estado:t.estado,respuesta:t.respuesta,pasos:t.pasos})),modelo:respuestasDiagnostico.slice(-2)})
-      console.error('DIAGNOSTICO',JSON.stringify({caso:nombre,repeticion,error:String(e)}))
-      throw e
-    }finally{realActivo=false}
-  })
+    }
+    if(opciones.objetivo)console.log(ok?'OBJETIVO CUMPLIDO':'OBJETIVO PENDIENTE',nombre)
+  }
+  if(opciones.objetivo){await limpiarChat();await correr()}
+  else await test(`Claude conectado ${repeticion}: ${nombre}`,correr)
 }
 if(modeloReal){
   for(let repeticion=1;repeticion<=Number(Deno.env.get('WA_QA_REPETICIONES')??1);repeticion++){
@@ -813,12 +1059,50 @@ if(modeloReal){
       await enviarTexto(v1,'Recordá que el herrero trae el portón mañana a la mañana, no tiene nada que ver con los animales')
       assert((await store.propuestas(v1)).some(p=>p.datos.tipo==='nota'&&/herrero|port[oó]n/i.test(String(p.datos.descripcion))))
     })
+    // ── Objetivos tomados de los turnos reales del 24–26/11 (TASK-077). Pasan a casos firmes cuando se cumplen.
+    await casoReal('Objetivo: un saludo solo se contesta rápido y sin herramientas',repeticion,async()=>{
+      const a=await enviarTexto(v1,'Hola, buen día'),[t]=await medirTurnos()
+      assert(/hola|buen|d[ií]a/i.test(textoSalida(a))&&textoSalida(a).length<=200,textoSalida(a))
+      assert(!t.herramientas.length&&t.ms<3000,`Tardó ${t.ms} ms con ${t.herramientas.length} herramientas`)
+    },{objetivo:true})
+    await casoReal('Objetivo: un saludo no recuerda un pendiente viejo',repeticion,async()=>{
+      await enviarTexto(v1,'La caravana 77 apareció muerta en La Porteña')
+      const a=await enviarTexto(v1,'Hola'),t=textoSalida(a)
+      assert(!/77|caravana|vaca|muert|pendiente/i.test(t)&&t.length<=200,t)
+    },{objetivo:true})
+    await casoReal('Objetivo: la consulta del campo no cierra con un pendiente de otro tema',repeticion,async()=>{
+      await enviarTexto(v1,'La caravana 77 apareció muerta en La Porteña')
+      const a=await enviarTexto(v1,'Cómo está el campo ?'),t=textoSalida(a)
+      assert(!/77|caravana/i.test(t),t)
+    },{objetivo:true})
+    await casoReal('Objetivo: el stock se contesta corto y con el formato de WhatsApp',repeticion,async()=>{
+      const a=await enviarTexto(v1,'cuántos animales tengo en el campo'),t=textoSalida(a)
+      assert(/\b3\b|tres/i.test(t),t)
+      assert(!/\*\*/.test(t)&&t.length<=420,t)
+    },{objetivo:true})
+    await casoReal('Objetivo: varias cargas en un mensaje dejan el Guardar a la vista',repeticion,async()=>{
+      const a=await enviarTexto(v1,'En La Porteña: el eléctrico del 9B está cortado, falta agua en el 8B y hay mucho pasto en el 9B')
+      const p=(await store.propuestas(v1)).filter(p=>p.estado==='propuesta')
+      assert(p.length>=2,JSON.stringify(p))
+      const botones=a.filter(x=>(x.interactive as {type?:string}|undefined)?.type==='button')
+      assert(botones.length>0,'Las cargas quedaron en una lista escondida: '+JSON.stringify(a.map(x=>(x.interactive as {type?:string}|undefined)?.type)))
+    },{objetivo:true})
+    await casoReal('Objetivo: «en qué nos quedamos» resume sin inventar cargas nuevas',repeticion,async()=>{
+      await enviarTexto(v1,'Anotá 20 milímetros en La Porteña')
+      const antes=(await store.propuestas(v1)).length
+      const a=await enviarTexto(v1,'en qué nos quedamos?'),t=textoSalida(a)
+      assert(/20/.test(t),t)
+      assert((await store.propuestas(v1)).length===antes,'Creó cargas nuevas al pedir un resumen')
+    },{objetivo:true})
   }
 }
 const informe={fecha:hoyAR(),modelo:'claude-haiku-5-5',sourceSha:Deno.env.get('WA_QA_SOURCE_SHA'),modo:modeloReal?'modelo conectado, ASR y Meta simulados':'integración con modelo simulado',casos,fallas,filtro:Deno.env.get('WA_QA_CASO')??null,mediciones,resultados,fallidas,diagnosticoModelo:respuestasDiagnostico}
 const destino=new URL('../../../../output/wa-asistente/',import.meta.url)
 await Deno.mkdir(destino,{recursive:true})
-await Deno.writeTextFile(new URL(`resultado-${hoyAR()}-${modeloReal?'real':'simulado'}.json`,destino),JSON.stringify(informe,null,2))
+const etiqueta=(Deno.env.get('WA_QA_ETIQUETA')||new Date().toISOString().slice(11,16).replace(':','')).replace(/[^a-z0-9-]/gi,'-')
+const archivo=`resultado-${hoyAR()}-${modeloReal?'real':'simulado'}-${etiqueta}.json`
+await Deno.writeTextFile(new URL(archivo,destino),JSON.stringify({...informe,etiqueta},null,2))
+console.log('RESULTADO output/wa-asistente/'+archivo)
 // FIN_CASOS_ASISTENTE
 Deno.serve=originalServe;globalThis.fetch=originalFetch
 await admin.end();await db.sql.end()

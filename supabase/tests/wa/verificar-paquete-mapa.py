@@ -12,7 +12,7 @@ raw = args.bundle.read_bytes()
 if not raw.startswith(b'ESZIP2.'):
     parser.error('Se requiere el ESZIP sin comprimir; no un ZIP ni el contenedor EZBR.')
 assets = []
-for name in ('Inter.ttf', 'resvg.wasm'):
+for name in ('Archivo-800.ttf', 'Inter-400.ttf', 'Inter-500.ttf', 'Inter-600.ttf', 'BarlowCondensed-700.ttf', 'resvg.wasm'):
     path = root / 'supabase/functions/wa-webhook/mapa-assets' / name
     payload = path.read_bytes()
     entry = ('static:functions/wa-webhook/mapa-assets/' + name).encode()

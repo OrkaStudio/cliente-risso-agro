@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { motion, useMotionValue, useSpring, useVelocity } from 'framer-motion'
 import { Logo } from '@/components/tropero/logo'
 import { cn } from '@/lib/utils'
+import { tileEsri } from '@/features/mapa/satelite'
 import { Mascota, type Animo } from './mascota'
 
 type Gesto = 'normal' | 'habla' | 'vuela' | 'piensa' | 'festeja' | 'guina' | 'duerme'
@@ -127,7 +128,7 @@ function Escena({ gesto, satelite, parpadea, tam }: { gesto: Gesto; satelite: bo
       {satelite && (
         <div aria-hidden className="absolute inset-0 grid grid-cols-2 grid-rows-2 opacity-95">
           {TESELAS.map(([y, x]) => (
-            <img key={`${y}-${x}`} alt="" src={`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/${y}/${x}`} className="size-full object-cover" />
+            <img key={`${y}-${x}`} alt="" src={tileEsri(14, y, x)} className="size-full object-cover" />
           ))}
         </div>
       )}

@@ -2,7 +2,7 @@ import postgres from 'npm:postgres@3.4.5'
 import * as db from '../../../functions/wa-webhook/db.ts'
 import * as store from '../../../functions/wa-webhook/piloto-store.ts'
 import { atenderPiloto } from '../../../functions/wa-webhook/piloto.ts'
-import { tomarTrabajo,terminarTrabajo } from '../../../functions/wa-webhook/cola.ts'
+import { tomarTrabajo,terminarTrabajo,reclamarCaidos } from '../../../functions/wa-webhook/cola.ts'
 import { hoyAR,sumarDias } from '../../../functions/_shared/wa/texto.ts'
 import type { Contexto,Mensaje } from '../../../functions/_shared/wa/tipos.ts'
 
@@ -120,7 +120,7 @@ await test('Comparación usa dos días distintos y hace visibles potreros sin hi
  assert(p.fecha===hoy&&p.anterior_fecha===ayer&&p.agua==='seca'&&p.anterior_agua==='normal')
  assert(rows.some(r=>r.potrero==='8B'&&r.fecha===null));assert((await store.comparar(v2)).every(r=>r.campo==='Campo Ajeno'))
 })
-await test('Cola transaccional: un solo consumidor, orden y pausa ante resultado incierto',async()=>{
+await test('Cola transaccional: un solo consumidor, orden, y un mensaje en revisión no frena a los siguientes',async()=>{
  await admin`update interno.wa_cola set estado='completo'`
  const a=await message(v1,'primero'),b=await message(v1,'segundo')
  const claims=await Promise.all([tomarTrabajo(V1),tomarTrabajo(V1)])
@@ -128,7 +128,15 @@ await test('Cola transaccional: un solo consumidor, orden y pausa ante resultado
  await terminarTrabajo(a,job.token)
  const next=(await tomarTrabajo(V1))!;assert(next.mensajeId===b)
  await terminarTrabajo(b,next.token,true)
- await message(v1,'tercero');assert(await tomarTrabajo(V1)===null)
+ // TASK-077: antes el «tercero» quedaba frenado para siempre detrás del que fue a revisión.
+ const c=await message(v1,'tercero');const tercero=(await tomarTrabajo(V1))!;assert(tercero?.mensajeId===c,'La revisión frenó la cola')
+ // Un proceso que muere: a los 5 minutos pasa a revisión, se reclama una sola vez para avisar y no frena.
+ await admin`update interno.wa_cola set tomado_at=now()-interval '6 minutes' where mensaje_id=${c}`
+ const d=await message(v1,'cuarto');const cuarto=(await tomarTrabajo(V1))!;assert(cuarto?.mensajeId===d,'El caído frenó la cola')
+ assert((await admin`select estado from interno.wa_cola where mensaje_id=${c}`)[0].estado==='revision')
+ const caidos=await reclamarCaidos(V1);assert(caidos.length===1&&caidos[0].mensajeId===c&&caidos[0].tomado&&caidos[0].texto==='tercero',JSON.stringify(caidos))
+ assert((await reclamarCaidos(V1)).length===0,'Se avisó dos veces el mismo caído')
+ await terminarTrabajo(d,cuarto.token)
  const recibido=await message(v1,'recibido antes de medianoche')
  await admin`update wa_mensaje set created_at='2026-10-15 02:59:58+00' where id=${recibido}`
  assert(await db.fechaDeEntrada(v1,recibido)==='2026-10-14')
