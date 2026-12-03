@@ -37,3 +37,19 @@ jobs:
   # necesita credenciales (secrets E2E_EMAIL / E2E_PASSWORD). Se puede sumar como
   # job aparte cuando definamos un proyecto Supabase de test. Por ahora el E2E se
   # corre local con `pnpm test:e2e`.
+
+  seguridad-db:
+    name: Seguridad de datos
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with:
+          version: 3.1.0
+      - name: Probar aislamiento y permisos en Postgres local
+        run: bash scripts/test-seguridad-db.sh
