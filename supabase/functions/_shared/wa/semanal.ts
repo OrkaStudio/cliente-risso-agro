@@ -1,23 +1,28 @@
 import { hoyAR, norm, sumarDias } from './texto.ts'
 
 export type PeriodoSemana = { desde: string; hasta: string; corte: string; vencimientosHasta: string }
-/** Siete días completos anteriores al día del envío. El sábado cubre sábado-viernes. */
+/** Siete días completos anteriores al día del envío. El lunes cubre lunes a domingo de la semana anterior. */
 export function periodoSemana(ahora = new Date()): PeriodoSemana {
   const corte = hoyAR(ahora)
   return { desde: sumarDias(corte, -7), hasta: sumarDias(corte, -1), corte, vencimientosHasta: sumarDias(corte, 6) }
 }
 
-/** Ventana de una hora: empieza a las 09:00 AR, permite reintentos seguros del cron. */
+/** 2026-12-01 → 01/12 */
+const diaMes = (f: string) => { const [, m, d] = f.split('-'); return `${d}/${m}` }
+/** Variables del cuerpo de util_resumen_semanal_v1, en orden: campo, desde, hasta. Meta pide datos de la cuenta para aceptarla como Servicio (03/12). */
+export const variablesSemana = (empresa: string, p: PeriodoSemana): string[] => [empresa, diaMes(p.desde), diaMes(p.hasta)]
+
+/** Ventana de una hora: empieza el lunes a las 09:00 AR (Lau, 03/12: la semana completa, sin molestar temprano), permite reintentos seguros del cron. */
 export function horarioSemanal(ahora = new Date()): boolean {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(ahora)
-  return parts.find(p => p.type === 'weekday')?.value === 'Sat' && parts.find(p => p.type === 'hour')?.value === '09'
+  return parts.find(p => p.type === 'weekday')?.value === 'Mon' && parts.find(p => p.type === 'hour')?.value === '09'
 }
 
 export type ComandoSemanal = 'activar' | 'desactivar' | 'ver' | null
 export function comandoSemanal(texto: string): ComandoSemanal {
   const t = norm(texto).replace(/[¿?¡!.,]/g, '').trim()
   if (/^(activar|activa|activame|quiero recibir|suscribirme al) (el )?resumen semanal$/.test(t)) return 'activar'
-  if (/^(desactivar|desactiva|cancelar|dar de baja|no quiero recibir) (el )?resumen semanal$/.test(t)) return 'desactivar'
+  if (/^(desactivar|desactiva|cancelar|dar de baja|no quiero recibir) (el )?resumen( semanal)?$/.test(t)) return 'desactivar'
   if (/^((ver|mostrame|enviame|mandame|quiero ver|quiero) )?(el |mi )?resumen (semanal|de (la |esta )semana)( del campo)?$/.test(t)) return 'ver'
   return null
 }
@@ -29,6 +34,7 @@ export type SemanaCampo = {
   recorridas: { campo: string; dias: number; observaciones: number; potreros: number }[]
   observaciones: { fecha: string; campo: string; potrero: string; agua: string | null; pasto: string | null; electrico: string | null; conteo: number | null; novedad: string | null }[]
   gastos: { campo: string; categoria: string; cantidad: number; total: number }[]
+  ingresos: { campo: string; categoria: string; cantidad: number; total: number }[]
   hacienda: { campo: string; categoria: string; cabezas: number }[]
   vencimientos: { fecha: string; tipo: string; monto: number; descripcion: string | null; contraparte: string | null; categoria: string | null }[]
   /** Qué secciones ve quien lo recibe (permisos, 13/11). Sin dato, todas (el dueño). Lo que no ve no aparece: un «sin gastos» sería falso. */
@@ -64,7 +70,11 @@ export function lineasSemana(s: SemanaCampo): LineaInforme[] {
   title('Gastos por devengo')
   if (!s.gastos.length) text('Sin gastos registrados en el período según fecha de devengo.')
   for (const f of s.gastos) text(`${f.campo} | ${f.categoria}: ${plata(f.total)} (${f.cantidad} movimiento${f.cantidad===1?'':'s'}).`)
-  text(`Total: ${plata(s.gastos.reduce((t, f) => t + f.total, 0))}. Excluye ingresos y movimientos anulados; no equivale al flujo de caja pagado.`)
+  text(`Total: ${plata(s.gastos.reduce((t, f) => t + f.total, 0))}. Excluye movimientos anulados; no equivale al flujo de caja pagado.`)
+  title('Ingresos por devengo')
+  if (!s.ingresos.length) text('Sin ingresos registrados en el período según fecha de devengo.')
+  for (const f of s.ingresos) text(`${f.campo} | ${f.categoria}: ${plata(f.total)} (${f.cantidad} movimiento${f.cantidad===1?'':'s'}).`)
+  text(`Total: ${plata(s.ingresos.reduce((t, f) => t + f.total, 0))}. Excluye movimientos anulados; no equivale a lo efectivamente cobrado.`)
   }
   if (ve.hacienda) {
   title('Hacienda al corte')
@@ -79,7 +89,7 @@ export function lineasSemana(s: SemanaCampo): LineaInforme[] {
   for (const f of s.vencimientos) text(`${fecha(f.fecha)}${f.fecha < s.periodo.corte ? ' (vencido)' : ''}: ${f.descripcion || f.contraparte || f.categoria || 'Movimiento'} | ${plata(f.monto)} ${f.tipo === 'ingreso' ? 'a cobrar' : 'a pagar'}.`)
   }
   title('Tu resumen semanal')
-  text('Envío los sábados a las 09:00, hora de Argentina, cuando está activado. Para dejar de recibirlo: desactivar resumen semanal. Para pedirlo: resumen semanal.')
+  text('Envío los lunes a las 09:00, hora de Argentina, cuando está activado. Para dejar de recibirlo: desactivar resumen. Para pedirlo: resumen semanal.')
   return lines
 }
 

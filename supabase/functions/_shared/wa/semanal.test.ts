@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
-import { comandoSemanal, ejecutarEnvioSemana, horarioSemanal, lineasSemana, periodoSemana, type EnvioSemanaDeps, type SemanaCampo } from './semanal'
+import { comandoSemanal, ejecutarEnvioSemana, horarioSemanal, lineasSemana, periodoSemana, variablesSemana, type EnvioSemanaDeps, type SemanaCampo } from './semanal'
 import { payloadDocumento } from '../../wa-webhook/meta'
 
 const sample = (): SemanaCampo => ({ empresa:'Orka Pruebas',periodo:periodoSemana(new Date('2026-10-17T12:00:00Z')),
-  lluvia:[],recorridas:[],observaciones:[],gastos:[],hacienda:[],vencimientos:[] })
+  lluvia:[],recorridas:[],observaciones:[],gastos:[],ingresos:[],hacienda:[],vencimientos:[] })
 const deps = (): EnvioSemanaDeps => ({ reclamar:vi.fn(async()=>true),preparar:vi.fn(async()=>{}),listoParaEnviar:vi.fn(async()=>true),
   marcarEnviando:vi.fn(async()=>true),enviar:vi.fn(async()=>'wamid.real'),guardarEnviado:vi.fn(async()=>{}),fallo:vi.fn(async()=>{}) })
 
@@ -17,16 +17,19 @@ describe('semana y horario de Argentina',()=>{
   it('cruza mes y año sin perder siete días',()=>{
     expect(periodoSemana(new Date('2027-01-02T12:00:00Z')).desde).toBe('2026-12-26')
   })
-  it('sábado 08:59 aún no envía',()=>expect(horarioSemanal(new Date('2026-10-17T11:59:59Z'))).toBe(false))
-  it('sábado 09:00 comienza el envío',()=>expect(horarioSemanal(new Date('2026-10-17T12:00:00Z'))).toBe(true))
-  it('sábado 09:50 permite reintento de preparación',()=>expect(horarioSemanal(new Date('2026-10-17T12:50:00Z'))).toBe(true))
-  it('sábado 10:00 y otros días no envía',()=>{
-    expect(horarioSemanal(new Date('2026-10-17T13:00:00Z'))).toBe(false)
-    expect(horarioSemanal(new Date('2026-10-16T12:00:00Z'))).toBe(false)
+  it('lunes 08:59 aún no envía',()=>expect(horarioSemanal(new Date('2026-10-19T11:59:59Z'))).toBe(false))
+  it('lunes 09:00 comienza el envío',()=>expect(horarioSemanal(new Date('2026-10-19T12:00:00Z'))).toBe(true))
+  it('lunes 09:50 permite reintento de preparación',()=>expect(horarioSemanal(new Date('2026-10-19T12:50:00Z'))).toBe(true))
+  it('lunes 10:00 y otros días no envía',()=>{
+    expect(horarioSemanal(new Date('2026-10-19T13:00:00Z'))).toBe(false)
+    expect(horarioSemanal(new Date('2026-10-17T12:00:00Z'))).toBe(false)
+  })
+  it('el lunes cubre de lunes a domingo de la semana anterior',()=>{
+    expect(periodoSemana(new Date('2026-10-19T12:00:00Z'))).toEqual({desde:'2026-10-12',hasta:'2026-10-18',corte:'2026-10-19',vencimientosHasta:'2026-10-25'})
   })
 })
 describe('comandos explícitos del resumen',()=>{
-  for (const [text,expected] of [['Activame el resumen semanal','activar'],['quiero recibir resumen semanal','activar'],
+  for (const [text,expected] of [['Activame el resumen semanal','activar'],['desactivar resumen','desactivar'],['Desactivar resumen.','desactivar'],['quiero recibir resumen semanal','activar'],
     ['desactivar resumen semanal','desactivar'],['no quiero recibir el resumen semanal','desactivar'],
     ['resumen semanal','ver'],['Mandame mi resumen semanal','ver'],['Mostrame el resumen de esta semana','ver'],['Quiero el resumen semanal del campo','ver']] as const)
     it(text,()=>expect(comandoSemanal(text)).toBe(expected))
@@ -62,6 +65,13 @@ describe('contenido factual del documento',()=>{
     expect(t).toContain('$1.200,50')
     expect(t).toContain('no equivale al flujo de caja')
   })
+  it('ingresos aparecen aparte de los gastos, con su total',()=>{
+    const s=sample();s.gastos=[{campo:'Don Gilberto',categoria:'Combustible',cantidad:1,total:1000}];s.ingresos=[{campo:'Don Gilberto',categoria:'Venta de hacienda',cantidad:2,total:2500000}]
+    const t=lineasSemana(s).map(l=>l.texto).join('\n')
+    expect(lineasSemana(s).filter(l=>l.tipo==='titulo').map(l=>l.texto)).toContain('Ingresos por devengo')
+    expect(t).toContain('Venta de hacienda: $2.500.000,00 (2 movimientos)')
+    expect(t).not.toContain('Excluye ingresos')
+  })
   it('hacienda es un estado al corte, no un movimiento neto semanal',()=>{
     const s=sample();s.hacienda=[{campo:'Sin potrero asignado',categoria:'vaca',cabezas:2}]
     expect(lineasSemana(s).map(l=>l.texto).join('\n')).toContain('No representa altas, bajas')
@@ -86,6 +96,12 @@ describe('documento de Meta',()=>{
     const p=payloadDocumento('549000','media-id','resumen.pdf','','tropero_resumen_semanal')
     expect(p.type).toBe('template')
     expect(p.template).toEqual({name:'tropero_resumen_semanal',language:{code:'es_AR'},components:[{type:'header',parameters:[{type:'document',document:{id:'media-id',filename:'resumen.pdf'}}]}]})
+  })
+  it('util_resumen_semanal_v1 lleva campo y fechas en el cuerpo, sin saltos de línea',()=>{
+    const vars=variablesSemana('La  Porteña\n',periodoSemana(new Date('2026-12-08T12:00:00Z')))
+    expect(vars).toEqual(['La  Porteña\n','01/12','07/12'])
+    const p=payloadDocumento('549000','media-id','resumen.pdf','','util_resumen_semanal_v1',vars)
+    expect((p.template as {components:unknown[]}).components[1]).toEqual({type:'body',parameters:[{type:'text',text:'La Porteña'},{type:'text',text:'01/12'},{type:'text',text:'07/12'}]})
   })
 })
 describe('envío sin duplicar',()=>{

@@ -1,6 +1,6 @@
 # Resumen semanal de Tropero
 
-Sábados 09:00 Argentina. Informa los siete días completos anteriores (sábado a viernes): lluvia manual medida, recorridas/observaciones, novedades, gastos por devengo, hacienda al generar el informe y vencimientos pendientes hasta el viernes siguiente, incluyendo vencidos. Se incluyen registros de la app y WhatsApp visibles bajo RLS del usuario vinculado. No supone visitas físicas ni incidentes abiertos; ausencia de datos no equivale a ausencia de actividad.
+Lunes 09:00 Argentina (Lau, 03/12/2026: la semana completa, sin molestar temprano). Informa los siete días completos anteriores (lunes a domingo): lluvia manual medida, recorridas/observaciones, novedades, gastos e ingresos por devengo, hacienda al generar el informe y vencimientos pendientes hasta el domingo siguiente, incluyendo vencidos. Se incluyen registros de la app y WhatsApp visibles bajo RLS del usuario vinculado. No supone visitas físicas ni incidentes abiertos; ausencia de datos no equivale a ausencia de actividad.
 
 Comandos explícitos, también después de transcribir audio: `resumen semanal`, `activar resumen semanal`, `desactivar resumen semanal`. Conservan la carga pendiente. Pedir un PDF es una lectura: no cambia datos de campo.
 
@@ -15,8 +15,8 @@ Orden de activación:
 1. Aplicar la migración aprobada y comprobar tablas/permisos.
 2. Publicar `wa-resumen-semanal` y el webhook con verificación JWT desactivada, manteniendo sus verificaciones propias: token dedicado para cron y HMAC de Meta para webhook. Publicar desde el bundle previo preservando cambios ajenos.
 3. Crear un token aleatorio dedicado como secret `WA_WEEKLY_JOB_TOKEN` y guardarlo también en Vault con nombre `wa_weekly_job_token`. No reutilizar ni imprimir claves de servicio.
-4. Registrar `WA_BUSINESS_ACCOUNT_ID` y el nombre `WA_WEEKLY_TEMPLATE_NAME=tropero_resumen_semanal`; enviar a Meta `template.json` con un handle válido del PDF sintético, obtenido mediante su Resumable Upload API. Esperar aprobación de DOCUMENT/es_AR. La función automática comprueba aprobación antes de preparar/enviar. Nunca sustituye la plantilla por un documento de servicio fuera de la ventana de conversación.
-5. Activar `WA_WEEKLY_ENABLED=true` y aplicar `cron.sql`: sábado 12:00 UTC (09:00 AR), con reintentos de preparación cada 10 minutos hasta 09:50. No se reenvían automáticamente resultados inciertos.
+4. Registrar `WA_BUSINESS_ACCOUNT_ID` y el nombre `WA_WEEKLY_TEMPLATE_NAME=util_resumen_semanal_v1`; enviar a Meta `template.json` con un handle válido del PDF sintético, obtenido mediante su Resumable Upload API. Esperar aprobación de DOCUMENT/es_AR. La función automática comprueba aprobación antes de preparar/enviar. Nunca sustituye la plantilla por un documento de servicio fuera de la ventana de conversación.
+5. Activar `WA_WEEKLY_ENABLED=true` y aplicar `cron.sql`: lunes 12:00 UTC (09:00 AR), con reintentos de preparación cada 10 minutos hasta 09:50. No se reenvían automáticamente resultados inciertos.
 6. Sólo Fran en Orka Pruebas: activar desde su chat y probar un PDF solicitado. Antes de agregar otros destinatarios, cada uno debe activar su suscripción.
 
 Las respuestas enviadas constan en `wa_mensaje` y reciben estados delivered/read/failed del webhook existente. `enviado` en la tabla interna significa aceptado por Meta, no leído. Si la red falla durante envío, se marca `incierto` y requiere revisión antes de repetir. Una falla de PDF/media se reintenta hasta tres veces; cada semana/vínculo tiene una clave única. Reintentar la preparación no duplica documentos entregados.

@@ -134,15 +134,17 @@ export async function subirDocumento(bytes: Uint8Array, filename: string, mime =
   return json.id
 }
 
-export function payloadDocumento(to: string, mediaId: string, filename: string, caption: string, template?: string): Record<string, unknown> {
+/** `cuerpo`: valores de las variables del cuerpo de la plantilla, en orden (sin saltos de línea: Meta los rechaza). */
+export function payloadDocumento(to: string, mediaId: string, filename: string, caption: string, template?: string, cuerpo: string[] = []): Record<string, unknown> {
   const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to }
   if (template) return { ...base, type: 'template', template: { name: template, language: { code: 'es_AR' },
-    components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mediaId, filename } }] }] } }
+    components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mediaId, filename } }] },
+      ...(cuerpo.length ? [{ type: 'body', parameters: cuerpo.map(text => ({ type: 'text', text: text.replace(/\s+/g, ' ').trim() })) }] : [])] } }
   return { ...base, type: 'document', document: { id: mediaId, filename, caption } }
 }
 
-export async function enviarDocumento(to: string, mediaId: string, filename: string, caption: string, template?: string) {
-  const cuerpo = payloadDocumento(to, mediaId, filename, caption, template)
+export async function enviarDocumento(to: string, mediaId: string, filename: string, caption: string, template?: string, variables: string[] = []) {
+  const cuerpo = payloadDocumento(to, mediaId, filename, caption, template, variables)
   const json = await graph(`${phoneId()}/messages`, cuerpo)
   const wamid = (json.messages as { id: string }[] | undefined)?.[0]?.id
   if (!wamid) throw new Error('Meta no devolvió ID del documento')

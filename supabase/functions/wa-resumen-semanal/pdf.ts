@@ -51,6 +51,6 @@ export async function pdfSemana(datos: SemanaCampo): Promise<Uint8Array> {
   for (const line of lineasSemana(datos)) draw(line.texto, line.tipo === 'titulo')
   pdf.setTitle(`Troppero - Resumen semanal - ${datos.periodo.hasta}`)
   pdf.setAuthor('Troppero')
-  pdf.setSubject('Registros del campo: lluvia, recorridas, novedades, gastos, hacienda y vencimientos')
+  pdf.setSubject('Registros del campo: lluvia, recorridas, novedades, gastos, ingresos, hacienda y vencimientos')
   return await pdf.save()
 }
