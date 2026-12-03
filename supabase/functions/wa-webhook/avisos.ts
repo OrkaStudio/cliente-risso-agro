@@ -15,7 +15,7 @@ type Destino = { vinculoId: string; telefono: string; userId: string; empresaId:
 const VENTANA_MS = 24 * 3600_000
 
 /** Escribió al bot en las últimas 24 h: se le puede mandar un texto libre. */
-async function enVentana(telefono: string): Promise<boolean> {
+export async function enVentana(telefono: string): Promise<boolean> {
   const [r] = await sql<{ ok: boolean }[]>`select exists(select 1 from wa_mensaje where telefono=${telefono} and direccion='entrante'
     and created_at>now()-${VENTANA_MS / 1000}::int * interval '1 second') as ok`
   return !!r?.ok
@@ -94,6 +94,11 @@ export function importaAlDueno(d: CargaHecha): '🔴' | '🟡' | null {
   if (d.tipo !== 'observacion') return null
   const g = gravedad({ agua: d.agua ?? null, electrico: d.electrico ?? null, novedad: d.descripcion ?? null }).circulo
   return g === '🔴' || g === '🟡' ? g : null
+}
+
+/** «14:20», en la hora de Argentina. */
+export function horaAR(d = new Date()): string {
+  return cuandoAR(d).split(' a las ')[1]
 }
 
 /** «04/12 a las 14:20», en la hora de Argentina. */

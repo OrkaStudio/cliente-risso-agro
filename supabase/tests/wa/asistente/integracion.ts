@@ -874,11 +874,19 @@ await test('03/12: si el modelo no responde (sin crédito), el productor recibe 
   try{
     const a=await enviarTexto(v1,'cuántas vacas hay en el 9B?')
     const alerta=a.filter(x=>x.to==='5491100000099')
-    assert(alerta.length===1&&/credit balance is too low/.test(textoSalida(alerta))&&!/cuántas vacas/.test(textoSalida(alerta)),JSON.stringify(a))
+    assert(alerta.length===1&&/^\*Bot sin responder\*\n\nEl bot no responde desde las \*\d\d:\d\d\*\.\n\n⚠️ Sin crédito en la API/.test(textoSalida(alerta))&&/¿Lo revisás en Supabase\?$/.test(textoSalida(alerta))&&!/cuántas vacas/.test(textoSalida(alerta)),JSON.stringify(a))
     assert(a.some(x=>x.to===v1.telefono&&/No pude terminar/.test(textoSalida([x]))),'Sin disculpa al productor')
     const b=await enviarTexto(v1,'y en el 8B?')
     assert(!b.some(x=>x.to==='5491100000099'),'Avisó dos veces la misma falla')
-  }finally{errorModelo=null;Deno.env.delete('WA_ALERTA_TELEFONOS')}
+    // Con la plantilla configurada y el número fuera de las 24 h, sale la plantilla con la hora y el motivo.
+    ;(await import('../../../functions/wa-webhook/alertas.ts')).olvidarAvisos()
+    Deno.env.set('WA_PLANTILLA_ALERTA_EQUIPO','util_alerta_equipo_v1')
+    const c=await enviarTexto(v1,'y en el 7B?')
+    const pl=c.find(x=>x.to==='5491100000099') as {type:string;template:{name:string;components:{parameters:{text:string}[]}[]}}|undefined
+    assert(pl?.type==='template'&&pl.template.name==='util_alerta_equipo_v1',JSON.stringify(c))
+    const vars=pl!.template.components[0].parameters.map(x=>x.text)
+    assert(vars.length===2&&/^\d\d:\d\d$/.test(vars[0])&&/^Sin crédito en la API/.test(vars[1]),JSON.stringify(vars))
+  }finally{errorModelo=null;Deno.env.delete('WA_ALERTA_TELEFONOS');Deno.env.delete('WA_PLANTILLA_ALERTA_EQUIPO')}
 })
 await test('03/12: quien sólo avisa recibe el croquis para ubicarse, sin hacienda ni avisos de otros',async()=>{
   await limpiarCargas()
