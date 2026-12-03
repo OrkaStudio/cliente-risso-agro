@@ -979,9 +979,11 @@ await test('Tanda 1 (avisos): lo urgente que guarda el encargado le llega al due
   const alDueno=g.filter(x=>x.to===v1.telefono)
   assert(alDueno.length===1,'No le llegó al dueño: '+JSON.stringify(g.map(x=>x.to)))
   const t=textoSalida(alDueno)
-  assert(/\*Encargado avisó:\*/.test(t)&&/🔴 Vaca caída · 9B de La Porteña/.test(t),t)
+  assert(/^\*Novedad cargada\*\n\nHola 👋 Encargado anotó:\n\n\*🔴 Vaca caída\*\n📍 9B de La Porteña\n🕒 \d\d\/\d\d a las \d\d:\d\d\n\n¿Querés verlo en el mapa\?$/.test(t),t)
+  assert(!/en la app/.test(t),'Volvió a mandar a la app: '+t)
+  assert(botonesSalida(alDueno).includes('waok|aviso'),JSON.stringify(botonesSalida(alDueno)))
   assert(botonesSalida(alDueno).some(b=>b.startsWith(`wamapa|${C1}|${P9}`)),JSON.stringify(botonesSalida(alDueno)))
-  assert(!g.some(x=>x.to===v3.telefono&&/avisó/.test(textoSalida([x]))),'Se avisó a sí mismo')
+  assert(!g.some(x=>x.to===v3.telefono&&/anotó:/.test(textoSalida([x]))),'Se avisó a sí mismo')
   // Un dato (⚪) no molesta al dueño.
   await limpiarCargas()
   const r2=await cargarPorModelo(v3,'el 9B tiene buen pasto',[{tipo:'observacion',potrero:'9B',descripcion:'Buen pasto'}])
@@ -997,9 +999,28 @@ await test('Tanda 1 (avisos): lo urgente que guarda el encargado le llega al due
   assert(cola.n===1,'No quedó en cola: '+cola.n)
   responderModelo=()=>finalizar('Hola.')
   const h=await enviarTexto(v1,'buen día')
-  assert(/Encargado avisó:\*\n> 🟡 Eléctrico cortado · 9B de La Porteña/.test(textoSalida(h.filter(x=>x.to===v1.telefono))),textoSalida(h))
+  assert(/Encargado anotó:\n\n\*🟡 Eléctrico cortado\*\n📍 9B de La Porteña\n🕒 /.test(textoSalida(h.filter(x=>x.to===v1.telefono))),textoSalida(h))
   const [cola2]=await admin`select count(*)::int n from wa_mensaje where telefono=${v1.telefono} and estado='en_cola'`
   assert(cola2.n===0,'Quedó en cola después de entregarlo')
+  // «Ya lo sé» sólo acusa recibo.
+  const ok=await pulsar(v1,'waok|aviso')
+  assert(textoSalida(ok)==='👍',textoSalida(ok))
+  // Con la plantilla aprobada configurada, fuera de la ventana sale la plantilla en vez de quedar en cola.
+  Deno.env.set('WA_PLANTILLA_AVISO_CARGA','util_aviso_carga_v1')
+  try{
+    await limpiarCargas()
+    await admin`update wa_mensaje set created_at=now()-interval '2 days' where telefono=${v1.telefono} and direccion='entrante'`
+    const r4=await cargarPorModelo(v3,'en el 9B hay una vaca caída',[{tipo:'observacion',potrero:'9B',descripcion:'Vaca caída'}])
+    const g4=await pulsar(v3,botonesSalida(r4.salida).find(b=>b.startsWith('waas|si|'))!)
+    const pl=g4.find(x=>x.to===v1.telefono&&x.type==='template') as {template:{name:string;components:{type:string;parameters:{text?:string;payload?:string}[]}[]}}|undefined
+    assert(pl&&pl.template.name==='util_aviso_carga_v1','No salió la plantilla: '+JSON.stringify(g4.filter(x=>x.to===v1.telefono)))
+    const vars=pl.template.components.find(c=>c.type==='body')!.parameters.map(x=>x.text)
+    assert(vars.length===4&&vars[0]==='Encargado'&&vars[1]==='🔴 Vaca caída'&&vars[2]==='9B de La Porteña'&&/^\d\d\/\d\d a las \d\d:\d\d$/.test(vars[3]!),JSON.stringify(vars))
+    const pays=pl.template.components.filter(c=>c.type==='button').map(c=>c.parameters[0].payload)
+    assert(pays[0]===`wamapa|${C1}|${P9}`&&pays[1]==='waok|aviso',JSON.stringify(pays))
+    const [cola3]=await admin`select count(*)::int n from wa_mensaje where telefono=${v1.telefono} and estado='en_cola'`
+    assert(cola3.n===0,'Quedó en cola habiendo plantilla')
+  }finally{Deno.env.delete('WA_PLANTILLA_AVISO_CARGA')}
 })
 await test('Una entrega fallida queda para revisión y no repite propuestas al reenviar el mismo webhook',async()=>{
   let llamadas=0

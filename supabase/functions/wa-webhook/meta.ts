@@ -95,6 +95,32 @@ export async function enviar(to: string, m: Mensaje): Promise<{ wamid: string; c
   return { wamid, cuerpo }
 }
 
+/**
+ * Plantilla aprobada por Meta (para escribir fuera de las 24 h). Las variables del cuerpo no admiten saltos de línea,
+ * tabulaciones ni más de 4 espacios seguidos; cada botón rápido lleva su payload en el envío (el texto es fijo).
+ */
+export function payloadPlantilla(to: string, nombre: string, variables: string[], botones: string[] = [], idioma = 'es_AR'): Record<string, unknown> {
+  const limpia = (s: string) => s.replace(/[\n\t]+/g, ' ').replace(/ {4,}/g, ' ').trim() || '-'
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'template',
+    template: {
+      name: nombre, language: { code: idioma },
+      components: [
+        ...(variables.length ? [{ type: 'body', parameters: variables.map((t) => ({ type: 'text', text: limpia(t) })) }] : []),
+        ...botones.map((p, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: p }] })),
+      ],
+    },
+  }
+}
+
+export async function enviarPlantilla(to: string, nombre: string, variables: string[], botones: string[] = []): Promise<{ wamid: string; cuerpo: Record<string, unknown> }> {
+  const cuerpo = payloadPlantilla(to, nombre, variables, botones)
+  const r = await graph(`${phoneId()}/messages`, cuerpo)
+  const wamid = (r.messages as { id: string }[] | undefined)?.[0]?.id
+  if (!wamid) throw new Error(`Meta no devolvió id: ${JSON.stringify(r)}`)
+  return { wamid, cuerpo }
+}
+
 export function payloadImagen(to: string, mediaId: string, caption: string): Record<string, unknown> {
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image', image: { id: mediaId, caption: [...caption].slice(0, 1024).join('') } }
 }

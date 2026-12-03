@@ -37,7 +37,7 @@ export type EntradaAsistente={
   context?:{id?:string}
 }
 const boton=(m:EntradaAsistente)=>m.interactive?.button_reply?.id??m.interactive?.list_reply?.id??m.button?.payload
-export const botonAsistente=(m:EntradaAsistente)=>/^(?:waas|wamapa|waop|wapend|waub)\|/.test(boton(m)??'')
+export const botonAsistente=(m:EntradaAsistente)=>/^(?:waas|wamapa|waop|wapend|waub|waok)\|/.test(boton(m)??'')
 const idValido=(s:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
 
 type RespuestaGuardada={mensaje:Mensaje;mapas?:{campoId:string;potreroId?:string}[];archivos?:string[];secciones:Seccion[]}
@@ -359,6 +359,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   // Los avisos que quedaron en cola mientras no escribía (fuera de las 24 h de WhatsApp), antes de responder.
   await avisos.entregarPendientes(v).catch(e=>console.error('avisos en cola',e instanceof Error?e.message:e))
   if(boton(m)?.startsWith('wamapa|')){await verMapa(v,ctx,boton(m)!,mensajeId,io);return}
+  // Aviso al dueño (util_aviso_carga_v1): «Ya lo sé» sólo acusa recibo.
+  if(boton(m)==='waok|aviso'){await io.responder({texto:'👍'});return}
   // Ubicar el potrero (Lau, ronda 5, E2): eligió el campo → el croquis y sus potreros para tocar.
   if(boton(m)?.startsWith('waub|')){await ayudarAUbicar(v,ctx,boton(m)!.split('|')[1],mensajeId,io);return}
   // Pendientes (TASK-077): se ofrecen una vez por día con contexto; «Sí» los muestra para guardar, «Mañana» los deja quietos.

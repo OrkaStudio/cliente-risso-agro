@@ -21,17 +21,28 @@ async function enVentana(telefono: string): Promise<boolean> {
   return !!r?.ok
 }
 
+/** La plantilla aprobada de cada aviso: el nombre en `WA_PLANTILLA_<TIPO>` (p. ej. WA_PLANTILLA_AVISO_CARGA=util_aviso_carga_v1). */
+export type Plantilla = { variables: string[]; botones: string[] }
+const plantillaDe = (tipo: TipoAviso) => Deno.env.get(`WA_PLANTILLA_${tipo.toUpperCase()}`)?.trim() || null
+
 /**
- * La puerta: dentro de la ventana, ya; si no, la plantilla aprobada (tanda 5: `WA_PLANTILLA_<TIPO>`, todavía sin usar);
- * si no hay, en cola. Devuelve cómo salió, para las pruebas y los logs.
+ * La puerta: dentro de la ventana, ya, como texto libre; si no, la plantilla aprobada, si está configurada; si no,
+ * en cola. Devuelve cómo salió, para las pruebas y los logs.
  */
-export async function enviarAviso(d: Destino, tipo: TipoAviso, m: Mensaje): Promise<'enviado' | 'en_cola'> {
+export async function enviarAviso(d: Destino, tipo: TipoAviso, m: Mensaje, plantilla?: Plantilla): Promise<'enviado' | 'plantilla' | 'en_cola'> {
+  const vinculo = { id: d.vinculoId, empresa_id: d.empresaId } as Vinculo
   if (await enVentana(d.telefono)) {
     for (const parte of meta.prepararMensajes(m)) {
       const r = await meta.enviar(d.telefono, parte)
-      await db.guardarSaliente({ wamid: r.wamid, telefono: d.telefono, vinculo: { id: d.vinculoId, empresa_id: d.empresaId } as Vinculo, cuerpo: r.cuerpo })
+      await db.guardarSaliente({ wamid: r.wamid, telefono: d.telefono, vinculo, cuerpo: r.cuerpo })
     }
     return 'enviado'
+  }
+  const nombre = plantillaDe(tipo)
+  if (nombre && plantilla) {
+    const r = await meta.enviarPlantilla(d.telefono, nombre, plantilla.variables, plantilla.botones)
+    await db.guardarSaliente({ wamid: r.wamid, telefono: d.telefono, vinculo, cuerpo: r.cuerpo })
+    return 'plantilla'
   }
   await sql`insert into wa_mensaje (wamid, direccion, telefono, vinculo_id, empresa_id, tipo, cuerpo, estado, estado_at)
     values (${'cola:' + crypto.randomUUID()}, 'saliente', ${d.telefono}, ${d.vinculoId}, ${d.empresaId}, ${tipo},
@@ -85,29 +96,48 @@ export function importaAlDueno(d: CargaHecha): '🔴' | '🟡' | null {
   return g === '🔴' || g === '🟡' ? g : null
 }
 
+/** «04/12 a las 14:20», en la hora de Argentina. */
+export function cuandoAR(d = new Date()): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d).map((x) => [x.type, x.value]))
+  const dos = (x: string) => x.padStart(2, '0')
+  return `${dos(p.day)}/${dos(p.month)} a las ${p.hour === '24' ? '00' : dos(p.hour)}:${dos(p.minute)}`
+}
+
 /**
- * Lau, 03/12: cuando otra persona carga algo urgente, el dueño se entera. «Fran avisó: vaca caída en el 9B de
- * La Porteña» con el croquis a un toque. Quien carga siendo dueño no se avisa a sí mismo ni a los otros dueños
- * (cada uno ve lo suyo en la app); sólo avisa lo que carga el equipo.
+ * Lau, 03/12: cuando otra persona carga algo urgente, el dueño se entera, y sigue por WhatsApp (sin mandarlo a la app).
+ * Mismo formato que la plantilla util_aviso_carga_v1 (header «Novedad cargada»; cuerpo con {{1}} quién, {{2}} qué con
+ * su círculo, {{3}} dónde, {{4}} cuándo; botones «Ver mapa» y «Ya lo sé»). Quien carga siendo dueño no avisa.
  */
-export async function avisarAlDueno(v: Vinculo, cargas: { que: string; donde: string; datos: CargaHecha }[]): Promise<void> {
+export async function avisarAlDueno(v: Vinculo, cargas: { que: string; donde: string; datos: CargaHecha }[], ahora = new Date()): Promise<void> {
   // Le escribe a un dueño real: se prende por cuenta (WA_AVISOS_EMPRESAS), como el asistente. Apagado si no está.
   if (!empresaEnPiloto(Deno.env.get('WA_AVISOS_EMPRESAS'), v.empresa_id)) return
   const importantes = cargas.map((c) => ({ ...c, g: importaAlDueno(c.datos) })).filter((c) => c.g)
+    .sort((a, b) => (a.g === b.g ? 0 : a.g === '🔴' ? -1 : 1))
   if (!importantes.length) return
   const [yo] = await sql<{ rol: string }[]>`select rol from miembro_empresa where user_id=${v.user_id} and empresa_id=${v.empresa_id}`
   if (!yo || yo.rol === 'dueno') return
   const destinos = await duenos(v.empresa_id, v.user_id)
   if (!destinos.length) return
   const quien = await nombreDe(v)
-  const lineas = importantes.map((c) => `${c.g} ${c.que}${c.donde ? ` · ${c.donde}` : ''}`)
-  const primero = importantes.find((c) => c.datos.campoId && c.datos.potreroId)
+  const cuando = cuandoAR(ahora)
+  const [primero] = importantes
+  const conMapa = importantes.find((c) => c.datos.campoId && c.datos.potreroId) ?? importantes.find((c) => c.datos.campoId)
+  const mapa = conMapa ? `wamapa|${conMapa.datos.campoId}${conMapa.datos.potreroId ? `|${conMapa.datos.potreroId}` : ''}` : 'wamapa|'
+  const ya = 'waok|aviso'
+  const bloque = (c: typeof primero) => `*${c.g} ${c.que}*${c.donde ? `\n📍 ${c.donde}` : ''}`
   const m: Mensaje = {
-    texto: `*${quien} avisó:*\n${lineas.map((l) => `> ${l}`).join('\n')}\n\nLo ves en la app, en *Campos*.`,
-    ...(primero ? { botones: [{ id: `wamapa|${primero.datos.campoId}|${primero.datos.potreroId}`, titulo: 'Ver mapa' }] } : {}),
+    texto: `*Novedad cargada*\n\nHola 👋 ${quien} anotó:\n\n${importantes.map(bloque).join('\n\n')}\n🕒 ${cuando}\n\n${conMapa ? '¿Querés verlo en el mapa?' : ''}`.trim(),
+    botones: [...(conMapa ? [{ id: mapa, titulo: 'Ver mapa' }] : []), { id: ya, titulo: 'Ya lo sé' }],
+  }
+  // En la plantilla todo va en una línea por variable: la más grave y cuántas más.
+  const mas = importantes.length - 1
+  const plantilla: Plantilla = {
+    variables: [quien, `${primero.g} ${primero.que}${mas ? ` y ${mas} ${mas === 1 ? 'aviso' : 'avisos'} más` : ''}`, primero.donde || 'sin potrero', cuando],
+    botones: [mapa, ya],
   }
   for (const d of destinos) {
-    try { console.log('wa-aviso', JSON.stringify({ tipo: 'aviso_carga', destino: d.vinculoId, como: await enviarAviso(d, 'aviso_carga', m) })) }
+    try { console.log('wa-aviso', JSON.stringify({ tipo: 'aviso_carga', destino: d.vinculoId, como: await enviarAviso(d, 'aviso_carga', m, plantilla) })) }
     catch (e) { console.error('aviso al dueño', d.vinculoId, e instanceof Error ? e.message : e) }
   }
 }
