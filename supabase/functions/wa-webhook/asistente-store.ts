@@ -236,7 +236,7 @@ export async function descartarPropuesta(v: Vinculo,id: string,revision: string)
 
 /** Sólo lo invoca un botón firmado del vínculo, nunca una herramienta del modelo. */
 export async function confirmarPropuesta(v: Vinculo,id: string,revision: string,
-  ejecutar:(tx:Tx,p:PropuestaAsistente)=>Promise<{tabla:string;id:string;detalle:string}>,
+  ejecutar:(tx:Tx,p:PropuestaAsistente)=>Promise<{tabla:string;id:string;detalle:string;reversas?:unknown[]}>,
 ):Promise<{estado:string;detalle?:string;tabla?:string}> {
   return conAlcance(v,async(tx,niveles)=>{
     const [p]=await tx<PropuestaAsistente[]>`select * from interno.wa_asistente_propuesta where id=${id}
@@ -265,4 +265,51 @@ export async function resultadoPropuesta(v:Vinculo,id:string,revision:string) {
 export async function evidenciaPorId(v:Vinculo,id:string):Promise<EvidenciaAsistente|undefined> {
   return conAlcance(v,async tx=>(await tx<EvidenciaAsistente[]>`select id,mensaje_id,media_id,nombre,mime,tamano,ruta,texto,datos,estado
     from interno.wa_asistente_evidencia where id=${id} and vinculo_id=${v.id} and actor_id=${v.user_id} and empresa_id=${v.empresa_id}`)[0])
+}
+/**
+ * Deshacer lo que guardó la persona (plan del 03/12): sólo lo suyo, confirmado en las últimas 24 h y no deshecho antes.
+ * Aplica las reversas guardadas al confirmar, en orden inverso, con sus permisos. La propuesta queda confirmada,
+ * con `resultado.deshecha_at` (la regla de estados de la tabla no cambia).
+ */
+export async function deshacerPropuesta(v:Vinculo,id:string,
+  aplicar:(tx:Tx,reversas:{tipo:string;[k:string]:unknown}[])=>Promise<void>):Promise<{estado:'deshecha'|'ya_deshecha'|'sin_reversa'|'vencida'|'no_disponible';resumen?:string}> {
+  return conAlcance(v,async(tx,niveles)=>{
+    const [p]=await tx<(PropuestaAsistente&{updated_at:string})[]>`select * from interno.wa_asistente_propuesta where id=${id}
+      and vinculo_id=${v.id} and actor_id=${v.user_id} and empresa_id=${v.empresa_id} for update`
+    if (!p||p.estado!=='confirmada'||!cargaSeccion(niveles,p.seccion)) return {estado:'no_disponible'}
+    const r=(p.resultado??{}) as {reversas?:{tipo:string}[];deshecha_at?:string}
+    if (r.deshecha_at) return {estado:'ya_deshecha',resumen:p.resumen}
+    if (Date.now()-Date.parse(p.updated_at)>24*3600_000) return {estado:'vencida',resumen:p.resumen}
+    if (!r.reversas?.length) return {estado:'sin_reversa',resumen:p.resumen}
+    await tx`select set_config('TimeZone','America/Argentina/Buenos_Aires',true)`
+    await datosComoPersona(tx,v,()=>aplicar(tx,r.reversas as {tipo:string}[]))
+    await tx`update interno.wa_asistente_propuesta set resultado=${tx.json(json({...r,deshecha_at:new Date().toISOString()}))} where id=${p.id}`
+    return {estado:'deshecha',resumen:p.resumen}
+  })
+}
+
+/** Lo que la persona guardó en las últimas 24 h y todavía no deshizo: lo que se puede deshacer desde el chat. */
+export async function confirmadasRecientes(v: Vinculo): Promise<PropuestaAsistente[]> {
+  return conAlcance(v, async (tx, niveles) => {
+    const filas = await tx<PropuestaAsistente[]>`select id,revision,captura_id,seccion,datos,resumen,estado,resultado
+      from interno.wa_asistente_propuesta where vinculo_id=${v.id} and actor_id=${v.user_id} and empresa_id=${v.empresa_id}
+        and estado='confirmada' and updated_at>now()-interval '24 hours' and not coalesce((resultado ? 'deshecha_at'),false)
+      order by updated_at desc limit 20`
+    return filas.filter(p => cargaSeccion(niveles, p.seccion))
+  })
+}
+
+/**
+ * Cambia lo que hace una propuesta abierta por un plan nuevo (B1: el aviso pasa a ser el alta con sus consecuencias).
+ * Nueva revisión: los botones viejos dejan de valer. Sólo la persona que la preparó y con permiso de cargar la sección.
+ */
+export async function reemplazarDatos(v: Vinculo, id: string, revision: string, nuevo: { datos: Record<string, unknown>; resumen: string; seccion: Seccion }): Promise<PropuestaAsistente | null> {
+  return conAlcance(v, async (tx, niveles) => {
+    if (!cargaSeccion(niveles, nuevo.seccion)) return null
+    const [p] = await tx<PropuestaAsistente[]>`update interno.wa_asistente_propuesta set datos=${tx.json(json(nuevo.datos))},resumen=${nuevo.resumen},
+        seccion=${nuevo.seccion},revision=gen_random_uuid(),updated_at=now()
+      where id=${id} and revision=${revision} and vinculo_id=${v.id} and actor_id=${v.user_id} and empresa_id=${v.empresa_id} and estado='propuesta'
+      returning id,revision,captura_id,seccion,datos,resumen,estado,resultado`
+    return p ?? null
+  })
 }

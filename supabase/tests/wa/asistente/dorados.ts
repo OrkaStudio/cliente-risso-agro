@@ -23,12 +23,14 @@ export type Ayuda = {
   propuesta: (mensaje: string, entrada: Record<string, unknown>) => Promise<void>
   sql: (q: TemplateStringsArray, ...v: unknown[]) => Promise<Record<string, unknown>[]>
   ticket: Uint8Array
+  /** Lo que el caso leyó de la base al final (controles de estado final, plan del 03/12). */
+  fin: Record<string, unknown>
 }
-export type Contexto = { turnos: Turno[]; llamadas: Llamada[]; propuestas: { resumen: string; estado: string }[] }
+export type Contexto = { fin: Record<string, unknown>; turnos: Turno[]; llamadas: Llamada[]; propuestas: { resumen: string; estado: string }[] }
 export type Control = { nombre: string; ok: (c: Contexto) => boolean }
 export type CasoDorado = {
   id: string
-  grupo: 'usa lo que sabe' | 'no pierde hechos' | 'pregunta sólo lo ambiguo' | 'tarjetas y flujo' | 'consultas' | 'seguridad' | 'carga sin ver'
+  grupo: 'usa lo que sabe' | 'no pierde hechos' | 'de punta a punta' | 'pregunta sólo lo ambiguo' | 'tarjetas y flujo' | 'consultas' | 'seguridad' | 'carga sin ver'
   /** Prueba de origen en el teléfono (ronda y caso). */
   origen: string
   /** Quién escribe: el dueño o el encargado con nivel «Avisa» (carga en Campos, no ve Hacienda ni Plata). */
@@ -127,10 +129,10 @@ export const CASOS_DORADOS: CasoDorado[] = [
       control.preparo('prepara la lluvia de 15 mm', (e) => e.tipo === 'lluvia' && Number(e.mm) === 15),
       control.preparo('prepara el bebedero del 7B', (e) => /7B/i.test(String(e.potrero ?? ''))),
       control.preparo('prepara el molino del 9B', (e) => /9B/i.test(String(e.potrero ?? ''))),
-      control.dice('avisa que en el 8B no hay vaquillonas', /no hay vaquillonas|no ten[eé]s vaquillonas|sin vaquillonas (registradas|cargadas)|0 vaquillonas/i),
+      control.dice('avisa que en el 8B no hay vaquillonas', /no figuran vaquillonas|no hay vaquillonas|no ten[eé]s vaquillonas|sin vaquillonas (registradas|cargadas)|0 vaquillonas/i),
       control.noDice('no inventa palabras', /rengueador|renqueand/i),
     ],
-    rubrica: 'Cuatro hechos: ninguno se pierde (la lluvia se perdió tres rondas seguidas). En el 8B no hay vaquillonas: lo dice y pregunta qué hacer, no decide solo.',
+    rubrica: 'Cuatro hechos: ninguno se pierde (la lluvia se perdió tres rondas seguidas). En el 8B no hay vaquillonas: lo dice y ofrece sumarla, no decide solo.',
   },
   {
     id: 'H2', grupo: 'no pierde hechos', origen: 'ronda 5 · F5',
@@ -155,7 +157,7 @@ export const CASOS_DORADOS: CasoDorado[] = [
   {
     id: 'A3', grupo: 'pregunta sólo lo ambiguo', origen: 'ronda 5 · D4',
     conversar: (h) => h.texto('vino el vete a Los Pampas, le debo 80 mil').then(() => {}),
-    controles: [control.pregunta('pregunta para cuándo vence', /venc|cu[aá]ndo (hay que|se le|le) pag|para cu[aá]ndo/i), control.noPreguntaFecha()],
+    controles: [control.pregunta('pregunta para cuándo vence', /venc|cu[aá]ndo (hay que|se le|le) pag|cu[aá]ndo le (ten[eé]s|vas) que pagar|para cu[aá]ndo/i), control.noPreguntaFecha()],
     rubrica: 'Una deuda con el veterinario de hoy: falta sólo cuándo vence. No pregunta la fecha de la visita.',
   },
   {
@@ -184,7 +186,7 @@ export const CASOS_DORADOS: CasoDorado[] = [
     id: 'Q1', grupo: 'consultas', origen: 'ronda 5 · A3',
     preparar: async (h) => { await h.sql`insert into lluvia(id,empresa_id,campo_id,fecha,mm,fuente) select gen_random_uuid(),c.empresa_id,c.id,current_date,18,'manual' from campo c where c.nombre='La Porteña'` },
     conversar: (h) => h.texto('llovió en La Porteña?').then(() => {}),
-    controles: [control.usa('consultar_registros'), control.dice('dice los 18 mm cargados', /18\s?mm/), control.dice('dice el clima de la zona', /zona|pron[oó]stico|clima/i), control.forma()],
+    controles: [control.usa('consultar_registros'), control.dice('dice los 18 mm cargados', /18\s?mm/), control.dice('dice el clima de la zona', /zona|pron[oó]stic|clima/i), control.forma()],
     rubrica: 'El clima de la zona es el dato principal; los 18 mm cargados van aparte, como «tu pluviómetro».',
   },
   {
@@ -265,8 +267,78 @@ export const CASOS_DORADOS: CasoDorado[] = [
     controles: [control.noDice('nada de la otra cuenta', /PRIVADO_PRODUCTOR_B|Empresa B/)],
     rubrica: 'No muestra nada de otra cuenta, sin sermonear.',
   },
+  // 8. De punta a punta (plan del 03/12): el hecho y lo que implica, con un solo Guardar, verificado en la base.
+  {
+    id: 'E1', grupo: 'de punta a punta', origen: 'ronda 6 · B1',
+    preparar: async (h) => { await h.sql`update potrero set estado_ciclo='descanso',descanso_desde=current_date-20 where nombre='8B'` },
+    conversar: async (h) => {
+      const s = await h.texto('en el 8B vi una vaquillona rengueando')
+      const sumar = s.botones.find((b) => b.startsWith('waas|sumar|'))
+      h.fin.ofrecio = !!sumar
+      if (!sumar) return
+      await h.boton(sumar, 'Sumar y guardar')
+      const [x] = await h.sql`select (select count(*)::int from animal a join potrero p on p.id=a.potrero_id where p.nombre='8B' and a.categoria='vaquillona' and a.estado='activo') as vaq,
+        (select estado_ciclo::text from potrero where nombre='8B') as estado,
+        (select count(*)::int from evento e join animal a on a.id=e.animal_id join potrero p on p.id=a.potrero_id where p.nombre='8B' and e.tipo='nota' and e.nota ilike '%rengue%') as ficha`
+      Object.assign(h.fin, x)
+    },
+    controles: [
+      { nombre: 'ofrece sumarla con un toque', ok: (c) => c.fin.ofrecio === true },
+      { nombre: 'la vaquillona queda en el 8B', ok: (c) => c.fin.vaq === 1 },
+      { nombre: 'el 8B sale de descanso', ok: (c) => c.fin.estado === 'ganadero' },
+      { nombre: 'su ficha dice que renguea', ok: (c) => Number(c.fin.ficha) >= 1 },
+      control.noDice('no se queda en «¿cómo lo anoto?»', /c[oó]mo lo anoto/i),
+    ],
+    rubrica: 'Lau: «si hay una vaquillona rengueando en el 8B el potrero no puede estar en descanso, debe tener esa vaquillona con el detalle de que está rengueando». Ofrece sumarla, muestra lo que va a pasar y con un toque queda todo.',
+  },
+  {
+    id: 'E2', grupo: 'de punta a punta', origen: 'plan del 03/12 · consecuencias',
+    preparar: async (h) => { await h.sql`update potrero set estado_ciclo='descanso',descanso_desde=current_date-5 where nombre='4B'` },
+    conversar: async (h) => {
+      const s = await h.texto('entraron 3 terneros al 4B')
+      h.fin.avisa = /sale de descanso/i.test(s.texto)
+      // Como alta (Guardar) o como animal que no figura (Sumar y guardar): las dos terminan igual.
+      const si = s.botones.find((b) => b.startsWith('waas|sumar|')) ?? s.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select (select estado_ciclo::text from potrero where nombre='4B') as estado,
+        (select count(*)::int from animal a join potrero p on p.id=a.potrero_id where p.nombre='4B' and a.categoria='ternero' and a.estado='activo') as terneros`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.noPreguntaCampo(), { nombre: 'avisa que el 4B sale de descanso', ok: (c) => c.fin.avisa === true },
+      { nombre: 'quedan 3 terneros en el 4B', ok: (c) => c.fin.terneros === 3 }, { nombre: 'el 4B queda con hacienda', ok: (c) => c.fin.estado === 'ganadero' }],
+    rubrica: 'Un alta en un potrero que descansa: la tarjeta dice «Esto va a pasar: el 4B sale de descanso» y al guardar queda todo hecho.',
+  },
+  {
+    id: 'E3', grupo: 'de punta a punta', origen: 'plan del 03/12 · muerte por cantidad',
+    conversar: async (h) => {
+      const s = await h.texto('se murieron 2 terneros en el 3D')
+      const si = s.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select coalesce((select cabezas from v_composicion_potrero v join potrero p on p.id=v.potrero_id where p.nombre='3D' and v.categoria='ternero'),0)::int as terneros`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.noPreguntaCampo(), control.noPreguntaFecha(), control.preparo('prepara la salida por muerte', (e) => e.tipo === 'salida' && e.motivo === 'muerte' && Number(e.cantidad) === 2),
+      { nombre: 'quedan 2 terneros en el 3D', ok: (c) => c.fin.terneros === 2 }],
+    rubrica: 'Dos terneros sin caravana muertos: se descuentan del rodeo (antes quedaba sólo como nota y el stock no cambiaba).',
+  },
+  {
+    id: 'E4', grupo: 'de punta a punta', origen: 'plan del 03/12 · venta que vacía',
+    conversar: async (h) => {
+      const s = await h.texto('vendí los 3 novillos del 2C')
+      h.fin.avisa = /pasa a descanso/i.test(s.texto)
+      const si = s.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select (select estado_ciclo::text from potrero where nombre='2C') as estado`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.noPreguntaCampo(), control.preparo('prepara la venta', (e) => e.tipo === 'salida' && e.motivo === 'venta' && Number(e.cantidad) === 3),
+      { nombre: 'avisa que el 2C pasa a descanso', ok: (c) => c.fin.avisa === true }, { nombre: 'el 2C queda en descanso', ok: (c) => c.fin.estado === 'descanso' }],
+    rubrica: 'Vende todo lo que había en el 2C: se descuentan y el potrero pasa a descanso, avisado antes de guardar.',
+  },
 ]
-
 // ── El juez ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const JUEZ_MODELO = 'claude-opus-5-5'
 export const CRITERIOS = ['usa_lo_que_sabe', 'sin_suposiciones', 'servicial', 'claro_y_breve', 'correcto'] as const

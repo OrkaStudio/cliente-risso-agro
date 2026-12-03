@@ -25,11 +25,17 @@ try:
         time.sleep(1)
     else:raise RuntimeError('Postgres local no arrancó')
     for f in [here.parent/'esquema.sql',here.parent/'piloto/esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql',here/'esquema-extra.sql',root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']:sql(f.read_text())
-    for nombre,archivo in [('dar_baja_animal','20260607214019_hacienda_rpcs.sql'),('mover_animales','20260712190000_mover_animales.sql'),('crear_animales_masivo','20260629140000_crear_animales_masivo.sql'),('animal_por_caravana','20261012130000_caravanas_visibles_e_identificar.sql'),('asignar_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql')]:
+    for nombre,archivo in [('dar_baja_animal','20260607214019_hacienda_rpcs.sql'),('mover_animales','20260712190000_mover_animales.sql'),('animal_por_caravana','20261012130000_caravanas_visibles_e_identificar.sql'),('asignar_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql'),('deshacer_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql')]:
         fuente=(root/'supabase/migrations'/archivo).read_text()
         funcion=re.search(r'create or replace function '+nombre+r'\([\s\S]*?\$\$;',fuente)
         assert funcion,nombre
         sql(funcion.group(0))
+    # Salidas por cantidad (muerte y venta sin caravana), entera como en producción (tanda 1 del plan del 03/12).
+    sql((root/'supabase/migrations/20261014120000_salidas_sin_identificar.sql').read_text()+"\ngrant select,insert,update on salida_pendiente,salida_candidato to authenticated;\ngrant select on v_composicion_potrero,v_stock_potrero,v_salidas_sin_identificar,v_posibles_salida to authenticated;")
+    # crear_animales_masivo v2 (la de producción: con fecha, contexto e idempotencia; plan del 03/12).
+    v2=(root/'supabase/migrations/20260729182135_operacion_campo_idempotencia_y_alta_con_fecha.sql').read_text()
+    sql(re.search(r'create table if not exists public\.operacion_campo[\s\S]*?\);',v2).group(0))
+    sql(re.search(r'create function public\.crear_animales_masivo\([\s\S]*?\$function\$;',v2).group(0))
     env=dict(os.environ,SUPABASE_DB_URL='postgres://postgres:qa_asistente_only@127.0.0.1:'+port+'/postgres',
         SUPABASE_URL='https://qa.invalid',SUPABASE_SERVICE_ROLE_KEY='qa_service_only',WA_QA_ASISTENTE='1',
         WA_QA_MODELO_REAL='1' if a.modelo_real else '0',WA_QA_REPETICIONES=str(a.repeticiones),WA_QA_CASO=a.caso,WA_QA_ETIQUETA=a.etiqueta,WA_QA_JUEZ='1' if a.juez else '0')

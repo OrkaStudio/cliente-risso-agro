@@ -30,3 +30,15 @@ grant insert on caravana to authenticated;
 create policy caravana_alta on caravana for insert with check(empresa_id in(select auth_empresa_ids()));
 -- Ronda 5 (gasto ligado al potrero): columna de producción, verificada el 01/12/2026.
 alter table movimiento_financiero add column if not exists potrero_id uuid;
+-- Tanda 1 del plan del 03/12 (acciones compuestas): el estado del potrero y el estado «corregido» de un animal,
+-- como en producción (20261012120000 y el esquema de potrero).
+alter type estado_animal add value if not exists 'corregido';
+create type estado_ciclo_potrero as enum ('ganadero','descanso','preparacion','siembra','cultivo','cosecha','rastrojo');
+alter table potrero add column if not exists estado_ciclo estado_ciclo_potrero not null default 'ganadero', add column if not exists descanso_desde date;
+-- Los nombres para «Fran avisó» (avisos al dueño, plan del 03/12), como 20261113150000_quien_cargo sin invitaciones.
+create or replace function nombres_de_empresa() returns table (user_id uuid, nombre text, rol text)
+language sql stable security definer set search_path = public as $$
+  select m.user_id, coalesce(nullif(btrim(concat_ws(' ', u.raw_user_meta_data ->> 'nombre', u.raw_user_meta_data ->> 'apellido')), ''), 'Alguien'), m.rol
+  from miembro_empresa m join auth.users u on u.id = m.user_id where m.empresa_id in (select auth_empresa_ids())
+$$;
+grant execute on function nombres_de_empresa() to authenticated;

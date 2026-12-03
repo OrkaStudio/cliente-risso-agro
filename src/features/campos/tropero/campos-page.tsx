@@ -16,7 +16,7 @@ import { elegirCampo as elegirEnBarra, useCampoDesdeUrl, useCampoElegido, type C
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura } from '@/features/campos/hooks'
 import { tipoCampoLabel } from '@/features/campos/labels'
-import { usoDeEstado, usoToEstadoCiclo, type Uso } from '@/features/campos/use-campo-mapa'
+import { usoDeEstado, usoToEstadoCiclo, usoVisible, type Uso } from '@/features/campos/use-campo-mapa'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useAnimales } from '@/features/hacienda/hooks'
@@ -165,7 +165,7 @@ export function CamposPage() {
   const potrero = campo.potreros.find((p) => p.id === potreroId) ?? null
   const usoDe = (id: string): Uso => {
     const p = campo.potreros.find((x) => x.id === id)
-    return p ? usoDeEstado(p.estadoCiclo) : 'vacio'
+    return p ? usoVisible(p) : 'vacio'
   }
   const dibujados = new Set(mapa.potreros.filter((p) => p.poligono).map((p) => p.id))
   const avisos = avisosDelCampo(
@@ -333,7 +333,7 @@ function ResumenCampo({
   const hacienda = usePermiso('hacienda')
   const quien = useQuienMira()
   const usos = (['ganadero', 'agricola', 'vacio'] as Uso[])
-    .map((u) => [u, campo.potreros.filter((p) => usoDeEstado(p.estadoCiclo) === u)] as const)
+    .map((u) => [u, campo.potreros.filter((p) => usoVisible(p) === u)] as const)
     .map(([u, ps]) => ({ u, ha: ps.reduce((t, p) => t + (p.hectareas ?? 0), 0), n: ps.length }))
     .filter((x) => x.n > 0)
   return (
@@ -420,7 +420,7 @@ function DetallePotrero({
   const [verHistoria, setVerHistoria] = useState(false)
   const [labor, setLabor] = useState(false)
   const hoy = hoyLocal()
-  const uso = usoDeEstado(p.estadoCiclo)
+  const uso = usoVisible(p)
   const adentro = dias && 'adentro' in dias ? dias.adentro : null
   const entrada = adentro != null ? antes(hoy, adentro) : null
   const descanso = entrada ? descansoPrevio(p.id, entrada, movimientos) : null

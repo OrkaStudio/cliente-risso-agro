@@ -12,7 +12,7 @@ import { useDatosDelCampo } from '@/features/campos/tropero/datos-del-campo'
 import { diasPorPotrero, type Dias } from '@/features/campos/tropero/dias'
 import { descansoPrevio, historiaDelPotrero, LABOR, type Hecho, type Labor, type MovimientoPotrero } from '@/features/campos/tropero/historia'
 import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Lluvia, type Observacion } from '@/features/campos/tropero/panorama'
-import { usoDeEstado, type Uso } from '@/features/campos/use-campo-mapa'
+import { usoVisible, type Uso } from '@/features/campos/use-campo-mapa'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { useAnimales } from '@/features/hacienda/hooks'
 import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
@@ -65,8 +65,8 @@ export function CamposCelu() {
   const dibujado = !!campoMapa?.potreros.some((p) => p.poligono)
   const marca = (cid: string) => identidad.campos.find((c) => c.id === cid)
   const usoDe = (pid: string): Uso => {
-    const e = campo?.potreros.find((x) => x.id === pid)?.estadoCiclo
-    return e ? usoDeEstado(e) : 'vacio'
+    const x = campo?.potreros.find((y) => y.id === pid)
+    return x ? usoVisible(x) : 'vacio'
   }
   // Un solo mapa (Lau, 17/11): tocar un campo no cambia de pantalla; el mapa viaja hasta él y
   // cambia lo de abajo. Si se lo tocó en la lista, primero se sube para ver el viaje.
@@ -223,7 +223,7 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
   const avisos = avisosDelCampo(campo.potreros.map((p) => ({ id: p.id, nombre: p.nombre, dibujado: dibujados.has(p.id) })), ultima)
   const lluvia30 = lluviaDesde(datos.data?.lluvias ?? [], new Date(Date.parse(hoy) - 30 * 86_400_000).toISOString().slice(0, 10))
   const usos = (['ganadero', 'agricola', 'vacio'] as Uso[])
-    .map((u) => ({ u, ps: campo.potreros.filter((p) => usoDeEstado(p.estadoCiclo) === u) }))
+    .map((u) => ({ u, ps: campo.potreros.filter((p) => usoVisible(p) === u) }))
     .map(({ u, ps }) => ({ u, ha: ps.reduce((t, p) => t + (p.hectareas ?? 0), 0), n: ps.length }))
     .filter((x) => x.n > 0)
   const potreros = [...campo.potreros].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
@@ -259,10 +259,10 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
                     onClick={() => elegir(x.id)}
                     className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-superficie py-1 pr-3.5 pl-1 text-[14px] font-semibold text-texto shadow-[inset_0_0_0_1px_var(--borde)]"
                   >
-                    <span className="grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[12px] font-extrabold text-white" style={{ background: COLOR_USO[usoDeEstado(x.estadoCiclo)] }}>
+                    <span className="grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[12px] font-extrabold text-white" style={{ background: COLOR_USO[usoVisible(x)] }}>
                       {x.nombre}
                     </span>
-                    {usoDeEstado(x.estadoCiclo) === 'ganadero' ? (veHacienda && x.cabezas ? `${x.cabezas} cab` : 'Hacienda') : usoDeEstado(x.estadoCiclo) === 'agricola' ? (x.cultivo ?? 'Sembrado') : 'Descansa'}
+                    {usoVisible(x) === 'ganadero' ? (veHacienda && x.cabezas ? `${x.cabezas} cab` : 'Hacienda') : usoVisible(x) === 'agricola' ? (x.cultivo ?? 'Sembrado') : 'Descansa'}
                   </button>
                 ))}
             </div>
@@ -330,7 +330,7 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
         </p>
         <ul className="mt-1 divide-y divide-borde">
           {potreros.map((p) => {
-            const u = usoDeEstado(p.estadoCiclo)
+            const u = usoVisible(p)
             const d = dias.get(p.id) ?? null
             const que = u === 'ganadero' ? (veHacienda && p.cabezas ? `${p.cabezas} ${p.cabezas === 1 ? 'cabeza' : 'cabezas'}` : 'Con hacienda') : u === 'agricola' ? (p.cultivo ?? 'Sembrado') : 'Descansa'
             const meta = [p.hectareas ? `${ha(p.hectareas)} ha` : null, d ? textoDias(d) : null].filter(Boolean).join(' · ')
@@ -376,7 +376,7 @@ function DetallePotrero({ p, dias, obs, lluvias, movimientos, historia, labores,
   const { quienCargo } = useNombres()
   const [verHistoria, setVerHistoria] = useState(false)
   const hoy = hoyLocal()
-  const uso = usoDeEstado(p.estadoCiclo)
+  const uso = usoVisible(p)
   const adentro = dias && 'adentro' in dias ? dias.adentro : null
   const entrada = adentro != null ? new Date(Date.parse(hoy) - adentro * 86_400_000).toISOString().slice(0, 10) : null
   const descanso = entrada ? descansoPrevio(p.id, entrada, movimientos) : null

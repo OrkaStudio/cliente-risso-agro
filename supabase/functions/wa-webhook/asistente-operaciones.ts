@@ -38,14 +38,21 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
   const d=p.datos,tipo=d.tipo,fecha=d.fecha
   if (typeof fecha!=='string'||!esFecha(fecha)||(tipo!=='nota'&&fecha>hoyAR())) throw Error('Revisá la fecha de la propuesta')
   const descripcion=typeof d.descripcion==='string'?d.descripcion:''
-  if (!['nota','observacion','lluvia','gasto','muerte','movimiento','alta','vacunacion'].includes(String(tipo))) throw Error('Operación no disponible')
-  if (tipo==='nota') return {tabla:'captura',id:p.captura_id,detalle:p.resumen}
+  if (!['nota','observacion','lluvia','gasto','muerte','salida','movimiento','alta','vacunacion'].includes(String(tipo))) throw Error('Operación no disponible')
+  if (tipo==='salida') {
+    const potrero=await potreroValido(tx,v,d.potreroId,d.campoId)
+    if (!['muerte','venta'].includes(String(d.motivo))||typeof d.cantidad!=='number') throw Error('Revisá la salida')
+    const [r]=await tx<{r:{salida_id:string;salieron:number}}[]>`select salida_por_cantidad(p_empresa_id:=${v.empresa_id},p_potrero_id:=${potrero.id},
+      p_items:=${tx.json([{categoria:d.categoria,cantidad:d.cantidad}] as postgres.JSONValue)}::jsonb,p_motivo:=${String(d.motivo)},p_fecha:=${fecha}::date,p_nota:=${descripcion||null}) as r`
+    return {tabla:'salida_pendiente',id:r.r.salida_id,detalle:p.resumen,reversas:[{tipo:'salida',salidaId:r.r.salida_id}] as Reversa[]}
+  }
+  if (tipo==='nota') return {tabla:'captura',id:p.captura_id,detalle:p.resumen,reversas:[] as Reversa[]}
   if (tipo==='lluvia') {
     const campo=await campoValido(tx,v,d.campoId)
     if (typeof d.mm!=='number'||!Number.isFinite(d.mm)||d.mm<0||d.mm>2000) throw Error('Revisá los milímetros')
     await tx`insert into lluvia(id,empresa_id,campo_id,fecha,mm,fuente,canal)
       values(${p.id},${v.empresa_id},${campo},${fecha},${d.mm},'manual','whatsapp')`
-    return {tabla:'lluvia',id:p.id,detalle:p.resumen}
+    return {tabla:'lluvia',id:p.id,detalle:p.resumen,reversas:[{tipo:'borrar',tabla:'lluvia',id:p.id}] as Reversa[]}
   }
   if (tipo==='gasto') {
     const campo=await campoValido(tx,v,d.campoId)
@@ -67,7 +74,7 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       descripcion,contraparte,canal,fecha_vencimiento)
       values(${p.id},${v.empresa_id},'gasto',${campo},${potrero},${cat},${d.monto},${fecha},${pendiente?null:fecha},${pendiente?'pendiente':'liquidado'},
         ${descripcion+pagadoPor},${contraparte},'whatsapp',${vencimiento})`
-    return {tabla:'movimiento_financiero',id:p.id,detalle:p.resumen}
+    return {tabla:'movimiento_financiero',id:p.id,detalle:p.resumen,reversas:[{tipo:'anular_mov',id:p.id}] as Reversa[]}
   }
   if (tipo==='observacion') {
     const potrero=await potreroValido(tx,v,d.potreroId,d.campoId)
@@ -76,19 +83,19 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       and fecha=${fecha} order by created_at limit 1`
     if (!r) [r]=await tx<{id:string}[]>`insert into recorrida(empresa_id,campo_id,fecha,canal)
       values(${v.empresa_id},${potrero.campo_id},${fecha},'whatsapp') returning id`
-    const [previa]=await tx<{id:string;novedad:string|null}[]>`select id,novedad from observacion_potrero
+    const [previa]=await tx<{id:string;novedad:string|null;agua:string|null;pasto:string|null;electrico:string|null;conteo:number|null}[]>`select id,novedad,agua::text,pasto::text,electrico::text,conteo from observacion_potrero
       where empresa_id=${v.empresa_id} and recorrida_id=${r.id} and potrero_id=${potrero.id} order by created_at limit 1 for update`
     if (previa) {
       const novedad=!previa.novedad||previa.novedad===descripcion?descripcion:previa.novedad.includes(descripcion)?previa.novedad:previa.novedad+' · '+descripcion
       await tx`update observacion_potrero set agua=coalesce(${d.agua as string??null}::agua_estado,agua),
         pasto=coalesce(${d.pasto as string??null}::pasto_estado,pasto),electrico=coalesce(${d.electrico as string??null}::electrico_estado,electrico),
         conteo=coalesce(${d.conteo as number??null}::integer,conteo),novedad=${novedad} where id=${previa.id}`
-      return {tabla:'observacion_potrero',id:previa.id,detalle:p.resumen}
+      return {tabla:'observacion_potrero',id:previa.id,detalle:p.resumen,reversas:[{tipo:'observacion_previa',id:previa.id,antes:{agua:previa.agua,pasto:previa.pasto,electrico:previa.electrico,conteo:previa.conteo,novedad:previa.novedad}}] as Reversa[]}
     }
     await tx`insert into observacion_potrero(id,empresa_id,recorrida_id,potrero_id,agua,pasto,electrico,conteo,novedad,canal)
       values(${p.id},${v.empresa_id},${r.id},${potrero.id},${d.agua as string??null}::agua_estado,${d.pasto as string??null}::pasto_estado,
         ${d.electrico as string??null}::electrico_estado,${d.conteo as number??null}::integer,${descripcion},'whatsapp')`
-    return {tabla:'observacion_potrero',id:p.id,detalle:p.resumen}
+    return {tabla:'observacion_potrero',id:p.id,detalle:p.resumen,reversas:[{tipo:'borrar',tabla:'observacion_potrero',id:p.id}] as Reversa[]}
   }
   if (tipo==='alta') {
     await potreroValido(tx,v,d.potreroId,d.campoId)
@@ -106,24 +113,29 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       // La función de la planilla marca el origen «planilla»; por WhatsApp se dice de dónde vino (ronda 5, C1).
       await tx`update animal set origen='WhatsApp' where empresa_id=${v.empresa_id} and id in
         (select animal_id from evento where empresa_id=${v.empresa_id} and tipo='alta' and datos->>'lote'=${lote})`
-      return {tabla:'interno.wa_asistente_propuesta',id:p.id,detalle:p.resumen}
+      await notaEnLaFicha(tx,v,d,fecha,tx`select animal_id from evento where empresa_id=${v.empresa_id} and tipo='alta' and datos->>'lote'=${lote}`)
+      return {tabla:'interno.wa_asistente_propuesta',id:p.id,detalle:p.resumen,reversas:[{tipo:'deshacer_caravanas',lote}] as Reversa[]}
     }
     const items=[{categoria:d.categoria,cantidad:d.cantidad}]
     const [r]=await tx<{cantidad:number}[]>`select crear_animales_masivo(p_empresa_id:=${v.empresa_id},p_potrero_id:=${d.potreroId as string},
-      p_origen:='WhatsApp',p_items:=${tx.json(items as postgres.JSONValue)}::jsonb) as cantidad`
+      p_origen:='WhatsApp',p_items:=${tx.json(items as postgres.JSONValue)}::jsonb,p_contexto:=${tx.json({propuesta:p.id} as postgres.JSONValue)}::jsonb) as cantidad`
     if (r.cantidad!==d.cantidad) throw Error('El resultado del alta no coincide')
-    return {tabla:'interno.wa_asistente_propuesta',id:p.id,detalle:p.resumen}
+    await notaEnLaFicha(tx,v,d,fecha,tx`select animal_id from evento where empresa_id=${v.empresa_id} and tipo='alta' and datos->>'propuesta'=${p.id}`)
+    return {tabla:'interno.wa_asistente_propuesta',id:p.id,detalle:p.resumen,reversas:[{tipo:'alta',propuesta:p.id}] as Reversa[]}
   }
   const ids=await animalesValidos(tx,v,d)
   if (tipo==='muerte') {
     if (ids.length!==1) throw Error('Falta identificar un único animal')
     await tx`select dar_baja_animal(p_animal_id:=${ids[0]},p_estado:='muerto',p_motivo:=${descripcion},p_fecha:=${fecha}::date)`
-    return {tabla:'animal',id:ids[0],detalle:p.resumen}
+    return {tabla:'animal',id:ids[0],detalle:p.resumen,reversas:[{tipo:'revivir',animalId:ids[0]}] as Reversa[]}
   }
   if (tipo==='movimiento') {
     const destino=await potreroValido(tx,v,d.destinoId)
+    const fichas=d.animales as {id:string;potreroId:string|null}[]
+    const grupos:Record<string,string[]>={}
+    for(const f of fichas)if(f.potreroId)(grupos[f.potreroId]??=[]).push(f.id)
     await tx`select mover_animales(p_empresa_id:=${v.empresa_id},p_potrero_destino:=${destino.id},p_animal_ids:=${ids}::uuid[])`
-    return {tabla:'animal',id:ids[0],detalle:p.resumen}
+    return {tabla:'animal',id:ids[0],detalle:p.resumen,reversas:[{tipo:'volver',grupos}] as Reversa[]}
   }
   if (tipo==='vacunacion') {
     if (typeof d.vacuna!=='string'||!d.vacuna.trim()) throw Error('Falta la vacuna')
@@ -141,7 +153,84 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       if(!previo)throw Error('No se pudo verificar el registro sanitario coincidente')
       eventoId=previo.id
     }
-    return {tabla:'evento',id:eventoId,detalle:p.resumen+(escritos.length<ids.length?' Los registros sanitarios coincidentes no se duplicaron.':'')}
+    return {tabla:'evento',id:eventoId,detalle:p.resumen+(escritos.length<ids.length?' Los registros sanitarios coincidentes no se duplicaron.':''),
+      reversas:[{tipo:'nota_deshace',ids:escritos.length?ids:[],texto:`Se deshizo la vacunación (${d.vacuna}) cargada por WhatsApp`}] as Reversa[]}
   }
   throw Error('Operación no disponible')
+}
+// ── Planes: la operación principal y sus consecuencias, en la misma transacción (plan del 03/12) ─────────────────────
+// Lau: «el bot no está hecho para dejar avisos en Troppero, está para manejar Troppero». Un hecho trae lo que implica
+// (sumar el animal, sacar el potrero de descanso, anotarlo en su ficha) y todo se guarda con un solo «Guardar».
+// Cada paso deja cómo revertirse, para el «Deshacer».
+export type Reversa = { tipo: string; [k: string]: unknown }
+export type Consecuencia = { tipo: 'estado_potrero'; potreroId: string; estado: string } | { tipo: 'observacion'; [k: string]: unknown }
+
+export async function ejecutarPropuesta(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
+  const r=await ejecutarOperacion(tx,v,p)
+  const reversas:Reversa[]=[...(r.reversas??[])]
+  for (const c of (p.datos.consecuencias as Consecuencia[]|undefined)??[]) reversas.push(...await ejecutarConsecuencia(tx,v,p,c))
+  return {...r,reversas}
+}
+
+async function ejecutarConsecuencia(tx:Tx,v:Vinculo,p:PropuestaAsistente,c:Consecuencia):Promise<Reversa[]> {
+  if (c.tipo==='estado_potrero') {
+    if (!['ganadero','descanso'].includes(c.estado)) throw Error('Estado de potrero no disponible')
+    const [antes]=await tx<{estado:string|null;desde:string|null}[]>`select estado_ciclo::text as estado,descanso_desde::text as desde from potrero
+      where id=${c.potreroId} and empresa_id=${v.empresa_id} for update`
+    if (!antes||antes.estado===c.estado) return []
+    const fecha=typeof p.datos.fecha==='string'?p.datos.fecha:hoyAR()
+    const filas=await tx`update potrero set estado_ciclo=${c.estado}::estado_ciclo_potrero,descanso_desde=${c.estado==='descanso'?fecha:null}::date
+      where id=${c.potreroId} and empresa_id=${v.empresa_id} returning id`
+    if (filas.length!==1) throw Error('No se pudo cambiar el estado del potrero')
+    return [{tipo:'estado_potrero',potreroId:c.potreroId,antes:antes.estado,descansoAntes:antes.desde}]
+  }
+  if (c.tipo==='observacion') {
+    const r=await ejecutarOperacion(tx,v,{...p,datos:c as Record<string,unknown>})
+    return r.reversas??[]
+  }
+  throw Error('Consecuencia no disponible')
+}
+
+/** Lo que dijo de los animales del alta («rengueando») queda en su ficha (plan del 03/12, B1). */
+async function notaEnLaFicha(tx:Tx,v:Vinculo,d:Record<string,unknown>,fecha:string,animales:PromiseLike<readonly unknown[]>) {
+  const nota=typeof d.notaFicha==='string'?d.notaFicha.trim():''
+  if (!nota) return
+  const ids=(await animales as unknown as {animal_id:string}[]).map(a=>a.animal_id)
+  if (!ids.length) return
+  await tx`insert into evento(empresa_id,animal_id,tipo,fecha,nota,datos)
+    select ${v.empresa_id},id,'nota',${fecha}::date,${nota},${tx.json({origen:'whatsapp'})} from animal where id=any(${ids}::uuid[]) and empresa_id=${v.empresa_id}`
+}
+
+/** Deshacer: cada paso al revés, en orden inverso, en una transacción. */
+export async function aplicarReversas(tx:Tx,v:Vinculo,reversas:Reversa[]) {
+  for (const r of [...reversas].reverse()) {
+    if (r.tipo==='borrar'&&['lluvia','observacion_potrero'].includes(String(r.tabla)))
+      await tx`delete from ${tx(String(r.tabla))} where id=${String(r.id)} and empresa_id=${v.empresa_id}`
+    else if (r.tipo==='anular_mov') await tx`update movimiento_financiero set estado='anulado' where id=${String(r.id)} and empresa_id=${v.empresa_id}`
+    else if (r.tipo==='observacion_previa') {
+      const a=r.antes as {agua:string|null;pasto:string|null;electrico:string|null;conteo:number|null;novedad:string|null}
+      await tx`update observacion_potrero set agua=${a.agua}::agua_estado,pasto=${a.pasto}::pasto_estado,electrico=${a.electrico}::electrico_estado,
+        conteo=${a.conteo}::integer,novedad=${a.novedad} where id=${String(r.id)} and empresa_id=${v.empresa_id}`
+    }
+    else if (r.tipo==='deshacer_caravanas') await tx`select deshacer_caravanas(p_lote:=${String(r.lote)}::uuid)`
+    else if (r.tipo==='alta') {
+      const ids=(await tx<{animal_id:string}[]>`select animal_id from evento where empresa_id=${v.empresa_id} and tipo='alta' and datos->>'propuesta'=${String(r.propuesta)}`).map(x=>x.animal_id)
+      await tx`update animal set estado='corregido' where id=any(${ids}::uuid[]) and empresa_id=${v.empresa_id} and estado='activo'`
+      await tx`insert into evento(empresa_id,animal_id,tipo,fecha,nota,datos) select ${v.empresa_id},id,'nota',current_date,'Se deshizo el alta cargada por WhatsApp',${tx.json({deshace:true})}
+        from animal where id=any(${ids}::uuid[]) and empresa_id=${v.empresa_id}`
+    }
+    else if (r.tipo==='revivir') {
+      await tx`update animal set estado='activo' where id=${String(r.animalId)} and empresa_id=${v.empresa_id}`
+      await tx`insert into evento(empresa_id,animal_id,tipo,fecha,nota,datos) values(${v.empresa_id},${String(r.animalId)},'nota',current_date,'Se deshizo la baja cargada por WhatsApp',${tx.json({deshace:true,vuelve_al_rodeo:true})})`
+    }
+    else if (r.tipo==='volver') for (const [potrero,ids] of Object.entries(r.grupos as Record<string,string[]>))
+      await tx`select mover_animales(p_empresa_id:=${v.empresa_id},p_potrero_destino:=${potrero}::uuid,p_animal_ids:=${ids}::uuid[])`
+    else if (r.tipo==='salida') await tx`select anular_salida(p_salida_id:=${String(r.salidaId)}::uuid)`
+    else if (r.tipo==='estado_potrero') await tx`update potrero set estado_ciclo=${String(r.antes)}::estado_ciclo_potrero,descanso_desde=${(r.descansoAntes as string|null)??null}::date
+      where id=${String(r.potreroId)} and empresa_id=${v.empresa_id}`
+    else if (r.tipo==='nota_deshace'&&(r.ids as string[]).length)
+      await tx`insert into evento(empresa_id,animal_id,tipo,fecha,nota,datos) select ${v.empresa_id},id,'nota',current_date,${String(r.texto)},${tx.json({deshace:true})}
+        from animal where id=any(${r.ids as string[]}::uuid[]) and empresa_id=${v.empresa_id}`
+    else throw Error('No se puede deshacer un paso: '+r.tipo)
+  }
 }

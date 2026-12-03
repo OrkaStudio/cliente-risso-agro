@@ -14,6 +14,16 @@ export function usoDeEstado(e: EstadoCiclo): Uso {
 }
 
 /**
+ * Lo que se muestra de un potrero (TASK-077, 03/12): con animales adentro nunca «Descansa», aunque su estado diga
+ * descanso. El mapa ya mostraba las cabezas; la tarjeta usaba sólo el estado y decía «Descansa» con hacienda.
+ * El editor sigue usando `usoDeEstado` (el estado real).
+ */
+export function usoVisible(p: { estadoCiclo: EstadoCiclo; cabezas?: number | null }): Uso {
+  const u = usoDeEstado(p.estadoCiclo)
+  return u === 'vacio' && (p.cabezas ?? 0) > 0 ? 'ganadero' : u
+}
+
+/**
  * Mapea el uso elegido en el editor (3 estados) a un estado_ciclo real. Si el
  * uso no cambió respecto del estado actual, se preserva el estado fino (no pisa
  * un "siembra"/"cosecha" por haber tocado "Agrícola"). Solo al cambiar de uso

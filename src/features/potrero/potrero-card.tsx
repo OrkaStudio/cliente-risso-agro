@@ -6,7 +6,7 @@ import { Contador } from '@/components/contador'
 import type { Database } from '@/lib/supabase/types'
 import { coloresPorCategoria, categoriaNombre } from '@/features/hacienda/labels'
 import { USO } from '@/features/campos/labels'
-import { usoDeEstado } from '@/features/campos/use-campo-mapa'
+import { usoVisible } from '@/features/campos/use-campo-mapa'
 
 type EstadoCiclo = Database['public']['Enums']['estado_ciclo_potrero']
 
@@ -80,7 +80,7 @@ function densidadLabel(d: number): string {
 export function PotreroCard({ p }: { p: PotreroCardData }) {
   const densidad =
     p.hectareas && p.hectareas > 0 ? p.cabezas / p.hectareas : null
-  const uso = usoDeEstado(p.estadoCiclo)
+  const uso = usoVisible(p)
   const color = USO[uso].color
   const totalComp = p.porCategoria.reduce((s, c) => s + c.cabezas, 0)
   const colores = coloresPorCategoria(p.porCategoria.map((c) => c.categoria))

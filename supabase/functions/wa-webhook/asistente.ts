@@ -10,7 +10,8 @@ import * as meta from './meta.ts'
 import * as store from './asistente-store.ts'
 import { herramientasAsistente } from './asistente-herramientas.ts'
 import { recibirOriginal,abrirOriginal,leerOriginal } from './asistente-archivos.ts'
-import { ejecutarOperacion } from './asistente-operaciones.ts'
+import { aplicarReversas,ejecutarPropuesta } from './asistente-operaciones.ts'
+import * as avisos from './avisos.ts'
 import { imagenMapa } from './mapa-imagen.ts'
 import { transcribir } from './llm.ts'
 import { enLaCuenta } from '../_shared/wa/cuentas.ts'
@@ -52,7 +53,7 @@ const FECHA=/^\d\d\/\d\d$/
 /** «Lluvia de 18 mm · La Porteña · 30/11» → partes. Las propuestas de antes de la ronda 3 quedan enteras en «qué». */
 function partes(p:Propuesta){const [que,...resto]=p.resumen.split(' · ');return {que,donde:resto.find(x=>!FECHA.test(x))??'',cuando:resto.find(x=>FECHA.test(x))??''}}
 const marca=(p:Propuesta)=>`${p.id.slice(0,8)}.${p.revision.slice(0,8)}`
-const grupo=(accion:'si'|'no'|'ver'|'luego',ps:Propuesta[])=>`waas|todas|${accion}|${ps.map(marca).join(',')}`
+const grupo=(accion:'si'|'no'|'ver'|'luego'|'deshacer',ps:Propuesta[])=>`waas|todas|${accion}|${ps.map(marca).join(',')}`
 const SECCION:Record<Seccion,string>={hacienda:'Hacienda',campos:'Campos',plata:'Plata'}
 /** Lo común a todas (el campo, el día) va arriba y no se repite en cada renglón. */
 function renglones(ps:Propuesta[]){
@@ -64,7 +65,7 @@ function renglones(ps:Propuesta[]){
   return {comun,lineas}
 }
 const FALTA:Record<string,string>={potrero:'el potrero',campo:'el campo',milimetros:'los milímetros',monto:'el monto',categoria_del_gasto:'en qué se gastó',
-  si_se_pago_y_quien_pago:'si se pagó',vencimiento:'cuándo vence',vacuna:'la vacuna',categoria_animal:'la categoría',cantidad:'cuántos son'}
+  si_se_pago_y_quien_pago:'si se pagó',vencimiento:'cuándo hay que pagarlo',vacuna:'la vacuna',categoria_animal:'la categoría',cantidad:'cuántos son'}
 /** «⚠️ Vaca caída · falta el potrero» (ronda 4, F2/H1/H2: la frase larga del modelo entre comillas, pegada al final de cada mensaje). */
 function lineaIncompleta(p:Propuesta){
   const que=partes(p).que.split(/\s*[,(]|\s+en el potrero/)[0].trim()
@@ -74,18 +75,43 @@ function lineaIncompleta(p:Propuesta){
 /** «01/12 13:37», en hora argentina (ronda 5, A5: «ni siquiera desde cuándo quedó pendiente»). */
 const desde=(iso:string)=>{const d=new Date(Date.parse(iso)-3*3600_000).toISOString();return `${d.slice(8,10)}/${d.slice(5,7)} ${d.slice(11,16)}`}
 /** La tarjeta de lo que queda para guardar. `despues`: también se puede dejar para más tarde (hay algo nuevo esperando). */
+/** «Esto va a pasar»: cada consecuencia del plan en una línea, antes de guardar (plan del 03/12). */
+const pasa=(ps:Propuesta[])=>{const e=[...new Set(ps.flatMap(p=>((p.datos as {efectos?:string[]}).efectos??[])))];return e.length?`\n\n*Esto va a pasar:*\n${e.map(x=>`• ${x}`).join('\n')}`:''}
+type Sumable={categoria:string;cantidad:number;potreroId:string;potrero:string;campo?:string|null;descansa?:boolean;nota?:string|null}
+/**
+ * B1 (ronda 6): vio un animal de una categoría que no hay en ese potrero. Lau: «si el productor confirma, el bot debe
+ * agregar ese animal al potrero, sacar el potrero de descanso y anotar lo que corresponda en la ficha». Se muestra el
+ * plan y un solo toque lo hace todo; «Sólo anotar» deja la observación como estaba.
+ */
+function tarjetaSumable(p:Propuesta):Mensaje{
+  const s=(p.datos as {sumable:Sumable}).sumable,x=partes(p),cat=s.cantidad===1?s.categoria:plurales(s.categoria)
+  const lugar=`el ${s.potrero}${s.campo?` de ${s.campo}`:''}`,uno=s.cantidad===1
+  const pasa=[`Alta de ${s.cantidad} ${cat} en el ${s.potrero}`,...(s.descansa?[`El ${s.potrero} sale de descanso: pasa a tener hacienda`]:[]),...(s.nota?[`En ${uno?'su ficha':'sus fichas'}: «${s.nota}»`]:[])]
+  return {texto:`⚠️ En ${lugar} no figuran ${plurales(s.categoria)} en Hacienda. ¿${uno?'La sumo':'Los sumo'}?\n\n${cita(`${icono(x.que)} *${x.que}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}`
+    +`\n\n*Si ${uno?'la':'los'} sumás, va a pasar:*\n${pasa.map(l=>`• ${l}`).join('\n')}`,
+    botones:[{id:`waas|sumar|${p.id}|${p.revision}`,titulo:'Sumar y guardar'},{id:`waas|si|${p.id}|${p.revision}`,titulo:'Sólo anotar'},
+      {id:`waop|Era otro potrero, no el ${s.potrero}`.slice(0,200),titulo:'Era otro potrero'}]}
+}
+const PLURALES:Record<string,string>={vaca:'vacas',vaquillona:'vaquillonas',ternero:'terneros',ternera:'terneras',novillo:'novillos',toro:'toros',oveja:'ovejas',cordero:'corderos',cordera:'corderas',carnero:'carneros',capon:'capones'}
+const plurales=(c:string)=>PLURALES[c]??c+'s'
 function tarjeta(ps:Propuesta[],o:{despues?:boolean}={}):Mensaje{
+  // Lo que choca con lo registrado se resuelve primero, solo; el resto sigue después (ronda 6, B1: se guardaba con las demás).
+  const sumable=ps.find(p=>p.estado==='propuesta'&&(p.datos as {sumable?:Sumable}).sumable)
+  if(sumable){
+    const t=tarjetaSumable(sumable),resto=ps.filter(p=>p!==sumable&&['propuesta','incompleta'].includes(p.estado)).length
+    return resto?{...t,texto:`${t.texto}\n\n_Después te muestro ${resto===1?'la otra carga':`las otras ${resto} cargas`}._`}:t
+  }
   const listas=ps.filter(p=>p.estado==='propuesta'),incompletas=ps.filter(p=>p.estado==='incompleta')
   const falta=incompletas.length?`\n\n${incompletas.map(lineaIncompleta).join('\n')}\nDecímelo y la completo.`:''
   if(listas.length===1){
     const p=listas[0],x=partes(p)
-    return {texto:`${cita(`${icono(x.que)} *${x.que}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}\n\nSi algo está mal, decímelo y lo corrijo.${falta}`,botones:[
+    return {texto:`${cita(`${icono(x.que)} *${x.que}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}${pasa([p])}\n\nSi algo está mal, decímelo y lo corrijo.${falta}`,botones:[
       {id:`waas|si|${p.id}|${p.revision}`,titulo:'Guardar'},{id:`waas|no|${p.id}|${p.revision}`,titulo:'Descartar'},
       ...(o.despues?[{id:`waas|luego|${p.id}|${p.revision}`,titulo:'Después'}]:[])]}
   }
   if(listas.length>1){
     const r=renglones(listas.slice(0,10)),n=Math.min(listas.length,10),l=listas.slice(0,10)
-    return {texto:`📝 *${n} cargas para guardar*${r.comun?` · ${r.comun}`:''}\n\n${cita(...r.lineas)}${falta}`,botones:[
+    return {texto:`📝 *${n} cargas para guardar*${r.comun?` · ${r.comun}`:''}\n\n${cita(...r.lineas)}${pasa(l)}${falta}`,botones:[
       {id:grupo('si',l),titulo:`Guardar las ${n}`},
       o.despues?{id:grupo('luego',l),titulo:'Después'}:{id:grupo('ver',l),titulo:'Una por una'},
       {id:grupo('no',l),titulo:`Descartar las ${n}`}]}
@@ -111,11 +137,11 @@ async function delGrupo(v:Vinculo,marcas:string[]):Promise<Propuesta[]|null>{
   return r.every(Boolean)&&r.length?r as Propuesta[]:null
 }
 /** Guarda una por una (cada una con su permiso y su revisión) y lo dice en una tarjeta: qué quedó, dónde verlo y qué implica. */
-async function guardar(v:Vinculo,ps:Propuesta[]):Promise<string>{
+async function guardar(v:Vinculo,ps:Propuesta[]):Promise<{texto:string;hechas:Propuesta[]}>{
   const hechas:Propuesta[]=[],fallas:string[]=[]
   for(const p of ps){
     try{
-      const r=await store.confirmarPropuesta(v,p.id,p.revision,(tx,x)=>ejecutarOperacion(tx,v,x))
+      const r=await store.confirmarPropuesta(v,p.id,p.revision,(tx,x)=>ejecutarPropuesta(tx,v,x))
       if(r.estado==='confirmada'||r.estado==='ya_confirmada')hechas.push(p)
       else fallas.push(`${partes(p).que}: ${r.estado==='sin_permiso'?'cambió tu permiso':'cambió antes de guardarla'}`)
     }catch(e){
@@ -131,14 +157,24 @@ async function guardar(v:Vinculo,ps:Propuesta[]):Promise<string>{
   const ok=hechas.length===1?(()=>{const x=partes(hechas[0]);return `✅ *Guardado*\n${cita(`${icono(x.que)} ${x.que}`,[x.donde,x.cuando].filter(Boolean).join(' · '))}`})()
     :hechas.length?`✅ *Guardé ${hechas.length} cargas*\n${cita(...renglones(hechas).lineas)}`:''
   const mal=fallas.length?`${ok?'\n\n':''}⚠️ No se guardó:\n${fallas.map(f=>`• ${f}`).join('\n')}`:''
-  return `${ok}${donde}${nota}${mal}`.trim()
+  // Lo urgente que carga el equipo le llega al dueño (plan del 03/12). Nunca frena la respuesta a quien cargó.
+  if(hechas.length)await avisos.avisarAlDueno(v,hechas.map(p=>{const x=partes(p);return {que:x.que,donde:x.donde,datos:p.datos as avisos.CargaHecha}}))
+    .catch(e=>console.error('aviso al dueño',e instanceof Error?e.message:e))
+  return {texto:`${ok}${donde}${nota}${mal}`.trim(),hechas}
 }
 /** Después de resolver algo, lo que seguía esperando (E2); si no hay nada y venía a cargar, se le vuelve a preguntar. */
-async function conLoQueSigue(v:Vinculo,mensajeId:string,texto:string):Promise<Mensaje>{
+async function conLoQueSigue(v:Vinculo,mensajeId:string,texto:string,siNoHayNada?:Mensaje['botones']):Promise<Mensaje>{
   const sig=await abiertasRecientes(v).catch(()=>[])
   if(sig.length){const t=tarjeta(sig);return {...t,texto:`${texto}\n\n*Sigue:*\n${t.texto}`}}
   const seguir=await db.veniaACargar(v,mensajeId).catch(()=>false)
-  return {texto:seguir?`${texto}\n\n${PREGUNTA_CARGAR.replace(/^Dale\. /,'')}`:texto}
+  return {texto:seguir?`${texto}\n\n${PREGUNTA_CARGAR.replace(/^Dale\. /,'')}`:texto,...(siNoHayNada?.length&&!seguir?{botones:siNoHayNada}:{})}
+}
+/** Guarda y deja «Deshacer» a un toque (plan del 03/12: «Listo», qué cambió, dónde verlo y Deshacer). */
+async function guardarYSeguir(v:Vinculo,mensajeId:string,ps:Propuesta[]):Promise<Mensaje>{
+  const {texto,hechas}=await guardar(v,ps)
+  const deshacer=hechas.length===1?[{id:`waas|deshacer|${hechas[0].id}|${hechas[0].revision}`,titulo:'Deshacer'}]
+    :hechas.length>1&&hechas.length<=10?[{id:grupo('deshacer',hechas),titulo:`Deshacer las ${hechas.length}`}]:undefined
+  return conLoQueSigue(v,mensajeId,texto,deshacer)
 }
 /**
  * Lo que el modelo escribe junto a una tarjeta, sin repetirla (ronda 4, E3/I4: «repite lo mismo 2 veces»). Se va todo lo
@@ -149,7 +185,9 @@ function sinPreguntaDeGuardar(texto:string){
     &&!/^(•|-|\d+[.)]) /m.test(b)
     // Una lista con íconos en vez de viñetas también repite la tarjeta (banco del 03/12, H1).
     &&b.split('\n').length<2
-    &&!/prepar|confirm|tarjeta|bot[oó]n|guard|listas? para|dej[eé] (list|anotad)|qued[aó] (list|para)|propuesta/i.test(b))
+    &&!/prepar|confirm|tarjeta|bot[oó]n|guard|listas? para|dej[eé] (list|anotad)|qued[aó] (list|para)|propuesta/i.test(b)
+    // La tarjeta de «Sumar» ya pregunta qué hacer con el animal que no figura (banco del 03/12, E1/H1).
+    &&!/no (hay|figuran?|tengo|ten[eé]s) \S+( \S+)? registrad|anot[oa] igual|otro potrero|qu[eé] hacemos con|dejarla igual/i.test(b))
   const t=bloques.slice(0,1).join('\n\n')
   return t.length>240?'':t
 }
@@ -190,6 +228,33 @@ async function memoriaDeTrabajo(v:Vinculo,ctx:Contexto,mensajeId:string,texto:st
     mensaje_citado:citado?{quien:citado.quien,fecha:citado.fecha,texto:citado.texto,archivo:archivoCitado}:null,
     ultima_pregunta_de_troppero:pregunta,
   }
+}
+
+/** Deshace lo guardado, al revés y en una transacción por carga. */
+async function deshacer(v:Vinculo,ps:Propuesta[]):Promise<string>{
+  if(!ps.length)return 'Eso ya no se puede deshacer desde acá. Corregilo en la app.'
+  const ok:string[]=[],mal:string[]=[]
+  for(const p of ps){
+    const r=await store.deshacerPropuesta(v,p.id,(tx,rev)=>aplicarReversas(tx,v,rev)).catch(e=>(console.error('deshacer',p.id,e),{estado:'error' as const}))
+    if(r.estado==='deshecha'||r.estado==='ya_deshecha')ok.push(partes(p).que);else mal.push(partes(p).que)
+  }
+  return [ok.length?`↩️ *Deshice ${ok.length===1?'la carga':`${ok.length} cargas`}*\n${cita(...ok)}\n\nVolvió todo a como estaba.`:'',
+    mal.length?`⚠️ No pude deshacer: ${mal.join(', ')}. Corregilo en la app.`:''].filter(Boolean).join('\n\n')
+}
+/** «Sumarla y guardar» (B1): el aviso pasa a ser el plan completo: alta, el potrero con hacienda, la nota en su ficha y la observación. */
+async function planDeSumar(v:Vinculo,p:Propuesta,s:Sumable,hoy:string):Promise<Propuesta|null>{
+  const obs={...(p.datos as Record<string,unknown>)};delete obs.sumable;delete obs.consecuencias;delete obs.efectos
+  const [pot]=await store.conAlcance(v,tx=>tx<{estado:string|null;campo:string;campo_id:string}[]>`select to_jsonb(p)->>'estado_ciclo' as estado,c.nombre as campo,c.id as campo_id
+    from potrero p join campo c on c.id=p.campo_id where p.id=${s.potreroId} and p.empresa_id=${v.empresa_id}`)
+  if(!pot)return null
+  const sacaDeDescanso=['descanso','preparacion','rastrojo'].includes(pot.estado??'')
+  const cat=s.cantidad===1?s.categoria:plurales(s.categoria),nota=s.nota??null
+  const datos={tipo:'alta',fecha:hoy,fuente:obs.fuente,descripcion:obs.descripcion,seccion:'hacienda',campoId:pot.campo_id,potreroId:s.potreroId,
+    categoria:s.categoria,cantidad:s.cantidad,caravanas:[],notaFicha:nota,entrada:obs.entrada,
+    consecuencias:[{...obs,tipo:'observacion'},...(sacaDeDescanso?[{tipo:'estado_potrero',potreroId:s.potreroId,estado:'ganadero'}]:[])],
+    efectos:[`Alta de ${s.cantidad} ${cat} en el ${s.potrero}`,...(sacaDeDescanso?[`El ${s.potrero} sale de descanso: pasa a tener hacienda`]:[]),...(nota?[`En su ficha: «${nota}»`]:[]),`La observación queda en la recorrida`]}
+  const resumen=[`Alta de ${s.cantidad} ${cat}`,`${s.potrero} de ${pot.campo}`,`${hoy.slice(8,10)}/${hoy.slice(5,7)}`].join(' · ')
+  return store.reemplazarDatos(v,p.id,p.revision,{datos,resumen,seccion:'hacienda'})
 }
 
 const juntar=(...xs:string[])=>xs.map(x=>x.trim()).filter(Boolean).join('\n\n')
@@ -291,6 +356,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   textoPrevio?:string|null
 }):Promise<void> {
   if(m.from!==v.telefono)throw new store.AccesoAsistente()
+  // Los avisos que quedaron en cola mientras no escribía (fuera de las 24 h de WhatsApp), antes de responder.
+  await avisos.entregarPendientes(v).catch(e=>console.error('avisos en cola',e instanceof Error?e.message:e))
   if(boton(m)?.startsWith('wamapa|')){await verMapa(v,ctx,boton(m)!,mensajeId,io);return}
   // Ubicar el potrero (Lau, ronda 5, E2): eligió el campo → el croquis y sus potreros para tocar.
   if(boton(m)?.startsWith('waub|')){await ayudarAUbicar(v,ctx,boton(m)!.split('|')[1],mensajeId,io);return}
@@ -330,7 +397,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     if(esConfirmacionDeGuardar(dijo)){
       const ofrecidas=await db.propuestasOfrecidas(v).catch(()=>[])
       const ps=ofrecidas.length?await delGrupo(v,ofrecidas.map(x=>x.length>17?`${x.slice(0,8)}.${x.split('.')[1].slice(0,8)}`:x)):null
-      if(ps){await io.responder(await conLoQueSigue(v,mensajeId,await guardar(v,ps)));return}
+      if(ps){await io.responder(await guardarYSeguir(v,mensajeId,ps));return}
     }
     // Las opciones del saludo tienen la respuesta lista (ronda 2: «debería tener las respuestas ya armadas»).
     if(dijo==='Quiero cargar algo'){await io.responder({texto:PREGUNTA_CARGAR});return}
@@ -347,10 +414,16 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   if(botonAsistente(m)){
     const partesBoton=boton(m)!.split('|'),[_,accion,id,revision]=partesBoton
     // Ronda 3: guardar, descartar, ver una por una o dejar para después todas las de una tarjeta.
+    // Deshacer lo guardado (plan del 03/12): uno o el grupo, sólo lo propio y de las últimas 24 h.
+    if(accion==='todas'&&id==='deshacer'&&partesBoton.length===4){
+      const recientes=await store.confirmadasRecientes(v)
+      const ps=revision.split(',').map(m=>{const [a,b]=m.split('.');return recientes.find(p=>p.id.startsWith(a)&&p.revision.startsWith(b))}).filter(Boolean) as Propuesta[]
+      await io.responder({texto:await deshacer(v,ps)});return
+    }
     if(accion==='todas'&&partesBoton.length===4&&['si','no','ver','luego'].includes(id)&&/^[0-9a-f]{8}\.[0-9a-f]{8}(,[0-9a-f]{8}\.[0-9a-f]{8}){0,9}$/i.test(revision)){
       const ps=await delGrupo(v,revision.split(','))
       if(!ps){const abiertas=await abiertasRecientes(v);await io.responder(abiertas.length?{...tarjeta(abiertas),texto:`Alguna de esas cargas cambió. Así quedaron:\n\n${tarjeta(abiertas).texto}`}:{texto:'Esas cargas ya cambiaron o no están disponibles.'});return}
-      if(id==='si'){await io.responder(await conLoQueSigue(v,mensajeId,await guardar(v,ps)));return}
+      if(id==='si'){await io.responder(await guardarYSeguir(v,mensajeId,ps));return}
       if(id==='no'){
         let n=0;for(const p of ps)if(await store.descartarPropuesta(v,p.id,p.revision))n++
         await io.responder(await conLoQueSigue(v,mensajeId,n?`🗑️ ${n===1?'Descartada':`Descarté ${n === ps.length ? `las ${n}` : n}`}. No se guardó nada.`:'Esas cargas ya cambiaron.'));return
@@ -360,7 +433,18 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       await io.responder({...tarjeta([primera]),texto:`${ps.length>1?`1 de ${ps.length}\n\n`:''}${tarjeta([primera]).texto}`});return
     }
     if(partesBoton.length!==4||!idValido(id)||!idValido(revision)){await io.responder({texto:'Ese botón no corresponde a una propuesta disponible.'});return}
+    if(accion==='deshacer'){
+      const p=(await store.confirmadasRecientes(v)).find(x=>x.id===id&&x.revision===revision)
+      await io.responder({texto:p?await deshacer(v,[p]):'Eso ya no se puede deshacer desde acá (pasó más de un día o ya se deshizo). Corregilo en la app.'});return
+    }
     const actual=(await store.propuestas(v)).find(p=>p.id===id&&p.revision===revision)
+    if(accion==='sumar'){
+      const s=(actual?.datos as {sumable?:Sumable}|undefined)?.sumable
+      if(!actual||!s){await io.responder({texto:'Ese aviso ya cambió. Contame de nuevo qué viste y lo armo.'});return}
+      const plan=await planDeSumar(v,actual,s,ctx.fechaMensaje??ctx.hoy).catch(e=>(console.error('plan de sumar',e),null))
+      if(!plan){await io.responder({texto:'No pude armar el alta de ese animal. Lo dejo como aviso: tocá «Sólo anotar» o contame de nuevo.'});return}
+      await io.responder(await guardarYSeguir(v,mensajeId,[plan]));return
+    }
     if(accion==='ver'){
       await io.responder(actual?tarjeta([actual]):{texto:'Esa propuesta cambió. Pedime que te muestre las cargas pendientes.'})
       return
@@ -375,10 +459,10 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       return
     }
     if(accion!=='si'){await io.responder({texto:'Ese botón ya no está disponible.'});return}
-    if(actual){await io.responder(await conLoQueSigue(v,mensajeId,await guardar(v,[actual])));return}
+    if(actual){await io.responder(await guardarYSeguir(v,mensajeId,[actual]));return}
     // Ya no está abierta: el store dice por qué (guardada, corregida, sin permiso) sin ejecutar nada de nuevo.
     try{
-      const r=await store.confirmarPropuesta(v,id,revision,(tx,p)=>ejecutarOperacion(tx,v,p))
+      const r=await store.confirmarPropuesta(v,id,revision,(tx,p)=>ejecutarPropuesta(tx,v,p))
       await io.responder(r.estado==='confirmada'?await conLoQueSigue(v,mensajeId,`✅ *Guardado:* ${r.detalle}`):{texto:r.estado==='ya_confirmada'?'Esa carga ya estaba guardada. No la repetí.'
         :r.estado==='sin_permiso'?'Cambió tu permiso para esa carga. La propuesta quedó sin ejecutar.'
         :r.estado==='version_anterior'?'Ese botón es anterior a la corrección. Revisá la propuesta más reciente.'

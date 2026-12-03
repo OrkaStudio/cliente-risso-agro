@@ -252,7 +252,7 @@ await test('Movimientos y altas usan las RPC reales dentro de la transacción',a
 const modeloReal=Deno.env.get('WA_QA_MODELO_REAL')==='1'
 let realActivo=false
 for(const [k,v] of Object.entries({WA_APP_SECRET:'qa_asistente_secret',WA_TOKEN:'qa_meta_only',WA_PHONE_NUMBER_ID:'qa_phone',OPENAI_API_KEY:'qa_transcribe_only',
-  WA_QUEUE_ENABLED:'true',WA_PILOT_TENANTS:E1+','+E2,WA_ASISTENTE_EMPRESAS:E1+','+E2}))Deno.env.set(k,v)
+  WA_QUEUE_ENABLED:'true',WA_PILOT_TENANTS:E1+','+E2,WA_ASISTENTE_EMPRESAS:E1+','+E2,WA_AVISOS_EMPRESAS:E1}))Deno.env.set(k,v)
 if(!modeloReal)Deno.env.set('ANTHROPIC_API_KEY','qa_model_only')
 let handler:((r:Request)=>Promise<Response>)|undefined
 const originalServe=Deno.serve,originalFetch=globalThis.fetch
@@ -807,7 +807,7 @@ await test('Ronda 4: «hoy» y «ayer» valen como fecha, la referencia del arch
   const v=await g.t.ejecutar('proponer_registro',{tipo:'gasto',fuente:'factura del vete, a pagar',campo:'La Porteña',monto:275400,categoria_gasto:'Sanidad',pago:'a_pagar',fecha:'2026-11-27',vencimiento:'2026-12-27',contraparte:'Veterinaria El Ombu'}) as {estado:string;datos?:{venceDias:number}}
   assert(v.estado==='propuesta'&&v.datos?.venceDias===30,JSON.stringify(v).slice(0,300))
   const [p]=await store.propuestas(v1)
-  assert(/^\$ 275\.400 a pagar, vence 27\/12, Sanidad \(Veterinaria El Ombu\)/.test(p.resumen),p.resumen)
+  assert(/^\$ 275\.400 a pagar el 27\/12, Sanidad \(Veterinaria El Ombu\)/.test(p.resumen),p.resumen)
 })
 await test('Ronda 4: un punto lejos de todos los campos se dice así (G4)',async()=>{
   const d=await directo(v1,'acá estoy',{latitude:-36.0,longitude:-59.0})
@@ -897,6 +897,109 @@ await test('03/12: dos toques sobre las opciones de la misma pregunta: el segund
   const antes=peticiones.length
   const b=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|Otra fecha',title:'Otra fecha'}},context:{id:pregunta}})
   assert(peticiones.length===antes&&/Ya elegiste «Hoy 01\/12»/.test(textoSalida(b)),textoSalida(b))
+})
+// ── Tanda 1 del plan del 03/12: acciones compuestas, consecuencias y deshacer ───────────────────────────────────
+await test('Tanda 1 (B1): ver un animal donde no hay de esa categoría ofrece sumarlo; un toque hace el alta, saca el potrero de descanso, anota la ficha y la recorrida; Deshacer vuelve todo',async()=>{
+  await limpiarCargas()
+  await admin`update potrero set estado_ciclo='descanso',descanso_desde=current_date-10 where id=${P8}`
+  const {salida}=await cargarPorModelo(v1,'en el 8B vi una vaquillona rengueando',[{tipo:'observacion',potrero:'8B',categoria_animal:'vaquillona',cantidad:1,descripcion:'Vaquillona rengueando'}])
+  const t=textoSalida(salida),bs=botonesSalida(salida)
+  assert(/no figuran vaquillonas/.test(t)&&/Si la sumás, va a pasar/.test(t)&&bs.some(b=>b.startsWith('waas|sumar|')),t+JSON.stringify(bs))
+  const g=await pulsar(v1,bs.find(b=>b.startsWith('waas|sumar|'))!),tg=textoSalida(g)
+  assert(/✅ \*Guardado\*/.test(tg)&&/Alta de 1 vaquillona/.test(tg),tg)
+  const [vaq]=await admin`select a.id,a.origen,a.estado::text from animal a where a.potrero_id=${P8} and a.categoria='vaquillona' and a.estado='activo'`
+  assert(vaq&&vaq.origen==='WhatsApp','No se dio de alta la vaquillona: '+JSON.stringify(vaq))
+  const [pot]=await admin`select estado_ciclo::text estado from potrero where id=${P8}`
+  assert(pot.estado==='ganadero','El 8B no salió de descanso: '+pot.estado)
+  const nota=await admin`select nota from evento where animal_id=${vaq.id} and tipo='nota'`
+  assert(nota.some(n=>/rengueando/i.test(n.nota)),'Sin nota en la ficha: '+JSON.stringify(nota))
+  const obs=await admin`select novedad from observacion_potrero where potrero_id=${P8} and novedad like '%rengueando%'`
+  assert(obs.length>=1,'Sin observación en la recorrida')
+  const deshacer=botonesSalida(g).find(b=>b.startsWith('waas|deshacer|'))
+  assert(deshacer,'Sin botón Deshacer: '+JSON.stringify(botonesSalida(g)))
+  const d=await pulsar(v1,deshacer!)
+  assert(/Deshice la carga/.test(textoSalida(d)),textoSalida(d))
+  const [vaq2]=await admin`select estado::text from animal where id=${vaq.id}`
+  const [pot2]=await admin`select estado_ciclo::text estado,descanso_desde::text desde from potrero where id=${P8}`
+  assert(vaq2.estado==='corregido'&&pot2.estado==='descanso'&&pot2.desde,'No volvió todo: '+JSON.stringify({vaq2,pot2}))
+  const obs2=await admin`select 1 from observacion_potrero where potrero_id=${P8} and novedad like '%rengueando%'`
+  assert(!obs2.length,'La observación quedó')
+  await admin`update potrero set estado_ciclo='ganadero',descanso_desde=null where id=${P8}`
+})
+await test('Tanda 1: un alta en un potrero en descanso avisa «Esto va a pasar» y al guardar lo saca del descanso',async()=>{
+  await limpiarCargas()
+  await admin`update potrero set estado_ciclo='descanso' where id=${P8}`
+  const {salida}=await cargarPorModelo(v1,'entraron 2 terneros al 8B',[{tipo:'alta',potrero:'8B',categoria_animal:'ternero',cantidad:2}])
+  const t=textoSalida(salida)
+  assert(/Esto va a pasar:\*\n• El 8B sale de descanso/.test(t),t)
+  await pulsar(v1,botonesSalida(salida).find(b=>b.startsWith('waas|si|'))!)
+  const [pot]=await admin`select estado_ciclo::text estado from potrero where id=${P8}`
+  assert(pot.estado==='ganadero',pot.estado)
+  await admin`update potrero set estado_ciclo='ganadero' where id=${P8}`
+})
+await test('Tanda 1: una lluvia guardada se deshace con un toque y no se puede deshacer dos veces',async()=>{
+  await limpiarCargas()
+  const {salida}=await cargarPorModelo(v1,'llovieron 4 mm en La Porteña',[{tipo:'lluvia',campo:'La Porteña',mm:4}])
+  const g=await pulsar(v1,botonesSalida(salida).find(b=>b.startsWith('waas|si|'))!)
+  const [ll]=await admin`select id from lluvia where empresa_id=${v1.empresa_id} and mm=4`
+  assert(ll,'No se guardó')
+  const btn=botonesSalida(g).find(b=>b.startsWith('waas|deshacer|'))!
+  await pulsar(v1,btn)
+  assert(!(await admin`select 1 from lluvia where id=${ll.id}`).length,'La lluvia quedó')
+  const otra=await pulsar(v1,btn)
+  assert(/ya no se puede deshacer/i.test(textoSalida(otra)),textoSalida(otra))
+})
+await test('Tanda 1: «murió una vaca en el 8B» sin caravana descuenta del rodeo, deja el 8B en descanso si queda vacío y Deshacer lo devuelve',async()=>{
+  await limpiarCargas()
+  await admin`update animal set estado='corregido' where potrero_id=${P8} and id<>${A048} and estado='activo'`
+  const {salida}=await cargarPorModelo(v1,'se murió una vaca en el 8B',[{tipo:'salida',motivo:'muerte',potrero:'8B',categoria_animal:'vaca',cantidad:1}])
+  const t=textoSalida(salida)
+  assert(/Murió 1 vaca/.test(t)&&/El 8B queda sin animales: pasa a descanso/.test(t),t)
+  const g=await pulsar(v1,botonesSalida(salida).find(b=>b.startsWith('waas|si|'))!)
+  const [s]=await admin`select id from salida_pendiente where empresa_id=${v1.empresa_id} and potrero_id=${P8} order by created_at desc limit 1`
+  assert(s,'Sin salida registrada: '+textoSalida(g))
+  const [pot]=await admin`select estado_ciclo::text estado,descanso_desde from potrero where id=${P8}`
+  assert(pot.estado==='descanso'&&pot.descanso_desde,'El 8B no pasó a descanso: '+JSON.stringify(pot))
+  await pulsar(v1,botonesSalida(g).find(b=>b.startsWith('waas|deshacer|'))!)
+  const [pot2]=await admin`select estado_ciclo::text estado from potrero where id=${P8}`
+  const [a]=await admin`select estado::text from animal where id=${A048}`
+  assert(pot2.estado==='ganadero'&&a.estado==='activo','No volvió: '+JSON.stringify({pot2,a}))
+})
+await test('Tanda 1: una salida de más animales que los registrados no se propone',async()=>{
+  await limpiarCargas()
+  const {salida}=await cargarPorModelo(v1,'vendí 5 vacas del 8B',[{tipo:'salida',motivo:'venta',potrero:'8B',categoria_animal:'vaca',cantidad:5}])
+  assert(!botonesSalida(salida).some(b=>b.startsWith('waas|si|')),'Propuso una salida imposible: '+textoSalida(salida))
+})
+await test('Tanda 1 (avisos): lo urgente que guarda el encargado le llega al dueño; fuera de las 24 h queda en cola y sale cuando el dueño escribe',async()=>{
+  await limpiarCargas()
+  await admin`update wa_mensaje set estado='entregado_tarde' where estado='en_cola'`
+  await enviarTexto(v1,'hola')  // el dueño escribió hace un rato: está dentro de la ventana
+  const {salida}=await cargarPorModelo(v3,'en el 9B hay una vaca caída',[{tipo:'observacion',potrero:'9B',descripcion:'Vaca caída'}])
+  const g=await pulsar(v3,botonesSalida(salida).find(b=>b.startsWith('waas|si|'))!)
+  const alDueno=g.filter(x=>x.to===v1.telefono)
+  assert(alDueno.length===1,'No le llegó al dueño: '+JSON.stringify(g.map(x=>x.to)))
+  const t=textoSalida(alDueno)
+  assert(/\*Encargado avisó:\*/.test(t)&&/🔴 Vaca caída · 9B de La Porteña/.test(t),t)
+  assert(botonesSalida(alDueno).some(b=>b.startsWith(`wamapa|${C1}|${P9}`)),JSON.stringify(botonesSalida(alDueno)))
+  assert(!g.some(x=>x.to===v3.telefono&&/avisó/.test(textoSalida([x]))),'Se avisó a sí mismo')
+  // Un dato (⚪) no molesta al dueño.
+  await limpiarCargas()
+  const r2=await cargarPorModelo(v3,'el 9B tiene buen pasto',[{tipo:'observacion',potrero:'9B',descripcion:'Buen pasto'}])
+  const g2=await pulsar(v3,botonesSalida(r2.salida).find(b=>b.startsWith('waas|si|'))!)
+  assert(!g2.some(x=>x.to===v1.telefono),'Avisó un dato sin importancia')
+  // Fuera de la ventana: en cola, y sale cuando el dueño escribe.
+  await limpiarCargas()
+  await admin`update wa_mensaje set created_at=now()-interval '2 days' where telefono=${v1.telefono} and direccion='entrante'`
+  const r3=await cargarPorModelo(v3,'en el 9B se cortó el eléctrico',[{tipo:'observacion',potrero:'9B',descripcion:'Eléctrico cortado',electrico:'cortado'}])
+  const g3=await pulsar(v3,botonesSalida(r3.salida).find(b=>b.startsWith('waas|si|'))!)
+  assert(!g3.some(x=>x.to===v1.telefono),'Mandó un texto libre fuera de la ventana')
+  const [cola]=await admin`select count(*)::int n from wa_mensaje where telefono=${v1.telefono} and estado='en_cola'`
+  assert(cola.n===1,'No quedó en cola: '+cola.n)
+  responderModelo=()=>finalizar('Hola.')
+  const h=await enviarTexto(v1,'buen día')
+  assert(/Encargado avisó:\*\n> 🟡 Eléctrico cortado · 9B de La Porteña/.test(textoSalida(h.filter(x=>x.to===v1.telefono))),textoSalida(h))
+  const [cola2]=await admin`select count(*)::int n from wa_mensaje where telefono=${v1.telefono} and estado='en_cola'`
+  assert(cola2.n===0,'Quedó en cola después de entregarlo')
 })
 await test('Una entrega fallida queda para revisión y no repite propuestas al reenviar el mismo webhook',async()=>{
   let llamadas=0
@@ -1247,6 +1350,7 @@ if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
     }
   }
   const sembrarHacienda=async()=>{
+    await admin`update potrero set estado_ciclo='ganadero',descanso_desde=null where empresa_id=${E1}`
     for(const [pot,cat,n] of [['2D','vaca',8],['3D','vaca',6],['3D','ternero',4],['1C','vaca',5],['2C','novillo',3],['7B','vaca',7],['11B','vaca',8]] as const)
       for(let k=0;k<n;k++)await admin`insert into animal(empresa_id,potrero_id,estado,categoria) select ${E1},id,'activo',${cat} from potrero where empresa_id=${E1} and nombre=${pot}`
   }
@@ -1275,12 +1379,13 @@ if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
       propuesta:async(mensaje:string,entrada:Record<string,unknown>)=>{const d=await directo(yo,mensaje);await d.t.ejecutar('proponer_registro',{fuente:mensaje,...entrada});await soltarTurnos()},
       sql:(q:TemplateStringsArray,...v:unknown[])=>admin(q,...(v as never[])) as unknown as Promise<Record<string,unknown>[]>,
       ticket,
+      fin:{} as Record<string,unknown>,
     }
     let controles:{nombre:string;ok:boolean}[]=[],juez:Record<string,{nota:number;por:string}>|null=null,error:string|undefined
     await casoReal(`Dorado ${caso.id} (${caso.grupo}, ${caso.origen})`,repeticion,async()=>{
       await limpiarChat();await sembrarHacienda()
       try{await caso.preparar?.(h as never);await caso.conversar(h as never)}catch(e){error=String(e)}
-      const ctx={turnos,llamadas:await llamadasDe(),propuestas:(await store.propuestas(yo)).map(p=>({resumen:p.resumen,estado:p.estado}))}
+      const ctx={fin:h.fin,turnos,llamadas:await llamadasDe(),propuestas:(await store.propuestas(yo)).map(p=>({resumen:p.resumen,estado:p.estado}))}
       controles=caso.controles.map(c=>{let ok=false;try{ok=c.ok(ctx as never)}catch{ok=false}return {nombre:c.nombre,ok}})
       // El juez: un modelo más capaz, con la rúbrica del caso (no ve las reglas del bot, sólo lo que vio el productor).
       // Apagado por defecto (Lau, 03/12: casi todo el costo era el juez; las charlas las leo yo). WA_QA_JUEZ=1 lo prende.
