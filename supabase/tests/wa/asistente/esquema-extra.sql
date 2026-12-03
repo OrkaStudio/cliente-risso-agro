@@ -23,4 +23,10 @@ alter table lote_potrero enable row level security;
 create policy caravana_scope on caravana using(empresa_id in(select auth_empresa_ids()));
 create policy evento_scope on evento using(empresa_id in(select auth_empresa_ids())) with check(empresa_id in(select auth_empresa_ids()));
 create policy lote_scope on lote using(empresa_id in(select auth_empresa_ids())) with check(empresa_id in(select auth_empresa_ids()));
-create policy lote_potrero_scope on lote_potrero using(empresa_id in(select auth_empresa_ids())) with check(empresa_id in(select auth_empresa_ids()));
+create policy lote_potrero_scope on lote_potrero using(empresa_id in(select auth_empresa_ids())) with check(empresa_id in(select auth_empresa_ids()));-- Ronda 4 (alta con caravana por asignar_caravanas): columnas de la ficha y el INSERT en caravana,
+-- verificados en producción por consulta de privilegios el 01/12/2026.
+alter table animal add column if not exists fecha_nacimiento date, add column if not exists raza text;
+grant insert on caravana to authenticated;
+create policy caravana_alta on caravana for insert with check(empresa_id in(select auth_empresa_ids()));
+-- Ronda 5 (gasto ligado al potrero): columna de producción, verificada el 01/12/2026.
+alter table movimiento_financiero add column if not exists potrero_id uuid;

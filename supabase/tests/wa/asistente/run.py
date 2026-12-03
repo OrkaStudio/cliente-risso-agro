@@ -5,6 +5,7 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--modelo-real',action='store_true')
 p.add_argument('--repeticiones',type=int,default=1)
 p.add_argument('--caso',default='')
+p.add_argument('--juez',action='store_true',help='Califica con un juez LLM (Opus): cuesta más que el bot')
 p.add_argument('--etiqueta',default='',help='Nombre de la corrida, p. ej. base o prompt-v2 (TASK-077)')
 a=p.parse_args()
 if not 1<=a.repeticiones<=5:p.error('Repeticiones entre 1 y 5')
@@ -24,14 +25,14 @@ try:
         time.sleep(1)
     else:raise RuntimeError('Postgres local no arrancó')
     for f in [here.parent/'esquema.sql',here.parent/'piloto/esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql',here/'esquema-extra.sql',root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']:sql(f.read_text())
-    for nombre,archivo in [('dar_baja_animal','20260607214019_hacienda_rpcs.sql'),('mover_animales','20260712190000_mover_animales.sql'),('crear_animales_masivo','20260629140000_crear_animales_masivo.sql')]:
+    for nombre,archivo in [('dar_baja_animal','20260607214019_hacienda_rpcs.sql'),('mover_animales','20260712190000_mover_animales.sql'),('crear_animales_masivo','20260629140000_crear_animales_masivo.sql'),('animal_por_caravana','20261012130000_caravanas_visibles_e_identificar.sql'),('asignar_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql')]:
         fuente=(root/'supabase/migrations'/archivo).read_text()
         funcion=re.search(r'create or replace function '+nombre+r'\([\s\S]*?\$\$;',fuente)
         assert funcion,nombre
         sql(funcion.group(0))
     env=dict(os.environ,SUPABASE_DB_URL='postgres://postgres:qa_asistente_only@127.0.0.1:'+port+'/postgres',
         SUPABASE_URL='https://qa.invalid',SUPABASE_SERVICE_ROLE_KEY='qa_service_only',WA_QA_ASISTENTE='1',
-        WA_QA_MODELO_REAL='1' if a.modelo_real else '0',WA_QA_REPETICIONES=str(a.repeticiones),WA_QA_CASO=a.caso,WA_QA_ETIQUETA=a.etiqueta)
+        WA_QA_MODELO_REAL='1' if a.modelo_real else '0',WA_QA_REPETICIONES=str(a.repeticiones),WA_QA_CASO=a.caso,WA_QA_ETIQUETA=a.etiqueta,WA_QA_JUEZ='1' if a.juez else '0')
     def snapshot():
         files=sorted((root/'supabase/functions').rglob('*.ts'))+[root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']
         return hashlib.sha256(json.dumps([(str(f.relative_to(root)),hashlib.sha256(f.read_bytes()).hexdigest()) for f in files]).encode()).hexdigest()

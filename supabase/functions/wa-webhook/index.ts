@@ -52,6 +52,8 @@ import { empresaEnPiloto } from '../_shared/wa/servicios.ts'
 import { lecturasDelTurno, type LecturasTurno } from './lecturas-turno.ts'
 import { actualizarPasoTurno, continuarTurno, incorporarTurno, reubicarObservacion, type BorradorTurno, type IOCompuesto } from './turno-compuesto.ts'
 import * as meta from './meta.ts'
+import { alertarEquipo } from './alertas.ts'
+import { esAgradecimiento } from '../_shared/wa/respuesta-whatsapp.ts'
 import { atenderMapa, campoParaMapa, comandoMapa, elegirMapa, noRecuerdaPotrero, type PedidoMapa } from '../_shared/wa/mapa.ts'
 import { imagenMapa } from './mapa-imagen.ts'
 import { iniciarReloj, marcar, cerrarReloj } from './reloj.ts'
@@ -231,16 +233,6 @@ async function avisarCaidos(v: db.Vinculo): Promise<void> {
   }
 }
 
-/** Aviso al equipo: siempre en los logs y, si está configurado, por WhatsApp. Sin el contenido del mensaje.
- * Ojo: WhatsApp sólo entrega si ese número le escribió al bot en las últimas 24 h (si no, hace falta una plantilla). */
-async function alertarEquipo(motivo: string, v: db.Vinculo): Promise<void> {
-  const texto = `Troppero · alerta del bot: ${motivo}. Cuenta ${v.empresa_id}, número terminado en ${v.telefono.slice(-4)}.`
-  console.error('ALERTA wa-webhook', texto)
-  for (const tel of (Deno.env.get('WA_ALERTA_TELEFONOS') ?? '').split(',').map((t) => t.trim()).filter(Boolean)) {
-    await responder(null, tel, { texto }).catch((e) => console.error('alerta equipo', e))
-  }
-}
-
 async function responder(v: db.Vinculo | null, to: string, m: Mensaje): Promise<void> {
   // Con varias cuentas, todo lo que se contesta en una lleva su nombre arriba.
   for (const parte of meta.prepararMensajes(enLaCuenta(m, v?.cuenta))) {
@@ -276,7 +268,8 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     await responder(auto.vinculo, m.from, { texto: `${hola}\n\n${ayuda(ctx.nombre, ctx)}` })
     return
   }
-  if (!previo) await meta.leidoYEscribiendo(m.id)
+  // Un «gracias» se contesta con 👍, sin texto: no se muestra «escribiendo…» (quedaba unos segundos colgado; ronda 5, G2).
+  if (!previo) await meta.leidoYEscribiendo(m.id, !(m.type === 'text' && m.text?.body && esAgradecimiento(m.text.body)))
   marcar(mensajeId, 'leido_y_escribiendo')
 
   // Aceptar o no la invitación de otro campo: con el botón, en cualquier momento.
@@ -327,7 +320,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   // Los botones de la planilla de vacunación y de los documentos responden a una propuesta
   // abierta en la cuenta actual (cada uno lo comprueba contra su captura): son hilo (unión, 18/11).
   // Los botones del asistente siguen en la cuenta de la charla (los de TASK-077 también: mapa, opciones y pendientes).
-  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|(?:waas|wamapa|waop|wapend)\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
+  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|(?:waas|wamapa|waop|wapend|waub)\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
   const hilo = !sinCuenta && (botonDelHilo || v.pendiente !== null || (varias && pilotoHabilitado && (await pilotoStore.pendiente(v).catch(() => null)) !== null))
   if (varias && (confirmada || hilo)) {
     v = { ...v, cuenta: cuentas.find((c) => c.id === v!.empresa_id)?.nombre ?? null }
@@ -1223,10 +1216,10 @@ async function confirmar(
     monto: b.monto ?? 0, campo, fecha, hoy: ctx.hoy,
     categoria: ctx.categoriasGasto.find((c) => c.id === b.categoriaId)?.nombre ?? 'esa categoría',
   }
-  // Lo que adelantó un invitado o hay que pagar: se dice a dónde fue (la Agenda del dueño).
+  // Lo que hay que pagar: se dice a dónde fue (la Agenda del dueño).
   const guardada = lluvia
     ? R.lluviaAnotada(lluvia)
-    : `${b.pago && b.pago !== 'campo' ? `Listo, anoté *${R.pesosTexto(gasto.monto)}* de ${gasto.categoria} en ${campo}: ${comoSePaga(b, ctx)}. Lo ve el dueño en su Agenda.` : R.gastoAnotado(gasto)}${fotoFalto}`
+    : `${b.pago === 'a_pagar' ? `Listo, anoté *${R.pesosTexto(gasto.monto)}* de ${gasto.categoria} en ${campo}: ${comoSePaga(b, ctx)}. Lo ve el dueño en su Agenda.` : R.gastoAnotado(gasto)}${fotoFalto}`
   const resultado = await confirmarConVerificacion({
     escribir: () => b.tipo === 'lluvia' ? db.escribirLluvia(v, b, id) : db.escribirGasto(v, b, url, id, ctx.nombre),
     verificar: () => db.verificarCarga(v, tabla, id),
@@ -1234,7 +1227,7 @@ async function confirmar(
     resumir: async () => {
       // A quien no ve la sección (sólo manda) no se le muestran totales, ni a quien adelantó
       // el gasto (permisos, 13/11): la confirmación de lo suyo y nada más.
-      if (!veSeccion(ctx.niveles ?? null, lluvia ? 'campos' : 'plata') || (b.pago && b.pago !== 'campo'))
+      if (!veSeccion(ctx.niveles ?? null, lluvia ? 'campos' : 'plata') || b.pago === 'a_pagar')
         return guardada
       if (lluvia) {
         // Un mes ya terminado se cuenta entero; el actual, hasta hoy.

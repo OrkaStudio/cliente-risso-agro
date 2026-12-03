@@ -7,6 +7,8 @@ import { permiso, tieneSeccion, veSeccion, type Seccion } from '../_shared/wa/pe
 import { potrerosDibujados, type Vinculo } from './db.ts'
 import * as store from './asistente-store.ts'
 import { canalOriginal } from './asistente-medios.ts'
+import { lluviaDeLaZona } from './resumen-campo.ts'
+import { camposDeLaObservacion } from '../_shared/wa/observacion.ts'
 
 type Animal = { id: string; identificador: string; categoria: string; estado: string; campo: string | null; potrero: string | null; potrero_id: string | null; visual:string|null; rfid:string|null }
 const cadena = { type: 'string', maxLength: 150 }
@@ -21,8 +23,10 @@ const registro = {
   seccion: { type: ['string','null'], enum: ['campos','hacienda','plata',null] },
   mm: { type: ['number','null'], minimum: 0, maximum: 2000 },
   monto: { type: ['number','null'], exclusiveMinimum: 0 }, categoria_gasto: opcional, contraparte: opcional,
-  pago: { type: ['string','null'], enum: ['campo','yo','a_pagar',null], description: 'Sólo si lo dijo; null significa falta aclarar si se pagó.' },
-  vence_dias: { type: ['integer','null'], minimum: 0, maximum: 3650 },
+  pago: { type: ['string','null'], enum: ['campo','yo','a_pagar',null], description: 'Sólo si lo dijo; null = falta aclarar. campo: ya se pagó. yo: ya lo pagó quien escribe (es un gasto pagado; se anota quién pagó; no hay reintegros). a_pagar: todavía no se pagó (queda la deuda con la contraparte, con su vencimiento).' },
+  vence_dias: { type: ['integer','null'], minimum: 0, maximum: 3650, description: 'Días desde la fecha del comprobante. Si el comprobante o la persona dicen la fecha de vencimiento, usá vencimiento.' },
+  vencimiento: { type: ['string','null'], description: 'Fecha de vencimiento AAAA-MM-DD tal como la dice el comprobante o la persona. El servidor calcula los días.' },
+  caravanas: { type: 'array', items: cadena, maxItems: 200, description: 'Sólo en un alta: los números de caravana que dijo la persona, uno por animal. El animal queda con esa caravana.' },
   animales: { type: 'array', items: cadena, maxItems: 2000, description: 'Referencias devueltas por buscar_animal. No números sin buscar.' },
   categoria_animal: { type: ['string','null'], enum: [...CATEGORIAS_MORTANDAD,null] },
   cantidad: { type: ['integer','null'], minimum: 1, maximum: 2000 }, vacuna: opcional,
@@ -112,9 +116,14 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   const detallePropuesta = (p: store.PropuestaAsistente) => ({ referencia:referenciar(pendientes,'propuesta',p),
     estado:p.estado,resumen:p.resumen,datos:p.datos,faltantes:p.datos.faltantes??[],requiere_confirmacion:true,puede_confirmar:p.estado==='propuesta' })
   const listarPendientes = async () => ({ estado:'consultado',propuestas:(await store.propuestas(v)).map(detallePropuesta) })
+  // Plan del 01/12 (ronda 5, D1: ocho «Foto.jpg» iguales y el modelo leyó una vieja): cuándo llegó y qué es, el más nuevo primero.
   const listarArchivos = async (buscar?: string) => ({ estado:'consultado',archivos:(await store.evidencias(v,buscar)).map(a=>({
     referencia:referenciar(archivos,'archivo',a),nombre:a.nombre,tipo:a.mime,estado:a.estado,origen:a.mensaje_id===mensajeId?'este mensaje':'anterior',
+    recibido:a.recibido,hace:typeof a.minutos==='number'?(a.minutos<2?'recién':a.minutos<60?`hace ${a.minutos} min`:a.minutos<1440?`hace ${Math.round(a.minutos/60)} h`:`hace ${Math.round(a.minutos/1440)} días`):undefined,
+    que_es:a.texto?a.texto.replace(/\s+/g,' ').slice(0,90):undefined,
   })) })
+  /** La referencia del archivo de un mensaje (el citado, o el que llegó justo antes), para leerlo sin buscar. */
+  const referenciaDe = async (mid: string) => { const a=(await store.evidencias(v)).find(e=>e.mensaje_id===mid); return a?referenciar(archivos,'archivo',a):null }
 
   async function ejecutar(nombre: string, raw: unknown): Promise<unknown> {
     const h=HERRAMIENTAS.find(h=>h.name===nombre)
@@ -137,6 +146,9 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const dibujados=await potrerosDibujados(v)
         const p=potreroEnPunto(punto.latitude,punto.longitude,dibujados)
         seccionesLeidas.add('campos')
+        // Ronda 4 (G4): un punto en el pueblo no es «no coincide con un único potrero»: está fuera de los campos.
+        const fuera=!p&&!dibujados.some(x=>x.poligono.length>=3&&cercaDe(punto.latitude,punto.longitude,x.poligono,0.02))
+        if (fuera) return {estado:'fuera_de_los_campos',detalle:'El punto está lejos de todos los campos dibujados (más de 2 km). Decilo así, en una línea, y no lo relaciones con ninguna carga.'}
         return {estado:p?'ubicado':'sin_coincidencia_unica',campo:p?.campo??null,potrero:p?.nombre??null,
           origen:'punto_compartido_por_whatsapp',relacion_con_hecho:'no_confirmada',
           detalle:'El punto compartido no confirma dónde está ahora la persona ni dónde ocurrió un hecho. No reasignar avisos sin que lo indique.'}
@@ -228,6 +240,14 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const resultado=await io.consultar({tipo:tipos[tipo],campoId:l.campo?.id,potreroId:l.potrero?.id,
           fecha:fecha??null,periodo:periodo as Borrador['periodo']})
         if (tipo!=='cargas') seccionesLeidas.add(seccion)
+        // La lluvia de la zona según el clima, aparte de lo cargado: «¿llovió hoy?» tiene respuesta aunque nadie la midiera.
+        if (tipo==='lluvia'&&l.campo){
+          const zona=await lluviaDeLaZona(v,l.campo.id,ctx.fechaMensaje??ctx.hoy).catch(()=>null)
+          // Lau, 01/12: «nos basamos principalmente en el pronóstico, no en lo que carga el usuario». El clima va primero;
+          // lo cargado es «tu pluviómetro», un dato aparte que se menciona si existe.
+          if (zona) return {estado:'consultado',clima_de_la_zona:{...zona,fuente:'clima de la zona del campo (la misma fuente que la app). Es el dato principal.',
+            hoy_mm_nota:'hoy_mm es lo que va del día y lo pronosticado'},cargado_por_la_persona:{resultado,como_decirlo:'«tu pluviómetro» o «lo que cargaste», aparte del clima'}}
+        }
         return {estado:'consultado',resultado}
       }
       if (nombre==='mostrar_mapa') {
@@ -253,9 +273,15 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         return {estado:'confirmacion_pedida',detalle:'El servidor le pregunta con botones si la descarta. No digas que la descartaste ni la vuelvas a describir.'}
       }
       if (nombre==='proponer_registro') {
-        const fuente=texto(o,'fuente'),fuentes=[io.mensaje,...io.historial.filter(m=>m.autor==='productor').map(m=>m.texto)]
-        if (!fuente||(!fuentesLeidas.has(fuente)&&!fuentes.some(f=>f.includes(fuente))))
-          return {estado:'fuente_no_verificada',detalle:'Usá un fragmento literal del productor o un archivo leído.'}
+        const fuentes=[io.mensaje,...io.historial.filter(m=>m.autor==='productor').map(m=>m.texto)]
+        // Ronda 4: «archivo:1 factura…» o «frase / otra frase» se rechazaban y costaban otra vuelta del modelo
+        // (F1 tardó 27 s y en el reintento perdió la lluvia). La referencia del archivo leído vale con lo que le agreguen;
+        // varias frases del productor valen si cada una es literal.
+        const crudo=texto(o,'fuente'),refArchivo=crudo?[...fuentesLeidas].find(r=>crudo===r||crudo.startsWith(r+' ')||crudo.startsWith(r+':')||crudo.startsWith(r+',')):undefined
+        const fuente=refArchivo??crudo
+        const literal=(x:string)=>fuentes.some(f=>f.includes(x))||fuentes.some(f=>norm(f).includes(norm(x)))
+        if (!fuente||(!refArchivo&&!literal(fuente)&&!fuente.split(/\s+\/\s+|\s*\|\s*/).every(x=>x.trim()&&literal(x.trim()))))
+          return {estado:'fuente_no_verificada',detalle:'Usá un fragmento literal del productor o la referencia del archivo leído (por ejemplo archivo:1), sin agregarle texto.'}
         const ref=texto(o,'referencia_propuesta'),anterior=ref?pendientes.get(ref):undefined
         if (ref&&!anterior) return {estado:'referencia_invalida'}
         const combinada=anterior?.datos.entrada&&typeof anterior.datos.entrada==='object'
@@ -275,12 +301,24 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const l=lugares(datos)
         if (l.estado!=='resuelto') return l
         const hacienda=l.potrero&&['observacion','muerte','movimiento'].includes(tipo!)?await stockVerificado(l.potrero.id):null
-        const informados=numero(datos,'cantidad')??numero(datos,'cabezas_vivas'),categoriaReportada=texto(datos,'categoria_animal')
+        // Si el modelo no pasó la categoría, se busca en el hecho («vi una vaquillona rengueando» → vaquillona, 1):
+        // en el 8B no hay vaquillonas y eso hay que decirlo (banco del 03/12, H1, que volvió a fallar).
+        const enElTexto=CATEGORIAS_MORTANDAD.find(c=>new RegExp(`\\b(una?|1)\\s+${c}\\b`,'i').test(`${texto(datos,'descripcion')??''} ${texto(datos,'fuente')??''}`))
+        const informados=numero(datos,'cantidad')??numero(datos,'cabezas_vivas')??(enElTexto&&!texto(datos,'categoria_animal')?1:null)
+        const categoriaReportada=texto(datos,'categoria_animal')??enElTexto??null
         const registrados=hacienda?(categoriaReportada?hacienda.categorias.find(c=>c.categoria===categoriaReportada)?.cabezas
           :hacienda.categorias.reduce((s,c)=>s+c.cabezas,0)):undefined
-        const diferencia=informados!=null&&registrados!=null&&informados>registrados
-          ?{categoria:categoriaReportada??'total',informados,registrados,detalle:'El reporte supera lo registrado. Aclarar cantidad, lugar o diferencia del registro; conservar el relato.'}:null
-        const faltantes:string[]=[],fecha=texto(datos,'fecha')??ctx.fechaMensaje??ctx.hoy
+        // Una categoría que no hay en el potrero también es una diferencia (0 registradas): en el 8B no hay vaquillonas
+        // (banco del 03/12, H1: se cargaba «vaquillona rengueando · 8B» sin avisar).
+        const registradosEfectivos=hacienda&&categoriaReportada&&registrados==null?0:registrados
+        const diferencia=informados!=null&&registradosEfectivos!=null&&informados>registradosEfectivos
+          ?{categoria:categoriaReportada??'total',informados,registrados:registradosEfectivos,
+            detalle:registradosEfectivos===0?`En el potrero no hay ${categoriaReportada} registradas. Decilo y preguntá qué hacer: [[Anotarlo igual|Era otro potrero]].`
+              :'El reporte supera lo registrado. Aclarar cantidad, lugar o diferencia del registro; conservar el relato.'}:null
+        const base=ctx.fechaMensaje??ctx.hoy,dichaFecha=norm(texto(datos,'fecha')??'')
+        // «hoy», «ayer», «anteayer» se resuelven acá (ronda 4, F1: «hoy» se rechazaba y costaba otra vuelta).
+        const relativa=({hoy:0,ayer:1,anteayer:2,'antes de ayer':2} as Record<string,number>)[dichaFecha]
+        const faltantes:string[]=[],fecha=relativa!=null?sumarDiasISO(base,-relativa):texto(datos,'fecha')??base
         if (!esFecha(fecha)||(tipo!=='nota'&&fecha>ctx.hoy)) return {estado:'fecha_invalida'}
         // La ubicación puede resolverse otro día: conservar la fecha original también en propuestas incompletas.
         datos.fecha=fecha
@@ -306,10 +344,14 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           if (cat.length!==1) faltantes.push('categoria_del_gasto')
           if (!pago) faltantes.push('si_se_pago_y_quien_pago')
           else if (!['campo','yo','a_pagar'].includes(pago)) return invalida()
-          const vence=numero(datos,'vence_dias')
+          // Ronda 4 (I2): con «vence 27/12/2026» el modelo calculó 26 días y la factura quedó para el 23/12.
+          // Si hay fecha de vencimiento, los días los calcula el servidor.
+          const venceFecha=texto(datos,'vencimiento')
+          if (venceFecha&&(!esFecha(venceFecha)||venceFecha<fecha)) return {estado:'vencimiento_invalido',detalle:'El vencimiento va como AAAA-MM-DD y no puede ser anterior a la fecha del comprobante.'}
+          const vence=venceFecha?Math.round((Date.parse(venceFecha)-Date.parse(fecha))/86_400_000):numero(datos,'vence_dias')
           if (pago==='a_pagar'&&vence==null) faltantes.push('vencimiento')
           if (vence!=null&&(!Number.isSafeInteger(vence)||vence<0||vence>3650)) return invalida()
-          Object.assign(op,{monto:monto??null,categoriaId:cat[0]?.id??null,pago:pago??null,venceDias:vence??null,contraparte:pago==='yo'?ctx.nombre:texto(datos,'contraparte')??null})
+          Object.assign(op,{monto:monto??null,categoriaId:cat[0]?.id??null,pago:pago??null,venceDias:vence??null,contraparte:texto(datos,'contraparte')??null,pagadoPor:pago==='yo'?ctx.nombre:null})
         }
         if (tipo==='observacion') {
           for (const [key,lista] of [['agua',AGUA],['pasto',PASTO],['electrico',ELECTRICO]] as const) {
@@ -317,6 +359,11 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
             if (valor&&!lista.includes(valor as never)) return invalida()
             op[key]=valor??null
           }
+          // 03/12: si el modelo dejó vacío el agua, el eléctrico o el pasto, se completa con lo que dice el hecho
+          // («1C sin agua» → agua seca), porque con esos campos la app arma «Para atender hoy».
+          // Sólo la descripción de ESTE hecho: la frase de la persona puede traer varios potreros («el 9B sin agua y el 8B…»).
+          const deducidos=camposDeLaObservacion(descripcion)
+          for (const [key,valor] of Object.entries(deducidos)) if (op[key]==null) op[key]=valor
           const conteo=numero(datos,'cabezas_vivas')
           if (conteo!=null&&(!Number.isSafeInteger(conteo)||conteo<0||conteo>100000)) return invalida()
           op.conteo=conteo??null
@@ -356,7 +403,16 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           if (cantidad==null) faltantes.push('cantidad')
           else if (!Number.isSafeInteger(cantidad)||cantidad<1||cantidad>2000) return invalida()
           if (fecha!==ctx.hoy) return {estado:'requiere_revision',detalle:'El alta masiva disponible usa la fecha actual. Conservá el pedido histórico como nota para revisarlo.'}
-          Object.assign(op,{categoria,cantidad})
+          // Ronda 4 (D2): la caravana quedaba como texto en «Origen» y la vaca, sin caravana. Ahora va puesta.
+          const caravanas=Array.isArray(datos.caravanas)?[...new Set((datos.caravanas as unknown[]).map(x=>String(x).trim()).filter(Boolean))]:[]
+          if (caravanas.some(x=>x.length>40)) return invalida()
+          if (caravanas.length&&cantidad!=null&&caravanas.length!==cantidad) return {estado:'caravanas_no_coinciden',detalle:`Son ${cantidad} animales y ${caravanas.length} caravanas. Preguntá cuál falta o sobra.`}
+          if (caravanas.length){
+            const usadas=await store.leerDatos(v,'hacienda',tx=>tx<{n:string}[]>`select coalesce(numero_visual,numero_rfid) as n from caravana
+              where empresa_id=${v.empresa_id} and vigente and (lower(trim(numero_visual))=any(${caravanas.map(x=>x.toLowerCase())}::text[]) or lower(trim(numero_rfid))=any(${caravanas.map(x=>x.toLowerCase())}::text[]))`)
+            if (usadas.length) return {estado:'caravana_ya_usada',caravanas:usadas.map(u=>u.n),detalle:'Esa caravana ya está puesta en otro animal de la cuenta. Preguntá antes de seguir.'}
+          }
+          Object.assign(op,{categoria,cantidad:caravanas.length||cantidad,caravanas})
         }
         if (tipo==='vacunacion') {
           const vacuna=texto(datos,'vacuna')
@@ -365,10 +421,12 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         }
         const donde=l.potrero?`en el ${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?`en ${l.campo.nombre}`:''
         const fichas=op.animales as {identificador:string}[]|undefined
-        const detalle=tipo==='lluvia'?`${op.mm??'?'} mm`:tipo==='gasto'?`$ ${op.monto??'?'} de ${texto(datos,'categoria_gasto')??'categoría por indicar'}`
+        const pesos=(n:unknown)=>typeof n==='number'?`$ ${n.toLocaleString('es-AR',{maximumFractionDigits:2})}`:'$ ?'
+        const estadoPago=op.pago==='a_pagar'?`a pagar${typeof op.venceDias==='number'?`, vence ${ddmm(sumarDiasISO(fecha,op.venceDias))}`:''}`:op.pago==='yo'?'pagado por vos':op.pago==='campo'?'pagado':'sin decir si se pagó'
+        const detalle=tipo==='lluvia'?`${op.mm??'?'} mm`:tipo==='gasto'?`${pesos(op.monto)} ${estadoPago}, ${texto(datos,'categoria_gasto')??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`
           :tipo==='muerte'?`Baja por muerte de ${fichas?.[0]?.identificador??'animal por identificar'}`
           :tipo==='movimiento'?`Movimiento de ${fichas?.length??'?'} animales a ${texto(datos,'destino')??'destino por indicar'}`
-          :tipo==='alta'?`Alta de ${op.cantidad??'?'} ${op.categoria??'animales'}`
+          :tipo==='alta'?`Alta de ${op.cantidad??'?'} ${op.cantidad===1?op.categoria??'animal':plural(String(op.categoria??'animales'))}${(op.caravanas as string[]|undefined)?.length?`, caravana ${(op.caravanas as string[]).join(', ')}`:', sin caravana'}`
           :tipo==='vacunacion'?`${op.vacuna??'Vacuna por indicar'} para ${fichas?.length??'?'} animales`:descripcion
         // Ronda 3 (E2): «qué · dónde · cuándo», cada cosa una vez; el lugar no se repite dentro de la descripción.
         const que=tipo==='lluvia'?`Lluvia de ${op.mm??'?'} mm`:tipo==='vacunacion'||tipo==='muerte'||tipo==='movimiento'||tipo==='alta'||tipo==='gasto'?detalle:sinLugar(String(detalle??''),l)
@@ -389,7 +447,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     }
   }
   return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,propuestasNuevas,aDescartar,lugaresUsados,
-    contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos})}
+    contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos}),referenciaDe}
 }
 /** «Se murió un animal con caravana 77 en el 9B (La Porteña).» → «Se murió un animal con caravana 77»: el lugar va aparte. */
 export function sinLugar(descripcion:string,l:{campo?:{nombre:string}|null;potrero?:{nombre:string}|null}):string{
@@ -403,3 +461,10 @@ export function sinLugar(descripcion:string,l:{campo?:{nombre:string}|null;potre
   const corto=[...primera].length>90?[...primera].slice(0,89).join('')+'…':primera
   return corto?corto.charAt(0).toUpperCase()+corto.slice(1):descripcion.slice(0,90)
 }
+
+const ddmm=(f:string)=>`${f.slice(8,10)}/${f.slice(5,7)}`
+function sumarDiasISO(f:string,dias:number):string{const d=new Date(f+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+dias);return d.toISOString().slice(0,10)}
+const PLURAL:Record<string,string>={toro:'toros',vaca:'vacas',vaquillona:'vaquillonas',ternero:'terneros',ternera:'terneras',novillo:'novillos',novillito:'novillitos',oveja:'ovejas',cordero:'corderos',carnero:'carneros'}
+const plural=(c:string)=>PLURAL[c]??c
+/** ¿El punto está a menos de `grados` (~2 km con 0,02) de algún vértice del polígono? */
+function cercaDe(lat:number,lng:number,pol:[number,number][],grados:number){return pol.some(([a,b])=>Math.abs(a-lat)<grados&&Math.abs(b-lng)<grados*1.25)}

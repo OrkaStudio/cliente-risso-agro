@@ -16,6 +16,8 @@ export function formatoWhatsApp(texto: string): string {
   t = t.replace(/^[ \t]*[-*•][ \t]+/gm, '• ')
   // Una negrita que quedó con asteriscos dobles sueltos (p. ej. «**186»).
   t = t.replace(/\*{2,}/g, '*')
+  // Negrita dentro de negrita (ronda 4, G3: «*Ya hay *35 mm* cargados…*» salía con asteriscos a la vista): queda la de afuera.
+  t = t.replace(/\*([^*\n]*[ (])\*([^*\s][^*\n]*?)\*([ ,.)][^*\n]*)\*/g, '*$1$2$3*')
   // Aire: un renglón en blanco entre párrafos, nunca más de uno.
   t = t.split('\n').map(l => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n')
   // Un párrafo que sigue a una lista o al revés lleva su línea en blanco.
@@ -37,8 +39,17 @@ export function opcionesComoBotones(texto: string): Pick<Mensaje, 'texto' | 'bot
   const opciones = [...new Set(m[1].split('|').map(o => o.trim()).filter(Boolean))].slice(0, 10)
   const limpio = texto.replace(OPCIONES, '').trim()
   if (!opciones.length) return { texto: limpio }
-  if (opciones.length > 3) return { texto: limpio, lista: { boton: 'Elegir', filas: opciones.map(o => ({ id: `waop|${o.slice(0, 200)}`, titulo: [...o].slice(0, 24).join('') })) } }
+  // Con más de 3, o alguna que no entra en un botón (ronda 4, G3: «Sumar 10 mm (45 tota»), van como lista, que admite 24.
+  if (opciones.length > 3 || opciones.some(o => [...o].length > 20)) return { texto: limpio, lista: { boton: 'Elegir', filas: opciones.map(o => ({ id: `waop|${o.slice(0, 200)}`, titulo: recortar(o, 24) })) } }
   return { texto: limpio, botones: opciones.map(o => ({ id: `waop|${o.slice(0, 200)}`, titulo: [...o].slice(0, 20).join('') })) }
+}
+
+/** Corta en el último espacio antes del límite, sin dejar un paréntesis abierto. */
+function recortar(o: string, n: number): string {
+  const c = [...o]
+  if (c.length <= n) return o
+  const corto = c.slice(0, n - 1).join('')
+  return (corto.slice(0, corto.lastIndexOf(' ') > n / 2 ? corto.lastIndexOf(' ') : corto.length).replace(/\s*\([^)]*$/, '').trimEnd()) + '…'
 }
 
 const normal = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[¡!¿?.,;:]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -105,4 +116,9 @@ export function esAgradecimiento(texto: string): boolean {
 /** «sí», «dale», «guardalas», «confirmá todas»: guardar lo que se acaba de proponer con botones (ronda 3, E3). */
 export function esConfirmacionDeGuardar(texto: string): boolean {
   return /^(si|sii+|dale|ok|okey|listo|de una|confirmo|confirmado)( (guarda(las|la|lo|los)?|confirma(las|la|lo|los)?))?( (todas?|todos?|las \d+|los \d+))?$|^(guarda(las|la|lo|los)?|confirma(las|la|lo|los)?|guarda todo|guarda todas?|confirma todas?|confirma todo)( (todas?|todos?|las \d+|por favor|porfa))?( por favor| porfa)?$/.test(normal(texto))
+}
+
+/** «en qué nos quedamos», «qué quedó pendiente»: lo arma el servidor, corto (ronda 4, H1). */
+export function esPedidoDePendientes(texto: string): boolean {
+  return /^(y )?(en que (nos )?quedamos|que (me )?(quedo|queda|quedaba) (pendiente|sin (terminar|guardar|cargar))|que (tengo|hay|tenia) pendiente|(ver |mostrame )?(los |mis )?pendientes)$/.test(normal(texto))
 }

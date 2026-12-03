@@ -14,7 +14,12 @@ export async function leerServicio<T>(d: {
       await r.body?.cancel().catch(() => {})
       await esperar(750); continue
     }
-    if (!r.ok) { await r.body?.cancel().catch(() => {}); throw new Error(`Servicio de interpretación no disponible (${r.status})`) }
+    if (!r.ok) {
+      // El motivo del proveedor (p. ej. «credit balance is too low», «overloaded») va en el error para el aviso al equipo
+      // (03/12: la clave de QA se quedó sin crédito y nadie se enteró). Es el mensaje del proveedor, no datos del productor.
+      const motivo = await r.text().then((t) => { try { const j = JSON.parse(t); return j?.error?.message ?? j?.error?.type ?? '' } catch { return '' } }).catch(() => '')
+      throw new Error(`Servicio de interpretación no disponible (${r.status})${motivo ? `: ${String(motivo).slice(0, 160)}` : ''}`)
+    }
     return await r.json() as T
   }
 }

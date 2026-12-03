@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { esAgradecimiento, esConfirmacionDeGuardar, esPedidoDeAyuda, esPedidoDeResumen, esSaludo, formatoWhatsApp, opcionesComoBotones, OPCIONES_INICIO, respuestaAyuda, respuestaSaludo, sinSegun } from './respuesta-whatsapp.ts'
-import { hectareasDibujadas, hectareasDe } from './mapa.ts'
+import { hectareasDe, textoHa } from './mapa.ts'
 
 // Casos tomados de la prueba desde el teléfono del 30/11 (TASK-077).
 describe('formatoWhatsApp', () => {
@@ -89,11 +89,15 @@ describe('ronda 3 (30/11)', () => {
     for (const s of ['si', 'Sí', 'dale', 'confirmá todas', 'guardalas', 'guardá todo', 'sí, guardalas', 'confirmalas por favor']) expect(esConfirmacionDeGuardar(s), s).toBe(true)
     for (const s of ['no', 'si, pero eran 18', 'guardá la lluvia de ayer', 'deshacé lo último']) expect(esConfirmacionDeGuardar(s), s).toBe(false)
   })
-  it('las hectáreas: la cargada; si falta, la del dibujo (C1)', () => {
-    // Un cuadrado de ~1 km x ~1 km cerca de Tandil: ~100 ha.
-    const ha = hectareasDibujadas([[-37.3, -59.1], [-37.3, -59.08872], [-37.30905, -59.08872], [-37.30905, -59.1]])!
-    expect(ha).toBeGreaterThan(97); expect(ha).toBeLessThan(103)
-    expect(hectareasDe({ hectareas: 12, poligono: null })).toBe(12)
-    expect(hectareasDe({ hectareas: null, poligono: [[0, 0], [0, 1]] })).toBeNull()
+  it('las hectáreas: sólo la cargada, como la app (ronda 4, B2)', () => {
+    expect(hectareasDe({ hectareas: 12 })).toBe(12)
+    expect(hectareasDe({ hectareas: null })).toBeNull()
+    expect(textoHa(453)).toBe('453 ha')
+    expect(textoHa(2.5)).toBe('2,5 ha')
+  })
+  it('negrita anidada y opciones largas (ronda 4, G3)', () => {
+    expect(formatoWhatsApp('*Ya hay *35 mm* cargados (30/11)*, listo.')).toBe('*Ya hay 35 mm cargados (30/11)*, listo.')
+    expect(formatoWhatsApp('*a* y *b*')).toBe('*a* y *b*')
+    expect(opcionesComoBotones('¿Qué hago?\n[[Sumar 10 mm (45 total)|No cargar]]').lista?.filas[0].titulo).toBe('Sumar 10 mm (45 total)')
   })
 })

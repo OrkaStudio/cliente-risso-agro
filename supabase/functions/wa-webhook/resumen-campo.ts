@@ -20,19 +20,36 @@ function punto(c: Campo): { lat: number; lon: number } | null {
   return Number.isFinite(c.lat) && Number.isFinite(c.lon) ? { lat: c.lat!, lon: c.lon! } : null
 }
 
-/** mm de los últimos días cerrados en la zona (Open-Meteo, ECMWF 9 km como la app). null si no responde: nunca un valor a mano. */
+/** La respuesta diaria del clima para un punto, con un reintento y guardada 30 min (ronda 4: un tropiezo de la API dejaba el
+ * resumen sin lluvia). null si no responde: nunca un valor a mano. */
+const climaGuardado = new Map<string, { hasta: number; d: { time: string[]; mm: (number | null)[] } }>()
+async function climaDiario(p: { lat: number; lon: number }, hoy: string, fetcher: typeof fetch): Promise<{ time: string[]; mm: (number | null)[] } | null> {
+  const clave = `${p.lat.toFixed(3)},${p.lon.toFixed(3)},${hoy}`
+  const g = climaGuardado.get(clave)
+  if (g && g.hasta > Date.now()) return g.d
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}` +
+    `&daily=precipitation_sum&past_days=${DIAS_LLUVIA}&forecast_days=1&timezone=America/Argentina/Buenos_Aires`
+  for (let intento = 0; intento < 2; intento++) {
+    try {
+      const r = await fetcher(url, { signal: AbortSignal.timeout(2000) })
+      if (!r.ok) continue
+      const j = (await r.json()) as { daily?: { time?: string[]; precipitation_sum?: (number | null)[] } }
+      const d = { time: j.daily?.time ?? [], mm: j.daily?.precipitation_sum ?? [] }
+      if (!d.time.length) continue
+      climaGuardado.set(clave, { hasta: Date.now() + 30 * 60_000, d })
+      return d
+    } catch { /* otro intento */ }
+  }
+  return null
+}
+
+/** mm de los últimos días cerrados en la zona (Open-Meteo, ECMWF 9 km como la app). */
 async function lluviaZona(p: { lat: number; lon: number }, hoy: string, fetcher: typeof fetch): Promise<number | null> {
-  try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}` +
-      `&daily=precipitation_sum&past_days=${DIAS_LLUVIA}&forecast_days=1&timezone=America/Argentina/Buenos_Aires`
-    const r = await fetcher(url, { signal: AbortSignal.timeout(2500) })
-    if (!r.ok) return null
-    const d = (await r.json()) as { daily?: { time?: string[]; precipitation_sum?: (number | null)[] } }
-    const t = d.daily?.time ?? [], mm = d.daily?.precipitation_sum ?? []
-    const dias = t.map((f, i) => ({ f, mm: mm[i] })).filter((x) => x.f < hoy)
-    if (!dias.length || dias.some((x) => x.mm == null)) return null
-    return Math.round(dias.reduce((a, x) => a + (x.mm as number), 0))
-  } catch { return null }
+  const d = await climaDiario(p, hoy, fetcher)
+  if (!d) return null
+  const dias = d.time.map((f, i) => ({ f, mm: d.mm[i] })).filter((x) => x.f < hoy)
+  if (!dias.length || dias.some((x) => x.mm == null)) return null
+  return Math.round(dias.reduce((a, x) => a + (x.mm as number), 0))
 }
 
 const fecha = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`
@@ -55,7 +72,14 @@ export async function resumenDelCampo(v: Vinculo, hoy: string, fetcher: typeof f
         max(r.fecha)::text as ultima
       from recorrida r join observacion_potrero o on o.recorrida_id = r.id
       where r.empresa_id = ${v.empresa_id} and r.fecha >= (${hoy}::date - 30) group by r.campo_id` : []
-    return { campos, cabezas, novedades }
+    // Cuáles son (ronda 5, A2: «dice que hay novedades pero no aclara nada»): las del mes, la más reciente de cada potrero.
+    const detalle = veCampos ? await tx<{ campo_id: string; potrero: string; agua: string | null; electrico: string | null; novedad: string | null; fecha: string }[]>`
+      select distinct on (o.potrero_id) r.campo_id, p.nombre as potrero, o.agua::text as agua, o.electrico::text as electrico, nullif(trim(o.novedad), '') as novedad, r.fecha::text as fecha
+      from recorrida r join observacion_potrero o on o.recorrida_id = r.id join potrero p on p.id = o.potrero_id
+      where r.empresa_id = ${v.empresa_id} and r.fecha >= (${hoy}::date - 30)
+        and (o.agua in ('baja','seca') or o.electrico = 'cortado' or nullif(trim(o.novedad), '') is not null)
+      order by o.potrero_id, r.fecha desc, o.created_at desc` : []
+    return { campos, cabezas, novedades, detalle }
   })
   if (!datos.campos.length) return null
   const lluvias = veCampos ? await Promise.all(datos.campos.map((c) => { const p = punto(c); return p ? lluviaZona(p, hoy, fetcher) : Promise.resolve(null) })) : []
@@ -69,10 +93,13 @@ export async function resumenDelCampo(v: Vinculo, hoy: string, fetcher: typeof f
     const ha = c.hectareas ? ` · ${fmtHa(c.hectareas)} ha` : ''
     const linea = [
       veHacienda ? (n ? `${n} ${n === 1 ? 'cabeza' : 'cabezas'}` : 'Sin hacienda cargada') : '',
-      veCampos ? (o?.n ? `⚠️ ${o.n} ${o.n === 1 ? 'novedad' : 'novedades'} este mes` : 'sin novedades este mes') : '',
+      veCampos ? (o?.n ? `${o.n} ${o.n === 1 ? 'novedad' : 'novedades'} este mes` : '🟢 sin novedades este mes') : '',
     ].filter(Boolean).join(' · ')
-    const recorrida = veCampos && o?.ultima ? `\nÚltima recorrida: ${fecha(o.ultima)}` : ''
-    return `*${c.nombre}*${ha}\n${linea.charAt(0).toUpperCase() + linea.slice(1)}${recorrida}`
+    const recorrida = veCampos && o?.ultima ? `Última recorrida: ${fecha(o.ultima)}` : ''
+    const cuales = datos.detalle.filter((d) => d.campo_id === c.id).map((d) => ({ ...d, g: gravedad(d) })).sort((a, b) => a.g.orden - b.g.orden || b.fecha.localeCompare(a.fecha)).slice(0, 2)
+      .map((d) => `${d.g.circulo} ${d.potrero} · ${queFue(d)} (${fecha(d.fecha)})`)
+    // Ronda 4 (A2: «muy plana a nivel visual»): cada campo es una cita de WhatsApp, que se ve como una tarjeta.
+    return [`*${c.nombre}*${ha}`, linea.charAt(0).toUpperCase() + linea.slice(1), ...cuales, ...(recorrida ? [recorrida.trim()] : [])].map((x) => `> ${x}`).join('\n')
   })
   const conNovedades = orden.filter((c) => nov(c)?.n)
   const intro = !veCampos ? 'Así vienen tus campos:'
@@ -84,9 +111,22 @@ export async function resumenDelCampo(v: Vinculo, hoy: string, fetcher: typeof f
     : mm.every((x) => x === mm[0]) ? (mm[0] === 0 ? '🌧️ No llovió en la última semana en la zona de tus campos.' : `🌧️ Llovieron ${mm[0]} mm en la última semana en la zona de tus campos.`)
     : `🌧️ Lluvia de la última semana en la zona:\n${orden.map((c, i) => mm[i] == null ? '' : `${c.nombre}: ${mm[i]} mm`).filter(Boolean).join(' · ')}`
   const mapa = veCampos ? opcionesDeMapa(orden) : null
-  const texto = [intro, ...bloques, lluvia, mapa ? '¿Querés ver el mapa de alguno?' : ''].filter(Boolean).join('\n\n')
+  const texto = [intro, ...bloques, lluvia, mapa ? '¿Querés ver alguno en profundidad?' : ''].filter(Boolean).join('\n\n')
   return { texto, ...(mapa ?? {}) }
 }
+
+/**
+ * Gravedad de una novedad, el mismo criterio que usa el bot (plan del 01/12): 🔴 urgente (animal caído, herido o muerto;
+ * sin agua), 🟡 atención (eléctrico cortado, agua baja, algo roto), ⚪ dato.
+ */
+export function gravedad(d: { agua: string | null; electrico: string | null; novedad: string | null }): { circulo: string; orden: number } {
+  const n = (d.novedad ?? '').toLowerCase()
+  if (d.agua === 'seca' || /muri|muert|ca[ií]d|herid|lastim|sin agua|falta(n)? agua|empantan|parto/.test(n)) return { circulo: '🔴', orden: 0 }
+  if (d.electrico === 'cortado' || d.agua === 'baja' || /roto|cortad|alambr|tranquer|bebedero|molino|rengu|cojea/.test(n)) return { circulo: '🟡', orden: 1 }
+  return { circulo: '⚪', orden: 2 }
+}
+const queFue = (d: { agua: string | null; electrico: string | null; novedad: string | null }) =>
+  d.novedad ? [...d.novedad].slice(0, 40).join('') + (d.novedad.length > 40 ? '…' : '') : d.electrico === 'cortado' ? 'eléctrico cortado' : d.agua === 'seca' ? 'sin agua' : d.agua === 'baja' ? 'agua baja' : 'novedad'
 
 const fmtHa = (x: number) => Math.round(x).toLocaleString('es-AR')
 const lista = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`
@@ -94,7 +134,7 @@ const lista = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1)
 /** Todos los campos a un toque: botones si son hasta 3, una lista si son más (ronda 3, A1: «son cuatro y ofrece 3»). */
 function opcionesDeMapa(campos: { id: string; nombre: string }[]): Pick<Mensaje, 'botones' | 'lista'> {
   if (campos.length <= 3) return { botones: campos.map((c) => ({ id: `wamapa|${c.id}`, titulo: [...`Mapa ${c.nombre}`].slice(0, 20).join('') })) }
-  return { lista: { boton: 'Ver un mapa', filas: campos.slice(0, 10).map((c) => ({ id: `wamapa|${c.id}`, titulo: [...c.nombre].slice(0, 24).join('') })) } }
+  return { lista: { boton: 'Ver un campo', filas: campos.slice(0, 10).map((c) => ({ id: `wamapa|${c.id}`, titulo: [...c.nombre].slice(0, 24).join('') })) } }
 }
 
 /** «Ver un mapa»: un botón por campo (hasta 3) o la lista si son más. */
@@ -104,4 +144,21 @@ export async function elegirMapa(v: Vinculo): Promise<Mensaje | null> {
   const campos = await comoUsuario(v, (tx) => tx<{ id: string; nombre: string }[]>`select id, nombre from campo c where empresa_id = ${v.empresa_id} order by (to_jsonb(c)->>'color_idx')::int nulls last, nombre`)
   if (!campos.length) return null
   return { texto: '¿De qué campo te mando el mapa?', ...opcionesDeMapa(campos) }
+}
+
+/**
+ * La lluvia de la zona de un campo según el clima (la misma fuente que la app), para cuando no hay lluvia cargada
+ * (ronda 4: «¿llovió hoy?» respondía «no tengo medición» sin mirar el clima). null si no responde: nunca un valor a mano.
+ */
+export async function lluviaDeLaZona(v: Vinculo, campoId: string, hoy: string, fetcher: typeof fetch = fetch): Promise<{ ultimos_7_dias_mm: number; hoy_mm: number | null } | null> {
+  const [c] = await comoUsuario(v, (tx) => tx<Campo[]>`select id, nombre, null::float8 as hectareas, (to_jsonb(c)->>'lat')::float8 as lat,
+    (to_jsonb(c)->>'lon')::float8 as lon, to_jsonb(c)->'contorno' as contorno from campo c where id = ${campoId} and empresa_id = ${v.empresa_id}`)
+  const p = c ? punto(c) : null
+  if (!p) return null
+  const d = await climaDiario(p, hoy, fetcher)
+  if (!d) return null
+  const pasados = d.time.map((f, i) => ({ f, mm: d.mm[i] })).filter((x) => x.f < hoy)
+  if (!pasados.length || pasados.some((x) => x.mm == null)) return null
+  const h = d.mm[d.time.indexOf(hoy)]
+  return { ultimos_7_dias_mm: Math.round(pasados.reduce((a, x) => a + (x.mm as number), 0)), hoy_mm: h == null ? null : Math.round(h) }
 }

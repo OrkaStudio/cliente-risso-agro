@@ -160,13 +160,14 @@ export async function plantillaSemanalAprobada(name: string): Promise<boolean> {
 }
 
 /** Tildes azules + "escribiendo…" mientras el bot piensa. No es crítico: si falla, sigue. */
-export async function leidoYEscribiendo(wamid: string): Promise<void> {
+/** Marca leído y muestra «escribiendo…»; con `escribiendo=false`, sólo leído (un «gracias» se contesta con 👍: ronda 5, G2). */
+export async function leidoYEscribiendo(wamid: string, escribiendo = true): Promise<void> {
   try {
     await graph(`${phoneId()}/messages`, {
       messaging_product: 'whatsapp',
       status: 'read',
       message_id: wamid,
-      typing_indicator: { type: 'text' },
+      ...(escribiendo ? { typing_indicator: { type: 'text' } } : {}),
     })
   } catch (e) {
     console.warn('leidoYEscribiendo', e instanceof Error ? e.message : e)

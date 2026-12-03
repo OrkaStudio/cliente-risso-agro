@@ -166,9 +166,11 @@ export async function historial(v:Vinculo,mensajeId:string,buscar?:string):Promi
   })
 }
 
-export type EvidenciaAsistente = { id: string; mensaje_id: string; media_id: string; nombre: string; mime: string | null; tamano: number | null; ruta: string | null; texto: string | null; datos: unknown; estado: string }
+export type EvidenciaAsistente = { id: string; mensaje_id: string; media_id: string; nombre: string; mime: string | null; tamano: number | null; ruta: string | null; texto: string | null; datos: unknown; estado: string; recibido?: string; minutos?: number }
 export async function evidencias(v: Vinculo, buscar?: string): Promise<EvidenciaAsistente[]> {
-  return conAlcance(v, tx => tx<EvidenciaAsistente[]>`select id,mensaje_id,media_id,nombre,mime,tamano,ruta,texto,datos,estado
+  return conAlcance(v, tx => tx<EvidenciaAsistente[]>`select id,mensaje_id,media_id,nombre,mime,tamano,ruta,texto,datos,estado,
+      to_char(created_at at time zone 'America/Argentina/Buenos_Aires','DD/MM HH24:MI') as recibido,
+      floor(extract(epoch from now()-created_at)/60)::int as minutos
     from interno.wa_asistente_evidencia where vinculo_id=${v.id} and actor_id=${v.user_id} and empresa_id=${v.empresa_id}
       and (${buscar ?? null}::text is null or position(lower(${buscar ?? ''}) in lower(nombre || ' ' || coalesce(texto,'')))>0)
     order by created_at desc,id desc limit 12`)

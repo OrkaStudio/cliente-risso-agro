@@ -119,14 +119,13 @@ it('compacta un cierre demasiado largo sin repetir herramientas',async()=>{
   expect(io.ejecutar).not.toHaveBeenCalled()
   expect(pedidos[1].messages.at(-1)?.content[0].text).toContain('100 caracteres')
 })
-it('una consulta válida no se descarta por superar el objetivo editorial después de compactar',async()=>{
+it('pasar el largo ideal no rehace la respuesta: es una guía, no otra vuelta del modelo (plan del 01/12)',async()=>{
   const io=base(),texto='Lluvia reciente: 15 mm. '.repeat(45)
   const pedir=vi.fn(async()=>respuesta(texto))
   const r=await ejecutarAsistente({...io,maxCaracteres:3500,objetivoCaracteres:420,pedir})
   expect(r.texto).toBe(texto.trim())
-  expect(pedir).toHaveBeenCalledTimes(2)
+  expect(pedir).toHaveBeenCalledTimes(1)
   expect(io.ejecutar).not.toHaveBeenCalled()
-  expect(io.registrar.mock.calls[0][0].cierre).toMatchObject({motivo:'extension',limite:3500})
 })
 it('registra el motivo de ambos cierres rechazados sin guardar el texto privado ni duplicar herramientas',async()=>{
   const io=base()
@@ -143,4 +142,10 @@ it('el cierre de una carga responde con sus hechos sin reinyectar el historial n
   expect(JSON.stringify(p.messages)).toContain('12')
   expect(JSON.stringify(p.messages)).not.toContain('historial')
   expect(JSON.stringify(p.messages)).not.toContain('thinking')
+})
+
+it('«que lo cargue el dueño» no se toma como «ya lo cargué» (03/12)',async()=>{
+  const io=base()
+  const r=await ejecutarAsistente({...io,pedir:async()=>respuesta('Eso lo carga el dueño de la cuenta: pedile que lo cargue él. Vos podés avisarme lo que ves.')})
+  expect(r.texto).toContain('que lo cargue')
 })

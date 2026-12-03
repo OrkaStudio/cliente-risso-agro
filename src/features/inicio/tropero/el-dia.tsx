@@ -35,7 +35,7 @@ import { CampoVisto } from '@/features/campos/campo-visto'
 import { useCamposConPotreros } from '@/features/campos/hooks'
 import { caraSinHacienda, type CaraSinHacienda } from '@/features/hacienda/tropero/sin-hacienda'
 import { EscenaClima } from './escena-clima'
-import { useGanadoCampania, useLluviaDelMes } from './use-dia'
+import { useGanadoCampania, useLluviaDelMes, useUltimaLluviaCargada } from './use-dia'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
 import { usePermiso } from '@/features/empresa/use-permiso'
 
@@ -87,6 +87,7 @@ export function ElDia() {
   const lugar = (campoId ? opciones.find((o) => o.id === campoId) : null) ?? actual
   const pronostico = usePronostico(lugar?.ubicacion ?? null)
   const lluvia = useLluviaDelMes(lugar?.ubicacion ?? null)
+  const cargada = useUltimaLluviaCargada(lugar?.id ?? null)
   const ganado = useGanadoCampania(campoId)
   const reducir = useReducedMotion()
   // El pago que se está marcando, sobre el Inicio (con los datos que usa la Agenda).
@@ -141,7 +142,7 @@ export function ElDia() {
         {veHacienda && (agricola ? <PulsoSembrado {...agricola} /> : <PulsoHacienda total={v.totalCabezas} campos={campoId ? 1 : inicio.campos.length} cats={v.porCategoria} nacimientos={v.nacimientos} />)}
         {/* La plata sólo para quien el dueño se la habilitó (Configuración → Personas). */}
         {plata && <PulsoPlata vencimientos={v.vencimientos} ganado={ganado.data ?? null} />}
-        <PulsoLluvia lugar={lugar?.nombre ?? null} mm={lluvia.data ?? null} manana={manana ?? null} />
+        <PulsoLluvia lugar={lugar?.nombre ?? null} mm={lluvia.data ?? null} estado={lluvia.isError ? 'error' : lluvia.data === undefined ? 'cargando' : 'listo'} manana={manana ?? null} cargada={cargada.data ?? null} />
         {veCampos && <PulsoRecorrida ultima={v.ultimaRecorridaHace} potreros={v.potreros.length} sinRecorrer={v.sinRecorrer} carga={cargaCampos} />}
       </motion.div>
 
@@ -450,24 +451,32 @@ function PulsoPlata({ vencimientos, ganado }: { vencimientos: Vencimiento[]; gan
   )
 }
 
-function PulsoLluvia({ lugar, mm, manana }: { lugar: string | null; mm: number | null; manana: DiaPronostico | null }) {
+/**
+ * La lluvia del campo: el pronóstico es el dato principal; lo cargado (el pluviómetro) va abajo, si hay (Lau, 01/12).
+ * «Cargando» y «sin datos» se dicen distinto (ronda 4, E2: un «—» no decía si faltaba el dato o todavía no llegaba).
+ */
+function PulsoLluvia({ lugar, mm, estado, manana, cargada }: {
+  lugar: string | null; mm: number | null; estado: 'cargando' | 'error' | 'listo'
+  manana: DiaPronostico | null; cargada: { mm: number; fecha: string } | null
+}) {
+  const pluviometro = cargada ? `Tu pluviómetro: ${cargada.mm.toLocaleString('es-AR')} mm el ${cargada.fecha.slice(8, 10)}/${cargada.fecha.slice(5, 7)}` : null
   return (
     <Pulso
       titulo={lugar ? `Lluvia en ${lugar}` : 'Lluvia'}
       icono="Lluvia"
       tinte="bg-sky-soft text-sky"
       destino="#clima"
-      pieTono={manana && manana.lluviaProb >= 40 ? 'atencion' : null}
-      pie={manana ? (manana.lluviaProb >= 40 ? `Mañana ${manana.lluviaProb} % de lluvia` : `Mañana ${manana.max}°, sin lluvia`) : 'Pronóstico abajo'}
+      pieTono={!pluviometro && manana && manana.lluviaProb >= 40 ? 'atencion' : null}
+      pie={pluviometro ?? (manana ? (manana.lluviaProb >= 40 ? `Mañana ${manana.lluviaProb} % de lluvia` : `Mañana ${manana.max}°, sin lluvia`) : estado === 'error' ? 'El clima no respondió' : 'Pronóstico abajo')}
     >
       <span className="flex items-baseline gap-2">
         <span className={NUMERO}>
-          {mm === null ? '—' : `≈${mm}`}
+          {mm !== null ? `≈${mm}` : estado === 'cargando' ? '…' : '—'}
         </span>
         <span className="text-[14px] font-semibold text-texto-suave">mm</span>
       </span>
       <span className="mt-1 block truncate text-[12.5px] text-texto-suave">
-        en 30 días, según el pronóstico
+        {estado === 'error' && mm === null ? 'sin datos del clima ahora' : 'en 30 días, según el pronóstico'}
       </span>
     </Pulso>
   )

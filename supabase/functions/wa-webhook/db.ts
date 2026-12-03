@@ -545,7 +545,7 @@ export function escribirLluvia(v: Vinculo, b: Borrador, id: string): Promise<str
   }, 'campos')
 }
 
-/** `quien`: el nombre de quien lo adelantó, para el reintegro. */
+/** `quien`: el nombre de quien lo pagó, si lo pagó la persona (no hay reintegros: Lau, 01/12). */
 export function escribirGasto(v: Vinculo, b: Borrador, comprobanteUrl: string | null, id: string, quien: string | null = null): Promise<string> {
   const lineas = (b.ivaLineas ?? []).filter((l) => l.neto || l.iva)
   const neto = lineas.reduce((s, l) => s + (l.neto || 0), 0)
@@ -554,14 +554,12 @@ export function escribirGasto(v: Vinculo, b: Borrador, comprobanteUrl: string | 
     const campo = await tx`select 1 from campo where id=${b.campoId!} and empresa_id=${v.empresa_id}`
     const categoria = await tx`select 1 from categoria_movimiento where id=${b.categoriaId!} and (empresa_id is null or empresa_id=${v.empresa_id})`
     if(campo.length!==1 || categoria.length!==1)throw new Error('Campo o categoría ajenos a la empresa')
-    // Pagado en el momento (un ticket): liquidado con su fecha de pago, como
-    // "Ya está pagado" en el formulario de la app. Un invitado puede decir que lo
-    // adelantó él (queda a pagarle, hoy) o que hay que pagarlo (con su vencimiento):
-    // en los dos casos va a la Agenda del dueño (permisos, 14/11).
-    const pendiente = b.pago === 'yo' || b.pago === 'a_pagar'
-    const vence = b.pago === 'a_pagar' ? sumarDias(b.fecha!, b.venceDias ?? 0) : b.pago === 'yo' ? b.fecha! : null
-    const contraparte = b.pago === 'yo' ? (quien ?? b.contraparte ?? null) : (b.contraparte ?? null)
-    const descripcion = b.pago === 'yo' ? `Reintegro${quien ? ` a ${quien}` : ''}${b.descripcion ? `: ${b.descripcion}` : ''}` : (b.descripcion ?? null)
+    // Pagado (por el campo o por quien escribe): liquidado con su fecha de pago, y si lo pagó la persona, se anota quién.
+    // Hay que pagarlo: pendiente con su vencimiento (la deuda con la contraparte), en la Agenda del dueño.
+    const pendiente = b.pago === 'a_pagar'
+    const vence = pendiente ? sumarDias(b.fecha!, b.venceDias ?? 0) : null
+    const contraparte = b.contraparte ?? null
+    const descripcion = b.pago === 'yo' && quien ? `${b.descripcion ? `${b.descripcion} · ` : ''}Pagó ${quien}` : (b.descripcion ?? null)
     await tx`
       insert into movimiento_financiero (
         id, empresa_id, tipo, categoria_id, campo_id, monto, fecha_devengo, fecha_cobro_pago,
@@ -1204,4 +1202,42 @@ export async function propuestasPospuestas(v: Vinculo): Promise<Set<string>> {
     if (partes[1] === 'todas' && partes[2] === 'luego') for (const t of partes[3].split(',')) marcas.add(t.slice(0, 8))
   }
   return marcas
+}
+
+/**
+ * El mensaje que la persona citó al responder (el `context.id` de Meta). Lau, ronda 5: «debemos hacer que entienda
+ * cuando una persona selecciona un mensaje pasado». Sólo de esta misma charla.
+ */
+export async function mensajeCitado(v: Vinculo, wamid: string): Promise<{ id: string; quien: 'productor' | 'troppero'; tipo: string; texto: string | null; fecha: string } | null> {
+  const [r] = await sql<{ id: string; direccion: string; tipo: string; texto: string | null; fecha: string }[]>`select id, direccion, tipo,
+      left(coalesce(cuerpo #>> '{text,body}', cuerpo #>> '{interactive,body,text}', cuerpo #>> '{image,caption}', cuerpo #>> '{document,caption}',
+        cuerpo #>> '{document,filename}', cuerpo #>> '{interactive,button_reply,title}'), 1500) as texto,
+      to_char(created_at at time zone 'America/Argentina/Buenos_Aires', 'DD/MM HH24:MI') as fecha
+    from wa_mensaje where wamid = ${wamid} and vinculo_id = ${v.id} limit 1`
+  return r ? { id: r.id, quien: r.direccion === 'entrante' ? 'productor' : 'troppero', tipo: r.tipo, texto: r.texto, fecha: r.fecha } : null
+}
+
+/** La última pregunta del bot en los últimos 30 min, con sus opciones: a qué está respondiendo la persona. */
+export async function preguntaAbierta(v: Vinculo, mensajeId: string): Promise<{ texto: string; opciones: string[] } | null> {
+  const [r] = await sql<{ cuerpo: Record<string, unknown> }[]>`select s.cuerpo from wa_mensaje s join wa_mensaje actual on actual.id = ${mensajeId}
+    where s.vinculo_id = ${v.id} and s.direccion = 'saliente' and s.created_at < actual.created_at and s.created_at >= actual.created_at - interval '30 minutes'
+    order by s.created_at desc limit 1`
+  const c = r?.cuerpo as { text?: { body?: string }; interactive?: { body?: { text?: string }; action?: { buttons?: { reply?: { title?: string } }[]; sections?: { rows?: { title?: string }[] }[] } } } | undefined
+  const texto = c?.text?.body ?? c?.interactive?.body?.text ?? ''
+  if (!/\?\s*$/.test(texto.trim()) && !c?.interactive) return null
+  const opciones = [...(c?.interactive?.action?.buttons?.map((b) => b.reply?.title ?? '') ?? []), ...(c?.interactive?.action?.sections?.flatMap((x) => x.rows?.map((y) => y.title ?? '') ?? []) ?? [])].filter(Boolean)
+  return texto ? { texto: texto.slice(0, 600), opciones } : null
+}
+
+/**
+ * Si la persona ya tocó otra opción del mismo mensaje del bot, cuál fue. Dos toques seguidos sobre la misma pregunta
+ * se pisaban y la primera respuesta se perdía (ronda 5, 13:27: «Hoy 01/12» y «Otra fecha» con 2 s de diferencia).
+ */
+export async function opcionYaElegida(v: Vinculo, contextoWamid: string, mensajeId: string): Promise<string | null> {
+  const [r] = await sql<{ titulo: string | null }[]>`select coalesce(e.cuerpo #>> '{interactive,button_reply,title}', e.cuerpo #>> '{interactive,list_reply,title}') as titulo
+    from wa_mensaje e join wa_mensaje actual on actual.id = ${mensajeId}
+    where e.vinculo_id = ${v.id} and e.direccion = 'entrante' and e.id <> actual.id and e.created_at <= actual.created_at
+      and e.cuerpo #>> '{context,id}' = ${contextoWamid} and e.cuerpo ? 'interactive'
+    order by e.created_at limit 1`
+  return r?.titulo ?? null
 }

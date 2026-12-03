@@ -128,6 +128,14 @@ export function hectareasDibujadas(poligono: unknown): number | null {
   return ha > 0 ? ha : null
 }
 
-/** La superficie que se le dice al productor: la cargada; si no hay, la del dibujo. */
-export const hectareasDe = (x: { hectareas?: number | null; poligono?: unknown }): number | null =>
-  x.hectareas != null && Number(x.hectareas) > 0 ? Number(x.hectareas) : hectareasDibujadas(x.poligono)
+/**
+ * La superficie que se le dice al productor: la cargada, la misma que muestra la app (que la guarda al dibujar).
+ * Si no está cargada no se dice (ronda 4, B2: el 11B decía 134 ha calculadas del dibujo mientras la app no mostraba
+ * nada y otros potreros tenían cargada otra cifra; dos fuentes para el mismo dato confunden).
+ */
+export const hectareasDe = (x: { hectareas?: number | null }): number | null =>
+  x.hectareas != null && Number(x.hectareas) > 0 ? Number(x.hectareas) : null
+
+/** «453 ha», «2,5 ha». */
+export const textoHa = (x: number | null): string =>
+  x == null ? '' : `${x < 10 ? x.toLocaleString('es-AR', { maximumFractionDigits: 1 }) : Math.round(x).toLocaleString('es-AR')} ha`

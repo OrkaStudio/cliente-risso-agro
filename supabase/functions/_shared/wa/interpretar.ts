@@ -252,8 +252,11 @@ export function pistaTranscripcion(ctx: Contexto): string {
     .map((c) => `${c.nombre} (potreros ${c.potreros.map((p) => p.nombre).join(', ')})`)
     .join('; ')
   return (
-    `Productor ganadero argentino hablando de su campo. Campos: ${campos}. ` +
-    'Palabras frecuentes: milímetros, lluvia, pluviómetro, potrero, gasoil, vacas, terneros, novillos, vaquillonas, veterinario.'
+    `Productor ganadero argentino, español rioplatense, hablando de su campo. Campos: ${campos}. ` +
+    // 03/12: «rengueando» llegaba como «reñando» o «renqueando». El vocabulario del campo ayuda a la transcripción.
+    'Palabras frecuentes: milímetros, lluvia, pluviómetro, potrero, recorrida, gasoil, vacas, vaquillonas, terneros, terneras, ' +
+    'novillos, novillitos, toros, rengueando, renga, cojeando, caída, empantanada, parición, destete, tacto, caravana, manga, ' +
+    'bebedero, aguada, tanque australiano, molino, eléctrico, boyero, alambrado, tranquera, pastura, verdeo, rollo, fardo, veterinario.'
   ).slice(0, 3500)
 }
 

@@ -20,6 +20,24 @@ import { errorDeBase } from '@/lib/error-de-base'
 export const useLluviaDelMes = (ubicacion: { lat: number; lon: number } | null) =>
   useTiempo(ubicacion, (t) => lluviaDelMes(t.pasado, hoyEnArgentina()))
 
+/**
+ * La última lluvia que cargó la gente del campo (pluviómetro), de los últimos 30 días. No reemplaza al pronóstico, que
+ * sigue siendo el dato principal (Lau, 01/12: «nos basamos principalmente en el pronóstico, no en lo que carga el
+ * usuario, pero debemos dejar anotado lo que carga»): se muestra al lado, como «tu pluviómetro».
+ */
+export const useUltimaLluviaCargada = (campoId: string | null) =>
+  useQuery({
+    queryKey: ['inicio', 'lluvia-cargada', campoId],
+    enabled: !!campoId,
+    queryFn: async (): Promise<{ mm: number; fecha: string } | null> => {
+      const desde = new Date(Date.parse(hoyEnArgentina()) - 30 * 86_400_000).toISOString().slice(0, 10)
+      const { data, error } = await supabase.from('lluvia').select('mm, fecha').eq('campo_id', campoId!).gte('fecha', desde)
+        .order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      if (error) throw errorDeBase(error)
+      return data ? { mm: Number(data.mm), fecha: data.fecha } : null
+    },
+  })
+
 /** Lo que entró menos lo que salió desde el 1 de julio (la campaña), de un campo o de todos. */
 export const useGanadoCampania = (campoId: string | null = null) =>
   useQuery({

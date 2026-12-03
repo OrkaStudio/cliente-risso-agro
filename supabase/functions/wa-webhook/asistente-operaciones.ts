@@ -54,14 +54,19 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       throw Error('Revisá la categoría')
     if (typeof d.monto!=='number'||!Number.isFinite(d.monto)||d.monto<=0||d.monto>1e12) throw Error('Revisá el monto')
     if (!['campo','yo','a_pagar'].includes(String(d.pago))) throw Error('Falta aclarar si se pagó')
-    const pendiente=d.pago!=='campo',dias=Number(d.venceDias??0)
+    // Lau, 01/12: «no hay reintegros, hay gastos o ganancia; si algo se pagó va a gastos, de última se carga quién lo pagó;
+    // si todavía no se le pagó, hay una deuda con el veterinario». Pagado (por el campo o por quien escribe) = liquidado;
+    // a pagar = pendiente con su vencimiento, la deuda con la contraparte.
+    const pendiente=d.pago==='a_pagar',dias=Number(d.venceDias??0)
     if (!Number.isSafeInteger(dias)||dias<0||dias>3650) throw Error('Revisá el vencimiento')
-    const vencimiento=pendiente?sumarDias(fecha,d.pago==='yo'?0:dias):null
+    const vencimiento=pendiente?sumarDias(fecha,dias):null
     const contraparte=typeof d.contraparte==='string'?d.contraparte:null
-    await tx`insert into movimiento_financiero(id,empresa_id,tipo,campo_id,categoria_id,monto,fecha_devengo,fecha_cobro_pago,estado,
+    const pagadoPor=d.pago==='yo'&&typeof d.pagadoPor==='string'&&d.pagadoPor.trim()?` · Pagó ${d.pagadoPor.trim()}`:''
+    const potrero=typeof d.potreroId==='string'?(await potreroValido(tx,v,d.potreroId,d.campoId)).id:null
+    await tx`insert into movimiento_financiero(id,empresa_id,tipo,campo_id,potrero_id,categoria_id,monto,fecha_devengo,fecha_cobro_pago,estado,
       descripcion,contraparte,canal,fecha_vencimiento)
-      values(${p.id},${v.empresa_id},'gasto',${campo},${cat},${d.monto},${fecha},${pendiente?null:fecha},${pendiente?'pendiente':'liquidado'},
-        ${d.pago==='yo'?'Reintegro: '+descripcion:descripcion},${contraparte},'whatsapp',${vencimiento})`
+      values(${p.id},${v.empresa_id},'gasto',${campo},${potrero},${cat},${d.monto},${fecha},${pendiente?null:fecha},${pendiente?'pendiente':'liquidado'},
+        ${descripcion+pagadoPor},${contraparte},'whatsapp',${vencimiento})`
     return {tabla:'movimiento_financiero',id:p.id,detalle:p.resumen}
   }
   if (tipo==='observacion') {
@@ -89,9 +94,23 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
     await potreroValido(tx,v,d.potreroId,d.campoId)
     if (fecha!==hoyAR()||typeof d.cantidad!=='number'||!Number.isSafeInteger(d.cantidad)||d.cantidad<1||d.cantidad>2000)
       throw Error('Revisá cantidad y fecha del alta')
+    // Ronda 4 (D2): con caravanas, cada animal entra con la suya (la misma función que la planilla de la app).
+    const caravanas=Array.isArray(d.caravanas)?(d.caravanas as string[]):[]
+    if (caravanas.length) {
+      if (caravanas.length!==d.cantidad) throw Error('Las caravanas no coinciden con la cantidad')
+      const altas=caravanas.map(c=>({categoria:d.categoria,potrero_id:d.potreroId,visual:c,rfid:null,nacimiento:null,raza:null}))
+      const lote=crypto.randomUUID()
+      const [r]=await tx<{r:{altas:number}}[]>`select asignar_caravanas(p_empresa_id:=${v.empresa_id},p_lote:=${lote}::uuid,
+        p_filas:='[]'::jsonb,p_chips:='[]'::jsonb,p_altas:=${tx.json(altas as postgres.JSONValue)}::jsonb) as r`
+      if (r.r.altas!==caravanas.length) throw Error('El resultado del alta no coincide')
+      // La función de la planilla marca el origen «planilla»; por WhatsApp se dice de dónde vino (ronda 5, C1).
+      await tx`update animal set origen='WhatsApp' where empresa_id=${v.empresa_id} and id in
+        (select animal_id from evento where empresa_id=${v.empresa_id} and tipo='alta' and datos->>'lote'=${lote})`
+      return {tabla:'interno.wa_asistente_propuesta',id:p.id,detalle:p.resumen}
+    }
     const items=[{categoria:d.categoria,cantidad:d.cantidad}]
     const [r]=await tx<{cantidad:number}[]>`select crear_animales_masivo(p_empresa_id:=${v.empresa_id},p_potrero_id:=${d.potreroId as string},
-      p_origen:=${descripcion},p_items:=${tx.json(items as postgres.JSONValue)}::jsonb) as cantidad`
+      p_origen:='WhatsApp',p_items:=${tx.json(items as postgres.JSONValue)}::jsonb) as cantidad`
     if (r.cantidad!==d.cantidad) throw Error('El resultado del alta no coincide')
     return {tabla:'interno.wa_asistente_propuesta',id:p.id,detalle:p.resumen}
   }

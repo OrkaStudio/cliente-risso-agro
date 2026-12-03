@@ -1,4 +1,5 @@
 import type { ElementoMapa, MapaCampo } from './mapa.ts'
+import { hectareasDe, textoHa } from './mapa.ts'
 type Pt = [number, number]
 const xml = (s: string) => [...s].filter(c => { const n = c.codePointAt(0)!; return n >= 32 || n === 9 || n === 10 || n === 13 }).join('').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 export function poligonoMapa(value: unknown): Pt[] | null {
@@ -332,17 +333,21 @@ export function svgCroquis(datos: MapaCampo, focoId?: string, hoy?: string): { s
   const arriba = 250, finMapa = arriba + mapH * k
   // Qué hay en cada potrero, debajo del mapa (TASK-077, C1: «mostrarle los animales que tiene en cada potrero»).
   // Resuelve también los potreros chicos, donde el número no entra en el dibujo (B2).
-  const conHacienda = valid.filter(p => (elegido ? p.id === elegido.id : true) && (p.categorias?.length ?? 0) > 0)
+  // Ronda 5 (B1): todos los potreros, con sus hectáreas aunque no tengan hacienda. «Sin hacienda» sólo se dice a quien
+  // ve la hacienda (tiene `cabezas`); a quien no, la fila muestra sólo las hectáreas.
+  const veHacienda = valid.some(p => typeof p.cabezas === 'number')
+  const conHacienda = valid.filter(p => (elegido ? p.id === elegido.id : true) && ((p.categorias?.length ?? 0) > 0 || typeof p.cabezas === 'number' || hectareasDe(p) != null))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
   const filaHacienda = elegido ? 140 : 96, altoHacienda = conHacienda.length ? 110 + conHacienda.length * filaHacienda + 16 : 0
   const base = finMapa + altoHacienda
   const fila = 150, inicio = base + 120
   const alto = recientes.length ? inicio + Math.min(recientes.length, 3) * fila + (recientes.length > 3 ? 70 : 24) : base + margen
-  const hacienda = conHacienda.length ? `<text x="48" y="${finMapa + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">Hacienda<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}"> · por potrero</tspan></text>`
+  const hacienda = conHacienda.length ? `<text x="48" y="${finMapa + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">${veHacienda ? 'Hacienda' : 'Potreros'}<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}"> · ${veHacienda ? 'por potrero' : 'superficie'}</tspan></text>`
     + `<rect x="32" y="${finMapa + 110}" width="${width - 64}" height="${conHacienda.length * filaHacienda}" rx="32" fill="#fff"/>`
     + conHacienda.map((p, i) => {
-      const y = finMapa + 110 + i * filaHacienda, total = p.categorias!.reduce((n, c) => n + c.cabezas, 0)
-      const partes = p.categorias!.map(c => `${c.cabezas} ${c.cabezas === 1 ? c.categoria : plural(c.categoria)}`)
+      const y = finMapa + 110 + i * filaHacienda, total = (p.categorias ?? []).reduce((n, c) => n + c.cabezas, 0)
+      const partes = (p.categorias ?? []).map(c => `${c.cabezas} ${c.cabezas === 1 ? c.categoria : plural(c.categoria)}`)
+      if (!partes.length && typeof p.cabezas === 'number') partes.push('sin hacienda')
       // Lo que entra en un renglón; el resto se cuenta.
       // Lo que entra en un renglón (dos si es el potrero elegido, que va solo); el resto se cuenta.
       const renglones: string[] = [''], max = p.id === elegido?.id ? 2 : 1
@@ -354,11 +359,14 @@ export function svgCroquis(datos: MapaCampo, focoId?: string, hoy?: string): { s
         renglones.push(x); usados++
       }
       if (usados < partes.length) renglones[renglones.length - 1] += ` · +${partes.length - usados} más`
+      // Ronda 4 (C1): las hectáreas de cada potrero, si están cargadas.
+      const haP = textoHa(hectareasDe(p))
       const linea = renglones[0], segunda = renglones[1]
       const ancho = Math.max(96, [...p.nombre].length * 26 + 40)
       return (i ? `<rect x="64" y="${y}" width="${width - 128}" height="2" fill="#efe9de"/>` : '')
         + `<rect x="60" y="${y + 18}" width="${ancho}" height="60" rx="30" fill="${p.id === elegido?.id ? CROQUIS.principal : CROQUIS.pasto}"/><text x="${60 + ancho / 2}" y="${y + 62}" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="42" fill="${p.id === elegido?.id ? '#fff' : CROQUIS.texto}">${xml(p.nombre)}</text>`
-        + `<text x="${84 + ancho}" y="${y + 62}" font-size="36" fill="${CROQUIS.texto}"><tspan font-family="Archivo" font-weight="800">${total}</tspan><tspan font-family="Inter" font-weight="400" font-size="32" fill="${GRIS}">  ${xml(linea)}</tspan></text>`
+        + `<text x="${84 + ancho}" y="${y + 62}" font-size="36" fill="${CROQUIS.texto}">${total ? `<tspan font-family="Archivo" font-weight="800">${total}</tspan>` : ''}<tspan font-family="Inter" font-weight="400" font-size="32" fill="${GRIS}">${total ? '  ' : ''}${xml(linea ?? '')}</tspan></text>`
+        + (haP ? `<text x="${width - 72}" y="${y + 62}" text-anchor="end" font-family="Inter" font-weight="600" font-size="32" fill="${GRIS}">${xml(haP)}</text>` : '')
         + (segunda ? `<text x="${84 + ancho + 52}" y="${y + 108}" font-family="Inter" font-weight="400" font-size="32" fill="${GRIS}">${xml(segunda)}</text>` : '')
     }).join('') : ''
   // Encabezado
@@ -369,7 +377,10 @@ export function svgCroquis(datos: MapaCampo, focoId?: string, hoy?: string): { s
   // Arriba: el nombre grande y dos píldoras con lo que importa («138 cabezas», «12 potreros» o el campo del potrero).
   const c1 = cab === null ? null : chip(48, String(cab), cab === 1 ? 'cabeza' : 'cabezas')
   const c2 = chip(48 + (c1 ? c1.w + 16 : 0), elegido ? xml(datos.nombre.slice(0, 24)) : String(datos.potreros.length), elegido ? '' : 'potreros')
-  const cabecera = `<text x="48" y="112" font-family="Archivo" font-weight="800" font-size="84" fill="${CROQUIS.texto}" letter-spacing="-1.5">${titulo}</text>${c1?.svg ?? ''}${c2.svg}`
+  // Ronda 4 (C1): las hectáreas del campo o del potrero, si están cargadas.
+  const ha = textoHa(hectareasDe(elegido ?? datos))
+  const c3 = ha ? chip(48 + (c1 ? c1.w + 16 : 0) + c2.w + 16, ha.replace(/ ha$/, ''), 'ha') : null
+  const cabecera = `<text x="48" y="112" font-family="Archivo" font-weight="800" font-size="84" fill="${CROQUIS.texto}" letter-spacing="-1.5">${titulo}</text>${c1?.svg ?? ''}${c2.svg}${c3?.svg ?? ''}`
   // Novedades
   const cortar = (s: string, n: number) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s
   const pie = recientes.slice(0, 3).map((a, i) => {

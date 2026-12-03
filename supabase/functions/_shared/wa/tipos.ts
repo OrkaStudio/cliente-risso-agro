@@ -181,7 +181,7 @@ export type Borrador = {
   mortandad?: ReporteMortandad
   sesionId?: string
   cerrarSesion?: boolean
-  /** Gasto de un invitado (permisos, 14/11): lo pagó el campo, lo adelantó él (reintegro) o hay que pagarlo. */
+  /** Gasto (permisos, 14/11; Lau, 01/12): ya pagado por el campo, pagado por quien escribe (gasto pagado, se anota quién) o a pagar. */
   pago?: 'campo' | 'yo' | 'a_pagar' | null
   /** Hay que pagarlo: en cuántos días vence (0 = hoy). */
   venceDias?: number | null

@@ -519,9 +519,10 @@ function preguntarPotrero(
   }
 }
 
-/** «pagado ayer», «para devolverte», «a pagar el 28/11». */
+/** «pagado ayer», «lo pagaste vos hoy», «a pagar el 28/11». */
 export function comoSePaga(b: Borrador, ctx: Contexto): string {
-  if (b.pago === 'yo') return 'lo pusiste vos: queda para devolvértelo'
+  // Lau, 01/12: no hay reintegros. Lo que pagó alguien es un gasto pagado; se anota quién pagó.
+  if (b.pago === 'yo') return `lo pagaste vos ${cuandoTexto(b.fecha ?? fechaBase(ctx), ctx.hoy)}`
   if (b.pago === 'a_pagar') return `a pagar ${b.venceDias ? `el ${ddmm(sumarDias(ctx.hoy, b.venceDias))}` : 'hoy'}`
   return `pagado ${cuandoTexto(b.fecha ?? fechaBase(ctx), ctx.hoy)}`
 }
@@ -806,7 +807,7 @@ export function siguientePaso(capturaId: string, b0: Borrador, ctx: Contexto, co
             { id: 'pg=yo', titulo: 'Lo pagué yo' },
             { id: 'pg=a_pagar', titulo: 'Hay que pagarlo' },
           ],
-          `¿Quién pagó${b.monto ? ` los *${pesos(b.monto)}*` : ''}? Si lo pusiste vos, queda para devolvértelo.`,
+          `¿Ya se pagó${b.monto ? ` los *${pesos(b.monto)}*` : ''}? Si lo pagaste vos, queda anotado que pagaste vos.`,
           'Elegir',
         ),
         pendiente: { tipo: 'pago', capturaId, borrador: b },

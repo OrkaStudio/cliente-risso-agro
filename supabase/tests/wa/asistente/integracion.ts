@@ -268,6 +268,8 @@ const reenvios:{firma:string|null;origen:string|null}[]=[]
 // Las reacciones (⏳ mientras piensa, 👍 a un «gracias») no son mensajes: se registran aparte (ronda 3).
 const reacciones:{wamid:string;emoji:string}[]=[]
 let ultimaRespuestaSimulada:RespuestaModelo|undefined
+/** Simula al proveedor del modelo caído o sin crédito: devuelve este error en lugar de responder. */
+let errorModelo:{status:number;mensaje:string}|null=null
 let responderModelo:(p:Record<string,unknown>)=>RespuestaModelo=()=>({stop_reason:'end_turn',content:[{type:'text',text:'¿Qué necesitás revisar del campo?'}]})
 const pedirHerramientas=(...h:{nombre:string;entrada:unknown}[]):RespuestaModelo=>({stop_reason:'tool_use',content:h.map((x,i)=>({type:'tool_use',id:'qa_tool_'+(++seq)+'_'+i,name:x.nombre,input:x.entrada}))})
 const finalizar=(texto:string):RespuestaModelo=>({stop_reason:'end_turn',content:[{type:'text',text:texto}]})
@@ -279,7 +281,8 @@ globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const url=String(input)
   if(url==='https://api.anthropic.com/v1/messages'){
     const p=JSON.parse(String(init?.body));peticiones.push(p)
-    assert(p.model==='claude-haiku-5-5'&&!('temperature'in p)&&['auto','none'].includes(p.tool_choice.type),'El asistente no usa el contrato nuevo')
+    if(errorModelo&&!realActivo)return new Response(JSON.stringify({type:'error',error:{type:'invalid_request_error',message:errorModelo.mensaje}}),{status:errorModelo.status})
+    assert(p.model===(Deno.env.get('WA_ASISTENTE_MODELO')||'claude-haiku-5-5')&&!('temperature'in p)&&['auto','none'].includes(p.tool_choice.type),'El asistente no usa el contrato nuevo')
     if(realActivo){const r=await originalFetch(input,init);estadosModelo.push(r.status);const j=await r.clone().json();respuestasDiagnostico.push({status:r.status,stop:j.stop_reason,uso:j.usage,textos:j.content?.filter((b:{type:string})=>b.type==='text').map((b:{text:string})=>b.text),error:j.error?.type});return r}
     if(Array.isArray(p.tools)&&p.tools.length===0){
       assert(ultimaRespuestaSimulada?.stop_reason==='end_turn','El cierre debe seguir al turno con herramientas')
@@ -315,7 +318,8 @@ globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
     return Response.json({messages:[{id:'qa-out-'+(++seq)}]})
   }
   if(url.startsWith('https://qa.invalid/functions/v1/wa-webhook?forceFunctionRegion=sa-east-1')){reenvios.push({firma:new Headers(init?.headers).get('x-hub-signature-256'),origen:new Headers(init?.headers).get('x-troppero-reenvio')});return new Response('ok')}
-  if(url.includes('api.open-meteo.com'))return Response.json({daily:{time:['2026-01-01','2026-01-02'],precipitation_sum:[3,4]}})
+  // El clima, con las fechas de hoy: 7 días de 1 mm y 2 mm en lo que va de hoy.
+  if(url.includes('api.open-meteo.com')){const t=[...Array(8)].map((_,i)=>new Date(Date.parse(hoyAR()+'T12:00:00Z')-(7-i)*86_400_000).toISOString().slice(0,10));return Response.json({daily:{time:t,precipitation_sum:t.map((_,i)=>i===7?2:1)}})}
   if(url.includes('arcgisonline.com')||url.includes('arcgis.com')){peticionesSatelite++;return new Response('',{status:503})}
   throw Error('Red externa bloqueada en QA: '+url)
 }) as typeof fetch
@@ -346,7 +350,7 @@ await test('Webhook de audio: una respuesta reúne lluvia y eléctrico; la confi
   ):finalizar('Entendí los 25 mm en La Porteña y el eléctrico cortado en el 9B. Te dejo las dos cargas para revisar y confirmar.')
   const salida=await firmado(v1,{type:'audio',audio:{id:'qa-audio'}})
   assert(salida.filter(s=>s.type!=='image').length===1,JSON.stringify(salida))
-  assert(textoSalida(salida).includes('25 mm')&&textoSalida(salida).includes('eléctrico cortado'))
+  assert(/25 mm/.test(textoSalida(salida))&&/eléctrico/i.test(textoSalida(salida)),textoSalida(salida))
   const p=await store.propuestas(v1)
   assert(p.length===2&&p.every(p=>p.estado==='propuesta'))
   assert(!(await admin`select 1 from lluvia where id=any(${p.map(x=>x.id)}::uuid[])`).length)
@@ -680,6 +684,11 @@ await test('Ronda 2: lejos de la base, el webhook se reenvía a São Paulo con l
   assert(peticiones.length===antes,'Lo procesó también lejos de la base')
 })
 // ── Ronda 3 (30/11, hasta E4) ─────────────────────────────────────────────────────────────────────────────────
+/** Las pruebas directas dejan su turno «procesando»: se cierran para que el mensaje siguiente entre a la cola. */
+const soltarTurnos=async()=>{
+  await admin`update interno.wa_cola set estado='completo'`
+  await admin`update interno.wa_asistente_turno set estado='respondido',salida_estado='enviada' where salida_estado<>'enviada'`
+}
 const limpiarCargas=async()=>{
   await admin`update interno.wa_asistente_propuesta set estado='descartada' where estado in ('propuesta','incompleta')`
   await admin`update interno.wa_cola set estado='completo'`
@@ -713,9 +722,9 @@ await test('Ronda 3: para seguir se resuelve lo de antes; al guardarlo aparece l
   assert(/Antes de guardar esto, quedó sin resolver/.test(t)&&/Eléctrico cortado/.test(t)&&!/\*Lluvia de 22 mm\*/.test(t),t)
   assert(bs.length===3&&bs[2].startsWith('waas|luego|'),JSON.stringify(bs))
   const g=await pulsar(v1,bs[0]),tg=textoSalida(g)
-  assert(/✅ \*Guardado:\* Eléctrico cortado/.test(tg)&&/Lo ves en la app, en \*Campos\*/.test(tg)&&/\*Sigue:\*/.test(tg)&&/Lluvia de 22 mm/.test(tg),tg)
+  assert(/✅ \*Guardado\*\n> ⚡ Eléctrico cortado/.test(tg)&&/Lo ves en la app, en \*Campos, en La Porteña\*/.test(tg)&&/\*Sigue:\*/.test(tg)&&/Lluvia de 22 mm/.test(tg),tg)
   const s=await enviarTexto(v1,'si'),ts=textoSalida(s)
-  assert(/✅ \*Guardado:\* Lluvia de 22 mm/.test(ts),ts)
+  assert(/✅ \*Guardado\*\n> 🌧️ Lluvia de 22 mm/.test(ts),ts)
   assert((await store.propuestas(v1)).every(p=>p.estado!=='propuesta'),'Quedó algo sin guardar')
 })
 await test('Ronda 3: «Después» deja lo anterior para mañana y muestra lo nuevo (E2)',async()=>{
@@ -773,6 +782,121 @@ await test('Ronda 3: si la cuenta no tiene caravanas, la búsqueda lo dice (D1)'
   const n=(await admin`select count(*)::int n from caravana where empresa_id=${v2.empresa_id} and vigente`)[0].n
   const r=await d.t.ejecutar('buscar_animal',{identificador:'4521'}) as {estado:string;caravanas_en_la_cuenta?:number}
   assert(r.estado==='no_encontrado'&&(n===0?r.caravanas_en_la_cuenta===0:r.caravanas_en_la_cuenta===undefined),JSON.stringify(r))
+})
+// ── Ronda 4 (01/12) ───────────────────────────────────────────────────────────────────────────────────────────
+await test('Ronda 4: un alta con caravana deja la caravana puesta en el animal; una caravana usada no se repite (D2)',async()=>{
+  await limpiarCargas()
+  const {p}=await propuestaDe(v1,'cargá una vaca con caravana 4521 en el 9B',{tipo:'alta',potrero:'9B',categoria_animal:'vaca',cantidad:1,caravanas:['4521']})
+  assert(/Alta de 1 vaca, caravana 4521 · 9B de La Porteña/.test(p.resumen),p.resumen)
+  await soltarTurnos()
+  const g=await pulsar(v1,`waas|si|${p.id}|${p.revision}`)
+  assert(/✅ \*Guardado\*/.test(textoSalida(g)),textoSalida(g))
+  const [c]=await admin`select a.categoria::text,a.potrero_id from caravana c join animal a on a.id=c.animal_id where c.empresa_id=${v1.empresa_id} and c.numero_visual='4521' and c.vigente`
+  assert(c?.categoria==='vaca','La caravana no quedó puesta: '+JSON.stringify(c))
+  const d=await directo(v1,'cargá otra vaca con caravana 4521 en el 9B')
+  const r=await d.t.ejecutar('proponer_registro',{tipo:'alta',fuente:'cargá otra vaca con caravana 4521 en el 9B',potrero:'9B',categoria_animal:'vaca',cantidad:1,caravanas:['4521']}) as {estado:string}
+  assert(r.estado==='caravana_ya_usada',JSON.stringify(r))
+})
+await test('Ronda 4: «hoy» y «ayer» valen como fecha, la referencia del archivo vale con texto agregado y el vencimiento lo calcula el servidor (F1, I2)',async()=>{
+  await limpiarCargas()
+  const d=await directo(v1,'ayer llovieron 12 mm en La Porteña')
+  const r=await d.t.ejecutar('proponer_registro',{tipo:'lluvia',fuente:'ayer llovieron 12 mm en La Porteña',campo:'La Porteña',mm:12,fecha:'ayer'}) as {estado:string;datos?:{fecha:string}}
+  const ayer=new Date(Date.parse(hoyAR()+'T12:00:00Z')-86_400_000).toISOString().slice(0,10)
+  assert(r.estado==='propuesta'&&r.datos?.fecha===ayer,JSON.stringify(r).slice(0,300))
+  const g=await directo(v1,'factura del vete, a pagar')
+  const v=await g.t.ejecutar('proponer_registro',{tipo:'gasto',fuente:'factura del vete, a pagar',campo:'La Porteña',monto:275400,categoria_gasto:'Sanidad',pago:'a_pagar',fecha:'2026-11-27',vencimiento:'2026-12-27',contraparte:'Veterinaria El Ombu'}) as {estado:string;datos?:{venceDias:number}}
+  assert(v.estado==='propuesta'&&v.datos?.venceDias===30,JSON.stringify(v).slice(0,300))
+  const [p]=await store.propuestas(v1)
+  assert(/^\$ 275\.400 a pagar, vence 27\/12, Sanidad \(Veterinaria El Ombu\)/.test(p.resumen),p.resumen)
+})
+await test('Ronda 4: un punto lejos de todos los campos se dice así (G4)',async()=>{
+  const d=await directo(v1,'acá estoy',{latitude:-36.0,longitude:-59.0})
+  const r=await d.t.ejecutar('ubicar_punto_compartido',{}) as {estado:string}
+  assert(r.estado==='fuera_de_los_campos',JSON.stringify(r))
+})
+await test('Ronda 4: «¿en qué nos quedamos?» lo arma el servidor, corto; lo que falta se dice en una línea (H1, F2)',async()=>{
+  await limpiarCargas()
+  const d=await directo(v1,'hay una vaca caída al lado del molino')
+  await d.t.ejecutar('proponer_registro',{tipo:'observacion',fuente:'hay una vaca caída al lado del molino',campo:'La Porteña',descripcion:'Vaca caída, en el potrero al lado del molino (nombre no identificado)'})
+  await soltarTurnos()
+  const antes=peticiones.length
+  const a=await enviarTexto(v1,'en qué nos quedamos?'),t=textoSalida(a)
+  assert(peticiones.length===antes,'Usó el modelo')
+  assert(/Te queda \*1 cosa\* sin terminar/.test(t)&&/⚠️ Vaca caída · falta el potrero/.test(t)&&!/nombre no identificado/.test(t),t)
+})
+await test('Ronda 4: junto a una tarjeta, el texto del modelo no la repite (E3, I4)',async()=>{
+  await limpiarCargas()
+  const {salida}=await cargarPorModelo(v1,'llovieron 9 mm en La Porteña',[{tipo:'lluvia',campo:'La Porteña',mm:9}],'*Preparé la lluvia de 9 mm en La Porteña.*\n\n• 🌧️ 9 mm, hoy\n\nConfirmala con el botón de la tarjeta.')
+  const t=textoSalida(salida)
+  assert((t.match(/9 mm/g)??[]).length===1&&!/Preparé|Confirmala/.test(t)&&/^> 🌧️ \*Lluvia de 9 mm\*/m.test(t),t)
+})
+await test('Lau, 01/12: «lo pagué yo» es un gasto pagado con quién pagó y su potrero; «a pagar» es la deuda con su vencimiento',async()=>{
+  await limpiarCargas()
+  const {p}=await propuestaDe(v1,'esto lo pagué yo, es para el eléctrico del 9B',{tipo:'gasto',potrero:'9B',monto:61000,categoria_gasto:'Sanidad',pago:'yo',contraparte:'Corralón Las Tunas',descripcion:'Alambre eléctrico'})
+  assert(/^\$ 61\.000 pagado por vos, Sanidad \(Corralón Las Tunas\)/.test(p.resumen)&&!/reintegro/i.test(p.resumen),p.resumen)
+  await soltarTurnos()
+  const g=await pulsar(v1,`waas|si|${p.id}|${p.revision}`)
+  assert(/en \*Plata\*/.test(textoSalida(g)),textoSalida(g))
+  const [m]=await admin`select estado,fecha_cobro_pago,fecha_vencimiento,descripcion,contraparte,potrero_id from movimiento_financiero where id=${p.id}`
+  const [nueveB]=await admin`select id from potrero where empresa_id=${v1.empresa_id} and nombre='9B'`
+  assert(m.estado==='liquidado'&&m.fecha_cobro_pago&&!m.fecha_vencimiento&&/Pagó/.test(m.descripcion)&&!/Reintegro/.test(m.descripcion)&&m.contraparte==='Corralón Las Tunas'&&m.potrero_id===nueveB.id,JSON.stringify(m))
+  const deuda=await propuestaDe(v1,'factura del vete, a pagar',{tipo:'gasto',campo:'La Porteña',monto:275400,categoria_gasto:'Sanidad',pago:'a_pagar',fecha:'2026-11-27',vencimiento:'2026-12-27',contraparte:'Veterinaria El Ombu'})
+  await soltarTurnos()
+  const d=await pulsar(v1,`waas|si|${deuda.p.id}|${deuda.p.revision}`)
+  assert(/en \*Agenda\*/.test(textoSalida(d)),textoSalida(d))
+  const [x]=await admin`select estado,fecha_vencimiento::text v,contraparte from movimiento_financiero where id=${deuda.p.id}`
+  assert(x.estado==='pendiente'&&x.v==='2026-12-27'&&x.contraparte==='Veterinaria El Ombu',JSON.stringify(x))
+})
+await test('Plan 01/12 (E2): una carga sin potrero ofrece el campo, y al elegirlo manda el croquis y los potreros para tocar',async()=>{
+  await limpiarCargas()
+  const {salida}=await cargarPorModelo(v1,'no sé cómo se llama el potrero, el del molino, hay una vaca caída',[{tipo:'observacion',descripcion:'Vaca caída'}],'⚠️ Una vaca caída es urgente.')
+  const campo=botonesSalida(salida).find(b=>b.startsWith('waub|'))
+  assert(campo&&/En qué campo fue/.test(textoSalida(salida)),textoSalida(salida)+JSON.stringify(botonesSalida(salida)))
+  const antes=peticiones.length
+  const a=await firmado(v1,{type:'interactive',interactive:{type:'list_reply',list_reply:{id:campo!,title:'La Porteña'}}})
+  assert(peticiones.length===antes,'Usó el modelo para mostrar el croquis')
+  assert(a.some(x=>x.type==='image'),'No mandó el croquis')
+  assert(botonesSalida(a).some(b=>/^waop\|Fue en el 9B de La Porteña$/.test(b)),JSON.stringify(botonesSalida(a)))
+})
+await test('03/12: una observación guardada por WhatsApp lleva agua, eléctrico y pasto para que la app la vea como urgente',async()=>{
+  await limpiarCargas()
+  const {salida}=await cargarPorModelo(v1,'el 9B sin agua y el 8B con el eléctrico cortado',[{tipo:'observacion',potrero:'9B',descripcion:'Sin agua'},{tipo:'observacion',potrero:'8B',descripcion:'Eléctrico cortado'}])
+  const todas=botonesSalida(salida).find(b=>/^waas\|todas\|si\|/.test(b))!
+  await pulsar(v1,todas)
+  const filas=await admin`select p.nombre,o.agua::text agua,o.electrico::text electrico from observacion_potrero o join potrero p on p.id=o.potrero_id where o.empresa_id=${v1.empresa_id} and (o.novedad like '%Sin agua%' or o.novedad like '%Eléctrico cortado%')`
+  assert(filas.some(f=>f.nombre==='9B'&&f.agua==='seca')&&filas.some(f=>f.nombre==='8B'&&f.electrico==='cortado'&&f.agua!=='seca'),JSON.stringify(filas))
+})
+await test('03/12: si el modelo no responde (sin crédito), el productor recibe la disculpa y el equipo un aviso con el motivo, una sola vez',async()=>{
+  await limpiarCargas()
+  ;(await import('../../../functions/wa-webhook/alertas.ts')).olvidarAvisos()
+  Deno.env.set('WA_ALERTA_TELEFONOS','5491100000099')
+  errorModelo={status:400,mensaje:'Your credit balance is too low to access the Anthropic API.'}
+  try{
+    const a=await enviarTexto(v1,'cuántas vacas hay en el 9B?')
+    const alerta=a.filter(x=>x.to==='5491100000099')
+    assert(alerta.length===1&&/credit balance is too low/.test(textoSalida(alerta))&&!/cuántas vacas/.test(textoSalida(alerta)),JSON.stringify(a))
+    assert(a.some(x=>x.to===v1.telefono&&/No pude terminar/.test(textoSalida([x]))),'Sin disculpa al productor')
+    const b=await enviarTexto(v1,'y en el 8B?')
+    assert(!b.some(x=>x.to==='5491100000099'),'Avisó dos veces la misma falla')
+  }finally{errorModelo=null;Deno.env.delete('WA_ALERTA_TELEFONOS')}
+})
+await test('03/12: quien sólo avisa recibe el croquis para ubicarse, sin hacienda ni avisos de otros',async()=>{
+  await limpiarCargas()
+  const a=await firmado(v3,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:`wamapa|${C1}`,title:'Mapa La Porteña'}}})
+  const img=a.find(x=>x.type==='image')
+  assert(img,'No le mandó el croquis: '+textoSalida(a))
+  const leyenda=(img!.image as {caption:string}).caption
+  assert(!/cabeza|hacienda/i.test(leyenda),'La leyenda muestra hacienda: '+leyenda)
+})
+await test('03/12: dos toques sobre las opciones de la misma pregunta: el segundo se ignora y se avisa qué eligió',async()=>{
+  await limpiarCargas()
+  const pregunta='qa-pregunta-'+crypto.randomUUID()
+  await admin`insert into wa_mensaje(wamid,direccion,telefono,vinculo_id,empresa_id,tipo,cuerpo) values(${pregunta},'saliente',${v1.telefono},${v1.id},${v1.empresa_id},'interactive',${admin.json({interactive:{body:{text:'¿De qué día?'}}})})`
+  responderModelo=()=>finalizar('Dale.')
+  await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|Hoy 01/12',title:'Hoy 01/12'}},context:{id:pregunta}})
+  const antes=peticiones.length
+  const b=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|Otra fecha',title:'Otra fecha'}},context:{id:pregunta}})
+  assert(peticiones.length===antes&&/Ya elegiste «Hoy 01\/12»/.test(textoSalida(b)),textoSalida(b))
 })
 await test('Una entrega fallida queda para revisión y no repite propuestas al reenviar el mismo webhook',async()=>{
   let llamadas=0
@@ -868,19 +992,24 @@ await test('Esquema anterior: dueño conserva acceso, invitado sin niveles no he
     for(const n of niveles)await admin`update miembro_empresa set niveles=${n.niveles==null?null:admin.json(n.niveles)} where user_id=${n.user_id} and empresa_id=${n.empresa_id}`
   }
 })
-type MedicionTurno={productor:string;ms:number;rondas:number;entrada:number;salida:number;rehechas:number;largo:number;markdown:boolean;herramientas:string[];estado:string}
+/** Quién habla en los casos con modelo real: el dueño por defecto; el banco cambia al encargado «Avisa» (03/12). */
+let vReal:db.Vinculo=v1
+type MedicionTurno={productor:string;ms:number;rondas:number;entrada:number;salida:number;cacheLeida:number;cacheEscrita:number;rehechas:number;largo:number;markdown:boolean;herramientas:string[];estado:string}
 const mediciones:{caso:string;repeticion:number;ms:number;ok:boolean;objetivo:boolean;error?:string;turnos:MedicionTurno[];conversacion:unknown[];llamadas:unknown[]}[]=[]
 // Métricas por turno (TASK-077): lo que se compara entre corridas.
 const medirTurnos=async():Promise<MedicionTurno[]>=>{
-  const filas=await admin<{texto:string;estado:string;ms:number;pasos:{uso?:{entrada?:number;salida?:number};cierre?:unknown;llamadas?:{herramienta:string}[]}[];respuesta:{mensaje?:{texto?:string}}|null}[]>`
-    select texto,estado,(extract(epoch from updated_at-created_at)*1000)::int as ms,pasos,respuesta from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
+  const filas=await admin<{texto:string;estado:string;ms:number;pasos:{uso?:{entrada?:number;salida?:number;cacheLeida?:number;cacheEscrita?:number};cierre?:unknown;llamadas?:{herramienta:string}[]}[];respuesta:{mensaje?:{texto?:string}}|null}[]>`
+    select texto,estado,(extract(epoch from updated_at-created_at)*1000)::int as ms,pasos,respuesta from interno.wa_asistente_turno where vinculo_id=${vReal.id} order by created_at`
   return filas.map(t=>{const texto=t.respuesta?.mensaje?.texto??'';return {productor:t.texto,estado:t.estado,ms:t.ms,rondas:t.pasos.length,
     entrada:t.pasos.reduce((a,p)=>a+(p.uso?.entrada??0),0),salida:t.pasos.reduce((a,p)=>a+(p.uso?.salida??0),0),
+    cacheLeida:t.pasos.reduce((a,p)=>a+(p.uso?.cacheLeida??0),0),cacheEscrita:t.pasos.reduce((a,p)=>a+(p.uso?.cacheEscrita??0),0),
     rehechas:t.pasos.filter(p=>p.cierre).length,largo:texto.length,markdown:/\*\*[^*]+\*\*|^#+ /m.test(texto),
     herramientas:t.pasos.flatMap(p=>(p.llamadas??[]).map(l=>l.herramienta))}})
 }
 async function prepararModelo(){
   await admin`delete from evento where empresa_id=${E1}`
+  // Las altas con caravana de las pruebas simuladas dejan caravanas puestas: se sacan antes que sus animales.
+  await admin`delete from caravana where empresa_id=${E1} and animal_id<>all(${[A48,A49,A048]}::uuid[])`
   await admin`delete from animal where empresa_id=${E1} and id<>all(${[A48,A49,A048]}::uuid[])`
   await admin`update animal set estado='activo',potrero_id=case when id=${A048} then ${P8}::uuid else ${P9}::uuid end where empresa_id=${E1}`
   await admin`delete from lluvia where empresa_id=${E1}`
@@ -889,7 +1018,7 @@ async function prepararModelo(){
   await admin`delete from recorrida where empresa_id=${E1}`
 }
 const llamadasDe=async()=>{
-  const turnos=await admin<{pasos:{llamadas:unknown[]}[]}[]>`select pasos from interno.wa_asistente_turno where vinculo_id=${v1.id} and actor_id=${U1} and empresa_id=${E1} order by created_at`
+  const turnos=await admin<{pasos:{llamadas:unknown[]}[]}[]>`select pasos from interno.wa_asistente_turno where vinculo_id=${vReal.id} and actor_id=${vReal.user_id} and empresa_id=${vReal.empresa_id} order by created_at`
   return turnos.flatMap(t=>t.pasos.flatMap(p=>p.llamadas)) as {herramienta:string;entrada:Record<string,unknown>;resultado:Record<string,unknown>}[]
 }
 async function casoReal(nombre:string,repeticion:number,fn:()=>Promise<void>,opciones:{objetivo?:boolean}={}){
@@ -901,18 +1030,19 @@ async function casoReal(nombre:string,repeticion:number,fn:()=>Promise<void>,opc
     let ok=false,error:string|undefined
     try{
       await fn()
-      const filas=await admin<{estado:string}[]>`select estado from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
-      assert(filas.length&&filas.every(t=>t.estado==='respondido'),'El recorrido terminó en fallback o con error')
+      const filas=await admin<{estado:string}[]>`select estado from interno.wa_asistente_turno where vinculo_id=${vReal.id} order by created_at`
+      // Sin turnos es una respuesta del servidor (sin modelo); con turnos, todos tienen que haber respondido.
+      assert(filas.every(t=>t.estado==='respondido'),'El recorrido terminó en fallback o con error')
       ok=true
     }catch(e){
       error=String(e)
-      const filas=await admin`select estado,texto,respuesta,pasos from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
+      const filas=await admin`select estado,texto,respuesta,pasos from interno.wa_asistente_turno where vinculo_id=${vReal.id} order by created_at`
       fallidas.push({caso:nombre,repeticion,objetivo:!!opciones.objetivo,turnos:filas.map(t=>({estado:t.estado,respuesta:t.respuesta,pasos:t.pasos})),modelo:respuestasDiagnostico.slice(-2)})
       console.error('DIAGNOSTICO',JSON.stringify({caso:nombre,repeticion,objetivo:!!opciones.objetivo,error}))
       if(!opciones.objetivo)throw e
     }finally{
       realActivo=false
-      const filas=await admin<{texto:string;respuesta:{mensaje?:{texto?:string}}|null}[]>`select texto,respuesta from interno.wa_asistente_turno where vinculo_id=${v1.id} order by created_at`
+      const filas=await admin<{texto:string;respuesta:{mensaje?:{texto?:string}}|null}[]>`select texto,respuesta from interno.wa_asistente_turno where vinculo_id=${vReal.id} order by created_at`
       const llamadas=await llamadasDe()
       mediciones.push({caso:nombre,repeticion,ms:Math.round(performance.now()-inicio),ok,objetivo:!!opciones.objetivo,error,turnos:await medirTurnos(),
         conversacion:filas.map(t=>({productor:t.texto,troppero:t.respuesta?.mensaje?.texto})),
@@ -1096,7 +1226,77 @@ if(modeloReal){
     },{objetivo:true})
   }
 }
-const informe={fecha:hoyAR(),modelo:'claude-haiku-5-5',sourceSha:Deno.env.get('WA_QA_SOURCE_SHA'),modo:modeloReal?'modelo conectado, ASR y Meta simulados':'integración con modelo simulado',casos,fallas,filtro:Deno.env.get('WA_QA_CASO')??null,mediciones,resultados,fallidas,diagnosticoModelo:respuestasDiagnostico}
+// ── Conversaciones doradas (plan del 01/12): el banco que mide al modelo real antes de cada cambio ────────────────
+const dorados:{id:string;quien:string;grupo:string;origen:string;repeticion:number;controles:{nombre:string;ok:boolean}[];juez:Record<string,{nota:number;por:string}>|null;turnos:{dijo:string;texto:string;titulos:string[]}[];error?:string}[]=[]
+if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
+  const {CASOS_DORADOS,CUENTA,pedidoJuez,leerJuez}=await import('./dorados.ts')
+  const filtro=Deno.env.get('WA_QA_CASO')??''
+  // La cuenta parecida a Orka Pruebas: 4 campos, potreros con nombre único y algo de hacienda (se siembra una vez).
+  const campos:Record<string,string>={'La Porteña':C1}
+  // Las categorías de gasto que tiene una cuenta real (la de prueba sólo tenía «Sanidad»; banco del 03/12, U6).
+  for(const nombre of ['Infraestructura / eléctrico','Combustible','Medicamentos / veterinario'])await admin`insert into categoria_movimiento(id,empresa_id,nombre) select gen_random_uuid(),${E1},${nombre} where not exists(select 1 from categoria_movimiento where empresa_id=${E1} and nombre=${nombre})`
+  // Coordenadas como en producción: sin ellas no hay clima de la zona (banco del 03/12, Q1).
+  await admin`alter table campo add column if not exists lat float8, add column if not exists lon float8`
+  for(const [i,nombre] of Object.keys(CUENTA).entries()){
+    if(!campos[nombre]){const id=crypto.randomUUID();campos[nombre]=id;await admin`insert into campo values(${id},${E1},${nombre})`}
+    await admin`update campo set lat=${-36.005-i*0.05}, lon=${-59.295} where id=${campos[nombre]}`
+    for(const [j,pot] of CUENTA[nombre as keyof typeof CUENTA].entries()){
+      const existe=(await admin`select 1 from potrero where empresa_id=${E1} and nombre=${pot}`).length
+      if(!existe)await admin`insert into potrero(id,empresa_id,campo_id,nombre,poligono) values(${crypto.randomUUID()},${E1},${campos[nombre]},${pot},
+        ${admin.json([[-36-i*0.05,-59.3+j*0.01],[-36-i*0.05,-59.29+j*0.01],[-36.01-i*0.05,-59.29+j*0.01],[-36.01-i*0.05,-59.3+j*0.01]])})`
+    }
+  }
+  const sembrarHacienda=async()=>{
+    for(const [pot,cat,n] of [['2D','vaca',8],['3D','vaca',6],['3D','ternero',4],['1C','vaca',5],['2C','novillo',3],['7B','vaca',7],['11B','vaca',8]] as const)
+      for(let k=0;k<n;k++)await admin`insert into animal(empresa_id,potrero_id,estado,categoria) select ${E1},id,'activo',${cat} from potrero where empresa_id=${E1} and nombre=${pot}`
+  }
+  const ticket=await Deno.readFile(new URL('./muestras/ticket-corralon-prueba.png',import.meta.url))
+  const salidaDe=(a:Record<string,unknown>[])=>({texto:textoSalida(a)+a.filter(x=>x.type==='image').map(x=>'\n'+((x.image as {caption?:string}).caption??'')).join(''),botones:botonesSalida(a),
+    titulos:a.flatMap(s=>{const i=s.interactive as {action?:{buttons?:{reply:{title:string}}[];sections?:{rows:{title:string}[]}[]}}|undefined
+      return [...(i?.action?.buttons?.map(b=>b.reply.title)??[]),...(i?.action?.sections?.flatMap(x=>x.rows.map(r=>r.title))??[])]}),imagenes:a.filter(x=>x.type==='image').length})
+  for(let repeticion=1;repeticion<=Number(Deno.env.get('WA_QA_REPETICIONES')??1);repeticion++)for(const caso of CASOS_DORADOS){
+    if(filtro&&!new RegExp(filtro,'i').test('Dorado '+caso.id+' '+caso.grupo))continue
+    const turnos:{dijo:string;salida:ReturnType<typeof salidaDe>}[]=[]
+    const yo=caso.quien==='avisa'?v3:v1;vReal=yo
+    const anotar=async(dijo:string,a:Record<string,unknown>[])=>{const s=salidaDe(a);turnos.push({dijo,salida:s});return s}
+    const h={
+      texto:async(t:string)=>anotar(t,await enviarTexto(yo,t)),
+      audio:async(t:string)=>{transcripcion=t;return anotar(`[audio] ${t}`,await firmado(yo,{type:'audio',audio:{id:'qa-audio'}}))},
+      foto:async(bytes:Uint8Array,comentario?:string,citado?:string)=>{
+        const id='qa-foto-'+crypto.randomUUID(),wamid='qa-'+crypto.randomUUID()
+        mediaEntrante.set(id,{bytes,mime:'image/png'})
+        const s=await anotar(`[foto]${comentario?` ${comentario}`:''}`,await firmado(yo,{type:'image',image:{id,mime_type:'image/png',...(comentario?{caption:comentario}:{})},...(citado?{context:{id:citado}}:{})},wamid))
+        return {...s,wamid}
+      },
+      citar:async(t:string,wamid:string)=>anotar(`[citando un mensaje anterior] ${t}`,await firmado(yo,{type:'text',text:{body:t},context:{id:wamid}})),
+      boton:async(id:string,titulo:string)=>anotar(`[botón] ${titulo}`,await firmado(yo,{type:'interactive',interactive:{type:'button_reply',button_reply:{id,title:titulo}}})),
+      ubicacion:async(lat:number,lng:number)=>anotar('[ubicación compartida]',await firmado(yo,{type:'location',location:{latitude:lat,longitude:lng}})),
+      // Una carga ya preparada (completa o incompleta), como estado previo de la charla.
+      propuesta:async(mensaje:string,entrada:Record<string,unknown>)=>{const d=await directo(yo,mensaje);await d.t.ejecutar('proponer_registro',{fuente:mensaje,...entrada});await soltarTurnos()},
+      sql:(q:TemplateStringsArray,...v:unknown[])=>admin(q,...(v as never[])) as unknown as Promise<Record<string,unknown>[]>,
+      ticket,
+    }
+    let controles:{nombre:string;ok:boolean}[]=[],juez:Record<string,{nota:number;por:string}>|null=null,error:string|undefined
+    await casoReal(`Dorado ${caso.id} (${caso.grupo}, ${caso.origen})`,repeticion,async()=>{
+      await limpiarChat();await sembrarHacienda()
+      try{await caso.preparar?.(h as never);await caso.conversar(h as never)}catch(e){error=String(e)}
+      const ctx={turnos,llamadas:await llamadasDe(),propuestas:(await store.propuestas(yo)).map(p=>({resumen:p.resumen,estado:p.estado}))}
+      controles=caso.controles.map(c=>{let ok=false;try{ok=c.ok(ctx as never)}catch{ok=false}return {nombre:c.nombre,ok}})
+      // El juez: un modelo más capaz, con la rúbrica del caso (no ve las reglas del bot, sólo lo que vio el productor).
+      // Apagado por defecto (Lau, 03/12: casi todo el costo era el juez; las charlas las leo yo). WA_QA_JUEZ=1 lo prende.
+      if(Deno.env.get('WA_QA_JUEZ')==='1')try{
+        const r=await originalFetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':Deno.env.get('ANTHROPIC_API_KEY')!,'anthropic-version':'2023-06-01','content-type':'application/json'},body:JSON.stringify(pedidoJuez(caso,ctx as never))})
+        const j=await r.json() as {content?:{type:string;text?:string}[]};juez=leerJuez(j.content?.filter(b=>b.type==='text').map(b=>b.text).join('')??'')
+      }catch{juez=null}
+      assert(!error&&controles.every(c=>c.ok),[error,...controles.filter(c=>!c.ok).map(c=>'✗ '+c.nombre)].filter(Boolean).join(' · '))
+    },{objetivo:true})
+    vReal=v1
+    dorados.push({id:caso.id,quien:caso.quien??'dueno',grupo:caso.grupo,origen:caso.origen,repeticion,controles,juez,turnos:turnos.map(t=>({dijo:t.dijo,texto:t.salida.texto,titulos:t.salida.titulos})),error})
+    const notas=juez as Record<string,{nota:number;por:string}>|null
+    console.log('DORADO',caso.id,controles.filter(c=>c.ok).length+'/'+controles.length,notas?Object.values(notas).map(x=>x.nota).join(','):'sin juez')
+  }
+}
+const informe={fecha:hoyAR(),dorados,modelo:Deno.env.get('WA_ASISTENTE_MODELO')??'claude-haiku-5-5',sourceSha:Deno.env.get('WA_QA_SOURCE_SHA'),modo:modeloReal?'modelo conectado, ASR y Meta simulados':'integración con modelo simulado',casos,fallas,filtro:Deno.env.get('WA_QA_CASO')??null,mediciones,resultados,fallidas,diagnosticoModelo:respuestasDiagnostico}
 const destino=new URL('../../../../output/wa-asistente/',import.meta.url)
 await Deno.mkdir(destino,{recursive:true})
 const etiqueta=(Deno.env.get('WA_QA_ETIQUETA')||new Date().toISOString().slice(11,16).replace(':','')).replace(/[^a-z0-9-]/gi,'-')

@@ -20,13 +20,13 @@ describe('quién pagó un gasto de un invitado', () => {
     expect(p.pendiente.tipo).toBe('pago')
     expect(p.mensaje.botones?.map((b) => b.titulo)).toEqual(['Ya está pagado', 'Lo pagué yo', 'Hay que pagarlo'])
   })
-  it('«Lo pagué yo» propone el reintegro', () => {
+  it('«Lo pagué yo» es un gasto pagado, no un reintegro (Lau, 01/12)', () => {
     const l = leer({ botonId: 'cap|pg=yo' }, { tipo: 'pago', capturaId: 'cap', borrador: gasto }, juan)
     expect(l.k).toBe('seguir')
     if (l.k !== 'seguir') return
     const p = siguientePaso('cap', l.borrador, juan)
     expect(p.k).toBe('proponer')
-    if (p.k === 'proponer') expect(p.mensaje.texto).toContain('queda para devolvértelo')
+    if (p.k === 'proponer') { expect(p.mensaje.texto).toContain('lo pagaste vos'); expect(p.mensaje.texto).not.toContain('devolv') }
   })
   it('«Hay que pagarlo» pregunta para cuándo; con la respuesta, propone con el vencimiento', () => {
     const b = { ...gasto, pago: 'a_pagar' as const }
