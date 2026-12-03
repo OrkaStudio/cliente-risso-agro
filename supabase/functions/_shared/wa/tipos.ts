@@ -246,6 +246,8 @@ export type Mensaje = {
   pedirUbicacion?: boolean
   botones?: Boton[]
   lista?: { boton: string; filas: Boton[] }
+  /** Botón que abre una página (cta_url): nunca un link suelto en el texto. */
+  enlace?: { titulo: string; url: string }
 }
 
 /** Una cuenta de quien escribe (varias cuentas, 14/11). */

@@ -1022,6 +1022,17 @@ await test('Tanda 1 (avisos): lo urgente que guarda el encargado le llega al due
     assert(cola3.n===0,'Quedó en cola habiendo plantilla')
   }finally{Deno.env.delete('WA_PLANTILLA_AVISO_CARGA')}
 })
+await test('Plantilla de invitación: «Abrir Troppero» contesta con el botón a la app (cta_url), sin link en el texto ni modelo',async()=>{
+  let llamadas=0
+  responderModelo=()=>{llamadas++;return finalizar('Hola.')}
+  for(const payload of ['waapp|abrir','Abrir Troppero']){
+    const r=await firmado(v3,{type:'button',button:{payload,text:'Abrir Troppero'}})
+    const i=r.find(x=>x.to===v3.telefono&&(x.interactive as {type?:string}|undefined)?.type==='cta_url') as {interactive:{body:{text:string};action:{parameters:{display_text:string;url:string}}}}|undefined
+    assert(i&&i.interactive.action.parameters.url==='https://app.troppero.com'&&i.interactive.action.parameters.display_text==='Abrir Troppero',JSON.stringify(r))
+    assert(!/https?:/.test(i.interactive.body.text),'Link suelto en el texto: '+i.interactive.body.text)
+  }
+  assert(llamadas===0,'Consultó al modelo por un botón')
+})
 await test('Una entrega fallida queda para revisión y no repite propuestas al reenviar el mismo webhook',async()=>{
   let llamadas=0
   responderModelo=()=>{llamadas++;return finalizar('Hola, ¿cómo viene el campo?')}

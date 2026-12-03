@@ -11,7 +11,7 @@ const phoneId = () => Deno.env.get('WA_PHONE_NUMBER_ID') ?? ''
 
 /** Preserva el texto completo; la confirmación siempre llega después del detalle. */
 export function prepararMensajes(m: Mensaje): Mensaje[] {
-  const interactivo = Boolean(m.botones?.length || m.lista?.filas.length || m.pedirUbicacion)
+  const interactivo = Boolean(m.botones?.length || m.lista?.filas.length || m.pedirUbicacion || m.enlace)
   if (m.texto.length <= (interactivo ? 1024 : 4096)) return [m]
   const partes: Mensaje[] = []
   let resto = m.texto
@@ -45,6 +45,17 @@ export function payload(to: string, m: Mensaje): Record<string, unknown> {
       ...base,
       type: 'interactive',
       interactive: { type: 'location_request_message', body: { text: m.texto.slice(0, 1024) }, action: { name: 'send_location' } },
+    }
+  }
+  if (m.enlace) {
+    return {
+      ...base,
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url',
+        body: { text: m.texto.slice(0, 1024) },
+        action: { name: 'cta_url', parameters: { display_text: m.enlace.titulo.slice(0, 20), url: m.enlace.url } },
+      },
     }
   }
   if (m.botones?.length) {

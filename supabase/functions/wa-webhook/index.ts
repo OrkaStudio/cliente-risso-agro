@@ -272,6 +272,12 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   if (!previo) await meta.leidoYEscribiendo(m.id, !(m.type === 'text' && m.text?.body && esAgradecimiento(m.text.body)))
   marcar(mensajeId, 'leido_y_escribiendo')
 
+  // «Abrir Troppero» de la plantilla util_invitacion_v1 (botón rápido, pedido de Lau): el link va en un botón, nunca
+  // suelto en el texto. Si el envío no puso la payload, Meta manda el texto del botón: se aceptan las dos.
+  if (m.button?.payload === 'waapp|abrir' || m.button?.payload === 'Abrir Troppero' || m.interactive?.button_reply?.id === 'waapp|abrir') {
+    await responder(null, m.from, abrirTroppero())
+    return
+  }
   // Aceptar o no la invitación de otro campo: con el botón, en cualquier momento.
   const invitacion = leerBotonInvitacion(m.interactive?.button_reply?.id)
   if (invitacion) {
@@ -1575,4 +1581,12 @@ async function ofrecerInvitacion(telefono: string): Promise<void> {
   const queHace = y ? `Ahí vas a poder mandarme lo de ${y}.` : ''
   await db.invitacionOfrecida(inv.id)
   await responder(null, telefono, preguntaInvitacion(inv.empresa, inv.invita, inv.token, queHace))
+}
+
+/** La respuesta a «Abrir Troppero»: el botón a la app y algo útil para quien recién llega. */
+function abrirTroppero(): Mensaje {
+  return {
+    texto: 'Acá tenés Troppero 👇\n\nTip: guardalo en la pantalla de inicio del celular y lo abrís de un toque, como cualquier app.\n\nLo que me mandes por acá (un audio de la recorrida, la lluvia, una foto de una factura) también queda en la app.',
+    enlace: { titulo: 'Abrir Troppero', url: 'https://app.troppero.com' },
+  }
 }
