@@ -249,4 +249,48 @@ reset role;
 
 do $$ begin raise notice 'Permisos OK: no / ve / carga / solo manda, lo del dueño y la otra empresa.'; end $$;
 
+-- ---- Dos empresas con gastos y comprobantes distintos ----
+insert into campo (id, empresa_id, nombre) values
+  ('c0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002', 'La Otra');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000005"}';
+insert into movimiento_financiero (id, empresa_id, campo_id, tipo, categoria_id, monto, fecha_devengo, fecha_vencimiento)
+select 'f0000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002',
+  'c0000000-0000-0000-0000-000000000002', 'gasto', id, 200000, current_date, current_date + 10
+from categoria_movimiento where empresa_id is null and (aplica_a = 'gasto' or aplica_a is null) limit 1;
+insert into storage.objects (bucket_id, name, owner_id) values
+  ('comprobantes', 'e0000000-0000-0000-0000-000000000002/f0000000-0000-0000-0000-000000000002.jpg', auth.uid()::text);
+do $$
+begin
+  assert (select array_agg(monto) from movimiento_financiero) is not distinct from array[200000::numeric],
+    'El dueño B tiene que ver su gasto y ninguno de A';
+  assert (select array_agg(name) from storage.objects where bucket_id = 'comprobantes') is not distinct from
+    array['e0000000-0000-0000-0000-000000000002/f0000000-0000-0000-0000-000000000002.jpg'],
+    'El dueño B tiene que ver solo su comprobante';
+end $$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"d0000000-0000-0000-0000-000000000001"}';
+do $$
+declare n int;
+begin
+  assert (select count(*) from movimiento_financiero where empresa_id = 'e0000000-0000-0000-0000-000000000002') = 0,
+    'El dueño A no debe ver el gasto de B';
+  assert (select count(*) from storage.objects where bucket_id = 'comprobantes') = 2,
+    'El dueño A tiene que seguir viendo solo los dos comprobantes de su empresa';
+  update movimiento_financiero set monto = 250000 where id = 'f0000000-0000-0000-0000-000000000002';
+  get diagnostics n = row_count;
+  assert n = 0, 'El dueño A no debe modificar el gasto de B';
+end $$;
+reset role;
+
+do $$
+begin
+  assert (select monto from movimiento_financiero where id = 'f0000000-0000-0000-0000-000000000002')
+    is not distinct from 200000::numeric, 'El gasto de B debe quedar intacto';
+  raise notice 'Plata y comprobantes OK: cada empresa conserva sus datos.';
+end $$;
+
 rollback;
