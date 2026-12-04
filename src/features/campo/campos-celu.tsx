@@ -241,7 +241,7 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
           obs={ultima.get(potrero.id) ?? null}
           lluvias={datos.data?.lluvias ?? []}
           movimientos={datos.data?.movimientos ?? []}
-          historia={historiaDelPotrero(potrero.id, datos.data?.observaciones ?? [], datos.data?.movimientos ?? [], datos.data?.labores ?? [])}
+          historia={historiaDelPotrero(potrero.id, datos.data?.observaciones ?? [], datos.data?.movimientos ?? [], datos.data?.labores ?? [], datos.data?.hacienda ?? [])}
           labores={(datos.data?.labores ?? []).filter((l) => l.potreroId === potrero.id)}
           veHacienda={veHacienda}
           onCerrar={() => elegir(null)}
@@ -373,7 +373,7 @@ const ICONO_CAT = (c: PotreroC['porCategoria'][number]['categoria']): NombreIcon
 /** Lo de un potrero, como en la compu: qué hay, desde cuándo, lo que se vio y su historia. */
 function DetallePotrero({ p, dias, obs, lluvias, movimientos, historia, labores, veHacienda, onCerrar }: { p: PotreroC; dias: Dias; obs: Observacion | null; lluvias: Lluvia[]; movimientos: MovimientoPotrero[]; historia: Hecho[]; labores: Labor[]; veHacienda: boolean; onCerrar: () => void }) {
   const navigate = useNavigate()
-  const { quienCargo } = useNombres()
+  const { autoria } = useNombres()
   const [verHistoria, setVerHistoria] = useState(false)
   const hoy = hoyLocal()
   const uso = usoVisible(p)
@@ -515,7 +515,7 @@ function DetallePotrero({ p, dias, obs, lluvias, movimientos, historia, labores,
                 <div className="pb-3">
                   <p className="text-[15px] font-semibold text-texto">{h.titulo}</p>
                   {h.detalle && <p className={BAJADA}>{h.detalle}</p>}
-                  {quienCargo(h.createdBy, h.canal) && <p className="text-[12.5px] font-semibold text-acento-texto">{quienCargo(h.createdBy, h.canal)}</p>}
+                  {autoria(h.createdBy, h.canal, h.createdAt) && <p className="text-[12.5px] font-semibold text-acento-texto">{autoria(h.createdBy, h.canal, h.createdAt)}</p>}
                 </div>
               </li>
             ))}

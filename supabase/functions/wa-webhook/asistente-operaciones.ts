@@ -38,7 +38,7 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
   const d=p.datos,tipo=d.tipo,fecha=d.fecha
   if (typeof fecha!=='string'||!esFecha(fecha)||(tipo!=='nota'&&fecha>hoyAR())) throw Error('Revisá la fecha de la propuesta')
   const descripcion=typeof d.descripcion==='string'?d.descripcion:''
-  if (!['nota','observacion','lluvia','gasto','muerte','salida','movimiento','alta','vacunacion'].includes(String(tipo))) throw Error('Operación no disponible')
+  if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion'].includes(String(tipo))) throw Error('Operación no disponible')
   if (tipo==='salida') {
     const potrero=await potreroValido(tx,v,d.potreroId,d.campoId)
     if (!['muerte','venta'].includes(String(d.motivo))||typeof d.cantidad!=='number') throw Error('Revisá la salida')
@@ -74,6 +74,23 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       descripcion,contraparte,canal,fecha_vencimiento)
       values(${p.id},${v.empresa_id},'gasto',${campo},${potrero},${cat},${d.monto},${fecha},${pendiente?null:fecha},${pendiente?'pendiente':'liquidado'},
         ${descripcion+pagadoPor},${contraparte},'whatsapp',${vencimiento})`
+    return {tabla:'movimiento_financiero',id:p.id,detalle:p.resumen,reversas:[{tipo:'anular_mov',id:p.id}] as Reversa[]}
+  }
+  // Lo que entra (ronda 7, A5: «el bot debería preguntar si quiere avisar una fecha de cobro o anotar la plata»):
+  // cobrado = liquidado en la fecha; a cobrar = pendiente con la fecha en que se cobra, que se ve en Agenda.
+  if (tipo==='ingreso') {
+    const campo=await campoValido(tx,v,d.campoId)
+    const cat=typeof d.categoriaId==='string'?d.categoriaId:null
+    if (!cat||(await tx`select 1 from categoria_movimiento where id=${cat} and (empresa_id is null or empresa_id=${v.empresa_id})`).length!==1)
+      throw Error('Revisá la categoría')
+    if (typeof d.monto!=='number'||!Number.isFinite(d.monto)||d.monto<=0||d.monto>1e12) throw Error('Revisá el monto')
+    if (!['cobrado','a_cobrar'].includes(String(d.cobro))) throw Error('Falta aclarar si se cobró')
+    const pendiente=d.cobro==='a_cobrar',dias=Number(d.venceDias??0)
+    if (!Number.isSafeInteger(dias)||dias<0||dias>3650) throw Error('Revisá la fecha de cobro')
+    await tx`insert into movimiento_financiero(id,empresa_id,tipo,campo_id,categoria_id,monto,fecha_devengo,fecha_cobro_pago,estado,
+      descripcion,contraparte,canal,fecha_vencimiento)
+      values(${p.id},${v.empresa_id},'ingreso',${campo},${cat},${d.monto},${fecha},${pendiente?null:fecha},${pendiente?'pendiente':'liquidado'},
+        ${descripcion},${typeof d.contraparte==='string'?d.contraparte:null},'whatsapp',${pendiente?sumarDias(fecha,dias):null})`
     return {tabla:'movimiento_financiero',id:p.id,detalle:p.resumen,reversas:[{tipo:'anular_mov',id:p.id}] as Reversa[]}
   }
   if (tipo==='observacion') {
@@ -166,10 +183,20 @@ export type Reversa = { tipo: string; [k: string]: unknown }
 export type Consecuencia = { tipo: 'estado_potrero'; potreroId: string; estado: string } | { tipo: 'observacion'; [k: string]: unknown }
 
 export async function ejecutarPropuesta(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
+  await marcarCanal(tx)
   const r=await ejecutarOperacion(tx,v,p)
   const reversas:Reversa[]=[...(r.reversas??[])]
   for (const c of (p.datos.consecuencias as Consecuencia[]|undefined)??[]) reversas.push(...await ejecutarConsecuencia(tx,v,p,c))
   return {...r,reversas}
+}
+
+/**
+ * Las funciones de Hacienda (alta masiva, salida por cantidad, baja, mover, caravanas) escriben con el canal por defecto,
+ * «app». Lo que entra por el bot se marca «whatsapp» al insertar (ronda 7, A1/A4: la ficha no decía desde dónde se
+ * cargó). `evento` es de sólo agregar: no se corrige después; lo fija el disparador de 20261204120000_canal_por_sesion.
+ */
+export async function marcarCanal(tx:Tx){
+  await tx`select set_config('troppero.canal','whatsapp',true)`
 }
 
 async function ejecutarConsecuencia(tx:Tx,v:Vinculo,p:PropuestaAsistente,c:Consecuencia):Promise<Reversa[]> {
@@ -203,6 +230,7 @@ async function notaEnLaFicha(tx:Tx,v:Vinculo,d:Record<string,unknown>,fecha:stri
 
 /** Deshacer: cada paso al revés, en orden inverso, en una transacción. */
 export async function aplicarReversas(tx:Tx,v:Vinculo,reversas:Reversa[]) {
+  await marcarCanal(tx)
   for (const r of [...reversas].reverse()) {
     if (r.tipo==='borrar'&&['lluvia','observacion_potrero'].includes(String(r.tabla)))
       await tx`delete from ${tx(String(r.tabla))} where id=${String(r.id)} and empresa_id=${v.empresa_id}`

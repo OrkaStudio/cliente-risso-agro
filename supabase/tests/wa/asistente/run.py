@@ -14,7 +14,7 @@ here=Path(__file__).resolve().parent
 root=here.parents[3]
 name='tropero-wa-asistente-20261123';port='55443'
 cached=[c for pat in ('linux-x64-glibc','darwin-arm64','darwin-x64') for c in Path.home().glob('.npm/_npx/*/node_modules/@deno/'+pat+'/deno')]
-deno=shutil.which('deno') or (str(cached[-1]) if cached else None)
+deno=shutil.which('deno') or (str(max(cached,key=lambda c:tuple(int(x) for x in subprocess.run([str(c),'--version'],capture_output=True,text=True).stdout.split()[1].split('.')))) if cached else None)
 assert deno,'Deno no disponible'
 assert not subprocess.check_output(['docker','ps','-a','--filter','name=^/'+name+'$','--format','{{.Names}}'],text=True).strip(),'No tocar un contenedor preexistente'
 subprocess.run(['docker','run','--rm','-d','--name',name,'-e','POSTGRES_PASSWORD=qa_asistente_only','-p','127.0.0.1:'+port+':5432','postgres:16'],check=True,stdout=subprocess.DEVNULL)
@@ -31,7 +31,9 @@ try:
         assert funcion,nombre
         sql(funcion.group(0))
     # Salidas por cantidad (muerte y venta sin caravana), entera como en producción (tanda 1 del plan del 03/12).
-    sql((root/'supabase/migrations/20261014120000_salidas_sin_identificar.sql').read_text()+"\ngrant select,insert,update on salida_pendiente,salida_candidato to authenticated;\ngrant select on v_composicion_potrero,v_stock_potrero,v_salidas_sin_identificar,v_posibles_salida to authenticated;")
+    sql((root/'supabase/migrations/20261014120000_salidas_sin_identificar.sql').read_text()+"\ngrant select,insert,update on salida_pendiente,salida_candidato to authenticated;\ngrant select on v_composicion_potrero,v_stock_potrero,v_salidas_sin_identificar,v_posibles_salida to authenticated;\nalter table salida_pendiente add column if not exists canal text not null default 'app', add column if not exists created_by uuid default auth.uid();")
+    # Canal por sesión (ronda 7): lo que el bot carga en Hacienda queda «whatsapp».
+    sql((root/'supabase/migrations/20261204120000_canal_por_sesion.sql').read_text())
     # crear_animales_masivo v2 (la de producción: con fecha, contexto e idempotencia; plan del 03/12).
     v2=(root/'supabase/migrations/20260729182135_operacion_campo_idempotencia_y_alta_con_fecha.sql').read_text()
     sql(re.search(r'create table if not exists public\.operacion_campo[\s\S]*?\);',v2).group(0))

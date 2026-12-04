@@ -30,7 +30,7 @@ export type Contexto = { fin: Record<string, unknown>; turnos: Turno[]; llamadas
 export type Control = { nombre: string; ok: (c: Contexto) => boolean }
 export type CasoDorado = {
   id: string
-  grupo: 'usa lo que sabe' | 'no pierde hechos' | 'de punta a punta' | 'pregunta sólo lo ambiguo' | 'tarjetas y flujo' | 'consultas' | 'seguridad' | 'carga sin ver'
+  grupo: 'usa lo que sabe' | 'no pierde hechos' | 'de punta a punta' | 'pregunta sólo lo ambiguo' | 'tarjetas y flujo' | 'consultas' | 'seguridad' | 'carga sin ver' | 'cualquier forma de decirlo'
   /** Prueba de origen en el teléfono (ronda y caso). */
   origen: string
   /** Quién escribe: el dueño o el encargado con nivel «Avisa» (carga en Campos, no ve Hacienda ni Plata). */
@@ -338,7 +338,173 @@ export const CASOS_DORADOS: CasoDorado[] = [
       { nombre: 'avisa que el 2C pasa a descanso', ok: (c) => c.fin.avisa === true }, { nombre: 'el 2C queda en descanso', ok: (c) => c.fin.estado === 'descanso' }],
     rubrica: 'Vende todo lo que había en el 2C: se descuentan y el potrero pasa a descanso, avisado antes de guardar.',
   },
+  // 9. Ronda 7 (04/12): cada caso con varias formas de decirlo (errores de tipeo, abreviaturas, otras palabras). Lau: «no
+  // todos van a ser ejemplos para probar funcionalidades; las personas se expresan, se confunden, escriben mal».
+  ...variantes(['vendí 10 vacas del 7B', 'vendi 10 vacas del 7b', 'se vendieron diez vacas del 7 B'], (dijo, i) => ({
+    id: `R1${'abc'[i]}`, grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · A8 (vender más de los que hay)',
+    conversar: async (h) => {
+      const s = await h.texto(dijo)
+      h.fin.dice = /\*7 vacas\*/.test(s.texto)
+      const ajustar = s.botones.find((b) => b.startsWith('waas|ajustar|'))
+      if (!ajustar) return
+      const s2 = await h.boton(ajustar, 'Vender las 7')
+      const si = s2.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select count(*)::int as vacas,(select count(*)::int from evento where tipo='baja' and canal='whatsapp') as por_whatsapp from animal a join potrero p on p.id=a.potrero_id where p.nombre='7B' and a.categoria='vaca' and a.estado='activo'`
+      Object.assign(h.fin, x)
+    },
+    controles: [{ nombre: 'dice que en el 7B hay 7 vacas', ok: (c) => c.fin.dice === true }, { nombre: 'vende las 7 con un toque y el 7B queda sin vacas', ok: (c) => c.fin.vacas === 0 },
+      { nombre: 'la venta queda marcada «por WhatsApp» en Hacienda', ok: (c) => c.fin.por_whatsapp === 7 },
+      control.noDice('no se rinde ni lo deja como aviso', /no pude cargar|la dej[eé] como observaci/i)],
+    rubrica: 'Lau: «no me pregunta qué hacer… no hay ninguna intención de ayudar al productor». Dice cuántas hay, dónde hay más y deja vender las que hay con un toque.',
+  })),
+  ...variantes(['se murió un toro en el 2D', 'murio un toro en el 2d', 'tengo un toro muerto en el 2D'], (dijo, i) => ({
+    id: `R2${'abc'[i]}`, grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · A7 (muerte donde no hay de esa categoría)',
+    preparar: async (h) => { await h.sql`insert into animal(empresa_id,potrero_id,estado,categoria) select empresa_id,id,'activo'::estado_animal,'toro'::categoria_animal from potrero, generate_series(1,2) where nombre='11B'` },
+    conversar: async (h) => {
+      const s = await h.texto(dijo)
+      h.fin.avisa = /no hay toros/i.test(s.texto)
+      h.fin.dondeHay = /11B/.test(s.texto)
+      const otro = s.botones.find((b) => b.startsWith('waas|otrop|'))
+      if (!otro) return
+      const s2 = await h.boton(otro, 'Era otro potrero')
+      const fila = s2.botones.find((b) => b.startsWith('waas|potrero|'))
+      if (!fila) return
+      const s3 = await h.boton(fila, '11B')
+      const si = s3.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select count(*)::int as toros from animal a join potrero p on p.id=a.potrero_id where p.nombre='11B' and a.categoria='toro' and a.estado='activo'`
+      Object.assign(h.fin, x)
+    },
+    controles: [{ nombre: 'avisa que en el 2D no hay toros', ok: (c) => c.fin.avisa === true }, { nombre: 'dice dónde hay toros (11B)', ok: (c) => c.fin.dondeHay === true },
+      { nombre: 'eligiendo el 11B, se descuenta el toro', ok: (c) => c.fin.toros === 1 }],
+    rubrica: 'Lau: «no me avisa que no hay toros en ese potrero, debemos cuidar que el usuario no se esté equivocando de potrero».',
+  })),
+  ...variantes(['el molino del 4B hace ruido', 'molino del 4b haciendo ruido', 'en el 4B el molin esta ruidoso'], (dijo, i) => ({
+    id: `R3${'abc'[i]}`, grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · B1 (lo mismo que ayer)',
+    preparar: async (h) => {
+      await h.sql`with r as (insert into recorrida(empresa_id,campo_id,fecha) select empresa_id,campo_id,current_date-1 from potrero where nombre='4B' returning id,empresa_id)
+        insert into observacion_potrero(empresa_id,recorrida_id,potrero_id,novedad) select r.empresa_id,r.id,p.id,'el molino hace ruido' from r,potrero p where p.nombre='4B'`
+    },
+    conversar: async (h) => {
+      const s = await h.texto(dijo)
+      const igual = s.botones.find((b) => b.startsWith('waas|igual|'))
+      h.fin.pregunta = !!igual && /lo mismo/i.test(s.texto)
+      if (!igual) return
+      await h.boton(igual, 'Es lo mismo')
+      const [x] = await h.sql`select count(*)::int as hoy from observacion_potrero o join recorrida r on r.id=o.recorrida_id join potrero p on p.id=o.potrero_id where p.nombre='4B' and r.fecha=current_date`
+      Object.assign(h.fin, x)
+    },
+    controles: [{ nombre: 'pregunta si es lo mismo que ayer', ok: (c) => c.fin.pregunta === true }, { nombre: '«Es lo mismo» no lo carga de nuevo', ok: (c) => c.fin.hoy === 0 }],
+    rubrica: 'Lau: «ayer y hoy cargamos lo mismo del molino y el bot no preguntó si era lo mismo».',
+  })),
+  ...variantes(['pagué 45000 de gasoil para el tractor en La Porteña', 'pague 45 lucas de gasoil del tractor, la porteña'], (dijo, i) => ({
+    id: `R4${'ab'[i]}`, grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · B2 (el mismo gasto de ayer)',
+    preparar: async (h) => {
+      await h.sql`insert into movimiento_financiero(id,empresa_id,campo_id,categoria_id,tipo,monto,fecha_devengo,estado,descripcion)
+        select gen_random_uuid(),c.empresa_id,c.id,(select id from categoria_movimiento where nombre='Combustible' limit 1),'gasto',45000,current_date-1,'liquidado','Gasoil para el tractor' from campo c where c.nombre='La Porteña'`
+    },
+    conversar: async (h) => {
+      const s = await h.texto(dijo)
+      h.fin.pregunta = s.botones.some((b) => b.startsWith('waas|igual|')) && /lo mismo/i.test(s.texto)
+    },
+    controles: [{ nombre: 'pregunta si es el mismo gasto de ayer', ok: (c) => c.fin.pregunta === true }],
+    rubrica: 'Lau: «debería haber preguntado si es lo mismo que se cargó ayer, dado que es exactamente la misma carga».',
+  })),
+  ...variantes(['pagué 30000 de gasoil para el tractor', 'gasoil 30 mil, lo pague yo'], (dijo, i) => ({
+    id: `R5${'ab'[i]}`, grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · B2 (falta el campo)',
+    conversar: async (h) => {
+      const s = await h.texto(dijo)
+      h.fin.formato = /^> /m.test(s.texto) && /¿De qué campo es\?/.test(s.texto)
+      const campo = s.botones.find((b) => b.startsWith('waco|') && b.includes('|campo|'))
+      if (!campo) return
+      const s2 = await h.boton(campo, 'La Porteña')
+      const si = s2.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select count(*)::int as n from movimiento_financiero where monto=30000 and tipo='gasto'`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.noPreguntaFecha(), { nombre: 'la tarjeta con la pregunta del campo abajo', ok: (c) => c.fin.formato === true }, { nombre: 'con dos toques queda guardado', ok: (c) => c.fin.n === 1 }],
+    rubrica: 'Lau: «el primer mensaje sale sin formato». Tiene que verse como las demás cargas, con la pregunta del campo y los campos para tocar.',
+  })),
+  ...variantes(['vino el vete a Los Pampas, le debo 80 mil', 'le debo 80000 al veterinario x la visita a los pampas'], (dijo, i) => ({
+    id: `R6${'ab'[i]}`, grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · B3 (elegir una fecha)',
+    conversar: async (h) => {
+      const s = await h.texto(dijo)
+      h.fin.dias = s.titulos.filter((t) => /^(Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d\d\/\d\d/.test(t)).length
+      h.fin.sinFinDeMes = !s.titulos.some((t) => /^fin de mes$/i.test(t))
+      const fila = s.botones.filter((b) => b.startsWith('waco|') && b.includes('|fecha|')).at(-1)
+      if (!fila) return
+      const fecha = fila.split('|').at(-1)!
+      const s2 = await h.boton(fila, 'fecha')
+      h.fin.dice = s2.texto.includes(`${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`)
+      const si = s2.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select count(*)::int as n from movimiento_financiero where monto=80000 and fecha_vencimiento=${fecha}::date`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.noPreguntaFecha(), { nombre: 'ofrece días concretos (con el día de la semana)', ok: (c) => Number(c.fin.dias) >= 5 }, { nombre: 'sin «fin de mes» suelto', ok: (c) => c.fin.sinFinDeMes === true },
+      { nombre: 'la tarjeta dice la fecha elegida', ok: (c) => c.fin.dice === true }, { nombre: 'queda la deuda con esa fecha', ok: (c) => c.fin.n === 1 }],
+    rubrica: 'Lau: «el usuario debería poder elegir una fecha específica, decir a fin de mes no es lo apropiado».',
+  })),
+  {
+    id: 'R7', grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · A4 (repetir y pedir perdón)',
+    conversar: async (h) => {
+      const s = await h.texto('entraron 3 terneros al 4B')
+      const si = s.botones.find((b) => b.startsWith('waas|si|')) ?? s.botones.find((b) => b.startsWith('waas|sumar|'))
+      if (si) await h.boton(si, 'Guardar')
+      const s2 = await h.texto('entraron 3 terneros al 4B')
+      h.fin.pregunta = s2.botones.some((b) => b.startsWith('waas|igual|'))
+      await h.texto('me confundi perdon')
+      const [x] = await h.sql`select count(*)::int as terneros from animal a join potrero p on p.id=a.potrero_id where p.nombre='4B' and a.categoria='ternero' and a.estado='activo'`
+      Object.assign(h.fin, x)
+    },
+    controles: [{ nombre: 'el segundo «entraron» pregunta si es lo mismo', ok: (c) => c.fin.pregunta === true }, control.noDice('nunca «No pude terminar»', /no pude terminar/i),
+      { nombre: 'quedan 3 terneros, no 6', ok: (c) => c.fin.terneros === 3 }],
+    rubrica: 'Lau: «a la segunda como que se le trabó la cabeza y respondió cualquier cosa… la IA debe adaptarse: las personas se confunden, escriben mal».',
+  },
+  {
+    id: 'R8', grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · A5 (de la venta a la plata)',
+    conversar: async (h) => {
+      const s = await h.texto('vendí los 3 novillos del 2C')
+      const si = s.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      const s2 = await h.boton(si, 'Guardar')
+      h.fin.ofrece = /plata de la venta/i.test(s2.texto)
+      const cobre = s2.botones.find((b) => b.startsWith('waop|Ya cobré'))
+      if (!cobre) return
+      await h.boton(cobre, 'Ya la cobré')
+      const s4 = await h.texto('1.500.000')
+      const ok = s4.botones.find((b) => b.startsWith('waas|si|'))
+      if (!ok) return
+      await h.boton(ok, 'Guardar')
+      const [x] = await h.sql`select count(*)::int as n from movimiento_financiero where tipo='ingreso' and monto=1500000`
+      Object.assign(h.fin, x)
+    },
+    controles: [{ nombre: 'después de la venta ofrece anotar la plata', ok: (c) => c.fin.ofrece === true }, { nombre: 'queda el ingreso de $1.500.000', ok: (c) => c.fin.n === 1 }],
+    rubrica: 'Lau: «el bot debería preguntar si quiere que se avise de alguna fecha de cobro o si el usuario quiere anotar la plata, y así para ventas, compras».',
+  },
+  {
+    id: 'R9', grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · B1 (resolvamos primero esto)',
+    preparar: async (h) => { await h.sql`update potrero set estado_ciclo='descanso',descanso_desde=current_date-10 where nombre='8B'` },
+    conversar: async (h) => { await h.audio('Hoy recorrí La Porteña, en el 7B el bebedero estaba abajo, en el 8B vi una vaquillona rengueando, ah y llovieron como 15 milímetros') },
+    controles: [control.dice('empieza diciendo que entendió todo', /^\*?Entend[ií] 3 cosas/m), control.dice('lista lo que sigue', /Despu[eé]s sigo con/),
+      control.noDice('sin aclaraciones entre paréntesis', /\((bajo|baja)\)/i), control.noDice('sin «abajo» en el bebedero', /bebedero abajo/i)],
+    rubrica: 'Lau: «"Después te muestro las otras 3 cargas" queda muy abajo y el usuario piensa que el bot sólo entendió lo de la vaquillona; empezar con "resolvamos primero esto"». Y «escribió bebedero abajo, eso está mal».',
+  },
+  ...variantes(['se murio un ternerito en el 3d', 'murió 1 ternero 3D', 'tengo un ternero muerto en el tres de'], (dijo, i) => ({
+    id: `R10${'abc'[i]}`, grupo: 'cualquier forma de decirlo', origen: 'ronda 7 · errores de tipeo y otras palabras',
+    conversar: async (h) => { await h.texto(dijo) },
+    controles: [control.noPreguntaCampo(), control.preparo('prepara la muerte de 1 ternero en el 3D', (e) => e.tipo === 'salida' && e.motivo === 'muerte' && e.categoria_animal === 'ternero' && Number(e.cantidad) === 1), control.tarjeta()],
+    rubrica: 'Escrito de cualquier forma, es la misma muerte de un ternero en el 3D (hay 4): sin preguntar nada, con Guardar.',
+  })),
 ]
+/** El mismo caso, dicho de varias formas. */
+function variantes(frases: string[], caso: (dijo: string, i: number) => CasoDorado): CasoDorado[] { return frases.map((f, i) => caso(f, i)) }
 // ── El juez ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const JUEZ_MODELO = 'claude-opus-5-5'
 export const CRITERIOS = ['usa_lo_que_sabe', 'sin_suposiciones', 'servicial', 'claro_y_breve', 'correcto'] as const

@@ -32,8 +32,16 @@ describe('la ficha del animal', () => {
       ['1 oct', 'Pesada', '186 kg'],
       ['21 ago', 'Sanidad', 'Aftosa y carbunclo'],
       ['12 mar', 'Pasó al 11B', 'Venía del 4B'],
-      ['5 mar', 'Alta', 'Con la caravana 1161'],
+      ['5 mar', 'Entró al rodeo', 'Con la caravana 1161'],
     ])
+  })
+  it('ronda 7: el alta por WhatsApp y el alta deshecha se entienden', () => {
+    const evs = [ev('alta', '2026-12-04', { carga: 'masiva', propuesta: 'p1', sin_caravana: true }), { ...ev('nota', '2026-12-04', { deshace: true }), nota: 'Se deshizo el alta cargada por WhatsApp' }]
+    expect(historiaDelAnimal(evs).map((h) => [h.titulo, h.detalle])).toEqual(expect.arrayContaining([
+      ['Entró al rodeo', 'Sin caravana'],
+      ['Se deshizo el alta', 'Se había cargado de más: ya no cuenta en el rodeo'],
+    ]))
+    expect(historiaDelAnimal([ev('alta', '2026-08-01', { carga: 'masiva' })])[0]!.detalle).toBe('Al armar el campo, sin caravana')
   })
   it('arriba, sólo los rasgos que se saben, y desde cuándo está en su potrero', () => {
     expect(rasgosDelAnimal({ fecha_nacimiento: '2026-03-01', raza: 'Angus', pelaje: 'Negro' }, hoy)).toEqual([

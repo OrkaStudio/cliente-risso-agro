@@ -9,6 +9,7 @@ import * as store from './asistente-store.ts'
 import { canalOriginal } from './asistente-medios.ts'
 import { lluviaDeLaZona } from './resumen-campo.ts'
 import { camposDeLaObservacion } from '../_shared/wa/observacion.ts'
+import { cuandoFue, mismoHecho } from '../_shared/wa/repetidos.ts'
 
 type Animal = { id: string; identificador: string; categoria: string; estado: string; campo: string | null; potrero: string | null; potrero_id: string | null; visual:string|null; rfid:string|null }
 const cadena = { type: 'string', maxLength: 150 }
@@ -16,13 +17,15 @@ const opcional = { type: ['string', 'null'], maxLength: 150 }
 const definir = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []): HerramientaAsistente =>
   ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })
 const registro = {
-  tipo: { type: 'string', enum: ['nota','observacion','lluvia','gasto','muerte','salida','movimiento','alta','vacunacion'], description: 'observacion conserva hechos de campo, incluso animales muertos sin identificar o lugar pendiente. muerte es una baja formal de un animal individual previamente buscado; no es un sinónimo de informar un hallazgo.' },
+  tipo: { type: 'string', enum: ['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion'], description: 'observacion conserva hechos de campo, incluso animales muertos sin identificar o lugar pendiente. muerte es una baja formal de un animal individual previamente buscado; no es un sinónimo de informar un hallazgo.' },
   fuente: { type: 'string', maxLength: 8000, description: 'Fragmento literal del productor o referencia de un archivo leído. No es una confirmación.' },
   referencia_propuesta: opcional, campo: opcional, potrero: opcional, destino: opcional, fecha: opcional,
   descripcion: { type: ['string','null'], maxLength: 8000 },
   seccion: { type: ['string','null'], enum: ['campos','hacienda','plata',null] },
   mm: { type: ['number','null'], minimum: 0, maximum: 2000 },
   monto: { type: ['number','null'], exclusiveMinimum: 0 }, categoria_gasto: opcional, contraparte: opcional,
+  categoria_ingreso: { ...opcional, description: 'En un ingreso: de categoriasIngreso (venta de hacienda, de cosecha, otros).' },
+  cobro: { type: ['string','null'], enum: ['cobrado','a_cobrar',null], description: 'En un ingreso: cobrado (ya entró la plata) o a_cobrar (se cobra más adelante; necesita la fecha en vencimiento). null = falta aclarar.' },
   pago: { type: ['string','null'], enum: ['campo','yo','a_pagar',null], description: 'Sólo si lo dijo; null = falta aclarar. campo: ya se pagó. yo: ya lo pagó quien escribe (es un gasto pagado; se anota quién pagó; no hay reintegros). a_pagar: todavía no se pagó (queda la deuda con la contraparte, con su vencimiento).' },
   vence_dias: { type: ['integer','null'], minimum: 0, maximum: 3650, description: 'Días desde la fecha del comprobante. Si el comprobante o la persona dicen la fecha de vencimiento, usá vencimiento.' },
   vencimiento: { type: ['string','null'], description: 'Fecha de vencimiento AAAA-MM-DD tal como la dice el comprobante o la persona. El servidor calcula los días.' },
@@ -70,6 +73,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   consultar: (b: Borrador) => Promise<string>
   leer: (e: store.EvidenciaAsistente, desde: number) => Promise<unknown>
   mapa: (campoId:string,potreroId?:string)=>Promise<Record<string,unknown>>
+  /** El servidor rearma una carga que la persona ya decidió con un botón (ronda 7): sin volver a preguntar choques ni repetidos. */
+  sinControles?: boolean
 }) {
   // Las referencias y los resultados son nuevos por turno: nunca un caché global.
   const animales = new Map<string, Animal>(), archivos = new Map<string, store.EvidenciaAsistente>()
@@ -102,6 +107,52 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     const campo=ctx.campos.find(c=>c.potreros.some(p=>p.id===potreroId))
     // El total lo suma el servidor: el modelo sumó mal las categorías del 7B (dijo 13, eran 15).
     return {...guardado,total_cabezas:guardado.categorias.reduce((n,c)=>n+c.cabezas,0),alcance:{tipo:'potrero',campo:campo?.nombre??null,potrero:campo?.potreros.find(p=>p.id===potreroId)?.nombre??null}}
+  }
+  /** Dónde hay animales de una categoría, fuera del potrero dicho (ronda 7, A7: «debemos cuidar que el usuario no se esté equivocando de potrero»). */
+  const dondeHay=async(categoria:string,excluir:string)=>store.leerDatos(v,'hacienda',tx=>tx<{id:string;potrero:string;campo:string;cabezas:number}[]>`
+    select p.id,p.nombre as potrero,c.nombre as campo,count(*)::int as cabezas from animal a join potrero p on p.id=a.potrero_id join campo c on c.id=p.campo_id
+    where a.empresa_id=${v.empresa_id} and a.estado='activo' and a.categoria::text=${categoria} and p.id<>${excluir}
+    group by p.id,p.nombre,c.nombre order by count(*) desc,p.nombre limit 9`).catch(()=>[])
+  /**
+   * ¿Ya se anotó esto? (ronda 7, B1/B2/A4). Busca en lo guardado (por la app o por WhatsApp, por cualquiera del equipo)
+   * lo mismo en el mismo lugar y en los mismos días. Sólo con permiso para ver esa sección.
+   */
+  const repetido=async(tipo:string,op:Record<string,unknown>,l:{campo?:{id:string;nombre:string};potrero?:{id:string;nombre:string}}):Promise<Record<string,unknown>|null>=>{
+    const fecha=String(op.fecha),hoy=ctx.fechaMensaje??ctx.hoy
+    const quien=(by:string|null)=>by&&by===v.user_id?'vos':by?'alguien del equipo':null
+    const de=(f:{created_at:string;by:string|null},que:string,lugar?:string)=>({cuando:cuandoFue(f.created_at,hoy),quien:quien(f.by),que,lugar:lugar??null})
+    if(tipo==='lluvia'&&l.campo){
+      const [f]=await store.leerDatos(v,'campos',tx=>tx<{mm:number;created_at:string;by:string|null}[]>`select mm::float8 as mm,created_at::text,created_by::text as by
+        from lluvia where empresa_id=${v.empresa_id} and campo_id=${l.campo!.id} and fecha=${fecha}::date order by created_at desc limit 1`)
+      return f?de(f,`Lluvia de ${f.mm.toLocaleString('es-AR')} mm`,l.campo.nombre):null
+    }
+    if((tipo==='gasto'||tipo==='ingreso')&&typeof op.monto==='number'){
+      const [f]=await store.leerDatos(v,'plata',tx=>tx<{descripcion:string|null;created_at:string;by:string|null}[]>`select descripcion,created_at::text,created_by::text as by
+        from movimiento_financiero where empresa_id=${v.empresa_id} and tipo=${tipo} and estado<>'anulado' and monto=${op.monto as number}
+          and (${(op.categoriaId as string|null)??null}::uuid is null or categoria_id=${(op.categoriaId as string|null)??null}::uuid)
+          and fecha_devengo between ${fecha}::date-7 and ${fecha}::date order by created_at desc limit 1`)
+      return f?de(f,`$${(op.monto as number).toLocaleString('es-AR')}${f.descripcion?` · ${f.descripcion.split(' · ')[0]}`:''}`):null
+    }
+    if(tipo==='observacion'&&l.potrero){
+      const filas=await store.leerDatos(v,'campos',tx=>tx<{novedad:string|null;agua:string|null;electrico:string|null;created_at:string;by:string|null}[]>`
+        select o.novedad,o.agua::text,o.electrico::text,o.created_at::text,o.created_by::text as by from observacion_potrero o join recorrida r on r.id=o.recorrida_id
+        where o.empresa_id=${v.empresa_id} and o.potrero_id=${l.potrero!.id} and r.fecha between ${fecha}::date-3 and ${fecha}::date order by o.created_at desc limit 12`)
+      const f=filas.find(x=>mismoHecho({texto:x.novedad,agua:x.agua,electrico:x.electrico},{texto:String(op.descripcion??''),agua:op.agua as string|null,electrico:op.electrico as string|null}))
+      return f?de(f,`«${(f.novedad??'').split(' · ').find(n=>mismoHecho({texto:n},{texto:String(op.descripcion??'')}))??f.novedad??''}»`,l.potrero.nombre):null
+    }
+    if(tipo==='alta'&&l.potrero&&typeof op.categoria==='string'){
+      const [f]=await store.leerDatos(v,'hacienda',tx=>tx<{n:number;created_at:string|null;by:string|null}[]>`select count(*)::int as n,max(e.created_at)::text as created_at,(array_agg(e.created_by::text))[1] as by
+        from evento e join animal a on a.id=e.animal_id where e.empresa_id=${v.empresa_id} and e.tipo='alta' and e.fecha=${fecha}::date
+          and a.categoria::text=${op.categoria as string} and a.potrero_id=${l.potrero!.id} and a.estado::text<>'corregido'`)
+      return f?.n&&f.created_at?de({created_at:f.created_at,by:f.by},`Alta de ${f.n} ${op.categoria}${f.n===1?'':'s'}`,l.potrero.nombre):null
+    }
+    if(tipo==='salida'&&l.potrero&&typeof op.categoria==='string'){
+      const [f]=await store.leerDatos(v,'hacienda',tx=>tx<{n:number;created_at:string|null;by:string|null}[]>`select count(*)::int as n,max(created_at)::text as created_at,(array_agg(created_by::text))[1] as by
+        from salida_pendiente where empresa_id=${v.empresa_id} and potrero_id=${l.potrero!.id} and categoria::text=${op.categoria as string}
+          and motivo::text=${String(op.motivo)} and fecha=${fecha}::date and coalesce(resuelta_como,'')<>'anulada'`)
+      return f?.n&&f.created_at?de({created_at:f.created_at,by:f.by},`${op.motivo==='venta'?'Venta':'Muerte'} de ${f.n} ${op.categoria}${f.n===1?'':'s'}`,l.potrero.nombre):null
+    }
+    return null
   }
   const lugares = (o: Record<string, unknown>) => {
     const c = texto(o,'campo'), p = texto(o,'potrero'), campo = c ? resolverCampo(c,ctx.campos) : null
@@ -291,13 +342,13 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const datos:Record<string,unknown>={...combinada}
         delete datos.referencia_propuesta
         const tipo=texto(datos,'tipo')
-        if (!['nota','observacion','lluvia','gasto','muerte','salida','movimiento','alta','vacunacion'].includes(tipo??'')) return invalida()
+        if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion'].includes(tipo??'')) return invalida()
         const tipoAnterior=anterior?.datos.tipo==='incompleta'?(anterior.datos.entrada as Record<string,unknown>|undefined)?.tipo:anterior?.datos.tipo
         if (tipoAnterior&&tipo!==tipoAnterior) return {estado:'requiere_propuesta_distinta',tipo_anterior:tipoAnterior,
           detalle:'Una corrección conserva el tipo de operación. Completá esa misma propuesta con su tipo original; no conviertas un aviso en una baja ni en otra carga. Una operación diferente sólo se prepara aparte si la persona la pidió.'}
 
         if (datos.seccion!=null&&!['hacienda','campos','plata'].includes(String(datos.seccion))) return invalida()
-        const seccion:Seccion=tipo==='gasto'?'plata':['muerte','salida','movimiento','alta','vacunacion'].includes(tipo!)?'hacienda'
+        const seccion:Seccion=tipo==='gasto'||tipo==='ingreso'?'plata':['muerte','salida','movimiento','alta','vacunacion'].includes(tipo!)?'hacienda'
           :tipo==='nota'&&['hacienda','plata'].includes(String(datos.seccion))?datos.seccion as Seccion:'campos'
         if (!tieneSeccion(niveles,seccion)) return {estado:'sin_permiso'}
         const l=lugares(datos)
@@ -317,7 +368,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const muerto=/muri|muert|mortandad/i.test(`${texto(datos,'descripcion')??''} ${texto(datos,'fuente')??''}`)
         const diferencia=informados!=null&&registradosEfectivos!=null&&informados>registradosEfectivos
           ?{categoria:categoriaReportada??'total',informados,registrados:registradosEfectivos,
-            detalle:registradosEfectivos===0&&muerto?`En ese potrero no figuran ${categoriaReportada} en Hacienda. El aviso queda igual; mencionalo en una línea, sin hablar de stock.`
+            detalle:registradosEfectivos===0&&muerto?'El servidor le pregunta si fue en ese potrero y le muestra dónde hay de esa categoría, con botones. No escribas nada sobre esto.'
               :registradosEfectivos===0?(cargaSeccion(niveles,'hacienda')?'El servidor le muestra que en ese potrero no figura esa categoría y le ofrece sumarla con botones. No escribas nada sobre esto.'
               :`En el potrero no hay ${categoriaReportada} registradas. Decilo y preguntá qué hacer: [[Anotarlo igual|Era otro potrero]].`)
               :'El reporte supera lo registrado. Aclarar cantidad, lugar o diferencia del registro; conservar el relato.'}:null
@@ -330,7 +381,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         datos.fecha=fecha
         const descripcion=texto(datos,'descripcion')??fuente
         const op:Record<string,unknown>={tipo,fecha,fuente,descripcion,seccion,seccionNota:tipo==='nota'?seccion:undefined,campoId:l.campo?.id??null,potreroId:l.potrero?.id??null,entrada:datos}
-        if (['lluvia','gasto'].includes(tipo!)&&!l.campo) faltantes.push('campo')
+        if (['lluvia','gasto','ingreso'].includes(tipo!)&&!l.campo) faltantes.push('campo')
         if (['observacion','alta','salida'].includes(tipo!)&&!l.potrero) faltantes.push('potrero')
         if(fuentesLeidas.has(fuente)){
           const archivo=archivos.get(fuente)
@@ -358,6 +409,25 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           if (pago==='a_pagar'&&vence==null) faltantes.push('vencimiento')
           if (vence!=null&&(!Number.isSafeInteger(vence)||vence<0||vence>3650)) return invalida()
           Object.assign(op,{monto:monto??null,categoriaId:cat[0]?.id??null,pago:pago??null,venceDias:vence??null,contraparte:texto(datos,'contraparte')??null,pagadoPor:pago==='yo'?ctx.nombre:null})
+        }
+        if (tipo==='ingreso') {
+          const monto=numero(datos,'monto'),cobro=texto(datos,'cobro')
+          if (monto==null) faltantes.push('monto')
+          else if (monto<=0||monto>1e12) return invalida()
+          if (!cobro) faltantes.push('si_se_cobro')
+          else if (!['cobrado','a_cobrar'].includes(cobro)) return invalida()
+          // La categoría: la que dijo; si no, la venta de hacienda cuando se habla de animales (el seguimiento de una venta).
+          const dicha=texto(datos,'categoria_ingreso')??(/vend|venta|hacienda|ternero|vaca|novillo|toro|vaquillona/i.test(`${descripcion} ${fuente}`)?'Venta de hacienda':undefined)
+          const cats=await store.conAlcance(v,tx=>tx<{id:string;nombre:string}[]>`select id,nombre from categoria_movimiento
+            where (empresa_id is null or empresa_id=${v.empresa_id}) and coalesce(aplica_a::text,'ingreso')='ingreso'`)
+          const cat=dicha?cats.filter(c=>norm(c.nombre)===norm(dicha)):[]
+          if (cat.length!==1) faltantes.push('categoria_del_ingreso')
+          const venceFecha=texto(datos,'vencimiento')
+          if (venceFecha&&(!esFecha(venceFecha)||venceFecha<fecha)) return {estado:'vencimiento_invalido',detalle:'La fecha de cobro va como AAAA-MM-DD y no puede ser anterior a la venta.'}
+          const vence=venceFecha?Math.round((Date.parse(venceFecha)-Date.parse(fecha))/86_400_000):numero(datos,'vence_dias')
+          if (cobro==='a_cobrar'&&vence==null) faltantes.push('fecha_de_cobro')
+          if (vence!=null&&(!Number.isSafeInteger(vence)||vence<0||vence>3650)) return invalida()
+          Object.assign(op,{monto:monto??null,categoriaId:cat[0]?.id??null,categoriaNombre:cat[0]?.nombre??null,cobro:cobro??null,venceDias:vence??null,contraparte:texto(datos,'contraparte')??null})
         }
         if (tipo==='observacion') {
           for (const [key,lista] of [['agua',AGUA],['pasto',PASTO],['electrico',ELECTRICO]] as const) {
@@ -411,10 +481,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           else if (!CATEGORIAS_MORTANDAD.includes(categoria as never)) return invalida()
           if (cantidad==null) faltantes.push('cantidad')
           else if (!Number.isSafeInteger(cantidad)||cantidad<1||cantidad>2000) return invalida()
-          if (l.potrero&&categoria&&cantidad){
-            const hay=(await stockVerificado(l.potrero.id))?.categorias.find(c=>c.categoria===categoria)?.cabezas??0
-            if (hay<cantidad) return {estado:'stock_insuficiente',registradas:hay,detalle:`En el ${l.potrero.nombre} hay ${hay} ${categoria} registradas: la salida no se puede cargar. Prepará en su lugar la observación (tipo observacion, con categoria_animal, cantidad y lo que dijo en descripcion) para que el aviso quede. No hables de stock.`}
-          }
+          // Ronda 7 (A8): con menos animales que los dichos, el servidor pregunta qué hacer con botones (abajo, «choque»);
+          // antes se le pedía al modelo que lo dejara como observación y la venta de 10 vacas quedaba como un aviso.
           Object.assign(op,{motivo,categoria,cantidad})
         }
         if (tipo==='alta') {
@@ -457,7 +525,25 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           const i=await potreroInfo(id)
           if(cambiaPotreros&&i&&(i.estado??'ganadero')==='ganadero'&&i.cabezas>0&&i.cabezas-salen<=0){consecuencias.push({tipo:'estado_potrero',potreroId:id,estado:'descanso'});efectos.push(`El ${i.nombre} queda sin animales: pasa a descanso`)}
         }
-        if(!faltantes.length){
+        // ── Choques con lo registrado y repetidos (ronda 7): los decide el servidor con botones, para cualquier potrero,
+        // categoría y cantidad; no dependen de que el modelo los mencione (A7 y A8 los ignoró). Una carga con choque no
+        // trae consecuencias: primero se resuelve qué pasó.
+        if(!faltantes.length&&!io.sinControles&&l.potrero&&cargaSeccion(niveles,'hacienda')){
+          const pot={id:l.potrero.id,nombre:l.potrero.nombre,campo:l.campo?.nombre??null}
+          if(tipo==='salida'&&typeof op.categoria==='string'&&typeof op.cantidad==='number'){
+            const hay=(await stockVerificado(l.potrero.id))?.categorias.find(c=>c.categoria===op.categoria)?.cabezas??0
+            if(hay<op.cantidad)op.choque={tipo:hay?'faltan':'no_hay',motivo:op.motivo,categoria:op.categoria,dichos:op.cantidad,hay,potrero:pot,
+              otros:await dondeHay(String(op.categoria),l.potrero.id)}
+          }
+          if(tipo==='observacion'&&muerto&&diferencia&&diferencia.registrados===0&&categoriaReportada)
+            op.choque={tipo:'no_hay',motivo:'muerte',aviso:true,categoria:categoriaReportada,dichos:informados??1,hay:0,potrero:pot,otros:await dondeHay(categoriaReportada,l.potrero.id)}
+        }
+        if(!faltantes.length&&!io.sinControles&&!op.choque){
+          // Quien no ve esa sección (el encargado que sólo avisa) no puede ver lo que cargaron otros: no hay control de repetidos.
+          const p=await repetido(tipo!,op,l).catch(e=>(e instanceof store.AccesoAsistente||console.error('repetido',tipo,e instanceof Error?e.message:e),null))
+          if(p)op.repetido=p
+        }
+        if(!faltantes.length&&!op.choque){
           if(tipo==='alta'&&l.potrero){await entraHacienda(l.potrero.id);if(op.notaFicha)efectos.push(`En su ficha: «${op.notaFicha}»`)}
           if(tipo==='movimiento'&&typeof op.destinoId==='string'){
             await entraHacienda(op.destinoId)
@@ -469,27 +555,29 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           if(tipo==='salida'&&l.potrero)await quedaVacio(l.potrero.id,Number(op.cantidad))
           // B1: vio un animal de una categoría que no hay en ese potrero. El servidor ofrece sumarlo (alta + sacar de
           // descanso + nota en su ficha) con un toque; no se decide solo.
-          if(tipo==='observacion'&&!muerto&&diferencia&&diferencia.registrados===0&&categoriaReportada&&l.potrero&&cargaSeccion(niveles,'hacienda'))
+          // Ronda 7: también cuando vio más de los que figuran («vi 2 vaquillonas» y hay 1): se ofrece sumar la diferencia.
+          if(tipo==='observacion'&&!io.sinControles&&!muerto&&diferencia&&categoriaReportada&&diferencia.categoria!=='total'&&l.potrero&&cargaSeccion(niveles,'hacienda'))
           {
             const i=await potreroInfo(l.potrero.id),desc=texto(datos,'descripcion')??''
             // Lo que dijo del animal va a su ficha; «entraron 3 terneros» no es un dato del animal (banco del 03/12, E2).
             const nota=texto(datos,'nota_ficha')??(/^(entr|lleg|ingres|hay\b|vi\b|tengo|veo)/i.test(desc)?null:desc||null)
-            op.sumable={categoria:categoriaReportada,cantidad:informados??1,potreroId:l.potrero.id,potrero:l.potrero.nombre,campo:l.campo?.nombre??null,
-              descansa:['descanso','preparacion','rastrojo'].includes(i?.estado??''),nota}
+            op.sumable={categoria:categoriaReportada,cantidad:(informados??1)-diferencia.registrados,vistos:informados??1,figuran:diferencia.registrados,
+              potreroId:l.potrero.id,potrero:l.potrero.nombre,campo:l.campo?.nombre??null,descansa:['descanso','preparacion','rastrojo'].includes(i?.estado??''),nota}
           }
         }
         if(consecuencias.length)op.consecuencias=consecuencias
         if(efectos.length)op.efectos=efectos
         const pesos=(n:unknown)=>typeof n==='number'?`$ ${n.toLocaleString('es-AR',{maximumFractionDigits:2})}`:'$ ?'
         const estadoPago=op.pago==='a_pagar'?`a pagar${typeof op.venceDias==='number'?` el ${ddmm(sumarDiasISO(fecha,op.venceDias))}`:''}`:op.pago==='yo'?'pagado por vos':op.pago==='campo'?'pagado':'sin decir si se pagó'
-        const detalle=tipo==='lluvia'?`${op.mm??'?'} mm`:tipo==='gasto'?`${pesos(op.monto)} ${estadoPago}, ${texto(datos,'categoria_gasto')??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`
+        const estadoCobro=op.cobro==='a_cobrar'?`a cobrar${typeof op.venceDias==='number'?` el ${ddmm(sumarDiasISO(fecha,op.venceDias))}`:''}`:op.cobro==='cobrado'?'cobrado':'sin decir si se cobró'
+        const detalle=tipo==='ingreso'?`${pesos(op.monto)} ${estadoCobro}, ${op.categoriaNombre??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`:tipo==='lluvia'?`${op.mm??'?'} mm`:tipo==='gasto'?`${pesos(op.monto)} ${estadoPago}, ${texto(datos,'categoria_gasto')??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`
           :tipo==='muerte'?`Baja por muerte de ${fichas?.[0]?.identificador??'animal por identificar'}`
           :tipo==='movimiento'?`Movimiento de ${fichas?.length??'?'} animales a ${texto(datos,'destino')??'destino por indicar'}`
           :tipo==='salida'?`${op.motivo==='venta'?'Venta de':'Murieron'} ${op.cantidad??'?'} ${op.cantidad===1?op.categoria:plural(String(op.categoria??'animales'))}`.replace(/^Murieron 1 /,'Murió 1 ')
           :tipo==='alta'?`Alta de ${op.cantidad??'?'} ${op.cantidad===1?op.categoria??'animal':plural(String(op.categoria??'animales'))}${(op.caravanas as string[]|undefined)?.length?`, caravana ${(op.caravanas as string[]).join(', ')}`:', sin caravana'}`
           :tipo==='vacunacion'?`${op.vacuna??'Vacuna por indicar'} para ${fichas?.length??'?'} animales`:descripcion
         // Ronda 3 (E2): «qué · dónde · cuándo», cada cosa una vez; el lugar no se repite dentro de la descripción.
-        const que=tipo==='lluvia'?`Lluvia de ${op.mm??'?'} mm`:tipo==='vacunacion'||tipo==='muerte'||tipo==='salida'||tipo==='movimiento'||tipo==='alta'||tipo==='gasto'?detalle:sinLugar(String(detalle??''),l)
+        const que=tipo==='lluvia'?`Lluvia de ${op.mm??'?'} mm`:tipo==='vacunacion'||tipo==='muerte'||tipo==='salida'||tipo==='movimiento'||tipo==='alta'||tipo==='gasto'||tipo==='ingreso'?detalle:sinLugar(String(detalle??''),l)
         const resumen=[que,l.potrero?`${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?.nombre??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()
         const guardados=faltantes.length?{tipo:'incompleta',entrada:datos,faltantes,seccion}:op
         const normalizada=Object.fromEntries(Object.entries(op).filter(([k])=>k!=='entrada').sort(([a],[b])=>a.localeCompare(b)))

@@ -119,7 +119,8 @@ export function historiaDelAnimal(eventos: EventoFicha[]): { id: string; dia: st
       const base = { id: e.id, dia: diaCorto(e.fecha), anio: e.fecha.slice(0, 4) }
       switch (e.tipo) {
         case 'alta':
-          return { ...base, titulo: 'Alta', detalle: dato(d, 'carga') === 'masiva' ? 'Cargado con el campo, sin caravana' : texto(dato(d, 'caravana')) ? `Con la caravana ${dato(d, 'caravana')}` : nota, tono: 'neutro' as Tono }
+          // Ronda 7 (A1): «eso que dice "cargado con el campo" no se entiende». Quién y por dónde va en la línea de abajo.
+          return { ...base, titulo: 'Entró al rodeo', detalle: texto(dato(d, 'caravana')) ? `Con la caravana ${dato(d, 'caravana')}` : dato(d, 'propuesta') || dato(d, 'carga') === 'masiva' ? (dato(d, 'propuesta') ? 'Sin caravana' : 'Al armar el campo, sin caravana') : nota, tono: 'neutro' as Tono }
         case 'movimiento': {
           const de = texto(dato(d, 'potrero_origen'))
           const a = texto(dato(d, 'potrero_destino'))
@@ -173,6 +174,9 @@ export function historiaDelAnimal(eventos: EventoFicha[]): { id: string; dia: st
           if (dato(d, 'vuelve_al_rodeo')) return { ...base, titulo: 'Volvió al rodeo', detalle: nota ?? 'No era el que salió', tono: 'bien' as Tono }
           if (dato(d, 'resuelve')) return { ...base, titulo: 'Identificada', detalle: 'Era éste el que salió', tono: 'neutro' as Tono }
           if (dato(d, 'correccion')) return { ...base, titulo: 'Se corrigieron datos', detalle: correcciones(dato(d, 'correccion')), tono: 'neutro' as Tono }
+          // Lo que se deshizo desde WhatsApp queda en la historia con lo que fue (ronda 7, A3: «¿no deberíamos dar detalle?»).
+          if (dato(d, 'deshace') && /alta/i.test(nota ?? '')) return { ...base, titulo: 'Se deshizo el alta', detalle: 'Se había cargado de más: ya no cuenta en el rodeo', tono: 'neutro' as Tono }
+          if (dato(d, 'deshace') && /baja/i.test(nota ?? '')) return { ...base, titulo: 'Se deshizo la baja', detalle: 'Volvió al rodeo', tono: 'bien' as Tono }
           if (dato(d, 'deshace')) return { ...base, titulo: 'Se sacó la caravana', detalle: nota ?? 'Se deshizo la carga de la planilla', tono: 'neutro' as Tono }
           return { ...base, titulo: 'Nota', detalle: nota, tono: 'neutro' as Tono }
         default:

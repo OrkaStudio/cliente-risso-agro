@@ -35,6 +35,8 @@ export type Vencimiento = {
   /** Quién lo cargó y por dónde, y si es nuevo para quien carga la plata (permisos, entrega 4). */
   createdBy: string | null
   canal: string
+  /** Cuándo se cargó (ronda 7, B3: «en el calendario no dice quién lo cargó ni de dónde»). */
+  createdAt: string | null
   nuevo: boolean
 }
 
@@ -61,7 +63,7 @@ export async function listVencimientos(): Promise<Vencimiento[]> {
     supabase
       .from('movimiento_financiero')
       .select(
-        'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, comprobante_url, created_by, canal, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)',
+        'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)',
       )
       .neq('estado', 'anulado')
       .or('fecha_vencimiento.not.is.null,fecha_cobro_pago.not.is.null')
@@ -89,6 +91,7 @@ export async function listVencimientos(): Promise<Vencimiento[]> {
     conComprobante: !!m.comprobante_url,
     createdBy: m.created_by,
     canal: m.canal,
+    createdAt: m.created_at,
     nuevo: !m.revisado_at,
   }))
 }

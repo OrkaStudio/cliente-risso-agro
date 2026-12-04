@@ -5,8 +5,34 @@ import type { Observacion } from './panorama'
 
 export type MovimientoPotrero = { animalId: string; fecha: string; origen: string | null; destino: string | null; origenNombre: string | null; destinoNombre: string | null }
 export type Labor = { potreroId: string; fecha: string; tipo: 'laboreo' | 'siembra' | 'fertilizacion' | 'fumigacion' | 'corte_forraje' | 'cosecha'; cultivo: string | null; nota: string | null; kg: number | null; createdBy?: string | null; canal?: string }
-/** `createdBy`/`canal`: quién lo cargó y por dónde (permisos, entrega 4). */
-export type Hecho = { fecha: string; tipo: 'recorrida' | 'hacienda' | 'labor'; titulo: string; detalle: string | null; createdBy?: string | null; canal?: string }
+/** `createdBy`/`canal`/`createdAt`: quién lo cargó, por dónde y a qué hora (permisos, entrega 4; ronda 7). */
+export type Hecho = { fecha: string; tipo: 'recorrida' | 'hacienda' | 'labor'; titulo: string; detalle: string | null; createdBy?: string | null; canal?: string; createdAt?: string | null }
+/** Un alta, una baja o un alta deshecha de un animal de ese potrero (ronda 7: «no aparece en el historial la carga»). */
+export type EventoHacienda = { potreroId: string; tipo: 'alta' | 'baja' | 'deshecha'; categoria: string; motivo: string | null; fecha: string; createdAt: string; createdBy: string | null; canal: string }
+
+const PLURAL: Record<string, string> = { vaca: 'vacas', vaquillona: 'vaquillonas', ternero: 'terneros', ternera: 'terneras', novillo: 'novillos', novillito: 'novillitos', toro: 'toros', oveja: 'ovejas', cordero: 'corderos', cordera: 'corderas', carnero: 'carneros', capon: 'capones' }
+const cuantos = (n: number, c: string) => `${n} ${n === 1 ? c : (PLURAL[c] ?? `${c}s`)}`
+
+/** Las altas y bajas de una misma carga (misma hora, mismo tipo) van juntas: «Entraron 3 terneros». */
+function hechosDeHacienda(potreroId: string, evs: EventoHacienda[]): Hecho[] {
+  const grupos = new Map<string, { e: EventoHacienda; n: number }>()
+  for (const e of evs.filter((x) => x.potreroId === potreroId)) {
+    const k = [e.createdAt, e.tipo, e.categoria, e.motivo].join('|')
+    const g = grupos.get(k)
+    if (g) g.n++
+    else grupos.set(k, { e, n: 1 })
+  }
+  return [...grupos.values()].map(({ e, n }) => {
+    const a = cuantos(n, e.categoria)
+    const titulo = e.tipo === 'alta' ? (n === 1 ? `Entró ${a}` : `Entraron ${a}`)
+      : e.tipo === 'deshecha' ? `Se deshizo: ${a}`
+      : e.motivo === 'venta' || e.motivo === 'vendido' ? (n === 1 ? `Se vendió ${a}` : `Se vendieron ${a}`)
+      : e.motivo === 'muerte' || e.motivo === 'muerto' ? (n === 1 ? `Murió ${a}` : `Murieron ${a}`)
+      : n === 1 ? `Salió ${a}` : `Salieron ${a}`
+    const detalle = e.tipo === 'deshecha' ? 'Se había cargado de más: ya no cuenta en el rodeo' : null
+    return { fecha: e.fecha, tipo: 'hacienda' as const, titulo, detalle, createdBy: e.createdBy, canal: e.canal, createdAt: e.createdAt }
+  })
+}
 
 export const LABOR: Record<Labor['tipo'], string> = { laboreo: 'Laboreo', siembra: 'Siembra', fertilizacion: 'Fertilización', fumigacion: 'Fumigación', corte_forraje: 'Corte de forraje', cosecha: 'Cosecha' }
 const PASTO = { abundante: 'abundante', normal: 'normal', escaso: 'escaso', pelado: 'pelado' }
@@ -21,11 +47,11 @@ export function descansoPrevio(potreroId: string, entrada: string, movs: Movimie
 }
 
 /** Lo que pasó en un potrero, de lo nuevo a lo viejo: recorridas, entradas y salidas de hacienda (agrupadas por día) y labores. */
-export function historiaDelPotrero(potreroId: string, obs: Observacion[], movs: MovimientoPotrero[], labores: Labor[]): Hecho[] {
-  const r: Hecho[] = []
+export function historiaDelPotrero(potreroId: string, obs: Observacion[], movs: MovimientoPotrero[], labores: Labor[], hacienda: EventoHacienda[] = []): Hecho[] {
+  const r: Hecho[] = [...hechosDeHacienda(potreroId, hacienda)]
   for (const o of obs.filter((x) => x.potreroId === potreroId)) {
     const partes = [o.pasto && `pasto ${PASTO[o.pasto]}`, o.agua && `agua ${AGUA[o.agua]}`, o.electrico === 'cortado' && 'eléctrico cortado'].filter(Boolean) as string[]
-    r.push({ fecha: o.fecha, tipo: 'recorrida', titulo: 'Recorrida', detalle: [partes.join(', '), o.novedad && `«${o.novedad}»`].filter(Boolean).join('. ') || null, createdBy: o.createdBy, canal: o.canal })
+    r.push({ fecha: o.fecha, tipo: 'recorrida', titulo: 'Recorrida', detalle: [partes.join(', '), o.novedad && `«${o.novedad}»`].filter(Boolean).join('. ') || null, createdBy: o.createdBy, canal: o.canal, createdAt: o.createdAt ?? null })
   }
   const grupos = new Map<string, { n: number; otro: string | null; entra: boolean }>()
   for (const m of movs) {
@@ -48,5 +74,6 @@ export function historiaDelPotrero(potreroId: string, obs: Observacion[], movs: 
   for (const l of labores.filter((x) => x.potreroId === potreroId)) {
     r.push({ fecha: l.fecha, tipo: 'labor', titulo: LABOR[l.tipo], detalle: [l.cultivo, l.kg != null && `${l.kg.toLocaleString('es-AR')} kg`, l.nota].filter(Boolean).join(' · ') || null, createdBy: l.createdBy, canal: l.canal })
   }
-  return r.sort((a, b) => b.fecha.localeCompare(a.fecha))
+  // Lo más nuevo arriba; en el mismo día, por hora.
+  return r.sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
 }

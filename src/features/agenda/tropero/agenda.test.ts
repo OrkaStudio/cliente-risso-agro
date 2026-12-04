@@ -22,6 +22,7 @@ const v = (x: Partial<Vencimiento>): Vencimiento => ({
   conComprobante: false,
   createdBy: null,
   canal: 'app',
+  createdAt: null,
   nuevo: false,
   ...x,
 })

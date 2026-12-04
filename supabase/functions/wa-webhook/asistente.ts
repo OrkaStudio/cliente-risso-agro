@@ -20,6 +20,9 @@ import { marcar } from './reloj.ts'
 import { alertarEquipo } from './alertas.ts'
 import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
 import { elegirMapa,resumenDelCampo } from './resumen-campo.ts'
+import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
+import { esFecha } from '../_shared/wa/texto.ts'
+import type { Boton } from '../_shared/wa/tipos.ts'
 
 // El modelo se puede cambiar por variable para compararlo en el banco de pruebas (plan del 01/12, fase 5); si no está, Haiku.
 export const MODELO_ASISTENTE=Deno.env.get('WA_ASISTENTE_MODELO')||'claude-haiku-5-5'
@@ -37,7 +40,7 @@ export type EntradaAsistente={
   context?:{id?:string}
 }
 const boton=(m:EntradaAsistente)=>m.interactive?.button_reply?.id??m.interactive?.list_reply?.id??m.button?.payload
-export const botonAsistente=(m:EntradaAsistente)=>/^(?:waas|wamapa|waop|wapend|waub|waok)\|/.test(boton(m)??'')
+export const botonAsistente=(m:EntradaAsistente)=>/^(?:waas|wamapa|waop|wapend|waub|waok|waco)\|/.test(boton(m)??'')
 const idValido=(s:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
 
 type RespuestaGuardada={mensaje:Mensaje;mapas?:{campoId:string;potreroId?:string}[];archivos?:string[];secciones:Seccion[]}
@@ -77,7 +80,7 @@ const desde=(iso:string)=>{const d=new Date(Date.parse(iso)-3*3600_000).toISOStr
 /** La tarjeta de lo que queda para guardar. `despues`: también se puede dejar para más tarde (hay algo nuevo esperando). */
 /** «Esto va a pasar»: cada consecuencia del plan en una línea, antes de guardar (plan del 03/12). */
 const pasa=(ps:Propuesta[])=>{const e=[...new Set(ps.flatMap(p=>((p.datos as {efectos?:string[]}).efectos??[])))];return e.length?`\n\n*Esto va a pasar:*\n${e.map(x=>`• ${x}`).join('\n')}`:''}
-type Sumable={categoria:string;cantidad:number;potreroId:string;potrero:string;campo?:string|null;descansa?:boolean;nota?:string|null}
+type Sumable={categoria:string;cantidad:number;vistos?:number;figuran?:number;potreroId:string;potrero:string;campo?:string|null;descansa?:boolean;nota?:string|null}
 /**
  * B1 (ronda 6): vio un animal de una categoría que no hay en ese potrero. Lau: «si el productor confirma, el bot debe
  * agregar ese animal al potrero, sacar el potrero de descanso y anotar lo que corresponda en la ficha». Se muestra el
@@ -87,19 +90,97 @@ function tarjetaSumable(p:Propuesta):Mensaje{
   const s=(p.datos as {sumable:Sumable}).sumable,x=partes(p),cat=s.cantidad===1?s.categoria:plurales(s.categoria)
   const lugar=`el ${s.potrero}${s.campo?` de ${s.campo}`:''}`,uno=s.cantidad===1
   const pasa=[`Alta de ${s.cantidad} ${cat} en el ${s.potrero}`,...(s.descansa?[`El ${s.potrero} sale de descanso: pasa a tener hacienda`]:[]),...(s.nota?[`En ${uno?'su ficha':'sus fichas'}: «${s.nota}»`]:[])]
-  return {texto:`⚠️ En ${lugar} no figuran ${plurales(s.categoria)} en Hacienda. ¿${uno?'La sumo':'Los sumo'}?\n\n${cita(`${icono(x.que)} *${x.que}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}`
+  // Ronda 7: también cuando vio más de los que figuran («vi 2 vaquillonas» y hay 1): se suma la diferencia.
+  const titulo=s.figuran?`⚠️ En ${lugar} ${s.figuran===1?'figura':'figuran'} *${s.figuran} ${s.figuran===1?s.categoria:plurales(s.categoria)}* y viste ${s.vistos}. ¿Sumo ${uno?'la que falta':`las ${s.cantidad} que faltan`}?`
+    :`⚠️ En ${lugar} no figuran ${plurales(s.categoria)} en Hacienda. ¿${uno?'La sumo':'Los sumo'}?`
+  return {texto:`${titulo}\n\n${cita(`${icono(x.que)} *${x.que}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}`
     +`\n\n*Si ${uno?'la':'los'} sumás, va a pasar:*\n${pasa.map(l=>`• ${l}`).join('\n')}`,
     botones:[{id:`waas|sumar|${p.id}|${p.revision}`,titulo:'Sumar y guardar'},{id:`waas|si|${p.id}|${p.revision}`,titulo:'Sólo anotar'},
       {id:`waop|Era otro potrero, no el ${s.potrero}`.slice(0,200),titulo:'Era otro potrero'}]}
+}
+type Choque={tipo:'faltan'|'no_hay';motivo:string;aviso?:boolean;categoria:string;dichos:number;hay:number;potrero:{id:string;nombre:string;campo:string|null};
+  otros:{id:string;potrero:string;campo:string;cabezas:number}[]}
+type Repetido={cuando:string;quien:string|null;que:string;lugar:string|null}
+const FEMENINAS=new Set(['vaca','vaquillona','ternera','oveja','cordera','yegua','potranca'])
+/** «el 10B (2) y el 3D de Los Pampas (1)»: dónde hay de esa categoría, con el campo sólo si es otro. */
+const dondeHayTexto=(c:Choque)=>{const xs=c.otros.slice(0,4).map(o=>`el ${o.potrero}${o.campo!==c.potrero.campo?` de ${o.campo}`:''} (${o.cabezas})`)
+  return xs.length>1?xs.slice(0,-1).join(', ')+' y '+xs.at(-1):xs[0]??''}
+/**
+ * Ronda 7 (A7, A8): lo que cuenta no cuadra con Hacienda. Lau: «debemos cuidar que el usuario no se esté equivocando de
+ * potrero» y «no hay ninguna intención de ayudar al productor». El servidor dice qué hay, dónde hay de esa categoría y
+ * deja las salidas posibles a un toque. Vale para cualquier potrero, categoría y cantidad.
+ */
+function tarjetaChoque(p:Propuesta):Mensaje{
+  const c=(p.datos as {choque:Choque}).choque,x=partes(p)
+  const lugar=`el ${c.potrero.nombre}${c.potrero.campo?` de ${c.potrero.campo}`:''}`,las=FEMENINAS.has(c.categoria)?'las':'los'
+  const cat=(n:number)=>n===1?c.categoria:plurales(c.categoria)
+  const titulo=c.tipo==='no_hay'?`⚠️ En ${lugar} no hay ${plurales(c.categoria)} cargad${las==='las'?'as':'os'}. ¿Fue ahí?`
+    :`⚠️ En ${lugar} hay *${c.hay} ${cat(c.hay)}*, no ${c.dichos}.`
+  const donde=c.otros.length?`\n\n📍 Hay ${plurales(c.categoria)} en ${dondeHayTexto(c)}.`:''
+  const otro={id:c.otros.length?`waas|otrop|${p.id}|${p.revision}`:`waop|Fue en otro potrero, no en el ${c.potrero.nombre}`,titulo:'Era otro potrero'}
+  const anotar={id:`waas|anotar|${p.id}|${p.revision}`,titulo:c.aviso?'Sí, anotar el aviso':'Sólo anotar'}
+  const botones=c.tipo==='no_hay'
+    ?(c.aviso?[anotar,otro,{id:`waas|no|${p.id}|${p.revision}`,titulo:'Descartar'}]:[otro,anotar,{id:`waas|no|${p.id}|${p.revision}`,titulo:'Descartar'}])
+    :[{id:`waas|ajustar|${p.id}|${p.revision}`,titulo:[...(c.motivo==='venta'?`Vender ${las} ${c.hay}`:`Fueron ${c.hay}`)].slice(0,20).join('')},otro,anotar]
+  const pregunta=c.tipo==='no_hay'?'':`\n\n¿Cómo sigo?`
+  return {texto:`${titulo}${donde}\n\n${cita(`${icono(x.que)} *${x.que}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}${pregunta}`,botones}
+}
+/** Ronda 7 (B1, B2): lo mismo ya está anotado. Se pregunta antes de guardarlo dos veces. */
+function tarjetaRepetido(p:Propuesta):Mensaje{
+  const r=(p.datos as {repetido:Repetido}).repetido,x=partes(p)
+  const quien=r.quien==='vos'?'Ya anotaste':r.quien?'Alguien del equipo ya anotó':'Ya está anotado'
+  return {texto:`🔁 *¿Es lo mismo?*\n${quien} ${r.cuando}${r.lugar?` en ${/^\d/.test(r.lugar)?'el ':''}${r.lugar}`:''}: ${r.que}.\n\n${cita(`${icono(x.que)} *${x.que}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}\n\n¿Es lo mismo o pasó de nuevo?`,
+    botones:[{id:`waas|igual|${p.id}|${p.revision}`,titulo:'Es lo mismo'},{id:`waas|si|${p.id}|${p.revision}`,titulo:'Es nuevo, guardar'}]}
+}
+/** Lo que hay que resolver antes de guardar: un choque con Hacienda, un animal que no figura o algo repetido. */
+const esPrioridad=(p:Propuesta)=>{const d=p.datos as {choque?:unknown;sumable?:unknown;repetido?:unknown};return p.estado==='propuesta'&&!!(d.choque||d.sumable||d.repetido)}
+function tarjetaPrioridad(p:Propuesta):Mensaje{
+  const d=p.datos as {choque?:unknown;sumable?:unknown}
+  return d.choque?tarjetaChoque(p):d.sumable?tarjetaSumable(p):tarjetaRepetido(p)
+}
+const PREGUNTAS:Record<string,string>={campo:'📍 *¿De qué campo es?*',vencimiento:'📅 *¿Para cuándo hay que pagarlo?*',fecha_de_cobro:'📅 *¿Para cuándo se cobra?*',
+  si_se_pago_y_quien_pago:'💵 *¿Ya está pagado?*',si_se_cobro:'💵 *¿Ya lo cobraste?*',categoria_del_gasto:'🏷️ *¿En qué se gastó?*',categoria_del_ingreso:'🏷️ *¿De qué es esa plata?*',
+  monto:'💵 *¿Cuánto fue?* Escribime el monto.',milimetros:'🌧️ *¿Cuántos milímetros?*',cantidad:'🐄 *¿Cuántos son?*',categoria_animal:'🐄 *¿Qué animales son?* (vacas, terneros…)',
+  motivo:'🐄 *¿Se murieron o se vendieron?*',vacuna:'💉 *¿Qué vacuna?*'}
+const BOTON_LISTA:Record<string,string>={campo:'Elegir campo',vencimiento:'Elegir fecha',fecha_de_cobro:'Elegir fecha',categoria_del_gasto:'Elegir',categoria_del_ingreso:'Elegir'}
+const ORDEN_FALTA=['potrero','campo','motivo','categoria_animal','cantidad','monto','milimetros','si_se_pago_y_quien_pago','si_se_cobro','categoria_del_gasto','categoria_del_ingreso','vencimiento','fecha_de_cobro','vacuna']
+/** «$ 45.000 pagado por vos, categoría por indicar» → «$ 45.000 pagado por vos»: lo que falta se pregunta abajo. */
+const sinLoQueFalta=(que:string)=>que.replace(/,?\s*(categor[ií]a por indicar|sin decir si se (pag[oó]|cobr[oó])|destino por indicar)/gi,'').replace(/\$ \?/,'$ …').replace(/\s+,/g,',').trim()
+/**
+ * Ronda 7 (B2, B3): «el primer mensaje sale sin formato». Una carga a la que le falta un dato se ve igual que las demás
+ * (la tarjeta) y abajo la pregunta de UN dato, con las opciones reales de la cuenta: sus campos, sus categorías, si se
+ * pagó y días concretos para elegir. Al tocar una, el servidor completa la carga sin volver al modelo.
+ */
+function preguntaFaltante(ctx:Contexto,p:Propuesta,hoy:string):Mensaje|null{
+  const f=(p.datos as {faltantes?:string[]}).faltantes??[]
+  const falta=ORDEN_FALTA.find(x=>f.includes(x))??f[0]
+  if(!falta||falta==='potrero'||p.estado!=='incompleta')return null
+  const x=partes(p),m=marca(p),corto=(t:string)=>[...t].slice(0,24).join('')
+  const op=(clave:string,valor:string,titulo:string,detalle?:string):Boton=>({id:`waco|${m}|${clave}|${valor}`.slice(0,200),titulo,...(detalle?{detalle}:{})})
+  let opciones:Boton[]=[]
+  if(falta==='campo')opciones=ctx.campos.slice(0,10).map(c=>op('campo',c.id,corto(c.nombre)))
+  if(falta==='motivo')opciones=[op('motivo','muerte','Se murieron'),op('motivo','venta','Se vendieron')]
+  if(falta==='si_se_pago_y_quien_pago')opciones=[op('pago','campo','Ya está pagado'),op('pago','yo','Lo pagué yo'),op('pago','a_pagar','Falta pagarlo')]
+  if(falta==='si_se_cobro')opciones=[op('cobro','cobrado','Ya lo cobré'),op('cobro','a_cobrar','Lo cobro después')]
+  if(falta==='categoria_del_gasto')opciones=ctx.categoriasGasto.slice(0,10).map(c=>op('categoria',c.id,corto(c.nombre)))
+  if(falta==='categoria_del_ingreso')opciones=['Venta de hacienda','Venta de cosecha','Otros ingresos'].map(n=>op('categoria_ingreso',n,n))
+  if(falta==='vencimiento'||falta==='fecha_de_cobro')opciones=[...fechasParaElegir(hoy).map(d=>op('fecha',d.fecha,d.titulo,d.detalle)),{id:'waop|Es para otra fecha',titulo:'Otra fecha',detalle:'Escribila, por ejemplo 20/01'}]
+  const texto=`${cita(`${icono(x.que)} *${sinLoQueFalta(x.que)}*`,[x.donde,x.cuando].filter(Boolean).join(' · '))}\n\n${PREGUNTAS[falta]??`Me falta ${FALTA[falta]??falta.replace(/_/g,' ')}.`}`
+  if(!opciones.length)return {texto}
+  return opciones.length<=3?{texto,botones:opciones}:{texto,lista:{boton:BOTON_LISTA[falta]??'Elegir',filas:opciones.slice(0,10)}}
 }
 const PLURALES:Record<string,string>={vaca:'vacas',vaquillona:'vaquillonas',ternero:'terneros',ternera:'terneras',novillo:'novillos',toro:'toros',oveja:'ovejas',cordero:'corderos',cordera:'corderas',carnero:'carneros',capon:'capones'}
 const plurales=(c:string)=>PLURALES[c]??c+'s'
 function tarjeta(ps:Propuesta[],o:{despues?:boolean}={}):Mensaje{
   // Lo que choca con lo registrado se resuelve primero, solo; el resto sigue después (ronda 6, B1: se guardaba con las demás).
-  const sumable=ps.find(p=>p.estado==='propuesta'&&(p.datos as {sumable?:Sumable}).sumable)
-  if(sumable){
-    const t=tarjetaSumable(sumable),resto=ps.filter(p=>p!==sumable&&['propuesta','incompleta'].includes(p.estado)).length
-    return resto?{...t,texto:`${t.texto}\n\n_Después te muestro ${resto===1?'la otra carga':`las otras ${resto} cargas`}._`}:t
+  // Ronda 7 (B1): también un choque con Hacienda o algo repetido. Lau: «queda muy abajo "Después te muestro las otras 3"
+  // y el usuario piensa que el bot sólo entendió lo de la vaquillona; empezar con "resolvamos primero esto"».
+  const prioridad=ps.find(esPrioridad)
+  if(prioridad){
+    const t=tarjetaPrioridad(prioridad),resto=ps.filter(p=>p!==prioridad&&['propuesta','incompleta'].includes(p.estado))
+    if(!resto.length)return t
+    const lineas=resto.slice(0,6).map(p=>{const y=partes(p);return `• ${icono(y.que)} ${y.que}${y.donde?` · ${y.donde.split(' de ')[0]}`:''}`})
+    return {...t,texto:`*Entendí ${resto.length+1} cosas.* Resolvamos primero esta 👇\n\n${t.texto}\n\n*Después sigo con:*\n${lineas.join('\n')}${resto.length>6?`\n• y ${resto.length-6} más`:''}`}
   }
   const listas=ps.filter(p=>p.estado==='propuesta'),incompletas=ps.filter(p=>p.estado==='incompleta')
   const falta=incompletas.length?`\n\n${incompletas.map(lineaIncompleta).join('\n')}\nDecímelo y la completo.`:''
@@ -140,6 +221,8 @@ async function delGrupo(v:Vinculo,marcas:string[]):Promise<Propuesta[]|null>{
 async function guardar(v:Vinculo,ps:Propuesta[]):Promise<{texto:string;hechas:Propuesta[]}>{
   const hechas:Propuesta[]=[],fallas:string[]=[]
   for(const p of ps){
+    // Un choque con Hacienda se resuelve con sus botones: un «sí» suelto no lo guarda (la salida fallaría por stock).
+    if((p.datos as {choque?:unknown}).choque){fallas.push(`${partes(p).que}: primero decime qué hacemos (no cuadra con Hacienda)`);continue}
     try{
       const r=await store.confirmarPropuesta(v,p.id,p.revision,(tx,x)=>ejecutarPropuesta(tx,v,x))
       if(r.estado==='confirmada'||r.estado==='ya_confirmada')hechas.push(p)
@@ -174,8 +257,49 @@ async function guardarYSeguir(v:Vinculo,mensajeId:string,ps:Propuesta[]):Promise
   const {texto,hechas}=await guardar(v,ps)
   const deshacer=hechas.length===1?[{id:`waas|deshacer|${hechas[0].id}|${hechas[0].revision}`,titulo:'Deshacer'}]
     :hechas.length>1&&hechas.length<=10?[{id:grupo('deshacer',hechas),titulo:`Deshacer las ${hechas.length}`}]:undefined
+  // Ronda 7 (A5): «el bot debería preguntar si quiere avisar una fecha de cobro o anotar la plata, y así para ventas,
+  // compras, etc.». Después de una venta o una compra de hacienda, la plata a un toque (si no queda otra cosa abierta).
+  const plata=hechas.length===1&&deshacer?seguimientoDePlata(hechas[0]):null
+  if(plata&&!(await abiertasRecientes(v).catch(()=>[])).length)return {texto:`${texto}\n\n${plata.texto}`,botones:[...deshacer!,...plata.botones]}
   return conLoQueSigue(v,mensajeId,texto,deshacer)
 }
+/** «¿Anotamos la plata de la venta?» con «Ya la cobré» / «La cobro después»; en una compra, el pago. */
+function seguimientoDePlata(p:Propuesta):{texto:string;botones:Boton[]}|null{
+  const d=p.datos as {tipo?:string;motivo?:string;fuente?:string;descripcion?:string},x=partes(p)
+  const que=`${x.que}${x.donde?` del ${x.donde}`:''}${x.cuando?` (${x.cuando})`:''}`
+  if(d.tipo==='salida'&&d.motivo==='venta')return {texto:'💵 *¿Anotamos la plata de la venta?*',botones:[
+    {id:`waop|Ya cobré la venta: ${que}`.slice(0,200),titulo:'Ya la cobré'},{id:`waop|La venta la cobro más adelante: ${que}`.slice(0,200),titulo:'La cobro después'}]}
+  if(d.tipo==='alta'&&/compr/i.test(`${d.fuente??''} ${d.descripcion??''}`))return {texto:'💵 *¿Anotamos lo que se pagó por la compra?*',botones:[
+    {id:`waop|Ya pagué la compra: ${que}`.slice(0,200),titulo:'Ya la pagué'},{id:`waop|La compra la pago más adelante: ${que}`.slice(0,200),titulo:'La pago después'}]}
+  return null
+}
+/**
+ * Rearma una carga con lo que la persona eligió en un botón (ronda 7): completar un dato, cambiar la cantidad o el
+ * potrero, o pasarla a aviso. Va por la misma herramienta que usa el modelo (mismas reglas y permisos), sin el modelo.
+ * Si cambia el tipo (un aviso de muerte pasa a salida), se prepara una nueva y la anterior se descarta.
+ */
+async function reproponer(v:Vinculo,ctx:Contexto,mensajeId:string,p:Propuesta,cambios:Record<string,unknown>,o:{tipo?:string;sinControles?:boolean}={}):Promise<Propuesta|{error:string}>{
+  const d=p.datos as {tipo?:string;entrada?:Record<string,unknown>;fuente?:string}
+  const entrada={...(d.entrada??{})}
+  const tipo=String(d.tipo==='incompleta'?entrada.tipo:d.tipo),fuente=String(entrada.fuente??d.fuente??'')
+  const h=herramientasAsistente(v,ctx,mensajeId,{mensaje:fuente,historial:await store.historial(v,mensajeId).catch(()=>[]),
+    consultar:async()=>'',leer:async()=>null,mapa:async()=>({estado:'no_disponible'}),sinControles:o.sinControles})
+  const ps=await store.propuestas(v),lista=await h.ejecutar('ver_pendientes',{}) as {propuestas?:{referencia:string}[]}
+  const ref=lista.propuestas?.[ps.findIndex(x=>x.id===p.id)]?.referencia
+  const cambiaTipo=!!o.tipo&&o.tipo!==tipo
+  if(!cambiaTipo&&!ref)return {error:'Esa carga ya cambió.'}
+  const pedido:Record<string,unknown>={...entrada,...cambios,fuente,tipo:o.tipo??tipo}
+  if(cambiaTipo)delete pedido.referencia_propuesta;else pedido.referencia_propuesta=ref
+  for(const k of Object.keys(pedido))if(pedido[k]===undefined)delete pedido[k]
+  const r=await h.ejecutar('proponer_registro',pedido) as Record<string,unknown>
+  if(!['propuesta','incompleta'].includes(String(r.estado)))return {error:String(r.detalle??r.estado)}
+  const nueva=(await store.propuestas(v)).find(x=>h.propuestasNuevas.has(x.id))
+  if(!nueva)return {error:'No encontré la carga rearmada.'}
+  if(cambiaTipo)await store.descartarPropuesta(v,p.id,p.revision).catch(()=>false)
+  return nueva
+}
+/** La tarjeta de una carga rearmada: la pregunta de lo que falta, el choque o el «Guardar». */
+const mostrar=(ctx:Contexto,p:Propuesta,hoy:string):Mensaje=>preguntaFaltante(ctx,p,hoy)??tarjeta([p])
 /**
  * Lo que el modelo escribe junto a una tarjeta, sin repetirla (ronda 4, E3/I4: «repite lo mismo 2 veces»). Se va todo lo
  * que la tarjeta ya dice: listas, «preparé…», «confirmala con el botón»; queda, como mucho, una advertencia corta.
@@ -197,7 +321,9 @@ const cita=(...xs:string[])=>xs.filter(Boolean).map(x=>`> ${x}`).join('\n')
 // Lau, ronda 5: «le falta tener en cuenta cosas que ya sabe». Preguntaba el campo del 2D (sólo existe en Los Pampas),
 // la fecha de «llovieron 7 mm», y leía otra foto. Lo que el servidor sabe se lo da resuelto.
 /** Los potreros y campos que nombra el mensaje, con el campo de cada potrero (o los varios, si el nombre se repite). */
-export function lugaresDelMensaje(texto:string,campos:{nombre:string;potreros:{nombre:string}[]}[]){
+export function lugaresDelMensaje(textoOriginal:string,campos:{nombre:string;potreros:{nombre:string}[]}[]){
+  // Ronda 7: «en el tres de», «el nueve be», «del 9 b» también nombran potreros (audio y teclado apurado).
+  const texto=`${textoOriginal}\n${potrerosEnPalabras(textoOriginal)}`
   const esc=(x:string)=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
   const dice=(n:string)=>new RegExp(`(^|[^0-9a-záéíóúñ])${esc(n)}([^0-9a-záéíóúñ]|$)`,'i').test(texto)
   const porNombre=new Map<string,string[]>()
@@ -207,6 +333,21 @@ export function lugaresDelMensaje(texto:string,campos:{nombre:string;potreros:{n
     return cs.length===1?{potrero:nombre,campo:cs[0]}:{potrero:nombre,ambiguo_entre:cs}
   })
   return {potreros,campos:campos.filter(c=>dice(c.nombre)).map(c=>c.nombre)}
+}
+const NUMEROS:Record<string,number>={un:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,
+  dieciseis:16,'dieciséis':16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20}
+const LETRAS:Record<string,string>={a:'A',be:'B',ve:'B',b:'B',ce:'C',c:'C',de:'D',d:'D',e:'E',efe:'F',f:'F'}
+const MESES=/^\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|este mes|hoy)\b/i
+/** «en el tres de y en el nueve be» → «3D 9B»: los nombres que suenan a potrero, sólo después de el/del/al/potrero. */
+export function potrerosEnPalabras(texto:string):string{
+  const r=/\b(?:el|del|al|potrero)\s+(\d{1,2}|[a-záéíóúñ]+)\s*-?\s*(a|be|ve|b|ce|c|de|d|e|efe|f)\b/gi
+  const xs:string[]=[]
+  for(const m of texto.matchAll(r)){
+    const n=/^\d+$/.test(m[1])?Number(m[1]):NUMEROS[m[1].toLowerCase()]
+    if(!n||MESES.test(texto.slice((m.index??0)+m[0].length)))continue
+    xs.push(`${n}${LETRAS[m[2].toLowerCase()]}`)
+  }
+  return xs.join(' ')
 }
 const sumarDias=(f:string,d:number)=>{const x=new Date(f+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+d);return x.toISOString().slice(0,10)}
 async function memoriaDeTrabajo(v:Vinculo,ctx:Contexto,mensajeId:string,texto:string,citadoWamid:string|undefined,referenciaDe:(id:string)=>Promise<string|null>){
@@ -413,6 +554,69 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
         botones:[{id:'waop|Quiero avisar algo del campo',titulo:'Avisar algo'},{id:'waop|Quiero cargar la lluvia',titulo:'Cargar la lluvia'}]});return}
     }
   }
+  // Ronda 7: completar el dato que faltaba con un toque (campo, si se pagó, categoría, fecha), sin volver al modelo.
+  if(boton(m)?.startsWith('waco|')){
+    // Rearmar una carga escribe una propuesta: va dentro de un turno, como un mensaje. Un reenvío del mismo toque no repite nada.
+    const turno=await store.iniciarTurno(v,mensajeId,m.interactive?.list_reply?.title??m.interactive?.button_reply?.title??'(opción)','texto').catch(()=>null)
+    if(!turno?.nuevo)return
+    const responder=async(x:Mensaje)=>{await io.responder(x);await store.finalizarTurno(v,mensajeId,{mensaje:x,secciones:[]}).catch(()=>{})}
+    const [,marcaP,clave,valor]=boton(m)!.split('|'),[a,b]=(marcaP??'').split('.'),hoy=ctx.fechaMensaje??ctx.hoy
+    const p=(await store.propuestas(v)).find(x=>a&&b&&x.id.startsWith(a)&&x.revision.startsWith(b)&&['propuesta','incompleta'].includes(x.estado))
+    if(!p){await responder({texto:'Esa carga ya cambió. Contámela de nuevo y la armo.'});return}
+    const cambios:Record<string,unknown>={}
+    if(clave==='campo')cambios.campo=ctx.campos.find(c=>c.id===valor)?.nombre
+    else if(clave==='categoria')cambios.categoria_gasto=ctx.categoriasGasto.find(c=>c.id===valor)?.nombre
+    else if(clave==='categoria_ingreso')cambios.categoria_ingreso=valor
+    else if(clave==='pago'&&['campo','yo','a_pagar'].includes(valor))cambios.pago=valor
+    else if(clave==='cobro'&&['cobrado','a_cobrar'].includes(valor))cambios.cobro=valor
+    else if(clave==='motivo'&&['muerte','venta'].includes(valor))cambios.motivo=valor
+    else if(clave==='fecha'&&esFecha(valor)&&valor>=hoy)cambios.vencimiento=valor
+    if(!Object.values(cambios).some(Boolean)){await responder({texto:'Esa opción ya no está disponible. Decímelo escrito y lo completo.'});return}
+    const r=await reproponer(v,ctx,mensajeId,p,cambios).catch(e=>({error:e instanceof Error?e.message:String(e)}))
+    if('error' in r){console.error('completar',r.error);await responder({texto:'No pude completar esa carga. Decímelo escrito y la armo de nuevo.'});return}
+    await responder(mostrar(ctx,r,hoy));return
+  }
+  // Ronda 7 (A7, A8): las salidas de un choque con Hacienda.
+  {
+    const [pre,accion,id,revision,potreroId]=(boton(m)??'').split('|')
+    if(pre==='waas'&&['ajustar','anotar','otrop','potrero','igual'].includes(accion)&&idValido(id??'')&&idValido(revision??'')){
+      const turno=await store.iniciarTurno(v,mensajeId,m.interactive?.list_reply?.title??m.interactive?.button_reply?.title??'(opción)','texto').catch(()=>null)
+      if(!turno?.nuevo)return
+      const responder=async(x:Mensaje)=>{await io.responder(x);await store.finalizarTurno(v,mensajeId,{mensaje:x,secciones:[]}).catch(()=>{})}
+      const hoy=ctx.fechaMensaje??ctx.hoy
+      const p=(await store.propuestas(v)).find(x=>x.id===id&&x.revision===revision&&x.estado==='propuesta')
+      if(!p){await responder({texto:'Esa carga ya cambió. Contámela de nuevo y la armo.'});return}
+      const d=p.datos as {tipo?:string;choque?:Choque;descripcion?:string}
+      const c=d.choque
+      if(accion==='igual'){
+        await store.descartarPropuesta(v,p.id,p.revision)
+        await responder(await conLoQueSigue(v,mensajeId,'👍 Listo, no lo anoto de nuevo.'));return
+      }
+      if(accion==='otrop'&&c){
+        const filas=c.otros.slice(0,9).map(o=>({id:`waas|potrero|${p.id}|${p.revision}|${o.id}`,titulo:[...`${o.potrero} · ${o.cabezas} ${o.cabezas===1?c.categoria:plurales(c.categoria)}`].slice(0,24).join(''),detalle:o.campo}))
+        await responder({texto:`📍 *¿En qué potrero fue?*\nEstos tienen ${plurales(c.categoria)} cargad${FEMENINAS.has(c.categoria)?'as':'os'}.`,
+          lista:{boton:'Elegir potrero',filas:[...filas,{id:`waop|Fue en otro potrero, no en el ${c.potrero.nombre}`.slice(0,200),titulo:'Otro potrero',detalle:'Decime cuál'}]}});return
+      }
+      let r:Propuesta|{error:string}|null=null
+      if(accion==='ajustar'&&c&&c.hay>0)r=await reproponer(v,ctx,mensajeId,p,{cantidad:c.hay})
+      if(accion==='potrero'&&c){
+        const campo=ctx.campos.find(x=>x.potreros.some(y=>y.id===potreroId)),pot=campo?.potreros.find(y=>y.id===potreroId)
+        if(campo&&pot)r=c.aviso
+          // Un aviso de muerte en un potrero donde sí hay de esa categoría pasa a ser la salida (descuenta del rodeo).
+          ?await reproponer(v,ctx,mensajeId,p,{potrero:pot.nombre,campo:campo.nombre,motivo:'muerte',categoria_animal:c.categoria,cantidad:c.dichos},{tipo:'salida'})
+          :await reproponer(v,ctx,mensajeId,p,{potrero:pot.nombre,campo:campo.nombre})
+      }
+      if(accion==='anotar'){
+        // Queda el aviso, sin tocar Hacienda: lo que pasó con su lugar, la categoría y cuántos.
+        r=c&&d.tipo==='salida'
+          ?await reproponer(v,ctx,mensajeId,p,{descripcion:partes(p).que,categoria_animal:c.categoria,cantidad:c.dichos,motivo:undefined},{tipo:'observacion',sinControles:true})
+          :await reproponer(v,ctx,mensajeId,p,{},{sinControles:true})
+        if(r&&!('error' in r)&&r.estado==='propuesta'){await responder(await guardarYSeguir(v,mensajeId,[r]));return}
+      }
+      if(!r||'error' in r){console.error('choque',accion,r&&'error' in r?r.error:'sin datos');await responder({texto:'No pude rearmar esa carga. Contámela de nuevo y la armo.'});return}
+      await responder(mostrar(ctx,r,hoy));return
+    }
+  }
   if(botonAsistente(m)){
     const partesBoton=boton(m)!.split('|'),[_,accion,id,revision]=partesBoton
     // Ronda 3: guardar, descartar, ver una por una o dejar para después todas las de una tarjeta.
@@ -570,19 +774,26 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       ejecutar:herramientas.ejecutar,registrar:async p=>{await store.registrarPaso(v,mensajeId,p);resultadosTurno.push(...p.llamadas)},
       contexto:{hoy:ctx.fechaMensaje??ctx.hoy,productor:ctx.nombre,cuenta:v.cuenta??null,
         campos:ctx.campos.map(c=>({nombre:c.nombre,potreros:c.potreros.map(p=>p.nombre)})),
-        categoriasGasto:ctx.categoriasGasto.map(c=>c.nombre),historial:historia,archivos:contexto.archivos,
+        categoriasGasto:ctx.categoriasGasto.map(c=>c.nombre),categoriasIngreso:['Venta de hacienda','Venta de cosecha','Otros ingresos'],historial:historia,archivos:contexto.archivos,
         // Lo que el sistema ya sabe y el modelo no tiene que preguntar (plan del 01/12, fase 1).
         ...memoria},
     })
     const pendientes=await store.propuestas(v)
     // Formato de WhatsApp y opciones como botones, lo hace el servidor (TASK-077).
     const final=opcionesComoBotones(formatoWhatsApp(sinSegun(resultado.texto)))
+    // Ronda 7 (B2): la lista dice qué se elige («Elegir campo», «Elegir potrero»), no un «Elegir» suelto.
+    if(final.lista){
+      const titulos=final.lista.filas.map(f=>f.titulo.toLowerCase()),es=(xs:string[])=>titulos.every(t=>xs.some(x=>x.toLowerCase().startsWith(t.replace(/…$/,''))))
+      final.lista={...final.lista,boton:es(ctx.campos.map(c=>c.nombre))?'Elegir campo':es(ctx.campos.flatMap(c=>c.potreros.map(p=>p.nombre)))?'Elegir potrero':'Ver opciones'}
+    }
     // En el orden en que se prepararon en este turno (el de la persona), no el de la base.
     const orden=[...herramientas.propuestasNuevas]
     const nuevas=pendientes.filter(p=>herramientas!.propuestasNuevas.has(p.id)).sort((a,b)=>orden.indexOf(a.id)-orden.indexOf(b.id))
     const vistas=pendientes.filter(p=>herramientas!.propuestasMostradas.has(p.id)&&!herramientas!.propuestasNuevas.has(p.id))
     const descartar=pendientes.filter(p=>herramientas!.aDescartar.has(p.id))
     let mensaje:Mensaje
+    // La pregunta de un dato que falta va sola: sin el botón del mapa ni los pendientes de otros días (ronda 7, R8).
+    let preguntaSola=false
     if(descartar.length){
       // E4: nunca descarta solo; pregunta con botones. El texto del modelo queda si no dice que ya lo hizo.
       const t=tarjetaDescartar(descartar)
@@ -591,17 +802,18 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       // E2: «para avanzar se debe resolver lo de antes». Lo de recién va primero; lo nuevo queda y se muestra después.
       const antes=(await abiertasRecientes(v)).filter(p=>!herramientas!.propuestasNuevas.has(p.id))
       const t=antes.length?tarjeta(antes,{despues:true}):tarjeta(nuevas)
+      // Una tarjeta que hay que resolver primero (choque, animal que no figura, repetido) habla sola: el texto del
+      // modelo encima la contradecía o la repetía (ronda 7, A8: «No pude cargar la venta… la dejé como observación»).
+      const habla=!antes.length&&nuevas.some(esPrioridad)
       mensaje={...t,texto:antes.length
         ?juntar(sinPreguntaDeGuardar(final.texto),`Antes de guardar esto, quedó sin resolver:\n\n${t.texto}`,'Después sigo con lo nuevo.')
-        :juntar(sinPreguntaDeGuardar(final.texto),t.texto)}
+        :habla?t.texto:juntar(sinPreguntaDeGuardar(final.texto),t.texto)}
       // Una carga sin potrero: se ayuda a ubicarlo (campo → croquis → potrero), sin texto abierto (ronda 5, E2).
       const sinPotrero=nuevas.map(p=>({p,o:opcionesParaUbicar(ctx,p)})).find(x=>x.o)
-      // Un gasto sin categoría: las de la cuenta como opciones, no un «decímelo» abierto (banco del 03/12, U6).
-      const sinCategoria=nuevas.find(p=>p.estado==='incompleta'&&((p.datos as {faltantes?:string[]}).faltantes??[]).includes('categoria_del_gasto'))
-      if(sinCategoria&&!antes.length&&!sinPotrero){
-        const filas=ctx.categoriasGasto.slice(0,10).map(c=>({id:`waop|Es de ${c.nombre}`.slice(0,200),titulo:[...c.nombre].slice(0,24).join('')}))
-        if(filas.length)mensaje={texto:juntar(mensaje.texto.replace(/\nDecímelo y la completo\.$/,''),'¿En qué se gastó?'),lista:{boton:'Elegir',filas}}
-      }
+      // Ronda 7 (B2, B3): una sola carga a la que le falta un dato se ve como tarjeta, con la pregunta de ese dato y sus
+      // opciones reales (campos, si se pagó, categorías, días para elegir). Reemplaza la pregunta suelta del modelo.
+      const aCompletar=!antes.length&&!sinPotrero&&nuevas.length===1?preguntaFaltante(ctx,nuevas[0],ctx.fechaMensaje??ctx.hoy):null
+      if(aCompletar){mensaje=aCompletar;preguntaSola=true}
       if(sinPotrero&&!antes.length&&!mensaje.botones?.length){
         if(sinPotrero.o!.campos)mensaje={texto:juntar(mensaje.texto.replace(/\nDecímelo y la completo\.$/,'').split(/\n{2,}/).filter(b=>!/\?/.test(b)&&!/campo|mapa|croquis/i.test(b)||/^⚠️/.test(b.trim())).join('\n\n'),'¿En qué campo fue? Te muestro el croquis para ubicar el potrero.'),lista:sinPotrero.o!.campos}
         else ubicarDespues=sinPotrero.o!.campoId!
@@ -617,7 +829,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     // campo sin marcar el potrero). Reemplaza las opciones del modelo que ofrecían el mapa.
     const lugares=[...herramientas.lugaresUsados.values()],campos=new Set(lugares.map(l=>l.campoId))
     const ofreceMapa=!!mensaje.botones?.some(b=>/mapa/i.test(b.titulo))&&!nuevas.length&&!vistas.length&&!descartar.length
-    if((ofreceMapa||!mensaje.botones&&!mensaje.lista)&&!imagenes.size&&campos.size===1&&mensaje.texto.length<=1000
+    if(!preguntaSola&&(ofreceMapa||!mensaje.botones&&!mensaje.lista)&&!imagenes.size&&campos.size===1&&mensaje.texto.length<=1000
       &&veSeccion(await store.conAlcance(v,async(_tx,n)=>n),'campos')){
       const potreros=[...new Set(lugares.map(l=>l.potreroId).filter(Boolean))]
       // El botón dice de qué es el mapa (B4: tocó «Ver mapa» y le llegó Don Gilberto sin saberlo).
@@ -626,7 +838,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       mensaje={...mensaje,botones:[{id:`wamapa|${lugares[0].campoId}${p?'|'+p.id:''}`,titulo:[...`Mapa ${p?.nombre??c?.nombre??''}`.trim()].slice(0,20).join('')}]}
     }
     // Pendientes de antes: una vez por día, con contexto y con dos botones; nunca en cada respuesta (A1, A2, B5, C2).
-    if(!mensaje.botones&&!mensaje.lista){
+    if(!preguntaSola&&!mensaje.botones&&!mensaje.lista){
       const viejos=pendientes.filter(p=>!herramientas!.propuestasMostradas.has(p.id)&&p.fecha&&p.fecha<(ctx.fechaMensaje??ctx.hoy))
       if(viejos.length&&!await db.pendientesOfrecidosHoy(v).catch(e=>(console.error('pendientes ofrecidos',e),true))&&mensaje.texto.length<=600)
         mensaje={texto:`${mensaje.texto}\n\n${textoPendientes(viejos)}\n\n¿Las terminamos ahora?`,botones:BOTONES_PENDIENTES}

@@ -44,7 +44,7 @@ const SECUNDARIO =
  */
 export function FichaPage() {
   const { carga } = usePermiso('hacienda')
-  const { quienCargo } = useNombres()
+  const { autoria } = useNombres()
   const { id = '' } = useParams()
   const animal = useAnimal(id)
   const eventos = useEventos(id)
@@ -98,9 +98,10 @@ export function FichaPage() {
   const identidad = campos.find((c) => c.id === potrero?.campo_id)
   const historia = historiaDelAnimal(evs)
   // Quién cargó cada cosa de la historia, si no fue uno (permisos, entrega 4).
+  // Ronda 7 (A1): siempre, también lo propio, con la hora: «Vos, por WhatsApp · 17:08».
   const autorDe = (id: string) => {
     const e = (eventos.data ?? []).find((x) => x.id === id)
-    return e ? quienCargo(e.created_by, e.canal) : null
+    return e ? autoria(e.created_by, e.canal, e.created_at) : null
   }
   const titulo = tituloDelAnimal(a.categoria, a.sexo)
   // Si ya no está: la fecha de su última baja (la del hecho, no la de la carga).

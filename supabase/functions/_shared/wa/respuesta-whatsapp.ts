@@ -76,6 +76,8 @@ export const PREGUNTA_CARGAR = 'Dale. ¿Qué querés cargar? Contame o mandame u
 /** «Según lo cargado, hoy…» → «Hoy…»: el bot afirma lo que consultó (B5, C2; el prompt solo no alcanzó). */
 export function sinSegun(texto: string): string {
   const t = texto.replace(/^\s*seg[uú]n (lo cargado|hacienda|los registros|los datos|lo registrado|la app)[^,:.\n]{0,30}[,:]\s*/i, '')
+    // Lau: nunca arrancar con «No puedo». «No puedo cargar gastos desde tu cuenta: eso lo carga el dueño» → «Eso lo carga el dueño».
+    .replace(/^\s*no (puedo|pude)\b[^:.\n]{0,80}[:.]\s*(?=\S)/i, '')
   return t === texto ? texto : t.charAt(0).toUpperCase() + t.slice(1)
 }
 

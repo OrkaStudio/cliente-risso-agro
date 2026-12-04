@@ -101,3 +101,10 @@ describe('ronda 3 (30/11)', () => {
     expect(opcionesComoBotones('¿Qué hago?\n[[Sumar 10 mm (45 total)|No cargar]]').lista?.filas[0].titulo).toBe('Sumar 10 mm (45 total)')
   })
 })
+
+describe('nunca arranca con «No puedo» (ronda 7, V3)', () => {
+  it('saca el arranque y deja lo que sí sirve', () => {
+    expect(sinSegun('No puedo cargar gastos desde tu cuenta: eso lo carga el dueño. Podés avisarle vos.')).toBe('Eso lo carga el dueño. Podés avisarle vos.')
+    expect(sinSegun('Tenés 186 cabezas.')).toBe('Tenés 186 cabezas.')
+  })
+})

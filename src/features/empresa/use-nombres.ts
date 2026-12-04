@@ -27,7 +27,21 @@ export function useNombres() {
     const quien = p ? `${p.nombre}${p.rol !== 'dueno' ? ` (${nombreRol(p.rol).toLowerCase()})` : ''}` : 'Alguien de tu equipo'
     return `Cargó ${quien}${canal === 'whatsapp' ? ' · por WhatsApp' : ''}`
   }
+  /**
+   * Ronda 7 (A1, A4, B3): «deberíamos aclarar quién lo cargó y desde dónde, y la fecha». En las historias se dice
+   * siempre, también lo propio: «Vos, por WhatsApp · 17:08», «Fran (encargado), desde la app · 09:12».
+   */
+  const autoria = (createdBy: string | null | undefined, canal?: string | null, createdAt?: string | null, conDia = false): string => {
+    // Lo que no tiene autor ni vino por WhatsApp (datos de antes, la carga inicial) no dice nada.
+    if (!createdBy && canal !== 'whatsapp') return ''
+    const p = createdBy ? nombres?.get(createdBy) : undefined
+    const quien = !createdBy ? null : createdBy === user?.id ? 'Vos' : p ? `${p.nombre}${p.rol !== 'dueno' ? ` (${nombreRol(p.rol).toLowerCase()})` : ''}` : 'Alguien de tu equipo'
+    const donde = canal === 'whatsapp' ? 'por WhatsApp' : 'desde la app'
+    const ar = createdAt ? new Date(Date.parse(createdAt) - 3 * 3600_000).toISOString() : null
+    const hora = ar ? `${conDia ? `${ar.slice(8, 10)}/${ar.slice(5, 7)} ` : ''}${ar.slice(11, 16)}` : null
+    return [quien ? `${quien}, ${donde}` : donde.charAt(0).toUpperCase() + donde.slice(1), hora].filter(Boolean).join(' · ')
+  }
   /** Nombre corto de quien cargó (para filtrar). */
   const nombreDe = (createdBy: string): string => (createdBy === user?.id ? 'Vos' : (nombres?.get(createdBy)?.nombre ?? 'Alguien'))
-  return { quienCargo, nombreDe, yo: user?.id ?? null }
+  return { quienCargo, autoria, nombreDe, yo: user?.id ?? null }
 }

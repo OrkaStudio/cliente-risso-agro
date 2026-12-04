@@ -42,3 +42,10 @@ language sql stable security definer set search_path = public as $$
   from miembro_empresa m join auth.users u on u.id = m.user_id where m.empresa_id in (select auth_empresa_ids())
 $$;
 grant execute on function nombres_de_empresa() to authenticated;
+-- Ronda 7 (TASK-077): columnas que producción ya tiene y que usan el canal de Hacienda y la búsqueda de repetidos.
+alter table evento add column if not exists canal text not null default 'app';
+alter table animal add column if not exists canal text not null default 'app';
+alter table caravana add column if not exists canal text not null default 'app', add column if not exists created_at timestamptz default now();
+alter table lluvia add column if not exists created_at timestamptz default now(), add column if not exists created_by uuid default auth.uid();
+alter table movimiento_financiero add column if not exists created_at timestamptz default now(), add column if not exists created_by uuid default auth.uid();
+alter table observacion_potrero add column if not exists created_by uuid default auth.uid();

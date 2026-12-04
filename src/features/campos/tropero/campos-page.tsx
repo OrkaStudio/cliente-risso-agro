@@ -274,7 +274,7 @@ export function CamposPage() {
                 obs={ultima.get(potrero.id) ?? null}
                 lluvias={datosQ.data?.lluvias ?? []}
                 movimientos={datosQ.data?.movimientos ?? []}
-                historia={historiaDelPotrero(potrero.id, datosQ.data?.observaciones ?? [], datosQ.data?.movimientos ?? [], datosQ.data?.labores ?? [])}
+                historia={historiaDelPotrero(potrero.id, datosQ.data?.observaciones ?? [], datosQ.data?.movimientos ?? [], datosQ.data?.labores ?? [], datosQ.data?.hacienda ?? [])}
                 labores={(datosQ.data?.labores ?? []).filter((l) => l.potreroId === potrero.id)}
                 onCerrar={() => setPotreroId(null)}
                 onCorregir={() => setPanel('potrero')}
@@ -415,7 +415,7 @@ function DetallePotrero({
 }) {
   const hacienda = usePermiso('hacienda')
   const campos = usePermiso('campos')
-  const { quienCargo } = useNombres()
+  const { autoria } = useNombres()
   const navigate = useNavigate()
   const [verHistoria, setVerHistoria] = useState(false)
   const [labor, setLabor] = useState(false)
@@ -463,7 +463,7 @@ function DetallePotrero({
                 <div className="pb-4">
                   <p className="text-[15px] font-bold text-texto">{h.titulo}</p>
                   {h.detalle && <p className="text-[14px] text-texto-suave">{h.detalle}</p>}
-                  {quienCargo(h.createdBy, h.canal) && <p className="text-[13px] font-semibold text-acento-texto">{quienCargo(h.createdBy, h.canal)}</p>}
+                  {autoria(h.createdBy, h.canal, h.createdAt) && <p className="text-[13px] font-semibold text-acento-texto">{autoria(h.createdBy, h.canal, h.createdAt)}</p>}
                 </div>
               </li>
             ))}

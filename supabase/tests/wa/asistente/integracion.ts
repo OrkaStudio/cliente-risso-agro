@@ -1378,6 +1378,8 @@ if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
   const campos:Record<string,string>={'La Porteña':C1}
   // Las categorías de gasto que tiene una cuenta real (la de prueba sólo tenía «Sanidad»; banco del 03/12, U6).
   for(const nombre of ['Infraestructura / eléctrico','Combustible','Medicamentos / veterinario'])await admin`insert into categoria_movimiento(id,empresa_id,nombre) select gen_random_uuid(),${E1},${nombre} where not exists(select 1 from categoria_movimiento where empresa_id=${E1} and nombre=${nombre})`
+  // Ronda 7 (A5): lo que entra por una venta.
+  await admin`insert into categoria_movimiento(id,empresa_id,nombre,aplica_a) select gen_random_uuid(),null,'Venta de hacienda','ingreso' where not exists(select 1 from categoria_movimiento where nombre='Venta de hacienda')`
   // Coordenadas como en producción: sin ellas no hay clima de la zona (banco del 03/12, Q1).
   await admin`alter table campo add column if not exists lat float8, add column if not exists lon float8`
   for(const [i,nombre] of Object.keys(CUENTA).entries()){
@@ -1390,6 +1392,14 @@ if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
     }
   }
   const sembrarHacienda=async()=>{
+    // Cada caso arranca de la misma cuenta (ronda 7): sin la hacienda, las recorridas ni la plata del caso anterior.
+    for(const t of ['salida_candidato','salida_pendiente','evento','caravana','operacion_campo'])
+      await admin.unsafe(`delete from ${t} where empresa_id=$1`,[E1]).catch(()=>{})
+    await admin`delete from animal where empresa_id=${E1}`
+    await admin`delete from observacion_potrero where empresa_id=${E1}`
+    await admin`delete from recorrida where empresa_id=${E1}`
+    await admin`delete from lluvia where empresa_id=${E1}`
+    await admin`delete from movimiento_financiero where empresa_id=${E1}`
     await admin`update potrero set estado_ciclo='ganadero',descanso_desde=null where empresa_id=${E1}`
     for(const [pot,cat,n] of [['2D','vaca',8],['3D','vaca',6],['3D','ternero',4],['1C','vaca',5],['2C','novillo',3],['7B','vaca',7],['11B','vaca',8]] as const)
       for(let k=0;k<n;k++)await admin`insert into animal(empresa_id,potrero_id,estado,categoria) select ${E1},id,'activo',${cat} from potrero where empresa_id=${E1} and nombre=${pot}`
