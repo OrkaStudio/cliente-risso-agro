@@ -1,3 +1,4 @@
+import { textoInvitacion } from '@/features/acceso/invitacion-textos'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Niveles, Rol } from '@/features/empresa/secciones'
 import { supabase } from '@/lib/supabase/client'
@@ -98,7 +99,8 @@ export function linkInvitacion(token: string) {
   return `${window.location.origin}/invitacion/${token}`
 }
 export function whatsappInvitacion(p: { celular: string | null; nombre: string; empresa: string; token: string }) {
-  const texto = `Hola ${p.nombre.split(' ')[0]}, te sumé a ${p.empresa} en Troppero. Entrá desde acá con tu celular: ${linkInvitacion(p.token)}`
+  // Muestra C (Lau, 05/12): corto, el campo en negrita y el link una sola vez; la tarjeta la arma la vista previa.
+  const texto = textoInvitacion({ nombre: p.nombre, empresa: p.empresa, link: linkInvitacion(p.token) })
   // Sin número, WhatsApp abre para elegir a quién mandárselo.
   return `https://wa.me/${p.celular ?? ''}?text=${encodeURIComponent(texto)}`
 }

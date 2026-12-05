@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
-import { formatearCelularAR } from '@/lib/telefono'
-import { SECCIONES_CON_PERMISO, nombreNivel, nombreRol } from '@/features/empresa/secciones'
+import { Icono } from '@/components/tropero/icono'
+import { SECCIONES_CON_PERMISO } from '@/features/empresa/secciones'
+import { cn } from '@/lib/utils'
 import { recordarQueAcepto } from '@/features/legales/aceptacion'
 import { WHATSAPP_TROPERO } from './reglas'
 import { AccesoLayout, Legales, TarjetaWhatsApp } from './acceso-layout'
 import { leerInvitacion, marcarEnviado, pedirCodigo, type Invitacion } from './envio'
+import { loQuePuede } from './invitacion-textos'
 
 type Carga = { tipo: 'cargando' } | { tipo: 'sin-senal' } | { tipo: 'no-existe' } | { tipo: 'lista'; inv: Invitacion }
 
@@ -77,8 +79,9 @@ export function TeInvitaronPage() {
         <p className="text-center text-[14px] text-texto-suave">Con tu primer mensaje quedás adentro.</p>
       </AccesoLayout>
     )
-  // Lo que le habilitó el dueño, sección por sección, con su nivel (permisos, 13/11).
-  const habilitado = SECCIONES_CON_PERMISO.map((x) => ({ ...x, nivel: inv.niveles[x.id] ?? 'no' })).filter((x) => x.nivel !== 'no')
+  // Lo que le habilitó el dueño, en palabras y con el ícono de cada sección (Lau, 05/12: muestra A).
+  const puede = loQuePuede(inv.niveles)
+  const icono = (s: string) => SECCIONES_CON_PERMISO.find((x) => x.id === s)!.icono
 
   async function entrar() {
     setMandando(true)
@@ -115,30 +118,28 @@ export function TeInvitaronPage() {
       encabezado={{
         // Lo personal va en el título del formulario: se ve también en el celular (27/11).
         titulo: `${inv.invita} te sumó a ${inv.empresa}.`,
-        bajada: `Te llega un código al ${formatearCelularAR(inv.celular)} para entrar.`,
+        // Sin prometer un código que hoy no llega solo (05/12): lo que importa es que no hay contraseña.
+        bajada: 'Entrás con tu celular, sin contraseña.',
       }}
     >
-      <dl className="flex flex-col gap-[18px]">
-        <div className="flex flex-col gap-2">
-          <dt className="text-[14px] font-semibold text-texto">Entrás como</dt>
-          <dd className="text-[18px] font-bold text-texto">
-            {nombreRol(inv.rol)} · {inv.nombre}
-          </dd>
-        </div>
-        <div className="flex flex-col gap-2">
-          <dt className="text-[14px] font-semibold text-texto">Vas a poder</dt>
-          <dd>
-            <ul className="flex flex-col gap-1.5">
-              {habilitado.map((x) => (
-                <li key={x.id} className="flex items-baseline justify-between gap-3 text-[16px]">
-                  <span className="font-bold text-texto">{x.texto}</span>
-                  <span className="text-texto-suave">{x.nivel === 'solo_manda' ? 'Mandar por WhatsApp' : nombreNivel(x.nivel)}</span>
-                </li>
-              ))}
-            </ul>
-          </dd>
-        </div>
-      </dl>
+      {puede.length > 0 && (
+        <section aria-label="Lo que vas a poder hacer" className="flex flex-col gap-3.5 rounded-[20px] border border-[#33261a]/10 bg-white/75 p-5 backdrop-blur-sm">
+          <h2 className="text-[13.5px] font-semibold text-[#6b5d50]">Vas a poder</h2>
+          <ul className="flex flex-col gap-3">
+            {puede.map((x) => (
+              <li key={x.seccion} className="flex items-center gap-3">
+                <span className={cn('grid size-9 shrink-0 place-items-center rounded-[10px]', x.nivel === 'solo_manda' ? 'bg-superficie-hundida text-texto-suave' : 'bg-principal-suave text-principal')}>
+                  <Icono nombre={icono(x.seccion)} tamano={16} />
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-[16px] leading-snug font-semibold text-texto">{x.texto}</span>
+                  {x.aclara && <span className="text-[13.5px] text-texto-suave">{x.aclara}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {fallo && <TarjetaWhatsApp tipo="error" pie={fallo} />}
       <BotonPrincipal icono="Celular" cargando={mandando} disabled={mandando} onClick={() => void entrar()}>
         {mandando ? 'Enviando el código…' : 'Entrar con mi celular'}

@@ -14,7 +14,7 @@ export function FondoAcceso() {
       <>
         <div className="relative isolate flex h-full flex-col overflow-y-auto px-5 pt-[max(14px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] [font-family:Geist,Inter,sans-serif] md:px-[clamp(32px,4vw,56px)] md:pt-7 md:pb-7 [@media(max-height:820px)]:md:pt-4 [@media(max-height:820px)]:md:pb-3">
           <FondoLanding />
-          <BarraAcceso />
+          <BarraAcceso conSalida={!pathname.startsWith('/invitacion/')} />
           <div className="flex flex-1 items-center justify-center py-6 md:py-6 [@media(max-height:820px)]:py-3 [@media(max-height:760px)]:py-2">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
