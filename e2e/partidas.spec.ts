@@ -52,7 +52,14 @@ test('varias partidas con un camino en el medio: un solo campo', async ({ page }
   const campoId = await campoSinBorde(32)
   await abrir(page, campoId)
   await traer(page, '000449')
+  await page.waitForTimeout(600)
   await captura(page, '1-una-partida')
+  // En el celular la tarjeta no entra entera: lo dice «Más abajo», que baja hasta lo que falta.
+  if (process.env.MOVIL) {
+    await expect(page.getByRole('button', { name: 'Más abajo' })).toBeVisible()
+    await page.getByRole('button', { name: 'Más abajo' }).click()
+    await expect(page.getByRole('button', { name: 'Más abajo' })).toHaveCount(0)
+  }
 
   await page.getByRole('button', { name: 'Sumar partida' }).click()
   await expect(page.getByRole('heading', { name: 'La otra partida' })).toBeVisible()
@@ -169,4 +176,8 @@ test('la tarjeta del borde entra sin scroll en una notebook (Lau, 07/12)', async
   await page.getByRole('button', { name: 'Sumar partida' }).click()
   await traer(page, '005326')
   await sinScroll('10-tres-partidas-no-cuadra')
+  await page.getByRole('button', { name: 'Sí, es mi campo entero' }).click()
+  await expect(page.getByRole('heading', { name: /mide unas/ })).toBeVisible()
+  await sinScroll('11-borde-no-cuadra')
+  await expect(page.getByRole('button', { name: 'Más abajo' })).toHaveCount(0)
 })

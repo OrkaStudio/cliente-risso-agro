@@ -133,6 +133,9 @@ export default function EditorCampo({
   const api = useRef<MapaTutorialApi>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const hostMapa = useRef<HTMLDivElement>(null)
+  const tarjeta = useRef<HTMLElement>(null)
+  /** La tarjeta tiene contenido que no se ve: se avisa con «Más abajo». */
+  const [masAbajo, setMasAbajo] = useState(false)
   const [paso, setPaso] = useState<Paso>(() => pasoDeEntrada(mapa))
   const [puntos, setPuntos] = useState(0)
   const [ocupado, setOcupado] = useState(false)
@@ -167,6 +170,25 @@ export default function EditorCampo({
   // La primera vez que lo ve, el asistente se presenta en la bienvenida (una vez por persona, no por campo).
   const presentarse = usePendiente('presentacion')
   const marcarVista = useMarcarVista()
+
+  useEffect(() => {
+    const el = tarjeta.current
+    if (!el) return
+    // Sólo mientras no bajó: una vez que scrolleó ya sabe que hay más, y el aviso no tapa lo que quiere tocar.
+    const medir = () => setMasAbajo(el.scrollTop < 8 && el.scrollHeight - el.clientHeight > 12)
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    const mo = new MutationObserver(medir)
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    el.addEventListener('scroll', medir, { passive: true })
+    return () => (ro.disconnect(), mo.disconnect(), el.removeEventListener('scroll', medir))
+  }, [])
+
+  // Cada paso arranca arriba: si quedaba bajado del paso anterior, lo nuevo empezaba cortado.
+  useEffect(() => {
+    tarjeta.current?.scrollTo({ top: 0 })
+  }, [paso.e])
 
   useEffect(() => {
     const el = hostMapa.current
@@ -596,6 +618,7 @@ export default function EditorCampo({
         )}
       </div>
       <aside
+        ref={tarjeta}
         className={cn(
           'z-[600] flex flex-col gap-3.5 overflow-y-auto overscroll-contain bg-superficie p-5 pb-0',
           movil ? 'relative min-h-0 flex-1' : 'absolute top-3 right-3 max-h-[calc(100%-24px)] w-[380px] rounded-[22px] shadow-[0_12px_40px_rgba(19,27,22,0.22)]',
@@ -1037,8 +1060,25 @@ export default function EditorCampo({
         {paso.e === 'cierre' && (
           <Cierre campo={mapa} campos={campos} siguiente={siguienteCampo ?? null} pendiente={pendiente} ocupado={ocupado} problema={null} fallo={error} onSeguir={onSeguirCon} onAbrir={() => void abrirLaApp()} onSalir={onSalir} />
         )}
-        {/* Si hay más abajo, la tarjeta se desvanece en vez de cortarse (Lau, 02/11). */}
-        <div aria-hidden className="pointer-events-none sticky bottom-0 -mx-5 -mt-5 h-6 shrink-0 bg-gradient-to-t from-superficie via-superficie/80 to-transparent" />
+        {/* Si hay más abajo, la tarjeta se desvanece (Lau, 02/11) y lo dice: «Más abajo» lleva hasta ahí (Lau, 07/12). */}
+        <div
+          className={cn(
+            'pointer-events-none sticky bottom-0 -mx-5 flex shrink-0 items-end justify-center bg-gradient-to-t from-superficie via-superficie/85 to-transparent transition-[height]',
+            // Con más abajo, el degradé crece: lo que queda debajo se apaga y el aviso se lee solo.
+            masAbajo ? '-mt-20 h-20' : '-mt-5 h-6',
+          )}
+        >
+          {masAbajo && (
+            <button
+              type="button"
+              onClick={() => tarjeta.current?.scrollBy({ top: tarjeta.current.clientHeight * 0.6, behavior: 'smooth' })}
+              className="pointer-events-auto mb-2 inline-flex h-8 items-center gap-1 rounded-full bg-tinta px-3.5 text-[13px] font-bold text-superficie shadow-[0_4px_14px_rgba(19,27,22,0.28)]"
+            >
+              Más abajo
+              <Icono nombre="Desplegar" tamano={16} />
+            </button>
+          )}
+        </div>
       </aside>
       <Acompanante
         raiz={raiz}
@@ -1538,12 +1578,7 @@ function BordeListo({
       {ajustando ? (
         <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
       ) : (
-        <Comparacion medido={ha} alta={alta} comp={comp} />
-      )}
-      {lejos && !ajustando && !corrigiendo && (
-        <p className="text-[14.5px] text-texto">
-          Es {cuantoSeAleja(ha, alta!)}. Lo más probable es que el borde no siga el alambrado: ajustalo antes de cambiar el alta.
-        </p>
+        <Comparacion compacta medido={ha} alta={alta} comp={comp} />
       )}
       {problema}
       {ajustando && !corrigiendo ? (
@@ -1566,7 +1601,7 @@ function BordeListo({
       <div className="flex flex-wrap gap-2">
         {lejos && !ajustando && !corrigiendo ? (
           <BotonChico type="button" disabled={ocupado} onClick={onCorregirAlta}>
-            Mide {haTexto(ha)} ha: corregir el alta
+            Corregir el alta
           </BotonChico>
         ) : (
           !ajustando && (
@@ -1586,7 +1621,7 @@ function BordeListo({
           </BotonChico>
         ) : (
           <BotonChico type="button" icono="Reintentar" onClick={onOtro}>
-            Elegir otro borde
+            Otro borde
           </BotonChico>
         )}
       </div>

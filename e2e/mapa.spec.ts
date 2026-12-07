@@ -107,7 +107,7 @@ test('de punta a punta: borde a mano, los dos potreros y se abre la app', async 
   await captura(page, 't4-no-cuadra')
   // Mide 10 veces lo cargado: lo primero que ofrece es ajustar el dibujo, no pisar el alta.
   await expect(page.getByRole('button', { name: 'Ajustar el borde' })).toBeVisible()
-  await page.getByRole('button', { name: /Mide [\d.,]+ ha: corregir el alta/ }).click()
+  await page.getByRole('button', { name: 'Corregir el alta' }).click()
   await page.getByRole('button', { name: 'Seguir con los potreros' }).click()
 
   await expect(page.getByRole('heading', { name: 'Dibujá un potrero' })).toBeVisible()
