@@ -11,7 +11,7 @@ import { crearPotrero, eliminarCampo, eliminarPotrero, type CampoConPotreros } f
 import { elegirCampo } from '@/features/campos/campo-elegido'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
-import { haDePartidas, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
+import { unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
 import { asignarDibujo, campoDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
@@ -597,7 +597,7 @@ export default function EditorCampo({
       </div>
       <aside
         className={cn(
-          'z-[600] flex flex-col gap-4 overflow-y-auto overscroll-contain bg-superficie p-5 pb-0',
+          'z-[600] flex flex-col gap-3.5 overflow-y-auto overscroll-contain bg-superficie p-5 pb-0',
           movil ? 'relative min-h-0 flex-1' : 'absolute top-3 right-3 max-h-[calc(100%-24px)] w-[380px] rounded-[22px] shadow-[0_12px_40px_rgba(19,27,22,0.22)]',
         )}
       >
@@ -611,20 +611,27 @@ export default function EditorCampo({
         {guiado && (
           // Fijo arriba: el asistente (y su ayuda) no se van con el scroll de la tarjeta.
           <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center gap-3 bg-superficie px-5 pt-5 pb-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-gradient-to-b after:from-superficie after:to-transparent">
-            <span data-acompana="dock" aria-hidden className="size-16 shrink-0 rounded-full bg-[radial-gradient(circle,rgba(169,85,44,0.18)_0%,rgba(169,85,44,0)_68%)]" />
+            <span data-acompana="dock" aria-hidden className="h-12 w-16 shrink-0 rounded-full bg-[radial-gradient(circle,rgba(169,85,44,0.18)_0%,rgba(169,85,44,0)_68%)]" />
             <div className="flex min-w-0 flex-col">
               <span className="text-[14px] font-bold text-texto">Asistente de Troppero</span>
               <span className="text-[13.5px] text-texto-suave">Tocame si tenés una duda</span>
             </div>
           </div>
         )}
-        {puedeVolver && (
-          <button type="button" onClick={volver} className="-mb-1 inline-flex h-9 items-center gap-1.5 self-start rounded-full border-[1.5px] border-borde bg-superficie pr-4 pl-3 text-[14px] font-bold text-texto transition-colors hover:border-principal hover:text-principal">
-            <Icono nombre="Siguiente" tamano={16} className="rotate-180" />
-            Volver
-          </button>
+        {/* Volver y el paso, en una sola fila: la tarjeta entra sin scroll (Lau, 07/12). */}
+        {(puedeVolver || (etapaBorde && paso.e !== 'bienvenida' && !(paso.e === 'borde-listo' && paso.corrigiendo))) && (
+          <div className="flex items-center justify-between gap-3">
+            {puedeVolver ? (
+              <button type="button" onClick={volver} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie pr-4 pl-3 text-[14px] font-bold text-texto transition-colors hover:border-principal hover:text-principal">
+                <Icono nombre="Siguiente" tamano={16} className="rotate-180" />
+                Volver
+              </button>
+            ) : (
+              <span />
+            )}
+            {etapaBorde && paso.e !== 'bienvenida' && !(paso.e === 'borde-listo' && paso.corrigiendo) && <Progreso n={paso.e === 'encontrar' ? 1 : 2} texto={paso.e === 'encontrar' ? 'encontrar el campo' : 'el borde'} />}
+          </div>
         )}
-        {etapaBorde && paso.e !== 'bienvenida' && !(paso.e === 'borde-listo' && paso.corrigiendo) && <Progreso n={paso.e === 'encontrar' ? 1 : 2} texto={paso.e === 'encontrar' ? 'encontrar el campo' : 'el borde'} />}
 
         {paso.e === 'bienvenida' && (
           <Tarjeta titulo={`Armemos ${mapa.nombre} en el mapa`} texto="Unos 10 minutos. Si cortás, seguís donde quedaste.">
@@ -1031,7 +1038,7 @@ export default function EditorCampo({
           <Cierre campo={mapa} campos={campos} siguiente={siguienteCampo ?? null} pendiente={pendiente} ocupado={ocupado} problema={null} fallo={error} onSeguir={onSeguirCon} onAbrir={() => void abrirLaApp()} onSalir={onSalir} />
         )}
         {/* Si hay más abajo, la tarjeta se desvanece en vez de cortarse (Lau, 02/11). */}
-        <div aria-hidden className="pointer-events-none sticky bottom-0 -mx-5 -mt-4 h-8 shrink-0 bg-gradient-to-t from-superficie via-superficie/80 to-transparent" />
+        <div aria-hidden className="pointer-events-none sticky bottom-0 -mx-5 -mt-5 h-6 shrink-0 bg-gradient-to-t from-superficie via-superficie/80 to-transparent" />
       </aside>
       <Acompanante
         raiz={raiz}
@@ -1079,18 +1086,6 @@ function Tarjeta({ titulo, texto, children }: { titulo: string; texto?: string; 
       </div>
       {children}
     </>
-  )
-}
-
-/**
- * El botón principal y sus alternativas, anclados abajo de la tarjeta: con mucho contenido
- * no quedan escondidos debajo (Lau, 07/12: «queda como escondido el botón»).
- */
-function Pie({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="sticky bottom-0 z-20 -mx-5 mt-auto flex flex-col gap-3 bg-superficie px-5 pt-3 pb-5 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-gradient-to-t before:from-superficie before:to-transparent">
-      {children}
-    </div>
   )
 }
 
@@ -1404,9 +1399,7 @@ function Progreso({ n, texto }: { n: 1 | 2 | 3; texto: string }) {
           <span key={i} className={cn('h-1 w-7 rounded-full', i <= n ? 'bg-principal' : 'bg-borde')} />
         ))}
       </span>
-      <span className="text-[13px] font-semibold text-texto-suave">
-        Paso {n} de 3, {texto}
-      </span>
+      <span className="text-[13px] font-semibold text-texto-suave">Paso {n} de 3</span>
     </div>
   )
 }
@@ -1439,7 +1432,6 @@ function Parcelas({
   const partes = u?.partes ?? []
   const medido = haRedondo(hectareasDelBorde(partes))
   const una = partidas.length === 1 ? partidas[0]! : null
-  const suma = haDePartidas(partidas)
   const numero = (n: string) => n.replace('-', '\u2011')
   // El camino que las separa suma algo: se dice para que el número no sorprenda.
   const separadas = partes.length > 1
@@ -1449,20 +1441,24 @@ function Parcelas({
       titulo="¿Es tu campo?"
       texto={
         una
-          ? `Es la parcela del catastro${una.partida ? ` de la partida ${numero(una.partida)}` : ''}, de ${haTexto(una.ha || haRedondo(hectareasDe(una.anillo)))} ha. Fijate en el mapa que el borde siga tu alambrado.`
-          : `Son ${partidas.length} ${partidas.every((x) => x.partida) ? 'partidas' : 'partes'}, ${haTexto(suma || medido)} ha entre todas${conCamino ? `. El borde cruza el camino que ${separadas ? 'separa a las que están al lado' : 'las separa'}` : ''}. Fijate en el mapa que siga tu alambrado.`
+          ? `${una.partida ? `La partida ${numero(una.partida)}` : 'La parcela del catastro'}. Fijate en el mapa que el borde siga tu alambrado.`
+          : conCamino
+            ? `El borde cruza el camino que ${separadas ? 'separa a las que están al lado' : 'las separa'}.`
+            : 'Fijate en el mapa que el borde siga tu alambrado.'
       }
     >
+      {/* Chips y no filas: con tres o cuatro partidas la tarjeta tiene que entrar sin scroll (Lau, 07/12). */}
       {!una && (
-        <ul className="flex flex-col divide-y divide-borde rounded-[16px] bg-superficie-hundida" aria-label="Partidas de este campo">
+        <ul className="flex flex-wrap gap-2" aria-label="Partidas de este campo">
           {partidas.map((x, i) => (
-            <li key={`${x.partida}-${i}`} className="flex min-h-12 items-center gap-3 py-1.5 pl-4 pr-1.5">
-              <span className="min-w-0 flex-1 text-[15px] font-semibold text-texto">{x.partida ? `Partida ${numero(x.partida)}` : 'El borde que ya tenía'}</span>
-              <span className="t-cifra-chica shrink-0 text-texto-suave">{haTexto(x.ha || haRedondo(hectareasDe(x.anillo)))} ha</span>
+            <li key={`${x.partida}-${i}`} className="inline-flex h-9 items-center gap-1 rounded-full bg-superficie-hundida pr-0.5 pl-3.5">
+              <span className="t-cifra-chica font-bold text-texto" title={`${haTexto(x.ha || haRedondo(hectareasDe(x.anillo)))} ha`}>
+                {x.partida ? numero(x.partida) : 'Lo que ya tenía'}
+              </span>
               <button
                 type="button"
                 aria-label={x.partida ? `Sacar la partida ${x.partida}` : 'Sacar el borde que ya tenía'}
-                className="grid size-10 shrink-0 place-items-center rounded-full text-texto-suave hover:bg-fondo hover:text-texto"
+                className="grid size-8 place-items-center rounded-full text-texto-suave hover:bg-fondo hover:text-texto"
                 onClick={() => onSacar(i)}
               >
                 <Icono nombre="Cerrar" tamano={16} />
@@ -1473,25 +1469,23 @@ function Parcelas({
       )}
       {separadas && (
         <p className="text-[14.5px] text-texto">
-          Quedan en {partes.length} pedazos separados{u!.lejos.length ? ` (a ${metrosTexto(Math.min(...u!.lejos))} o más)` : ''}. Es el mismo campo igual: los potreros los dibujás en cualquiera.
+          Quedan en {partes.length} pedazos separados{u!.lejos.length ? ` (a ${metrosTexto(Math.min(...u!.lejos))} o más)` : ''}: es el mismo campo igual.
         </p>
       )}
-      {partes.length > 0 && <Comparacion medido={medido} alta={alta} comp={compararBorde(medido, alta)} />}
-      <Pie>
-        <BotonPrincipal icono="Siguiente" data-acompana="es-este" disabled={partes.length === 0} onClick={() => partes.length && onEs(partes)}>
+      {partes.length > 0 && <Comparacion compacta medido={medido} alta={alta} comp={compararBorde(medido, alta)} />}
+      <BotonPrincipal icono="Siguiente" data-acompana="es-este" disabled={partes.length === 0} onClick={() => partes.length && onEs(partes)}>
           {una ? 'Sí, es mi campo' : 'Sí, es mi campo entero'}
         </BotonPrincipal>
         <div className="flex flex-wrap gap-2">
           <BotonChico type="button" icono="Agregar" data-acompana="sumar-partida" onClick={onSumar}>
-            {origen === 'tocar' ? 'Tiene otra parcela' : 'Tiene otra partida'}
+            {origen === 'tocar' ? 'Sumar parcela' : 'Sumar partida'}
           </BotonChico>
           {una && (
             <BotonChico type="button" icono="Reintentar" data-acompana="no-es" onClick={onNoEs}>
-              {origen === 'tocar' ? 'No, toco otra' : 'No, reviso el número'}
+              {origen === 'tocar' ? 'No es, toco otra' : 'Revisar el número'}
             </BotonChico>
           )}
         </div>
-      </Pie>
     </Tarjeta>
   )
 }
@@ -1552,7 +1546,6 @@ function BordeListo({
         </p>
       )}
       {problema}
-      <Pie>
       {ajustando && !corrigiendo ? (
         <BotonPrincipal icono="Siguiente" onClick={() => onAjustar(false)}>
           Así queda
@@ -1597,7 +1590,6 @@ function BordeListo({
           </BotonChico>
         )}
       </div>
-      </Pie>
     </Tarjeta>
   )
 }
