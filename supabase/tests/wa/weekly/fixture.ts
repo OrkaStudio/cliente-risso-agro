@@ -10,6 +10,7 @@ export const demo: SemanaCampo = {
     {fecha:'2026-10-16',campo:'La Porteña',potrero:'7B',agua:null,pasto:null,electrico:'cortado',conteo:null,novedad:'alambrado para reparar'},
   ],
   gastos:[{campo:'Don Gilberto',categoria:'Combustible',cantidad:1,total:45000},{campo:'La Porteña',categoria:'Veterinaria',cantidad:1,total:35000}],
+  ingresos:[{campo:'La Porteña',categoria:'Venta de hacienda',cantidad:1,total:1800000}],
   hacienda:[{campo:'Don Gilberto',categoria:'vacas',cabezas:80},{campo:'La Porteña',categoria:'terneros',cabezas:42}],
   vencimientos:[{fecha:'2026-10-20',tipo:'gasto',monto:35000,descripcion:'Veterinario',contraparte:null,categoria:'Veterinaria'}],
 }

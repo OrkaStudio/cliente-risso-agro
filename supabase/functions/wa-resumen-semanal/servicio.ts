@@ -2,7 +2,7 @@ import * as db from '../wa-webhook/db.ts'
 import * as meta from '../wa-webhook/meta.ts'
 import * as store from './store.ts'
 import { pdfSemana } from './pdf.ts'
-import { ejecutarEnvioSemana, type PeriodoSemana } from '../_shared/wa/semanal.ts'
+import { ejecutarEnvioSemana, variablesSemana, type PeriodoSemana } from '../_shared/wa/semanal.ts'
 import { norm } from '../_shared/wa/texto.ts'
 
 // Con el nombre de la cuenta: quien atiende varios campos recibe uno de cada uno (varias cuentas, 14/11).
@@ -19,6 +19,7 @@ export async function enviarSolicitado(v: db.Vinculo, p: PeriodoSemana) {
 }
 
 export async function enviarProgramado(v: db.Vinculo, p: PeriodoSemana, template: string) {
+  let empresa = ''
   let filename = ''
   let mediaId = ''
   let lease = ''
@@ -26,6 +27,7 @@ export async function enviarProgramado(v: db.Vinculo, p: PeriodoSemana, template
     reclamar: async () => { lease = await store.reclamar(v,p) ?? ''; return Boolean(lease) },
     preparar: async () => {
       const datos = await db.datosSemana(v,p)
+      empresa = datos.empresa
       filename = archivo(datos.empresa,p)
       const bytes = await pdfSemana(datos)
       mediaId = await meta.subirDocumento(bytes,filename)
@@ -33,7 +35,7 @@ export async function enviarProgramado(v: db.Vinculo, p: PeriodoSemana, template
     listoParaEnviar: () => store.sigueActivo(v,p,lease),
     marcarEnviando: () => store.marcarEnviando(v,p,lease),
     enviar: async () => {
-      const result = await meta.enviarDocumento(v.telefono,mediaId,filename,'',template)
+      const result = await meta.enviarDocumento(v.telefono,mediaId,filename,'',template,variablesSemana(empresa,p))
       await store.estado(v,p,lease,'enviado',result.wamid)
       // Un fallo técnico al registrar el mensaje no cambia el envío a reintentable.
       await db.guardarSaliente({ ...result, telefono:v.telefono,vinculo:v }).catch(() => console.error('semanal: registro técnico pendiente'))

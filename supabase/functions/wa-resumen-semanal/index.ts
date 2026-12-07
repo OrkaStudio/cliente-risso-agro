@@ -13,7 +13,7 @@ Deno.serve(async req => {
   if(Deno.env.get('WA_WEEKLY_ENABLED')!=='true') return Response.json({status:'desactivado'})
   const now=new Date()
   if(!horarioSemanal(now)) return Response.json({status:'fuera_de_horario',timezone:'America/Argentina/Buenos_Aires'})
-  const template=Deno.env.get('WA_WEEKLY_TEMPLATE_NAME') || 'tropero_resumen_semanal'
+  const template=Deno.env.get('WA_WEEKLY_TEMPLATE_NAME') || 'util_resumen_semanal_v1'
   try {
     if(!await meta.plantillaSemanalAprobada(template)) return Response.json({status:'requiere_plantilla_aprobada'},{status:503})
     const periodo=periodoSemana(now),recipients=await store.destinatarios(periodo)

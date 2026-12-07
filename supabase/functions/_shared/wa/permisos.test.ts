@@ -57,11 +57,12 @@ describe('comandos del piloto', () => {
 describe('el resumen semanal muestra sólo lo que ve quien lo recibe', () => {
   it('sin la plata no hay gastos ni vencimientos en el resumen', async () => {
     const { lineasSemana } = await import('./semanal')
-    const base = { empresa: 'X', periodo: { desde: '2026-11-07', hasta: '2026-11-13', corte: '2026-11-14', vencimientosHasta: '2026-11-21' }, lluvia: [], recorridas: [], observaciones: [], gastos: [], hacienda: [], vencimientos: [] }
+    const base = { empresa: 'X', periodo: { desde: '2026-11-07', hasta: '2026-11-13', corte: '2026-11-14', vencimientosHasta: '2026-11-21' }, lluvia: [], recorridas: [], observaciones: [], gastos: [], ingresos: [], hacienda: [], vencimientos: [] }
     const textos = (ve?: { campos: boolean; hacienda: boolean; plata: boolean }) => lineasSemana({ ...base, ve } as never).map((l) => l.texto).join('\n')
     expect(textos()).toContain('Gastos por devengo')
     const sinPlata = textos({ campos: true, hacienda: true, plata: false })
     expect(sinPlata).not.toContain('Gastos')
+    expect(sinPlata).not.toContain('Ingresos')
     expect(sinPlata).not.toContain('vencimientos')
     expect(sinPlata).toContain('Lluvia medida')
   })

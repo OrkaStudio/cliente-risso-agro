@@ -98,6 +98,7 @@ await test('gastos por devengo excluyen ingreso/anulado/otros períodos y conser
   for(const [n,type,state,date,amount] of [[1,'gasto','liquidado','2026-10-12',1200.5],[2,'gasto','anulado','2026-10-12',999],[3,'ingreso','liquidado','2026-10-12',999],[4,'gasto','liquidado','2026-10-17',999]] as const)
     await sql`insert into movimiento_financiero(id,empresa_id,campo_id,categoria_id,tipo,monto,fecha_devengo,estado)values(${id('c3',n)},${E},${C},${CAT},${type},${amount},${date},${state})`
   equal((await db.datosSemana(v,period)).gastos,[{campo:'Don Gilberto',categoria:'Combustible',cantidad:1,total:1200.5}]);equal((await db.datosSemana(vx,period)).gastos,[])
+  equal((await db.datosSemana(v,period)).ingresos,[{campo:'Don Gilberto',categoria:'Combustible',cantidad:1,total:999}]);equal((await db.datosSemana(vx,period)).ingresos,[])
 })
 await test('hacienda incluye animales sin potrero y excluye bajas/empresa ajena',async()=>{
   await sql`insert into animal(id,empresa_id,potrero_id,categoria,estado) values(${id('d3',1)},${E},${P},'vaca','activo'),(${id('d3',2)},${E},null,'vaca','activo'),(${id('d3',3)},${E},${P},'vaca','muerto'),(${id('d3',4)},${X},${PX},'ternero','activo')`

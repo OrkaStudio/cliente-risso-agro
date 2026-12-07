@@ -437,6 +437,11 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana): Promise<S
       left join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
       where m.empresa_id=${v.empresa_id} and m.tipo='gasto' and m.estado<>'anulado'
       and m.fecha_devengo between ${periodo.desde} and ${periodo.hasta} group by c.nombre,cat.nombre order by c.nombre,cat.nombre`
+    const ingresos = await tx<SemanaCampo['ingresos']>`select coalesce(c.nombre,'Sin campo') as campo,coalesce(cat.nombre,'Sin categoría') as categoria,
+      count(*)::int as cantidad,sum(m.monto)::float8 as total from movimiento_financiero m
+      left join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
+      where m.empresa_id=${v.empresa_id} and m.tipo='ingreso' and m.estado<>'anulado'
+      and m.fecha_devengo between ${periodo.desde} and ${periodo.hasta} group by c.nombre,cat.nombre order by c.nombre,cat.nombre`
     const hacienda = await tx<SemanaCampo['hacienda']>`select coalesce(c.nombre,'Sin potrero asignado') as campo,a.categoria::text,count(*)::int as cabezas
       from animal a left join potrero p on p.id=a.potrero_id left join campo c on c.id=p.campo_id
       where a.empresa_id=${v.empresa_id} and a.estado='activo' group by c.nombre,a.categoria order by c.nombre,a.categoria`
@@ -447,7 +452,7 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana): Promise<S
     const [m] = await tx<{ rol: string; niveles: Niveles }[]>`select m.rol, to_jsonb(m)->'niveles' as niveles from miembro_empresa m where user_id=${v.user_id} and empresa_id=${v.empresa_id}`
     const niveles: Niveles = m ? nivelesDe(m) : {}
     const ve = { campos: veSeccion(niveles, 'campos'), hacienda: veSeccion(niveles, 'hacienda'), plata: veSeccion(niveles, 'plata') }
-    return { empresa: empresa.nombre, periodo, lluvia, recorridas, observaciones, gastos, hacienda, vencimientos, ve }
+    return { empresa: empresa.nombre, periodo, lluvia, recorridas, observaciones, gastos, ingresos, hacienda, vencimientos, ve }
   }) as SemanaCampo
 }
 
