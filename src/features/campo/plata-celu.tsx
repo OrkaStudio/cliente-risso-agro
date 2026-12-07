@@ -16,6 +16,8 @@ import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { PlataPage } from './plata-page'
 import { BAJADA, MONTO, TARJETA } from './sistema'
+import { DeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
+import { origenes, type Origen } from '@/features/analitica/tropero/origen'
 import { Encabezado, Portada } from './sistema-ui'
 
 /**
@@ -75,6 +77,12 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const [elegido, setElegido] = useState<Periodo | null>(null)
   const [vista, setVista] = useState<'campo' | 'actividad'>('campo')
   const [abierto, setAbierto] = useState<string | null>(null)
+  // Plata transparente (TASK-080): el número tocado y, debajo, sus movimientos.
+  // Lo tocado vale para el campo, el período y la vista en que se tocó: si cambian, se cierra.
+  const [tocado, setTocado] = useState<{ o: Origen; ctx: string } | null>(null)
+  const setOrigen = (o: null) => setTocado(o)
+  const tocar = (o: Origen) => setTocado((x) => (x?.o.clave === o.clave && x.ctx === ctx ? null : { o, ctx }))
+  const debajo = (pred: (clave: string) => boolean) => (origen && pred(origen.clave) ? origen : null)
   const hoy = hoyLocal()
   const manual = manualQ.data
   const canuelas = canuelasQ.data
@@ -105,6 +113,8 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
     campos: porCampo(doce, 'caja').map((c) => ({ campoId: c.campoId, nombre: c.nombre, resultado: c.resultado, gastos: c.gastos, ingresos: c.ingresos, hectareas: hectareas.get(c.campoId) ?? null })),
     periodo,
   })
+  const ctx = `${campoId}|${periodo.desde}|${periodo.hasta}|${vista}`
+  const origen = tocado?.ctx === ctx ? tocado.o : null
   const entra = (i: number) => (reducir ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, delay: i * 0.05, ease: CURVA } })
 
   const cargando = movs.isLoading || pend.isLoading || dolar.isLoading || campos.isLoading || manualQ.isLoading || canuelasQ.isLoading
@@ -114,6 +124,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const verbo = periodo.enCurso ? (ganando ? 'Van ganando' : 'Van perdiendo') : ganando ? 'Ganaron' : 'Perdieron'
 
   return (
+    <>
     <div className="flex flex-col gap-8 px-4 pt-[calc(var(--enc,0px)+12px)] pb-[calc(var(--barra,0px)+24px)]">
 
       {/* 1. ¿Cómo vengo? */}
@@ -139,18 +150,20 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
               {/* De dónde sale: lo que entró contra lo que salió, en barras. */}
               <div className="flex flex-col gap-2">
                 {[
-                  { texto: 'Entró', valor: anio.entro, clase: 'bg-plata-entra', tono: 'text-estado-bien-texto' },
-                  { texto: 'Salió', valor: anio.salio, clase: 'bg-plata-sale', tono: 'text-estado-problema-texto' },
+                  { texto: 'Entró', valor: anio.entro, clase: 'bg-plata-entra', tono: 'text-estado-bien-texto', o: origenes.entro(doce) },
+                  { texto: 'Salió', valor: anio.salio, clase: 'bg-plata-sale', tono: 'text-estado-problema-texto', o: origenes.salio(doce) },
                 ].map((b) => (
-                  <div key={b.texto} className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3">
+                  <button type="button" onClick={() => tocar(b.o)} key={b.texto} className={cn('grid grid-cols-[48px_minmax(0,1fr)_auto_12px] items-center gap-3 rounded-[10px] py-1 text-left', origen?.clave === b.o.clave && 'bg-superficie-hundida')}>
                     <span className={BAJADA}>{b.texto}</span>
                     <span className="h-2.5 overflow-hidden rounded-full bg-superficie-hundida">
                       <span className={cn('block h-full rounded-full', b.clase)} style={{ width: `${Math.max(b.valor > 0 ? 3 : 0, (b.valor / Math.max(anio.entro, anio.salio, 1)) * 100)}%` }} />
                     </span>
                     <span className={cn(MONTO, b.tono)}>{pesos(b.valor)}</span>
-                  </div>
+                    <span aria-hidden className="text-[15px] text-texto-suave">›</span>
+                  </button>
                 ))}
               </div>
+              <DeDondeSale origen={debajo((c) => c === 'entro' || c === 'salio')} onCerrar={() => setOrigen(null)} max={5} />
               {comparacion && (
                 <span className={cn('self-start rounded-full px-2.5 py-1 text-[13px] font-bold', comparacion.sube ? 'bg-estado-bien-suave text-estado-bien-texto' : 'bg-estado-problema-suave text-estado-problema-texto')}>
                   {comparacion.sube ? '▲' : '▼'} {comparacion.texto.replace(', en dólares', '')} {contraDe(periodo)}
@@ -211,7 +224,8 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
           {/* 5. Mes a mes. */}
           <motion.section {...entra(4)} aria-labelledby="plata-meses" className={cn(TARJETA, 'p-4')}>
             <Encabezado id="plata-meses" titulo="Mes a mes" bajada="Lo que quedó cada mes y lo anotado para los que vienen" />
-            <MesesChico meses={meses} />
+            <MesesChico meses={meses} onTocar={(ym) => tocar(origenes.mes(delCampo, ym))} marcado={origen?.clave.startsWith('mes:') ? origen.clave.slice(4) : null} />
+            <DeDondeSale origen={debajo((c) => c.startsWith('mes:'))} onCerrar={() => setOrigen(null)} max={5} />
             <Hechos meses={meses} />
           </motion.section>
 
@@ -224,6 +238,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
               <ul className="mt-3 flex flex-col gap-3">
                 {gastos.map((g) => (
                   <li key={g.nombre}>
+                    <button type="button" onClick={() => tocar(origenes.categoria(doce, g.nombre))} className="block w-full text-left">
                     <p className="flex items-baseline justify-between gap-3 text-[15px] font-semibold text-texto">
                       <span className="min-w-0">{g.nombre}</span>
                       <span className={MONTO}>
@@ -233,6 +248,8 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                     <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-superficie-hundida">
                       <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
                     </span>
+                    </button>
+                    <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} max={5} />
                   </li>
                 ))}
               </ul>
@@ -253,8 +270,11 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
               <p className={cn(BAJADA, 'mt-3')}>Con lo que entra y sale de cada {vista === 'campo' ? 'campo' : 'actividad'}, acá ves cuál deja plata.</p>
             ) : (
               <ul className="mt-3 divide-y divide-borde">
-                {rinde.map((r) => (
-                  <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+                {rinde.map((r) => {
+                  const o = vista === 'campo' ? origenes.campo(doce, r.key, r.nombre) : origenes.actividad(doce, r.key, r.nombre)
+                  return (
+                  <li key={r.key} className="py-3 first:pt-0 last:pb-0">
+                  <button type="button" onClick={() => tocar(o)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-left">
                     <span className="min-w-0">
                       <span className="block truncate text-[15px] font-semibold text-texto">{r.nombre}</span>
                       <span className={BAJADA}>
@@ -266,8 +286,11 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                       <span aria-hidden className="absolute inset-y-[-4px] left-1/2 w-px bg-texto/30" />
                       <span aria-hidden className={cn('absolute inset-y-0 rounded-[4px]', r.resultado >= 0 ? 'left-1/2 bg-plata-entra' : 'right-1/2 bg-plata-sale')} style={{ width: `${Math.max(1, (Math.abs(r.resultado) / maxRinde) * 50)}%` }} />
                     </span>
+                  </button>
+                  <DeDondeSale origen={debajo((c) => c === o.clave)} onCerrar={() => setOrigen(null)} max={5} />
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             )}
           </motion.section>
@@ -307,6 +330,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
 
       {/* Lugar para que el asistente no tape lo último. */}
     </div>
+    </>
   )
 }
 
@@ -347,7 +371,7 @@ function FilaAviso({ aviso, abierto, onTocar }: { aviso: Aviso; abierto: boolean
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
 /** El mes a mes de la compu, entero en el ancho del celular: barras a favor arriba, en contra abajo; lo anotado, rayado. */
-function MesesChico({ meses }: { meses: Mes[] }) {
+function MesesChico({ meses, onTocar, marcado = null }: { meses: Mes[]; onTocar?: (ym: string) => void; marcado?: string | null }) {
   const W = 311
   const H = 150
   const cero = 78
@@ -374,7 +398,9 @@ function MesesChico({ meses }: { meses: Mes[] }) {
         const color = v >= 0 ? 'var(--plata-entra)' : 'var(--plata-sale)'
         const nm = MES_CORTO[Number(m.mes.slice(5, 7)) - 1]
         return (
-          <g key={m.mes}>
+          <g key={m.mes} onClick={() => !m.futuro && onTocar?.(m.mes)} className={m.futuro ? undefined : 'cursor-pointer'}>
+            {marcado === m.mes && <rect x={i * paso} y={0} width={paso} height={H - 12} rx="5" fill="var(--superficie-hundida)" />}
+            <rect x={i * paso} y={0} width={paso} height={H} fill="transparent" />
             <title>{`${nm} ${m.mes.slice(0, 4)}: ${m.futuro ? 'queda' : 'quedó'} ${conSigno(v)}`}</title>
             {h > 0 && <rect x={x} y={v >= 0 ? cero - h : cero} width={ancho} height={h} rx="3" fill={m.futuro ? `url(#raya-${v >= 0 ? 'bien' : 'mal'})` : color} stroke={m.futuro ? color : 'none'} />}
             {(i % 2 === 0 || i === primeroFuturo) && (

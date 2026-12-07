@@ -20,6 +20,8 @@ import { ElegirPeriodo } from './elegir-periodo'
 import { avisosParaMejorar, campanas as porCampana, comparacionCorta, contraDe, delPeriodo, gastosUsdPorCategoria, mesAMes, mesMasApretado, periodos, proximos, rangoDePeriodo, resumenPeriodo, type Aviso, type Periodo } from './plata'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNuevosPlata } from '@/features/analitica/hooks'
+import { DeDondeSale } from './de-donde-sale'
+import { origenes, TOCABLE, type Origen } from './origen'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
 
@@ -49,6 +51,12 @@ export function PlataPage() {
   const reducir = useReducedMotion()
   const navigate = useNavigate()
   const [vista, setVista] = useState<'actividad' | 'campo'>('campo')
+  // Plata transparente (TASK-080): el número tocado y, debajo, sus movimientos.
+  // Lo tocado vale para el campo, el período y la vista en que se tocó: si cambian, se cierra.
+  const [tocado, setTocado] = useState<{ o: Origen; ctx: string } | null>(null)
+  const setOrigen = (o: null) => setTocado(o)
+  const tocar = (o: Origen) => setTocado((x) => (x?.o.clave === o.clave && x.ctx === ctx ? null : { o, ctx }))
+  const debajo = (pred: (clave: string) => boolean) => (origen && pred(origen.clave) ? origen : null)
   // El período elegido: uno de los tres de siempre o las fechas del calendario (Lau, 24/11).
   const [elegido, setElegido] = useState<Periodo | null>(null)
   const hoy = hoyLocal()
@@ -85,6 +93,8 @@ export function PlataPage() {
     campos: porCampo(doce, 'caja').map((c) => ({ campoId: c.campoId, nombre: c.nombre, resultado: c.resultado, gastos: c.gastos, ingresos: c.ingresos, hectareas: hectareas.get(c.campoId) ?? null })),
     periodo,
   })
+  const ctx = `${campoId}|${periodo.desde}|${periodo.hasta}|${vista}`
+  const origen = tocado?.ctx === ctx ? tocado.o : null
   const entra = (i: number) => (reducir ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, delay: i * 0.06, ease: CURVA } })
 
   // Todo junto o nada (Lau, 07/11): si se muestra antes de tener el dólar, lo anotado y el gordo,
@@ -142,16 +152,16 @@ export function PlataPage() {
             <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2">
               <div>
                 <p className="text-[14.5px] font-semibold text-texto-suave">{verbo}</p>
-                <p className={cn('t-numero-hero', ganando ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{pesos(Math.abs(anio.resultado))}</p>
+                <button type="button" onClick={() => tocar(origenes.resultado(doce))} className={cn('t-numero-hero block', TOCABLE, ganando ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{pesos(Math.abs(anio.resultado))}</button>
               </div>
               <div className="flex flex-col gap-1.5 pb-1">
                 <p className="flex items-center gap-3 text-[14.5px] whitespace-nowrap text-texto-suave">
                   <span>
-                    Entró <b className="t-cifra text-estado-bien-texto">{pesos(anio.entro)}</b>
+                    Entró <button type="button" onClick={() => tocar(origenes.entro(doce))} className={cn('t-cifra font-bold text-estado-bien-texto', TOCABLE)}>{pesos(anio.entro)}</button>
                   </span>
                   <span aria-hidden>·</span>
                   <span>
-                    Salió <b className="t-cifra text-estado-problema-texto">{pesos(anio.salio)}</b>
+                    Salió <button type="button" onClick={() => tocar(origenes.salio(doce))} className={cn('t-cifra font-bold text-estado-problema-texto', TOCABLE)}>{pesos(anio.salio)}</button>
                   </span>
                 </p>
                 <p className="h-[24px]">
@@ -169,6 +179,10 @@ export function PlataPage() {
             {empresaId && <span data-guia="analitica-cargar" className="contents"><AnotarPlata empresaId={empresaId} campoInicial={campoId ?? undefined} renderTrigger={(abrir) => anotar(() => abrir(), 'Anotar un movimiento')} /></span>}
           </div>
         </Cabecera>
+        {/* Angosta: a lo ancho de la página, el monto queda lejos de lo que es. */}
+        <div className="max-w-[760px]">
+          <DeDondeSale origen={debajo((c) => c === 'entro' || c === 'salio' || c === 'resultado')} onCerrar={() => setOrigen(null)} />
+        </div>
       </motion.div>
 
       {/* Lo que cargaron otros y todavía no se miró (permisos, entrega 4). */}
@@ -211,7 +225,8 @@ export function PlataPage() {
               <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-[3px] bg-[repeating-linear-gradient(45deg,var(--texto-suave)_0_2px,transparent_2px_4px)]" />Anotado</span>
             </p>
           </div>
-          <MesAMes meses={meses} apretado={apretado} />
+          <MesAMes meses={meses} apretado={apretado} marcado={origen?.clave.startsWith('mes:') ? origen.clave.slice(4) : null} onTocar={(ym) => tocar(origenes.mes(delCampo, ym))} />
+          <DeDondeSale origen={debajo((c) => c.startsWith('mes:'))} onCerrar={() => setOrigen(null)} />
         </motion.section>
       )}
 
@@ -250,7 +265,8 @@ export function PlataPage() {
             <ul className="flex flex-col gap-3.5 pt-2">
               {gastos.map((g) => (
                 <li key={g.nombre}>
-                  <p className="flex items-baseline justify-between gap-3 text-[14.5px] font-semibold text-texto">
+                  <button type="button" onClick={() => tocar(origenes.categoria(doce, g.nombre))} className="block w-full text-left">
+                  <p className={cn('flex items-baseline justify-between gap-3 text-[14.5px] font-semibold hover:text-principal', origen?.clave === `cat:${g.nombre}` ? 'text-principal' : 'text-texto')}>
                     <span className="truncate">{g.nombre}</span>
                     <span className="shrink-0">
                       <span className="cifra font-bold">{pesos(g.monto)}</span>
@@ -260,6 +276,8 @@ export function PlataPage() {
                   <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-superficie-hundida">
                     <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
                   </span>
+                  </button>
+                  <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} />
                 </li>
               ))}
             </ul>
@@ -285,8 +303,10 @@ export function PlataPage() {
           <ul>
             {rinde.map((r) => {
               const ancho = (Math.abs(r.resultado) / maxRinde) * 50
+              const o = vista === 'campo' ? origenes.campo(doce, r.key, r.nombre) : origenes.actividad(doce, r.key, r.nombre)
               return (
-                <li key={r.key} className="grid grid-cols-[minmax(0,220px)_minmax(0,1fr)_110px] items-center gap-5 border-b border-borde/70 py-3.5 last:border-b-0">
+                <li key={r.key} className="border-b border-borde/70 last:border-b-0">
+                <button type="button" onClick={() => tocar(o)} className={cn('grid w-full grid-cols-[minmax(0,220px)_minmax(0,1fr)_110px] items-center gap-5 py-3.5 text-left hover:bg-superficie-hundida/50', origen?.clave === o.clave && 'bg-superficie-hundida/60')}>
                   <div className="min-w-0">
                     <p className="truncate text-[15.5px] font-bold text-texto">{r.nombre}</p>
                     <p className="truncate text-[13.5px] text-texto-suave">Entró {pesos(r.ingresos)}; salió {pesos(r.gastos)}</p>
@@ -300,6 +320,8 @@ export function PlataPage() {
                     />
                   </div>
                   <span className={cn('t-cifra text-right font-bold', r.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(r.resultado)}</span>
+                </button>
+                <DeDondeSale origen={debajo((c) => c === o.clave)} onCerrar={() => setOrigen(null)} />
                 </li>
               )
             })}
