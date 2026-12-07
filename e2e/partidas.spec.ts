@@ -1,0 +1,100 @@
+import { test, expect, type Page } from '@playwright/test'
+import { entrar, sesionDePrueba } from './helpers'
+import { borrarCampo } from './mapa-e2e'
+
+// Un campo con varias partidas (Grancar, 07/12). Contra Supabase local y el
+// catastro real de ARBA (Las Flores, partido 058): las partidas 000449 y 006580
+// tienen un camino de 15 m en el medio; la 005326 queda a 26 m de la 006580 y a
+// 165 m de la 000449.
+
+const SUPABASE_LOCAL = 'http://127.0.0.1:54321'
+const CLAVE = 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH'
+const EMPRESA = 'e2e00000-0000-4000-8000-0000000000e1'
+
+const creados: string[] = []
+test.afterEach(() => {
+  for (const n of creados.splice(0)) borrarCampo(n)
+})
+
+const captura = (page: Page, nombre: string) => process.env.CAPTURAS && page.screenshot({ path: `${process.env.CAPTURAS}/${nombre}.png` })
+
+async function campoSinBorde(hectareas: number) {
+  const token = (await sesionDePrueba()).access_token as string
+  const nombre = `E2E Partidas ${Date.now()}`
+  creados.push(nombre)
+  const r = await fetch(`${SUPABASE_LOCAL}/rest/v1/campo`, {
+    method: 'POST',
+    headers: { apikey: CLAVE, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ empresa_id: EMPRESA, nombre, tipo: 'propio', provincia: 'Buenos Aires', localidad: 'Las Flores', lat: -36.055, lon: -59.097, hectareas }),
+  })
+  if (!r.ok) throw new Error(await r.text())
+  const [campo] = (await r.json()) as { id: string }[]
+  return campo!.id
+}
+
+async function traer(page: Page, partida: string) {
+  await page.getByLabel('Partido').fill('058')
+  await page.getByLabel('Partida', { exact: true }).fill(partida)
+  await page.getByRole('button', { name: 'Traer mi campo' }).click()
+  await expect(page.getByRole('heading', { name: '¿Es tu campo?' })).toBeVisible({ timeout: 20_000 })
+}
+
+async function abrir(page: Page, campoId: string) {
+  await entrar(page)
+  if (process.env.MOVIL) await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/campos?campo=${campoId}`)
+  await page.getByRole('dialog', { name: '¿En qué te ayudo?' }).waitFor({ timeout: 5000 }).then(() => page.keyboard.press('Escape')).catch(() => {})
+  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: /Sí, la tengo/ }).click()
+}
+
+test('varias partidas con un camino en el medio: un solo campo', async ({ page }) => {
+  const campoId = await campoSinBorde(32)
+  await abrir(page, campoId)
+  await traer(page, '000449')
+  await captura(page, '1-una-partida')
+
+  await page.getByRole('button', { name: 'Tiene otra partida' }).click()
+  await expect(page.getByRole('heading', { name: 'La otra partida' })).toBeVisible()
+  await traer(page, '006580')
+  const lista = page.getByRole('list', { name: 'Partidas de este campo' })
+  await expect(lista.getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByText(/Son 2 partidas, .* El borde cruza el camino que las separa/)).toBeVisible()
+  await page.waitForTimeout(800)
+  await captura(page, '2-dos-partidas')
+
+  // La misma partida otra vez no se suma.
+  await page.getByRole('button', { name: 'Tiene otra partida' }).click()
+  await page.getByLabel('Partido').fill('058')
+  await page.getByLabel('Partida', { exact: true }).fill('006580')
+  await page.getByRole('button', { name: 'Traer mi campo' }).click()
+  await expect(page.getByText('La partida 058-006580 ya está sumada')).toBeVisible({ timeout: 20_000 })
+
+  // La tercera, a un camino de la segunda.
+  await traer(page, '005326')
+  await expect(lista.getByRole('listitem')).toHaveCount(3)
+  await page.waitForTimeout(800)
+  await captura(page, '3-tres-partidas')
+
+  // Sacar una recalcula.
+  await page.getByRole('button', { name: 'Sacar la partida 058-005326' }).click()
+  await expect(lista.getByRole('listitem')).toHaveCount(2)
+
+  await page.getByRole('button', { name: 'Sí, es mi campo entero' }).click()
+  await expect(page.getByRole('heading', { name: /mide unas \d+ ha/ })).toBeVisible()
+  await captura(page, '4-borde-listo')
+})
+
+test('una partida lejos de las otras: se avisa y se saca', async ({ page }) => {
+  const campoId = await campoSinBorde(18)
+  await abrir(page, campoId)
+  await traer(page, '000449')
+  await page.getByRole('button', { name: 'Tiene otra partida' }).click()
+  await traer(page, '005326')
+  await expect(page.getByText(/La partida 058.005326 queda a 1\d0 m de las otras/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sí, es mi campo entero' })).toBeDisabled()
+  await page.waitForTimeout(800)
+  await captura(page, '5-lejos')
+  await page.getByRole('button', { name: /^Sacar la 058/ }).click()
+  await expect(page.getByRole('button', { name: 'Sí, es mi campo' })).toBeEnabled()
+})

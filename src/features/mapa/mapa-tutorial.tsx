@@ -70,6 +70,8 @@ export const MapaTutorial = forwardRef<
     onToque?: (lat: number, lng: number) => void
     /** Una parcela propuesta (catastro), en trigo, esperando confirmación. */
     candidato?: LatLng[] | null
+    /** Las partidas que forman el candidato, con su línea fina (varias partidas, 07/12). */
+    partes?: LatLng[][] | null
     guia?: Guia | null
     /** Modo «ajustar»: el dibujo que se corrige (sin esto, el borde del campo). */
     editable?: LatLng[] | null
@@ -106,6 +108,7 @@ export const MapaTutorial = forwardRef<
     onAjuste,
     onToque,
     candidato,
+    partes,
     guia,
     editable,
     ocultos,
@@ -286,6 +289,9 @@ export const MapaTutorial = forwardRef<
     if (candidato) {
       L.polygon(candidato, { color: TRIGO, weight: 4, dashArray: '10 8', fillColor: TRIGO, fillOpacity: 0.28, interactive: false }).addTo(g)
     }
+    for (const parte of partes ?? []) {
+      L.polygon(parte, { color: TRIGO, weight: 1.5, opacity: 0.9, fill: !candidato, fillColor: TRIGO, fillOpacity: 0.2, interactive: false }).addTo(g)
+    }
     if (guia?.en) {
       L.marker(guia.en, {
         icon: L.divIcon({ className: 'tropero-guia-ancla', html: htmlGuia(guia), iconSize: [0, 0] }),
@@ -312,7 +318,7 @@ export const MapaTutorial = forwardRef<
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
     }
-  }, [contorno, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, guia, editable, ocultos, piezas, elegido])
+  }, [contorno, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
 
   // El modo: dibujar el borde o un potrero, o ajustar el borde arrastrando puntos.
   useEffect(() => {
