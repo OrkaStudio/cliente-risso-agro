@@ -22,7 +22,18 @@ export type Partida = { partida: string; ha: number; anillo: LatLng[] }
  * las que quedan separadas (`otras_partes`). `lejos`: a cuántos metros queda cada
  * otra parte de la principal, para decirlo.
  */
-export type Partes = { partes: LatLng[][]; lejos: number[] }
+export type Partes = {
+  partes: LatLng[][]
+  lejos: number[]
+  /** Las que quedan a más de LEJISIMOS de la parte principal: casi seguro un número mal escrito u otro campo. */
+  lejanas: { partida: string; metros: number }[]
+}
+
+/**
+ * Más lejos que esto no es un pedazo del mismo campo: es un número mal escrito (otro partido)
+ * u otro establecimiento (Lau, 07/12: una partida de otro partido a 279 km).
+ */
+export const LEJISIMOS = 10_000
 
 type XY = [number, number]
 
@@ -135,7 +146,7 @@ function anilloTurf(r: XY[], de: (p: XY) => LatLng): number[][] {
 export function unirPartidas(partidas: Partida[]): Partes | null {
   const validas = partidas.filter((p) => p.anillo.length >= 3)
   if (validas.length === 0) return null
-  if (validas.length === 1) return { partes: [validas[0]!.anillo], lejos: [] }
+  if (validas.length === 1) return { partes: [validas[0]!.anillo], lejos: [], lejanas: [] }
 
   const { a, de } = plano(validas[0]!.anillo[0]![0])
   const rs = validas.map((p) => p.anillo.map(a))
@@ -188,6 +199,10 @@ export function unirPartidas(partidas: Partida[]): Partes | null {
   return {
     partes: todas.map((x) => x.r),
     lejos: todas.slice(1).map((x) => Math.round(separacion(principal, x.r.map(a)))),
+    lejanas: validas.flatMap((p, i) => {
+      const metros = separacion(principal, rs[i]!)
+      return metros > LEJISIMOS ? [{ partida: p.partida, metros: Math.round(metros) }] : []
+    }),
   }
 }
 

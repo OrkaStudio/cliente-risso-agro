@@ -17,17 +17,18 @@ const SECCION: Record<string, string> = {
 export const seccionBloqueada = (ruta: string) => SECCION[ruta.split('/')[1] ?? ''] ?? 'Esa sección'
 
 /**
- * El dueño todavía no terminó de ubicar sus campos en el mapa: algún campo sin
- * borde o con un potrero sin dibujar (adentro). Se mira cada vez, no una marca
- * que se pone una sola vez (Lau, 30/10): sumar un campo vuelve a trabar hasta
- * dibujarlo. Mientras cargan los campos, no se sabe: `cargando`.
+ * El dueño todavía no terminó ningún campo en el mapa (borde y potreros dibujados
+ * adentro). Con uno terminado alcanza (Lau, 07/12: «si hay campos que ya están
+ * dibujados no debería bloquearse toda la app»): los que faltan quedan «Falta el
+ * mapa» y se terminan cuando quiera. Se mira cada vez. Mientras cargan los
+ * campos, no se sabe: `cargando`.
  */
 export function useEstadoMapa(): { pendiente: boolean; cargando: boolean } {
   const { data: m, isLoading: cargaEmpresa } = useEmpresa()
   const dueno = m?.rol === 'dueno'
   const { data: campos, isLoading } = useMapa(dueno ? m?.empresa_id : undefined)
   if (cargaEmpresa || (dueno && isLoading)) return { pendiente: false, cargando: true }
-  return { pendiente: dueno && !!campos && primerPendiente(campos) !== null, cargando: false }
+  return { pendiente: dueno && !!campos && campos.length > 0 && !campos.some((c) => primerPendiente([c]) === null), cargando: false }
 }
 
 export function useMapaPendiente(): boolean {

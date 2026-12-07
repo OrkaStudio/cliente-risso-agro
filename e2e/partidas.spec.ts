@@ -32,8 +32,8 @@ async function campoSinBorde(hectareas: number) {
   return campo!.id
 }
 
-async function traer(page: Page, partida: string) {
-  await page.getByLabel('Partido').fill('058')
+async function traer(page: Page, partida: string, partido = '058') {
+  await page.getByLabel('Partido').fill(partido)
   await page.getByLabel('Partida', { exact: true }).fill(partida)
   await page.getByRole('button', { name: 'Traer mi campo' }).click()
   await expect(page.getByRole('heading', { name: '¿Es tu campo?' })).toBeVisible({ timeout: 20_000 })
@@ -180,4 +180,18 @@ test('la tarjeta del borde entra sin scroll en una notebook (Lau, 07/12)', async
   await expect(page.getByRole('heading', { name: /mide unas/ })).toBeVisible()
   await sinScroll('11-borde-no-cuadra')
   await expect(page.getByRole('button', { name: 'Más abajo' })).toHaveCount(0)
+})
+
+test('una partida de otro partido (a cientos de km) no se une: se avisa y se saca (Lau, 07/12)', async ({ page }) => {
+  const campoId = await campoSinBorde(32)
+  await abrir(page, campoId)
+  await traer(page, '006580')
+  await page.getByRole('button', { name: 'Sumar partida' }).click()
+  // El caso de Lau: 059 en vez de 058.
+  await traer(page, '000146', '059')
+  await expect(page.getByText(/Las dos partidas están a \d+[,.]?\d* km/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sí, es mi campo entero' })).toBeDisabled()
+  await captura(page, '12-otro-partido')
+  await page.getByRole('button', { name: 'Sacar la partida 059-000146' }).click()
+  await expect(page.getByRole('button', { name: 'Sí, es mi campo' })).toBeEnabled()
 })

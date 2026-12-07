@@ -9,7 +9,7 @@ const ha = (n: string) => hectareasDe(P(n).anillo)
 
 describe('un campo con varias partidas (07/12)', () => {
   it('una sola partida: su borde, como siempre', () => {
-    expect(unirPartidas([P('058-001401')])).toEqual({ partes: [P('058-001401').anillo], lejos: [] })
+    expect(unirPartidas([P('058-001401')])).toEqual({ partes: [P('058-001401').anillo], lejos: [], lejanas: [] })
   })
 
   it('dos que se tocan: una sola parte con las dos superficies', () => {
@@ -43,6 +43,17 @@ describe('un campo con varias partidas (07/12)', () => {
     expect(r.lejos).toHaveLength(1)
     expect(r.lejos[0]).toBeGreaterThan(150)
     expect(r.lejos[0]).toBeLessThan(200)
+  })
+
+  it('una a cientos de km (otro partido mal escrito): se marca como lejana', () => {
+    // La misma parcela corrida 2,5° al oeste (~225 km): como escribir 059 en vez de 058.
+    const lejos = { ...P('058-005326'), partida: '059-005326', anillo: P('058-005326').anillo.map(([la, lo]) => [la, lo - 2.5] as LatLng) }
+    const r = unirPartidas([P('058-000449'), lejos])!
+    expect(r.lejanas).toHaveLength(1)
+    expect(r.lejanas[0]!.partida).toBe('059-005326')
+    expect(r.lejanas[0]!.metros).toBeGreaterThan(200_000)
+    // A 165 m es un pedazo separado del mismo campo, no lejana.
+    expect(unirPartidas([P('058-000449'), P('058-005326')])!.lejanas).toEqual([])
   })
 
   it('dos grupos separados, cada uno unido por dentro', () => {

@@ -12,7 +12,7 @@ import { SumarCampo } from './sumar-campo'
 import { Segmentos } from '@/components/tropero/segmentos'
 import { MapErrorBoundary } from '@/components/map-error-boundary'
 import type { CampoConPotreros } from '@/features/campos/api'
-import { elegirCampo as elegirEnBarra, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
+import { elegirCampo as elegirEnBarra, useAlElegirCampo, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura } from '@/features/campos/hooks'
 import { tipoCampoLabel } from '@/features/campos/labels'
@@ -77,6 +77,9 @@ export function CamposPage() {
   // El que se está armando se recuerda en esta visita: al dibujar el último potrero se ve su cierre.
   const [armando, setArmando] = useState<string | null>(null)
   if (aTerminar && armando !== aTerminar.id) setArmando(aTerminar.id)
+  // Elegir otro campo en la barra (o desde un link) manda: se deja el que se estaba armando
+  // (Lau, 07/12: «puse confirmar los potreros y como que me volvió para atrás»).
+  useAlElegirCampo(() => setArmando(null))
   // «Todos tus campos» es la vista general; sin el mapa, se arma el primero (el tutorial).
   const todos = !pedido && !identidad.elegido && campos.length > 1 && !pendienteMapa && !armando
   const campoId = todos ? '' : (aTerminar?.id ?? armando ?? (pedido && campos.some((c) => c.id === pedido) ? pedido : identidad.elegido?.id) ?? campos[0]?.id ?? '')
@@ -225,7 +228,7 @@ export function CamposPage() {
                   empresaId={empresaId}
                   pendiente={pendiente}
                   nota={bloqueada ? `${bloqueada} se abre cuando tu campo esté en el mapa.` : undefined}
-                  onEmpezo={() => setDibujar(true)}
+                  onEmpezo={() => (setDibujar(true), setArmando(campoId))}
                   onSalir={listo ? () => setDibujar(false) : null}
                   onSeguirCon={elegirCampo}
                 />

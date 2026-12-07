@@ -99,11 +99,8 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
 
   await expect(page.getByRole('heading', { name: `El ${dos!.nombre} ya está` })).toBeVisible()
   await captura(page, '3-dibujado')
-  // Era lo único que faltaba: el tutorial cierra y abre la app (primero el mapa). Después se vuelve al campo.
-  await page.getByRole('button', { name: `Listo, ${nombre}` }).click()
-  await expect(page.getByRole('heading', { name: /campos?, en el mapa$/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Ir al Inicio' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  // Era lo único que faltaba. La app ya estaba abierta (hay otros campos terminados, Lau 07/12): se vuelve al campo.
+  await page.getByRole('button', { name: 'Volver al campo' }).click()
   await page.goto(`/campos?campo=${campoId}`)
 
   // De vuelta en el campo: «Corregir el campo» → «Dibujar en el satélite».
@@ -176,9 +173,11 @@ test('un potrero del alta que ya no existe se saca, y si era el último el mapa 
   ])
 
   await entrar(page)
+  // Con otros campos terminados, uno a medias no traba la app (Lau, 07/12).
   await page.goto('/hacienda')
-  // Trabado por el 2, que no existe: se saca desde la lista.
-  await expect(page).toHaveURL(/\/campos/)
+  await expect(page).toHaveURL(/\/hacienda$/)
+  // El 2, que no existe, se saca desde la lista del campo.
+  await page.goto(`/campos?campo=${campo!.id}`)
   await page.getByRole('dialog', { name: '¿En qué te ayudo?' }).waitFor({ timeout: 8000 }).then(() => page.keyboard.press('Escape')).catch(() => {})
   await page.getByRole('button', { name: /^El 2\w* ya no existe$/ }).click()
   await page.getByRole('button', { name: 'Sí, sacarlo' }).click()

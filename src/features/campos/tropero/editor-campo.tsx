@@ -1475,6 +1475,7 @@ function Parcelas({
   const numero = (n: string) => n.replace('-', '\u2011')
   // El camino que las separa suma algo: se dice para que el número no sorprenda.
   const separadas = partes.length > 1
+  const lejanas = u?.lejanas ?? []
   const conCamino = !una && medido > haRedondo(partidas.reduce((s, x) => s + hectareasDe(x.anillo), 0)) * 1.005
   return (
     <Tarjeta
@@ -1507,13 +1508,27 @@ function Parcelas({
           ))}
         </ul>
       )}
-      {separadas && (
+      {/* Otro partido mal escrito, u otro campo: a decenas de km no es un pedazo del mismo (Lau, 07/12). */}
+      {lejanas.length > 0 && (
+        <Aviso
+          tipo="problema"
+          icono="Ayuda"
+          titulo={
+            partidas.length === 2
+              ? `Las dos partidas están a ${metrosTexto(lejanas[0]!.metros)}`
+              : `La ${numero(lejanas[0]!.partida)} queda a ${metrosTexto(lejanas[0]!.metros)} de las otras`
+          }
+        >
+          No pueden ser el mismo campo. Revisá el número{partidas.length === 2 ? ' y sacá la que no es' : ' o sacala'}; si es otro campo, sumalo aparte.
+        </Aviso>
+      )}
+      {separadas && !lejanas.length && (
         <p className="text-[14.5px] text-texto">
           Quedan en {partes.length} pedazos separados{u!.lejos.length ? ` (a ${metrosTexto(Math.min(...u!.lejos))} o más)` : ''}: es el mismo campo igual.
         </p>
       )}
-      {partes.length > 0 && <Comparacion compacta medido={medido} alta={alta} comp={compararBorde(medido, alta)} />}
-      <BotonPrincipal icono="Siguiente" data-acompana="es-este" disabled={partes.length === 0} onClick={() => partes.length && onEs(partes)}>
+      {partes.length > 0 && !lejanas.length && <Comparacion compacta medido={medido} alta={alta} comp={compararBorde(medido, alta)} />}
+      <BotonPrincipal icono="Siguiente" data-acompana="es-este" disabled={partes.length === 0 || lejanas.length > 0} onClick={() => partes.length && !lejanas.length && onEs(partes)}>
           {una ? 'Sí, es mi campo' : 'Sí, es mi campo entero'}
         </BotonPrincipal>
         <div className="flex flex-wrap gap-2">
@@ -1749,12 +1764,24 @@ function Cierre({
       <Tarjeta titulo={`${campo.nombre} ya está`}>
         <Totales t={totalesDelMapa([campo])} />
         <p className="text-[15px] text-texto-suave">
-          Falta {siguiente.nombre}: {siguiente.potreros.length} {siguiente.potreros.length === 1 ? 'potrero' : 'potreros'}, unos {Math.max(3, siguiente.potreros.length * 2)} minutos.
-          {pendiente ? ' Con eso se abre toda la app.' : ''}
+          {pendiente ? 'Ya se abre toda la app. ' : ''}Falta {siguiente.nombre}: {siguiente.potreros.length} {siguiente.potreros.length === 1 ? 'potrero' : 'potreros'}, unos {Math.max(3, siguiente.potreros.length * 2)} minutos. Lo podés seguir ahora o cuando quieras.
         </p>
+        {problema}
         <BotonPrincipal icono="Siguiente" data-acompana="cierre" onClick={() => onSeguir(siguiente.id)}>
           Seguir con {siguiente.nombre}
         </BotonPrincipal>
+        {/* Con un campo terminado alcanza (Lau, 07/12): el resto no traba la app. */}
+        {pendiente ? (
+          <BotonChico type="button" className="self-start" disabled={ocupado} onClick={onAbrir}>
+            Ir al Inicio, lo sigo después
+          </BotonChico>
+        ) : (
+          onSalir && (
+            <BotonChico type="button" className="self-start" onClick={onSalir}>
+              Volver al campo
+            </BotonChico>
+          )
+        )}
       </Tarjeta>
     )
   const titulo = campos.length === 1 ? 'Tu campo, en el mapa' : campos.length === 2 ? 'Tus dos campos, en el mapa' : `Tus ${campos.length} campos, en el mapa`
