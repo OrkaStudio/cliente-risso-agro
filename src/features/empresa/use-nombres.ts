@@ -1,3 +1,4 @@
+import { cuandoAR, type DatosAutor } from '@/components/tropero/autor-datos'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/auth-context'
 import { supabase } from '@/lib/supabase/client'
@@ -41,7 +42,13 @@ export function useNombres() {
     const hora = ar ? `${conDia ? `${ar.slice(8, 10)}/${ar.slice(5, 7)} ` : ''}${ar.slice(11, 16)}` : null
     return [quien ? `${quien}, ${donde}` : donde.charAt(0).toUpperCase() + donde.slice(1), hora].filter(Boolean).join(' · ')
   }
+  /** Lo mismo que `autoria`, para el sello `<Autor>`: nombre corto, si entró por WhatsApp y «dd/mm hh:mm». */
+  const autor = (createdBy: string | null | undefined, canal?: string | null, createdAt?: string | null): DatosAutor | null => {
+    if (!createdBy && canal !== 'whatsapp') return null
+    const nombre = !createdBy ? 'Alguien' : createdBy === user?.id ? 'Vos' : (nombres?.get(createdBy)?.nombre ?? 'Alguien de tu equipo')
+    return { nombre, whatsapp: canal === 'whatsapp', cuando: cuandoAR(createdAt) }
+  }
   /** Nombre corto de quien cargó (para filtrar). */
   const nombreDe = (createdBy: string): string => (createdBy === user?.id ? 'Vos' : (nombres?.get(createdBy)?.nombre ?? 'Alguien'))
-  return { quienCargo, autoria, nombreDe, yo: user?.id ?? null }
+  return { quienCargo, autoria, autor, nombreDe, yo: user?.id ?? null }
 }

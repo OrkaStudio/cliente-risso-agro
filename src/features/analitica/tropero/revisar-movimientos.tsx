@@ -13,28 +13,14 @@ import { Icono } from '@/components/tropero/icono'
 import { useAccion } from '@/components/tropero/use-accion'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { fmtCompact, formatARS } from '@/features/analitica/compute'
-import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { fechaDe, useDarPorBueno } from './dar-por-bueno'
 import { soloNombre } from './plata'
 import { cn } from '@/lib/utils'
 
 const monto = (m: MovimientoConDetalle) => `${m.tipo === 'ingreso' ? '+' : '−'}${formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}`
-/** Quién lo cargó, corto: la inicial y el nombre, y el globito de WhatsApp si entró por ahí. */
-export function Autor({ nombre, whatsapp }: { nombre: string; whatsapp: boolean }) {
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
-      <span className="relative grid size-[18px] shrink-0 place-items-center rounded-full bg-acento text-[10px] font-extrabold text-acento-texto">
-        {nombre.charAt(0).toUpperCase()}
-        {whatsapp && (
-          <span className="absolute -right-1 -bottom-1 grid size-3 place-items-center rounded-full bg-[#25d366] text-white ring-[1.5px] ring-superficie">
-            <LogoWhatsapp className="size-2" />
-          </span>
-        )}
-      </span>
-      <span className="truncate">{nombre}</span>
-    </span>
-  )
-}
+import { Autor } from '@/components/tropero/autor'
+import { cuandoAR } from '@/components/tropero/autor-datos'
+export { Autor }
 
 
 /**
@@ -84,7 +70,7 @@ export function FilaMovimiento({
           {quien && (
             <>
               <span aria-hidden>·</span>
-              <Autor nombre={soloNombre(quien)} whatsapp={m.canal === 'whatsapp'} />
+              <Autor nombre={soloNombre(quien)} whatsapp={m.canal === 'whatsapp'} cuando={cuandoAR(m.created_at)} />
             </>
           )}
         </span>

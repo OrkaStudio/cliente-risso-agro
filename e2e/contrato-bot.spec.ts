@@ -33,6 +33,9 @@ const id = (n: string) => c.resultados.find((r) => r.nombre === n)!.id!
 
 test.beforeAll(() => {
   const marca = `C${Date.now().toString(36)}`
+  // La recorrida del día se suma a la del mismo potrero: sin limpiarla, después de varias corridas queda la más vieja
+  // de la historia (que muestra 30) y el contrato no la ve. Sólo base local.
+  psql(`delete from observacion_potrero where potrero_id in (select id from potrero where campo_id='e2e00000-0000-4000-8000-0000000000c2')`)
   const salida = execSync(`${deno()} run --no-config --no-lock --node-modules-dir=none -A e2e/contrato/cargar-por-bot.ts ${marca}`, {
     encoding: 'utf8', env: { ...process.env, SUPABASE_DB_URL: DB, SUPABASE_URL: 'http://127.0.0.1:54321', SUPABASE_SERVICE_ROLE_KEY: 'solo-local' },
   })
@@ -60,6 +63,8 @@ test('1 · ficha del animal: de dónde viene, qué pasó y quién lo cargó', as
   expect.soft(t, 'vendida: la cantidad es la que se vendió, no la que se pidió').not.toMatch(/Venta de 10 vacas/)
   expect.soft(t, 'vendida: dice que se cargó por WhatsApp').toMatch(/por WhatsApp/i)
   expect.soft(t, 'vendida: dice de qué potrero salió').toMatch(new RegExp(c.potrero.nombre))
+  expect.soft(t, 'vendida: no dice que está en el rodeo').not.toMatch(/(?<!ESTUVO )EN EL RODEO|(?<!Estuvo )En el rodeo/)
+  expect.soft(t, 'vendida: cuánto estuvo').toMatch(/Estuvo en el rodeo/i)
   await page.screenshot({ path: 'test-results/contrato/1-vendida.png', fullPage: true })
 
   await page.goto(`/hacienda/${animales.muerta}`)

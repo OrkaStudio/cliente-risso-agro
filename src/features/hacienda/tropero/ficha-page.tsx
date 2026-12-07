@@ -20,6 +20,7 @@ import { AnotarleAlgo, CorregirDatos, DarDeBaja } from './paneles'
 import { estadoDe } from './rodeo'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNombres } from '@/features/empresa/use-nombres'
+import { Autor } from '@/components/tropero/autor'
 
 const AVISO: Record<Tono, string> = {
   principal: 'bg-principal-suave text-principal',
@@ -44,7 +45,7 @@ const SECUNDARIO =
  */
 export function FichaPage() {
   const { carga } = usePermiso('hacienda')
-  const { autoria } = useNombres()
+  const { autor } = useNombres()
   const { id = '' } = useParams()
   const animal = useAnimal(id)
   const eventos = useEventos(id)
@@ -87,12 +88,16 @@ export function FichaPage() {
     const d = Math.round((Date.parse(hoy) - Date.parse(f)) / 86_400_000)
     return d <= 0 ? 'Desde hoy' : d === 1 ? '1 día' : d < 60 ? `${d} días` : d < 730 ? `${Math.floor(d / 30.4)} meses` : `${Math.floor(d / 365.25)} años`
   }
+  const bajaFecha = !activo ? (eventos.data ?? []).filter((e) => e.tipo === 'baja').sort((x, y) => y.created_at.localeCompare(x.created_at))[0]?.fecha : undefined
   const ddmmaa = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)}`
   const datos: { nombre: string; valor: string | null; sub?: string; vacio?: string; cargar?: boolean }[] = [
     { nombre: 'Edad', valor: rasgos.find((r) => r.nombre === 'Edad')?.valor ?? null, cargar: true },
     { nombre: 'Raza', valor: rasgos.find((r) => r.nombre !== 'Edad')?.valor ?? null, cargar: true },
     { nombre: 'Último peso', valor: resumen?.ultimoPeso ? `${resumen.ultimoPeso.kg.toLocaleString('es-AR')} kg` : null, sub: resumen?.ultimoPeso ? `el ${ddmmaa(resumen.ultimoPeso.fecha)}` : undefined, vacio: 'Sin pesar' },
-    { nombre: 'En el rodeo', valor: alta ? diasDesde(alta, hoyISO) : null, sub: alta ? `desde el ${ddmmaa(alta)}` : undefined, vacio: '—' },
+    // Si ya salió (vendido, muerto), no está «en el rodeo desde hoy»: cuánto estuvo, de la entrada a la salida (TASK-080).
+    bajaFecha
+      ? { nombre: 'Estuvo en el rodeo', valor: alta ? diasDesde(alta, bajaFecha).replace('Desde hoy', 'Menos de un día') : null, sub: alta ? `del ${ddmmaa(alta)} al ${ddmmaa(bajaFecha)}` : undefined, vacio: '—' }
+      : { nombre: 'En el rodeo', valor: alta ? diasDesde(alta, hoyISO) : null, sub: alta ? `desde el ${ddmmaa(alta)}` : undefined, vacio: '—' },
   ]
   const campoMapa = mapa?.find((c) => c.potreros.some((p) => p.id === a.potrero_id))
   const identidad = campos.find((c) => c.id === potrero?.campo_id)
@@ -101,7 +106,7 @@ export function FichaPage() {
   // Ronda 7 (A1): siempre, también lo propio, con la hora: «Vos, por WhatsApp · 17:08».
   const autorDe = (id: string) => {
     const e = (eventos.data ?? []).find((x) => x.id === id)
-    return e ? autoria(e.created_by, e.canal, e.created_at) : null
+    return e ? autor(e.created_by, e.canal, e.created_at) : null
   }
   const titulo = tituloDelAnimal(a.categoria, a.sexo)
   // Si ya no está: la fecha de su última baja (la del hecho, no la de la carga).
@@ -325,7 +330,7 @@ export function FichaPage() {
                   <div className={cn('min-w-0 flex-1', i < historia.length - 1 && 'pb-5')}>
                     <p className="text-[15px] leading-tight font-bold text-texto">{h.titulo}</p>
                     {h.detalle && <p className="mt-0.5 text-[14px] text-texto-suave">{h.detalle}</p>}
-                    {autorDe(h.id) && <p className="mt-0.5 text-[13px] font-semibold text-acento-texto">{autorDe(h.id)}</p>}
+                    {autorDe(h.id) && <p className="mt-1 text-[13px] text-texto"><Autor {...autorDe(h.id)!} /></p>}
                   </div>
                 </li>
               ))}

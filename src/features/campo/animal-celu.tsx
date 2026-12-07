@@ -15,6 +15,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { BAJADA, TARJETA } from './sistema'
 import { Encabezado } from './sistema-ui'
+import { Autor } from '@/components/tropero/autor'
 
 /**
  * La ficha del animal en el celular (Lau, 17/11), la misma de la compu para
@@ -40,7 +41,7 @@ export function AnimalCelu() {
   const potreros = usePotreros()
   const lote = useLote(animal.data?.lote_id)
   const { campos } = useCampoElegido()
-  const { quienCargo } = useNombres()
+  const { autor } = useNombres()
   const { data: mapa } = useMapa(animal.data?.empresa_id ?? undefined)
   const hoyISO = hoyLocal()
   const resumen = useMemo(() => (eventos.data ? resumirEventos(eventos.data.map((e) => ({ animal_id: e.animal_id, tipo: e.tipo, fecha: e.fecha, datos: e.datos }))).get(id) : undefined), [eventos.data, id])
@@ -59,21 +60,24 @@ export function AnimalCelu() {
   const saber = loQueHayQueSaber(a, resumen, evs, lote.data?.nombre ?? null, new Date(), estado === 'prenada' || estado === 'vacia').filter((f) => f.nombre !== 'Último peso')
   const rasgos = rasgosDelAnimal(a)
   const alta = (eventos.data ?? []).filter((e) => e.tipo === 'alta').sort((x, y) => x.fecha.localeCompare(y.fecha))[0]?.fecha ?? a.created_at?.slice(0, 10)
-  const diasDesde = (f: string) => {
-    const d = Math.round((Date.parse(hoyISO) - Date.parse(f)) / 86_400_000)
+  const bajaFecha = a.estado !== 'activo' ? (eventos.data ?? []).filter((e) => e.tipo === 'baja').sort((x, y) => y.created_at.localeCompare(x.created_at))[0]?.fecha : undefined
+  const diasDesde = (f: string, hasta = hoyISO) => {
+    const d = Math.round((Date.parse(hasta) - Date.parse(f)) / 86_400_000)
     return d <= 0 ? 'Desde hoy' : d === 1 ? '1 día' : d < 60 ? `${d} días` : d < 730 ? `${Math.floor(d / 30.4)} meses` : `${Math.floor(d / 365.25)} años`
   }
   const datos = [
     { nombre: 'Edad', valor: rasgos.find((r) => r.nombre === 'Edad')?.valor ?? null, sub: undefined as string | undefined },
     { nombre: 'Raza', valor: rasgos.find((r) => r.nombre !== 'Edad')?.valor ?? null, sub: undefined },
     { nombre: 'Último peso', valor: resumen?.ultimoPeso ? `${resumen.ultimoPeso.kg.toLocaleString('es-AR')} kg` : null, sub: resumen?.ultimoPeso ? `el ${ddmmaa(resumen.ultimoPeso.fecha)}` : undefined },
-    { nombre: 'En el rodeo', valor: alta ? diasDesde(alta) : null, sub: alta ? `desde el ${ddmmaa(alta)}` : undefined },
+    bajaFecha
+      ? { nombre: 'Estuvo en el rodeo', valor: alta ? diasDesde(alta, bajaFecha).replace('Desde hoy', 'Menos de un día') : null, sub: alta ? `del ${ddmmaa(alta)} al ${ddmmaa(bajaFecha)}` : undefined }
+      : { nombre: 'En el rodeo', valor: alta ? diasDesde(alta) : null, sub: alta ? `desde el ${ddmmaa(alta)}` : undefined },
   ]
   const campoMapa = mapa?.find((c) => c.potreros.some((p) => p.id === a.potrero_id))
   const historia = historiaDelAnimal(evs)
   const autorDe = (eid: string) => {
     const e = (eventos.data ?? []).find((x) => x.id === eid)
-    return e ? quienCargo(e.created_by, e.canal) : null
+    return e ? autor(e.created_by, e.canal, e.created_at) : null
   }
   const estadoTexto = a.estado === 'activo' ? 'Activo' : a.estado === 'vendido' ? 'Vendido' : a.estado === 'muerto' ? 'Murió' : a.estado === 'corregido' ? 'Corregido' : 'De baja'
 
@@ -170,7 +174,7 @@ export function AnimalCelu() {
                       </span>
                     </p>
                     {h.detalle && <p className={BAJADA}>{h.detalle}</p>}
-                    {autorDe(h.id) && <p className="text-[12.5px] font-semibold text-acento-texto">{autorDe(h.id)}</p>}
+                    {autorDe(h.id) && <p className="mt-0.5 text-[12.5px] text-texto"><Autor {...autorDe(h.id)!} /></p>}
                   </div>
                 </li>
               ))}

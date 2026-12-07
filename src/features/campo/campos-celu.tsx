@@ -24,6 +24,7 @@ import type { CampoMapa } from '@/features/mapa/reglas'
 import { cn } from '@/lib/utils'
 import { BAJADA, TARJETA } from './sistema'
 import { Encabezado } from './sistema-ui'
+import { Autor } from '@/components/tropero/autor'
 
 /**
  * Campos en el celular (Lau, 17/11): para ver los campos y lo que tienen
@@ -373,7 +374,7 @@ const ICONO_CAT = (c: PotreroC['porCategoria'][number]['categoria']): NombreIcon
 /** Lo de un potrero, como en la compu: qué hay, desde cuándo, lo que se vio y su historia. */
 function DetallePotrero({ p, dias, obs, lluvias, movimientos, historia, labores, veHacienda, onCerrar }: { p: PotreroC; dias: Dias; obs: Observacion | null; lluvias: Lluvia[]; movimientos: MovimientoPotrero[]; historia: Hecho[]; labores: Labor[]; veHacienda: boolean; onCerrar: () => void }) {
   const navigate = useNavigate()
-  const { autoria } = useNombres()
+  const { autor } = useNombres()
   const [verHistoria, setVerHistoria] = useState(false)
   const hoy = hoyLocal()
   const uso = usoVisible(p)
@@ -515,7 +516,7 @@ function DetallePotrero({ p, dias, obs, lluvias, movimientos, historia, labores,
                 <div className="pb-3">
                   <p className="text-[15px] font-semibold text-texto">{h.titulo}</p>
                   {h.detalle && <p className={BAJADA}>{h.detalle}</p>}
-                  {autoria(h.createdBy, h.canal, h.createdAt) && <p className="text-[12.5px] font-semibold text-acento-texto">{autoria(h.createdBy, h.canal, h.createdAt)}</p>}
+                  {autor(h.createdBy, h.canal, h.createdAt) && <p className="mt-0.5 text-[12.5px] text-texto"><Autor {...autor(h.createdBy, h.canal, h.createdAt)!} /></p>}
                 </div>
               </li>
             ))}

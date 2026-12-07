@@ -36,6 +36,7 @@ import { ProgresoMapa } from './progreso-mapa'
 import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Aviso, type Lluvia, type Observacion } from './panorama'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
 import { useNombres } from '@/features/empresa/use-nombres'
+import { Autor } from '@/components/tropero/autor'
 
 const TIPOS_MARCA: Marca['tipo'][] = ['molino', 'laguna', 'tranquera', 'manga']
 
@@ -415,7 +416,7 @@ function DetallePotrero({
 }) {
   const hacienda = usePermiso('hacienda')
   const campos = usePermiso('campos')
-  const { autoria } = useNombres()
+  const { autor } = useNombres()
   const navigate = useNavigate()
   const [verHistoria, setVerHistoria] = useState(false)
   const [labor, setLabor] = useState(false)
@@ -463,7 +464,7 @@ function DetallePotrero({
                 <div className="pb-4">
                   <p className="text-[15px] font-bold text-texto">{h.titulo}</p>
                   {h.detalle && <p className="text-[14px] text-texto-suave">{h.detalle}</p>}
-                  {autoria(h.createdBy, h.canal, h.createdAt) && <p className="text-[13px] font-semibold text-acento-texto">{autoria(h.createdBy, h.canal, h.createdAt)}</p>}
+                  {autor(h.createdBy, h.canal, h.createdAt) && <p className="mt-1 text-[13px] text-texto"><Autor {...autor(h.createdBy, h.canal, h.createdAt)!} /></p>}
                 </div>
               </li>
             ))}

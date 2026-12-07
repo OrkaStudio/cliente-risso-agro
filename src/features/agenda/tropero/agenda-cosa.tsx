@@ -6,6 +6,7 @@ import { Autor } from '@/features/analitica/tropero/revisar-movimientos'
 import { soloNombre } from '@/features/analitica/tropero/plata'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { usePermiso } from '@/features/empresa/use-permiso'
+import { cuandoAR } from '@/components/tropero/autor-datos'
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
 
@@ -66,7 +67,7 @@ export function Cosa({ v, hoy, onAbrir, compacto = false }: { v: Vencimiento; ho
             {autor && (
               <>
                 <span aria-hidden>·</span>
-                <Autor nombre={soloNombre(autor)} whatsapp={v.canal === 'whatsapp'} />
+                <Autor nombre={soloNombre(autor)} whatsapp={v.canal === 'whatsapp'} cuando={cuandoAR(v.createdAt)} />
               </>
             )}
           </span>

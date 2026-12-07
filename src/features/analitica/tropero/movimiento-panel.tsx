@@ -21,6 +21,7 @@ import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
+import { cuandoAR } from '@/components/tropero/autor-datos'
 
 /** El link de la foto del comprobante (guardada en privado): dura una hora. */
 function useFotoComprobante(path: string | null): string | null {
@@ -219,7 +220,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
           </dl>
           {quien && (
             <div className="flex items-center gap-2.5 px-1 text-[13.5px] text-texto-suave">
-              <Autor nombre={quien.replace(/^Cargó /, '').replace(/ · por WhatsApp$/, '')} whatsapp={m.canal === 'whatsapp'} />
+              <Autor nombre={quien.replace(/^Cargó /, '').replace(/ · por WhatsApp$/, '')} whatsapp={m.canal === 'whatsapp'} cuando={cuandoAR(m.created_at)} />
               <span>{m.canal === 'whatsapp' ? '· lo mandó por WhatsApp' : '· lo cargó en la app'}</span>
             </div>
           )}

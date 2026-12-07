@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils'
 import { PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNombres } from '@/features/empresa/use-nombres'
+import { Autor } from '@/components/tropero/autor'
+import type { ReactNode } from 'react'
 
 type Medio = Database['public']['Enums']['medio_pago']
 const MEDIOS: { valor: Medio; texto: string }[] = [
@@ -44,7 +46,7 @@ export function PagarPanel({ item, empresaId, onCerrar, onVolver }: { item: Venc
 }
 
 function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimiento; abierto: boolean; empresaId: string; onCerrar: () => void; onVolver?: () => void }) {
-  const { autoria } = useNombres()
+  const { autor } = useNombres()
   const liquidar = useLiquidar()
   const { carga } = usePermiso('plata')
   const revertir = useRevertirLiquidacion()
@@ -140,7 +142,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
         </div>
         {(datosDe(v).length > 0 || v.fechaVencimiento) && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-t border-principal/15 bg-superficie/80 px-5 py-4 text-[14.5px]">
-            {[...datosDe(v), ...(v.fechaVencimiento ? [[ya || v.fechaVencimiento < hoy ? 'Vencía' : 'Vence', fechaLarga(v.fechaVencimiento)] as [string, string]] : []), ...(esCheque ? [['Tipo', v.esEcheq ? 'eCheq' : 'De papel'] as [string, string]] : []), ...(autoria(v.createdBy, v.canal, v.createdAt, true) ? [['Lo cargó', autoria(v.createdBy, v.canal, v.createdAt, true)] as [string, string]] : [])].map(([k, val]) => (
+            {[...datosDe(v), ...(v.fechaVencimiento ? [[ya || v.fechaVencimiento < hoy ? 'Vencía' : 'Vence', fechaLarga(v.fechaVencimiento)] as [string, string]] : []), ...(esCheque ? [['Tipo', v.esEcheq ? 'eCheq' : 'De papel'] as [string, string]] : []), ...(autor(v.createdBy, v.canal, v.createdAt) ? [['Lo cargó', <Autor key="autor" {...autor(v.createdBy, v.canal, v.createdAt)!} className="justify-end" />] as [string, ReactNode]] : [])].map(([k, val]) => (
               <div key={k} className="contents">
                 <dt className="text-texto-suave">{k}</dt>
                 <dd className="truncate text-right font-semibold text-texto">{val}</dd>
