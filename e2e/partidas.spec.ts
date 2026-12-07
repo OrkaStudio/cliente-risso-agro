@@ -116,3 +116,31 @@ test('una partida lejos (165 m): el mismo campo en dos partes, y se guarda', asy
   await page.waitForTimeout(1200)
   await captura(page, '7-separadas-listo')
 })
+
+test('sin potreros en el alta: después del primero se puede dibujar otro (Lau, 07/12)', async ({ page }) => {
+  const campoId = await campoSinBorde(10)
+  await abrir(page, campoId)
+  await traer(page, '000449')
+  await page.getByRole('button', { name: 'Sí, es mi campo' }).click()
+  await page.getByRole('button', { name: 'Seguir con los potreros' }).click()
+  await page.getByRole('button', { name: 'Sí, los dibujo ahora' }).click()
+  // El asistente abre solo su ayuda: se cierra para que ningún clic caiga encima.
+  await page.getByRole('dialog', { name: '¿En qué te ayudo?' }).waitFor({ timeout: 4000 }).then(() => page.keyboard.press('Escape')).catch(() => {})
+  await page.waitForTimeout(1200)
+  // Un triángulo chico en el medio del campo, cerrado en el primer punto. El recuadro se mide
+  // una vez: el dibujo en curso también es terracota y lo cambiaría.
+  const caja = await page.locator('.leaflet-overlay-pane path[stroke="#b85c2e"]').first().boundingBox()
+  if (!caja) throw new Error('no se ve el borde del campo')
+  for (const [x, y] of [[0.45, 0.45], [0.55, 0.45], [0.5, 0.55], [0.45, 0.45]] as const) {
+    await page.mouse.click(caja.x + caja.width * x, caja.y + caja.height * y)
+    await page.waitForTimeout(150)
+  }
+  await page.getByRole('button', { name: /^Guardar el 1/ }).click()
+  await expect(page.getByRole('heading', { name: /El 1[A-Z]? ya está/ })).toBeVisible()
+  await captura(page, '8-primero-sin-alta')
+  // Lo primero es seguir dibujando; terminar es la alternativa.
+  await expect(page.getByRole('button', { name: 'Dibujar otro potrero' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ya están todos' })).toBeVisible()
+  await page.getByRole('button', { name: 'Dibujar otro potrero' }).click()
+  await expect(page.getByRole('heading', { name: /Dibujá/ })).toBeVisible()
+})

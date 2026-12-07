@@ -142,6 +142,11 @@ export default function EditorCampo({
   const [movido, setMovido] = useState(false)
   /** Cambia cuando el mapa se mueve: lo que se ubica sobre un punto del mapa se vuelve a medir. */
   const [vuelta, setVuelta] = useState(0)
+  /**
+   * Dijo «Sí, los dibujo ahora» sin potreros en el alta: no se sabe cuántos son, así que
+   * después de cada uno lo primero es dibujar otro (Lau, 07/12: «no me permite dibujar los demás»).
+   */
+  const [sinAlta, setSinAlta] = useState(false)
   const [tamMapa, setTamMapa] = useState({ w: 0, h: 0 })
   const letra = colorDeCampo(mapa.colorIdx ?? 0).letra
 
@@ -798,7 +803,7 @@ export default function EditorCampo({
           <Tarjeta titulo="¿Está dividido en potreros?" texto={`${haTexto(haRedondo(hectareasDelBorde(partesDe(mapa))))} ha${mapa.otrasPartes?.length ? ` en ${mapa.otrasPartes.length + 1} partes` : ''}, todavía sin potreros.`}>
             {problema}
             <div data-acompana="dividido" className="flex flex-col gap-3">
-              <BotonPrincipal icono="Siguiente" onClick={() => ir({ e: 'dibujar', id: null })}>
+              <BotonPrincipal icono="Siguiente" onClick={() => (setSinAlta(true), ir({ e: 'dibujar', id: null }))}>
                 Sí, los dibujo ahora
               </BotonPrincipal>
               <Boton
@@ -931,9 +936,9 @@ export default function EditorCampo({
               </p>
             )}
             <div data-acompana="siguiente">
-              {faltan.length > 0 ? (
-                <BotonPrincipal icono="Siguiente" onClick={() => (enfocar(todoElCampo), ir({ e: 'dibujar', id: null }))}>
-                  Dibujar otro
+              {faltan.length > 0 || sinAlta ? (
+                <BotonPrincipal icono="Agregar" onClick={() => (enfocar(todoElCampo), ir({ e: 'dibujar', id: null }))}>
+                  {faltan.length > 0 ? 'Dibujar otro' : 'Dibujar otro potrero'}
                 </BotonPrincipal>
               ) : pendiente ? (
                 <BotonPrincipal icono="Siguiente" onClick={() => ir({ e: 'cierre' })}>
@@ -957,10 +962,19 @@ export default function EditorCampo({
                 <BotonChico type="button" onClick={() => abrirSoporte(`Hola, no encuentro uno de los potreros de ${mapa.nombre} en el mapa.`)}>
                   No encuentro uno: pedir ayuda
                 </BotonChico>
-              ) : (
-                <BotonChico type="button" onClick={() => ir({ e: 'inicio' })}>
-                  Ver los potreros
+              ) : sinAlta ? (
+                <BotonChico type="button" icono="Siguiente" onClick={() => (setSinAlta(false), pendiente ? ir({ e: 'cierre' }) : ir({ e: 'inicio' }))}>
+                  Ya están todos
                 </BotonChico>
+              ) : (
+                <>
+                  <BotonChico type="button" icono="Agregar" onClick={() => (enfocar(todoElCampo), ir({ e: 'dibujar', id: null }))}>
+                    Dibujar otro potrero
+                  </BotonChico>
+                  <BotonChico type="button" onClick={() => ir({ e: 'inicio' })}>
+                    Ver los potreros
+                  </BotonChico>
+                </>
               )}
             </div>
           </Tarjeta>
@@ -1065,6 +1079,18 @@ function Tarjeta({ titulo, texto, children }: { titulo: string; texto?: string; 
       </div>
       {children}
     </>
+  )
+}
+
+/**
+ * El botón principal y sus alternativas, anclados abajo de la tarjeta: con mucho contenido
+ * no quedan escondidos debajo (Lau, 07/12: «queda como escondido el botón»).
+ */
+function Pie({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-20 -mx-5 mt-auto flex flex-col gap-3 bg-superficie px-5 pt-3 pb-5 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-gradient-to-t before:from-superficie before:to-transparent">
+      {children}
+    </div>
   )
 }
 
@@ -1451,19 +1477,21 @@ function Parcelas({
         </p>
       )}
       {partes.length > 0 && <Comparacion medido={medido} alta={alta} comp={compararBorde(medido, alta)} />}
-      <BotonPrincipal icono="Siguiente" data-acompana="es-este" disabled={partes.length === 0} onClick={() => partes.length && onEs(partes)}>
-        {una ? 'Sí, es mi campo' : 'Sí, es mi campo entero'}
-      </BotonPrincipal>
-      <div className="flex flex-wrap gap-2">
-        <BotonChico type="button" icono="Agregar" data-acompana="sumar-partida" onClick={onSumar}>
-          {origen === 'tocar' ? 'Tiene otra parcela' : 'Tiene otra partida'}
-        </BotonChico>
-        {una && (
-          <BotonChico type="button" icono="Reintentar" data-acompana="no-es" onClick={onNoEs}>
-            {origen === 'tocar' ? 'No, toco otra' : 'No, reviso el número'}
+      <Pie>
+        <BotonPrincipal icono="Siguiente" data-acompana="es-este" disabled={partes.length === 0} onClick={() => partes.length && onEs(partes)}>
+          {una ? 'Sí, es mi campo' : 'Sí, es mi campo entero'}
+        </BotonPrincipal>
+        <div className="flex flex-wrap gap-2">
+          <BotonChico type="button" icono="Agregar" data-acompana="sumar-partida" onClick={onSumar}>
+            {origen === 'tocar' ? 'Tiene otra parcela' : 'Tiene otra partida'}
           </BotonChico>
-        )}
-      </div>
+          {una && (
+            <BotonChico type="button" icono="Reintentar" data-acompana="no-es" onClick={onNoEs}>
+              {origen === 'tocar' ? 'No, toco otra' : 'No, reviso el número'}
+            </BotonChico>
+          )}
+        </div>
+      </Pie>
     </Tarjeta>
   )
 }
@@ -1524,6 +1552,7 @@ function BordeListo({
         </p>
       )}
       {problema}
+      <Pie>
       {ajustando && !corrigiendo ? (
         <BotonPrincipal icono="Siguiente" onClick={() => onAjustar(false)}>
           Así queda
@@ -1568,6 +1597,7 @@ function BordeListo({
           </BotonChico>
         )}
       </div>
+      </Pie>
     </Tarjeta>
   )
 }

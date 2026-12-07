@@ -25,6 +25,8 @@ export const tileEsri = (z: number, y: number, x: number) => ESRI.replace('{z}',
  */
 export function ponerSatelite(map: L.Map): () => void {
   map.attributionControl.setPrefix(false)
+  // Abajo a la izquierda, debajo del zoom: a la derecha quedaba tapada por la tarjeta.
+  map.attributionControl.setPosition('bottomleft')
   // Debajo de todo, el mismo satélite en baja resolución: pocos cuadros grandes que cargan al
   // toque. Mientras la cámara viaja, donde la imagen nítida no llegó se ve el campo borroso, no
   // negro (Lau, 09/11: «los bordes parpadean en negro»).
