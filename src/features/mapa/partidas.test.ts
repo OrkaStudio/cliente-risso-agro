@@ -1,73 +1,98 @@
 import { describe, expect, it } from 'vitest'
-import { hectareasDe, type LatLng } from './reglas'
+import { estadoDe, fueraDelBorde, hectareasDe, totalesDelMapa, type CampoMapa, type LatLng } from './reglas'
 import { unirPartidas, haDePartidas, type Partida } from './partidas'
 import arba from './partidas.arba.json'
 
 // Parcelas reales del WFS de GeoARBA (Las Flores, partido 058), bajadas el 07/12.
 const P = (n: string) => (arba as unknown as Record<string, Partida>)[n]!
+const ha = (n: string) => hectareasDe(P(n).anillo)
 
 describe('un campo con varias partidas (07/12)', () => {
   it('una sola partida: su borde, como siempre', () => {
-    const r = unirPartidas([P('058-001401')])
-    expect(r).toEqual({ ok: true, borde: P('058-001401').anillo })
+    expect(unirPartidas([P('058-001401')])).toEqual({ partes: [P('058-001401').anillo], lejos: [] })
   })
 
-  it('dos que se tocan: un solo borde con las dos superficies', () => {
-    const r = unirPartidas([P('058-001401'), P('058-002226')])
-    expect(r.ok).toBe(true)
-    if (!r.ok) return
-    const suma = hectareasDe(P('058-001401').anillo) + hectareasDe(P('058-002226').anillo)
-    expect(hectareasDe(r.borde)).toBeCloseTo(suma, 0)
+  it('dos que se tocan: una sola parte con las dos superficies', () => {
+    const r = unirPartidas([P('058-001401'), P('058-002226')])!
+    expect(r.partes).toHaveLength(1)
+    expect(hectareasDe(r.partes[0]!)).toBeCloseTo(ha('058-001401') + ha('058-002226'), 0)
   })
 
-  it('con un camino en el medio (15 m): un solo borde que cubre el camino', () => {
+  it('con un camino en el medio (15 m): una sola parte que cubre el camino', () => {
     for (const [a, b] of [
       ['058-000449', '058-006580'],
       ['058-002179', '058-001191'],
     ] as const) {
-      const r = unirPartidas([P(a), P(b)])
-      expect(r.ok, `${a} + ${b}`).toBe(true)
-      if (!r.ok) continue
-      const suma = hectareasDe(P(a).anillo) + hectareasDe(P(b).anillo)
-      const unido = hectareasDe(r.borde)
-      expect(unido).toBeGreaterThan(suma)
+      const r = unirPartidas([P(a), P(b)])!
+      expect(r.partes, `${a} + ${b}`).toHaveLength(1)
+      const unido = hectareasDe(r.partes[0]!)
+      expect(unido).toBeGreaterThan(ha(a) + ha(b))
       // El camino suma poco: nunca un 15 % más que las partidas.
-      expect(unido).toBeLessThan(suma * 1.15)
+      expect(unido).toBeLessThan((ha(a) + ha(b)) * 1.15)
     }
   })
 
-  it('tres en cadena, cada una a un camino de la otra: un solo borde', () => {
+  it('tres en cadena, cada una a un camino de la otra: una sola parte', () => {
     // 000449 —15 m— 006580 —26 m— 005326, aunque 000449 y 005326 estén a 165 m.
-    const r = unirPartidas([P('058-000449'), P('058-006580'), P('058-005326')])
-    expect(r.ok).toBe(true)
+    expect(unirPartidas([P('058-000449'), P('058-006580'), P('058-005326')])!.partes).toHaveLength(1)
   })
 
-  it('una que queda lejos (165 m): no se une y se dice cuál y a cuánto', () => {
-    const r = unirPartidas([P('058-000449'), P('058-005326')])
-    expect(r).toEqual({ ok: false, sueltas: [{ partida: '058-005326', metros: expect.any(Number) }] })
-    if (r.ok) return
-    expect(r.sueltas[0]!.metros).toBeGreaterThan(150)
+  it('una lejos (165 m): el mismo campo en dos partes, la más grande primero', () => {
+    const r = unirPartidas([P('058-005326'), P('058-000449')])!
+    expect(r.partes).toEqual([P('058-000449').anillo, P('058-005326').anillo])
+    expect(r.lejos).toHaveLength(1)
+    expect(r.lejos[0]).toBeGreaterThan(150)
+    expect(r.lejos[0]).toBeLessThan(200)
   })
 
-  it('el orden no cambia el borde de las que se unen', () => {
-    const a = unirPartidas([P('058-001401'), P('058-002226')])
-    const b = unirPartidas([P('058-002226'), P('058-001401')])
-    if (!a.ok || !b.ok) throw new Error('debían unirse')
-    expect(hectareasDe(a.borde)).toBeCloseTo(hectareasDe(b.borde), 3)
+  it('dos grupos separados, cada uno unido por dentro', () => {
+    const r = unirPartidas([P('058-000449'), P('058-006580'), P('058-001401'), P('058-002226')])!
+    expect(r.partes).toHaveLength(2)
+    expect(hectareasDe(r.partes[0]!)).toBeGreaterThan(hectareasDe(r.partes[1]!))
+  })
+
+  it('el orden no cambia las partes', () => {
+    const a = unirPartidas([P('058-001401'), P('058-002226')])!
+    const b = unirPartidas([P('058-002226'), P('058-001401')])!
+    expect(hectareasDe(a.partes[0]!)).toBeCloseTo(hectareasDe(b.partes[0]!), 3)
   })
 
   it('la misma partida dos veces no duplica la superficie', () => {
-    const r = unirPartidas([P('058-001401'), P('058-001401')])
-    if (!r.ok) throw new Error('debía unirse')
-    expect(hectareasDe(r.borde)).toBeCloseTo(hectareasDe(P('058-001401').anillo), 1)
+    const r = unirPartidas([P('058-001401'), P('058-001401')])!
+    expect(r.partes).toHaveLength(1)
+    expect(hectareasDe(r.partes[0]!)).toBeCloseTo(ha('058-001401'), 1)
   })
 
-  it('sin partidas válidas no inventa un borde', () => {
-    expect(unirPartidas([])).toEqual({ ok: false, sueltas: [] })
-    expect(unirPartidas([{ partida: 'x', ha: 0, anillo: [[0, 0]] as LatLng[] }])).toEqual({ ok: false, sueltas: [] })
+  it('sin partidas con borde no inventa nada', () => {
+    expect(unirPartidas([])).toBeNull()
+    expect(unirPartidas([{ partida: 'x', ha: 0, anillo: [[0, 0]] as LatLng[] }])).toBeNull()
   })
 
   it('la suma de la boleta', () => {
     expect(haDePartidas([P('058-001401'), P('058-002226')])).toBe(10.32)
+  })
+})
+
+describe('un campo en partes separadas', () => {
+  const lejos = unirPartidas([P('058-000449'), P('058-005326')])!
+  const [principal, otra] = lejos.partes as [LatLng[], LatLng[]]
+  const campo = (potreros: CampoMapa['potreros']): CampoMapa => ({
+    id: 'c', nombre: 'Malujaje', provincia: 'Buenos Aires', lat: null, lon: null, hectareas: 18,
+    contorno: principal, otrasPartes: [otra], potreros,
+  })
+  const pot = (nombre: string, poligono: LatLng[] | null) => ({ id: nombre, nombre, hectareas: null, poligono, cabezas: 0, que: 'Vacío' })
+
+  it('un potrero en la parte separada está adentro del campo', () => {
+    expect(fueraDelBorde(otra, [principal, otra])).toBeLessThan(0.01)
+    expect(fueraDelBorde(otra, [principal])).toBeGreaterThan(0.99)
+  })
+
+  it('con un potrero en cada parte, el campo queda listo; numerados como siempre', () => {
+    expect(estadoDe(campo([pot('1', principal), pot('2', otra)])).tipo).toBe('listo')
+    expect(estadoDe(campo([pot('1', principal), pot('2', null)])).tipo).toBe('faltan')
+  })
+
+  it('las hectáreas del campo suman todas sus partes', () => {
+    expect(totalesDelMapa([campo([])]).hectareas).toBe(Math.round(ha('058-000449') + ha('058-005326')))
   })
 })

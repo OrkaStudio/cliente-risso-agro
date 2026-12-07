@@ -17,10 +17,12 @@ export const CAMINO = 50
 
 export type Partida = { partida: string; ha: number; anillo: LatLng[] }
 
-export type Union =
-  | { ok: true; borde: LatLng[] }
-  /** `sueltas`: las que quedan lejos del resto; `metros`: a cuánto de la más cercana. */
-  | { ok: false; sueltas: { partida: string; metros: number }[] }
+/**
+ * Las partes del campo: la primera, la más grande (va en `contorno`); las otras,
+ * las que quedan separadas (`otras_partes`). `lejos`: a cuántos metros queda cada
+ * otra parte de la principal, para decirlo.
+ */
+export type Partes = { partes: LatLng[][]; lejos: number[] }
 
 type XY = [number, number]
 
@@ -125,65 +127,71 @@ function anilloTurf(r: XY[], de: (p: XY) => LatLng): number[][] {
 }
 
 /**
- * Las partidas de un campo → su borde. Se unen las que se tocan y las que tienen
- * un camino en el medio; si alguna queda lejos del resto, no se une y se dice cuál.
- * La primera de la lista manda: las sueltas son las que no llegan a su grupo.
+ * Las partidas de un campo → sus partes. Se unen en una parte las que se tocan y
+ * las que tienen un camino en el medio; las que quedan más lejos son otra parte
+ * del mismo campo (Lau, 07/12: «que sea un mismo campo aunque esté separado»).
+ * null si no hay ninguna partida con borde.
  */
-export function unirPartidas(partidas: Partida[]): Union {
+export function unirPartidas(partidas: Partida[]): Partes | null {
   const validas = partidas.filter((p) => p.anillo.length >= 3)
-  if (validas.length === 0) return { ok: false, sueltas: [] }
-  if (validas.length === 1) return { ok: true, borde: validas[0]!.anillo }
+  if (validas.length === 0) return null
+  if (validas.length === 1) return { partes: [validas[0]!.anillo], lejos: [] }
 
   const { a, de } = plano(validas[0]!.anillo[0]![0])
   const rs = validas.map((p) => p.anillo.map(a))
   const n = rs.length
-  const sep: number[][] = rs.map((r, i) => rs.map((s, k) => (i === k ? 0 : k < i ? NaN : separacion(r, s))))
-  for (let i = 0; i < n; i++) for (let k = 0; k < i; k++) sep[i]![k] = sep[k]![i]!
+  const sep: number[][] = rs.map(() => rs.map(() => 0))
+  for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) sep[i]![k] = sep[k]![i]! = separacion(rs[i]!, rs[k]!)
 
-  // El grupo de la primera: las que se alcanzan saltando de a un camino.
-  const grupo = new Set([0])
-  for (let cambio = true; cambio; ) {
-    cambio = false
-    for (let i = 0; i < n; i++)
-      if (!grupo.has(i) && [...grupo].some((k) => sep[i]![k]! <= CAMINO)) {
-        grupo.add(i)
-        cambio = true
-      }
-  }
-  if (grupo.size < n) {
-    const sueltas = validas.flatMap((p, i) =>
-      grupo.has(i) ? [] : [{ partida: p.partida, metros: Math.round(Math.min(...[...grupo].map((k) => sep[i]![k]!))) }],
-    )
-    return { ok: false, sueltas }
-  }
+  // Grupos: las que se alcanzan saltando de a un camino.
+  const grupoDe = rs.map((_, i) => i)
+  const raiz = (i: number): number => (grupoDe[i] === i ? i : (grupoDe[i] = raiz(grupoDe[i]!)))
+  for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) if (sep[i]![k]! <= CAMINO) grupoDe[raiz(i)] = raiz(k)
+  const grupos = new Map<number, number[]>()
+  for (let i = 0; i < n; i++) grupos.set(raiz(i), [...(grupos.get(raiz(i)) ?? []), i])
 
-  const piezas = rs.map((r) => turfPolygon([anilloTurf(r, de)]))
-  for (let i = 0; i < n; i++)
-    for (let k = i + 1; k < n; k++) {
-      const d = sep[i]![k]!
-      if (d > 0.5 && d <= CAMINO) {
-        const p = puente(rs[i]!, rs[k]!, d)
-        if (p) piezas.push(turfPolygon([anilloTurf(p, de)]))
-      }
+  const partes: { anillos: LatLng[][]; miembros: number[] }[] = []
+  for (const miembros of grupos.values()) {
+    // Una partida sola queda tal cual vino del catastro.
+    if (miembros.length === 1) {
+      partes.push({ anillos: [validas[miembros[0]!]!.anillo], miembros })
+      continue
     }
+    const piezas = miembros.map((i) => turfPolygon([anilloTurf(rs[i]!, de)]))
+    for (const i of miembros)
+      for (const k of miembros) {
+        const d = sep[i]![k]!
+        if (i < k && d > 0.5 && d <= CAMINO) {
+          const p = puente(rs[i]!, rs[k]!, d)
+          if (p) piezas.push(turfPolygon([anilloTurf(p, de)]))
+        }
+      }
+    let anillos: number[][][]
+    try {
+      const u = piezas.length === 1 ? piezas[0]! : union(featureCollection(piezas))
+      if (!u) continue
+      const g = u.geometry
+      // Sin huecos: el cruce de dos caminos entre cuatro partidas queda adentro del campo.
+      anillos = g.type === 'Polygon' ? [g.coordinates[0]!] : g.coordinates.map((pol) => pol[0]!)
+    } catch {
+      anillos = miembros.map((i) => anilloTurf(rs[i]!, de))
+    }
+    // Si un puente no alcanzó a unir, quedan como partes aparte (nunca se pierde una partida).
+    const conArea = anillos.map((r) => ({ r, ha: area(turfPolygon([r])) / 10_000 })).filter((x) => x.ha > 0.01)
+    partes.push({ anillos: conArea.map((x) => x.r.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng)), miembros })
+  }
 
-  try {
-    const u = union(featureCollection(piezas))
-    if (!u) return { ok: false, sueltas: [] }
-    const g = u.geometry
-    const anillos = g.type === 'Polygon' ? [g.coordinates[0]!] : g.coordinates.map((pol) => pol[0]!)
-    // Sin huecos: el cruce de dos caminos entre cuatro partidas queda adentro del campo.
-    // Si la unión dejó pedazos sueltos (un puente que no alcanzó), se queda el grande sólo
-    // si los otros son astillas; si no, no se puede armar un solo borde.
-    const medidas = anillos.map((r) => ({ r, ha: area(turfPolygon([r])) / 10_000 }))
-    medidas.sort((x, y) => y.ha - x.ha)
-    const total = medidas.reduce((s, x) => s + x.ha, 0)
-    if (medidas[0]!.ha < total * 0.99) return { ok: false, sueltas: [] }
-    return { ok: true, borde: medidas[0]!.r.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng) }
-  } catch {
-    return { ok: false, sueltas: [] }
+  const todas = partes.flatMap((p) => p.anillos).map((r) => ({ r, ha: hectareas(r) }))
+  todas.sort((x, y) => y.ha - x.ha)
+  if (todas.length === 0) return null
+  const principal = todas[0]!.r.map(a)
+  return {
+    partes: todas.map((x) => x.r),
+    lejos: todas.slice(1).map((x) => Math.round(separacion(principal, x.r.map(a)))),
   }
 }
+
+const hectareas = (r: LatLng[]) => area(turfPolygon([[...r.map(([lat, lng]) => [lng, lat]), [r[0]![1], r[0]![0]]]])) / 10_000
 
 /** La suma de las partidas, como la dice la boleta. */
 export const haDePartidas = (ps: Partida[]) => Math.round(ps.reduce((s, p) => s + p.ha, 0) * 100) / 100

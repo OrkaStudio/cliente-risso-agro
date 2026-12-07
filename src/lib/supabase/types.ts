@@ -154,6 +154,8 @@ export type Database = {
           localidad: string | null
           lon: number | null
           nombre: string
+          otras_partes: Json
+          partidas: Json | null
           provincia: string | null
           tipo: Database["public"]["Enums"]["tipo_campo"]
         }
@@ -169,6 +171,8 @@ export type Database = {
           localidad?: string | null
           lon?: number | null
           nombre: string
+          otras_partes?: Json
+          partidas?: Json | null
           provincia?: string | null
           tipo?: Database["public"]["Enums"]["tipo_campo"]
         }
@@ -184,6 +188,8 @@ export type Database = {
           localidad?: string | null
           lon?: number | null
           nombre?: string
+          otras_partes?: Json
+          partidas?: Json | null
           provincia?: string | null
           tipo?: Database["public"]["Enums"]["tipo_campo"]
         }

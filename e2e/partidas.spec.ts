@@ -85,16 +85,34 @@ test('varias partidas con un camino en el medio: un solo campo', async ({ page }
   await captura(page, '4-borde-listo')
 })
 
-test('una partida lejos de las otras: se avisa y se saca', async ({ page }) => {
+test('una partida lejos (165 m): el mismo campo en dos partes, y se guarda', async ({ page }) => {
   const campoId = await campoSinBorde(18)
   await abrir(page, campoId)
   await traer(page, '000449')
   await page.getByRole('button', { name: 'Tiene otra partida' }).click()
   await traer(page, '005326')
-  await expect(page.getByText(/La partida 058.005326 queda a 1\d0 m de las otras/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sí, es mi campo entero' })).toBeDisabled()
+  await expect(page.getByText(/Quedan en 2 pedazos separados \(a 1\d0 m o más\)\. Es el mismo campo igual/)).toBeVisible()
   await page.waitForTimeout(800)
-  await captura(page, '5-lejos')
-  await page.getByRole('button', { name: /^Sacar la 058/ }).click()
-  await expect(page.getByRole('button', { name: 'Sí, es mi campo' })).toBeEnabled()
+  await captura(page, '5-separadas')
+  await page.getByRole('button', { name: 'Sí, es mi campo entero' }).click()
+  await expect(page.getByRole('heading', { name: /mide unas 17,8 ha/ })).toBeVisible()
+  await captura(page, '6-separadas-borde')
+  await page.getByRole('button', { name: 'Seguir con los potreros' }).click()
+  await expect(page.getByText(/17,8 ha en 2 partes, todavía sin potreros/)).toBeVisible()
+
+  const token = (await sesionDePrueba()).access_token as string
+  const leer = async (ruta: string) =>
+    (await (await fetch(`${SUPABASE_LOCAL}/rest/v1/${ruta}`, { headers: { apikey: CLAVE, Authorization: `Bearer ${token}` } })).json()) as Record<string, unknown>[]
+  const [c] = await leer(`campo?id=eq.${campoId}&select=contorno,otras_partes,partidas`)
+  expect((c!.otras_partes as unknown[]).length).toBe(1)
+  expect(c!.partidas).toEqual([
+    { partida: '058-000449', ha: expect.any(Number) },
+    { partida: '058-005326', ha: expect.any(Number) },
+  ])
+
+  // «Es un solo potrero»: uno por parte, numerados como siempre.
+  await page.getByRole('button', { name: 'No, es un solo potrero' }).click()
+  await expect.poll(async () => (await leer(`potrero?campo_id=eq.${campoId}&select=nombre&order=nombre`)).map((p) => String(p.nombre).replace(/[A-Z]$/, ''))).toEqual(['1', '2'])
+  await page.waitForTimeout(1200)
+  await captura(page, '7-separadas-listo')
 })

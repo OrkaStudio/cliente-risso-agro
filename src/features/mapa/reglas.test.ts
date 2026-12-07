@@ -80,8 +80,8 @@ describe('dibujos que se pisan o se salen', () => {
   })
   it('mide cuánto queda afuera del borde', () => {
     const borde = cuadrado(2)
-    expect(fueraDelBorde(cuadrado(1), borde)).toBeCloseTo(0, 2)
-    expect(fueraDelBorde(cuadrado(1, -35.6, -58.2), borde)).toBeCloseTo(1, 2)
+    expect(fueraDelBorde(cuadrado(1), [borde])).toBeCloseTo(0, 2)
+    expect(fueraDelBorde(cuadrado(1, -35.6, -58.2), [borde])).toBeCloseTo(1, 2)
   })
 })
 
@@ -144,8 +144,8 @@ describe('primero el mapa: borde y potreros adentro', () => {
     const borde = bordeDesdePotreros([potrero('1A', 100, { poligono: a }), potrero('2A', 100, { poligono: b })])!
     expect(hectareasDe(borde)).toBeGreaterThan(195)
     expect(hectareasDe(borde)).toBeLessThan(205)
-    expect(fueraDelBorde(a, borde)).toBeLessThan(0.01)
-    expect(fueraDelBorde(b, borde)).toBeLessThan(0.01)
+    expect(fueraDelBorde(a, [borde])).toBeLessThan(0.01)
+    expect(fueraDelBorde(b, [borde])).toBeLessThan(0.01)
     expect(estadoDe(campo({ contorno: borde, potreros: [potrero('1A', 100, { poligono: a }), potrero('2A', 100, { poligono: b })] })).tipo).toBe('listo')
   })
 

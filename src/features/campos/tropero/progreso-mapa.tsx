@@ -1,6 +1,6 @@
 import { Icono } from '@/components/tropero/icono'
 import { primerPendiente } from '@/features/mapa/bloqueo'
-import { dibujadoEn, type CampoMapa } from '@/features/mapa/reglas'
+import { dibujadoEn, partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { cn } from '@/lib/utils'
 
 /**
@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 export function ProgresoMapa({ campos, actual }: { campos: CampoMapa[]; actual: CampoMapa }) {
   const faltan = campos.filter((c) => primerPendiente([c]) !== null).length
   const conBorde = !!actual.contorno
-  const dibujados = actual.potreros.filter((p) => dibujadoEn(p, actual.contorno)).length
+  const dibujados = actual.potreros.filter((p) => dibujadoEn(p, partesDe(actual))).length
   const total = actual.potreros.length
   const paso = (hecho: boolean, texto: string) => (
     <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13.5px] font-bold', hecho ? 'bg-principal-suave text-principal' : 'bg-superficie text-texto ring-1 ring-borde')}>
