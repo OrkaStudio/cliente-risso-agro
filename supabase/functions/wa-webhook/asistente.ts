@@ -289,6 +289,8 @@ async function reproponer(v:Vinculo,ctx:Contexto,mensajeId:string,p:Propuesta,ca
   const cambiaTipo=!!o.tipo&&o.tipo!==tipo
   if(!cambiaTipo&&!ref)return {error:'Esa carga ya cambió.'}
   const pedido:Record<string,unknown>={...entrada,...cambios,fuente,tipo:o.tipo??tipo}
+  // Ronda 8 (A1): si cambia la cantidad, la descripción que armó el modelo para la cantidad pedida ya no vale.
+  if('cantidad' in cambios&&cambios.cantidad!==entrada.cantidad)delete pedido.descripcion
   if(cambiaTipo)delete pedido.referencia_propuesta;else pedido.referencia_propuesta=ref
   for(const k of Object.keys(pedido))if(pedido[k]===undefined)delete pedido[k]
   const r=await h.ejecutar('proponer_registro',pedido) as Record<string,unknown>

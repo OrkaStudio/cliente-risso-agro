@@ -34,6 +34,20 @@ async function animalesValidos(tx:Tx,v:Vinculo,datos:Record<string,unknown>) {
   return ids
 }
 
+const PLURAL_SALIDA:Record<string,string>={vaca:'vacas',vaquillona:'vaquillonas',ternero:'terneros',ternera:'terneras',novillo:'novillos',novillito:'novillitos',toro:'toros',oveja:'ovejas',cordero:'corderos',cordera:'corderas',carnero:'carneros',capon:'capones'}
+/**
+ * La nota que queda en la ficha de cada animal de una salida (ronda 8, A1: «dice venta de 10 vacas, lo cual está mal»:
+ * se pidieron 10, había 7 y se vendieron las 7). La descripción del pedido original puede traer otra cantidad; si nombra
+ * un número que no es el que salió, se usa la que arman los datos finales.
+ */
+export function notaDeSalida(descripcion:string,motivo:string,categoria:string,cantidad:number):string{
+  const cuantos=`${cantidad} ${cantidad===1?categoria:(PLURAL_SALIDA[categoria]??categoria+'s')}`
+  const armada=motivo==='venta'?`Venta de ${cuantos}`:cantidad===1?`Murió 1 ${categoria}`:`Murieron ${cuantos}`
+  const d=descripcion.trim()
+  if(!d)return armada
+  const numeros=[...d.matchAll(/\d+/g)].map(m=>Number(m[0]))
+  return numeros.some(n=>n!==cantidad)?armada:d
+}
 export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
   const d=p.datos,tipo=d.tipo,fecha=d.fecha
   if (typeof fecha!=='string'||!esFecha(fecha)||(tipo!=='nota'&&fecha>hoyAR())) throw Error('Revisá la fecha de la propuesta')
@@ -43,7 +57,7 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
     const potrero=await potreroValido(tx,v,d.potreroId,d.campoId)
     if (!['muerte','venta'].includes(String(d.motivo))||typeof d.cantidad!=='number') throw Error('Revisá la salida')
     const [r]=await tx<{r:{salida_id:string;salieron:number}}[]>`select salida_por_cantidad(p_empresa_id:=${v.empresa_id},p_potrero_id:=${potrero.id},
-      p_items:=${tx.json([{categoria:d.categoria,cantidad:d.cantidad}] as postgres.JSONValue)}::jsonb,p_motivo:=${String(d.motivo)},p_fecha:=${fecha}::date,p_nota:=${descripcion||null}) as r`
+      p_items:=${tx.json([{categoria:d.categoria,cantidad:d.cantidad}] as postgres.JSONValue)}::jsonb,p_motivo:=${String(d.motivo)},p_fecha:=${fecha}::date,p_nota:=${notaDeSalida(descripcion,String(d.motivo),String(d.categoria),d.cantidad)}) as r`
     return {tabla:'salida_pendiente',id:r.r.salida_id,detalle:p.resumen,reversas:[{tipo:'salida',salidaId:r.r.salida_id}] as Reversa[]}
   }
   if (tipo==='nota') return {tabla:'captura',id:p.captura_id,detalle:p.resumen,reversas:[] as Reversa[]}

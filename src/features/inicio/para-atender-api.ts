@@ -53,9 +53,19 @@ export const nivelDe = (u: number): Nivel =>
   u <= HASTA_ATENDER ? 'atender' : u <= HASTA_PREVENIR ? 'prevenir' : 'nota'
 
 const MS_DIA = 86400000
-const diasDesde = (fecha: string): number => {
+/**
+ * Días entre una fecha (AAAA-MM-DD) y hoy, contando días de calendario. Antes restaba la hora actual a la medianoche
+ * de esa fecha y redondeaba: desde el mediodía, lo de hoy decía «ayer» (contrato del bot, TASK-080).
+ */
+export const diasDesde = (fecha: string, ahora = new Date()): number => {
   const [y, m, d] = fecha.split('-').map(Number)
-  return Math.max(0, Math.round((Date.now() - new Date(y, m - 1, d).getTime()) / MS_DIA))
+  const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
+  return Math.max(0, Math.round((hoy.getTime() - new Date(y, m - 1, d).getTime()) / MS_DIA))
+}
+/** La fecha local (AAAA-MM-DD) de un instante: un created_at de las 22 h de Argentina ya es «mañana» en UTC. */
+const fechaLocal = (iso: string): string => {
+  const t = new Date(iso)
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
 }
 export const haceLabel = (d: number): string =>
   d === 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`
@@ -195,7 +205,7 @@ async function getParaAtender(): Promise<ParaAtenderData> {
   for (const m of marcaRes.data ?? []) {
     const k = `${m.observacion_id}-${m.tipo_senal}`
     if (marcas.has(k)) continue // ya vino la más nueva (orden desc)
-    marcas.set(k, { estado: m.estado, hace: diasDesde(m.created_at.slice(0, 10)) })
+    marcas.set(k, { estado: m.estado, hace: diasDesde(fechaLocal(m.created_at)) })
   }
 
   const potreros = new Map(
@@ -220,7 +230,7 @@ async function getParaAtender(): Promise<ParaAtenderData> {
 
     const p = potreros.get(o.potrero_id)
     if (!p) continue
-    const fecha = o.recorrida?.fecha ?? o.created_at.slice(0, 10)
+    const fecha = o.recorrida?.fecha ?? fechaLocal(o.created_at)
     const hace = diasDesde(fecha)
     if (hace > OBS_VIGENTE_DIAS) continue // ya no es estado actual
 
