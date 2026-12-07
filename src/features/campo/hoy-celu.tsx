@@ -24,7 +24,10 @@ import { usePanoramaInicio } from '@/features/inicio/hooks'
 import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
 import { IconoDia, SeSoluciono } from '@/features/inicio/tropero/el-dia'
-import { useLoUltimoMio } from '@/features/inicio/tropero/lo-ultimo-mio'
+import { LoQueSeCargo } from '@/features/inicio/tropero/lo-que-se-cargo'
+import { bajadaCargado, nuevas, type Destino } from '@/features/inicio/lo-cargado'
+import { useFilasCargadas, useVisitaAnterior } from '@/features/inicio/use-lo-cargado'
+import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { useGenteParaRevisar, useLluviasRegistradas, type CargaDeOtro } from './hoy-datos'
 
@@ -72,7 +75,6 @@ const COLOR_CATEGORIA: Partial<Record<CategoriaConteo['categoria'], string>> = {
 const OTRO_COLOR = '#c8c1b4'
 const PRIMERAS = 4
 const DIA_CORTO = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-const ICONO_MIO: Record<'plata' | 'lluvia' | 'recorrida', NombreIcono> = { plata: 'Plata', lluvia: 'Lluvia', recorrida: 'Recorrida' }
 
 const pesos = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('es-AR')}`
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
@@ -103,7 +105,18 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const carga = { campos: puedeCargar(membresia, 'campos'), plata: puedeCargar(membresia, 'plata') }
   const dueno = esDueno(membresia)
   const gente = useGenteParaRevisar(carga.plata)
-  const mio = useLoUltimoMio({ plata: !dueno && carga.plata, campos: !dueno && carga.campos, cuantos: 4 })
+  // Lo que se cargó (muestra C, 07/12): una pestaña al lado de «Para hacer», con lo nuevo desde la visita anterior.
+  const empresaId = membresia?.empresa_id ?? ''
+  const cargado = useFilasCargadas({ empresaId, campoId: campo?.id ?? null, ve })
+  const anterior = useVisitaAnterior(user?.id ?? null, empresaId)
+  const navigate = useNavigate()
+  const [pestana, setPestana] = useState<'hacer' | 'nuevo' | null>(null)
+  const irA = (d: Destino) => {
+    if (d.a === 'animal') navigate(`/campo/hacienda/${d.id}`)
+    else if (d.a === 'potrero') navigate(d.campoId ? `/campo/campos/${d.campoId}` : '/campo/campos')
+    else if (d.a === 'pago' || d.a === 'movimiento') navigate('/campo/plata')
+    else document.getElementById('hoy-lluvia')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const crudo = String(user?.user_metadata?.nombre ?? '').trim().split(/\s+/)[0] ?? ''
   const nombre = crudo.charAt(0).toLocaleUpperCase('es-AR') + crudo.slice(1)
   const entra = (i: number) => (reducir ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, delay: i * 0.05, ease: CURVA } })
@@ -233,8 +246,21 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
 
         {/* 4. Para hacer hoy: una sola tarjeta con un renglón por cosa (Lau, 17/11: sin tarjetas sueltas). */}
         {v && (ve.campos || ve.plata) && (
-          <motion.section {...entra(3)} aria-labelledby="hoy-hacer" className={cn(TARJETA, 'p-4')}>
-            <Encabezado id="hoy-hacer" titulo="Para hacer hoy" bajada="De lo más urgente a lo que puede esperar" />
+          <motion.section {...entra(3)} aria-label="Para hacer hoy y lo nuevo" className={cn(TARJETA, "p-4")}>
+            {/* Sin nada para hacer, abre en «Lo nuevo». */}
+            <Pestanas
+              valor={pestana ?? (filas.length === 0 && cargado.filas.length > 0 ? 'nuevo' : 'hacer')}
+              onCambio={setPestana}
+              hacer={filas.length}
+              nuevo={anterior ? nuevas(cargado.filas, anterior, user?.id ?? null) : 0}
+            />
+            {(pestana ?? (filas.length === 0 && cargado.filas.length > 0 ? 'nuevo' : 'hacer')) === 'nuevo' ? (
+              <div className="-mx-4 mt-2">
+                <p className={cn(BAJADA, 'px-4')}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</p>
+                <LoQueSeCargo filas={cargado.filas} anterior={anterior} yo={user?.id ?? null} onIr={irA} celu cargando={cargado.isLoading} />
+              </div>
+            ) : (<>
+            <p className={cn(BAJADA, 'mt-2')}>De lo más urgente a lo que puede esperar</p>
             {filas.length === 0 ? (
               <p className="mt-3 flex items-center gap-3 text-[15px] text-texto">
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-estado-bien-suave text-estado-bien-texto">
@@ -261,6 +287,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
                 </button>
               </div>
             )}
+            </>)}
           </motion.section>
         )}
 
@@ -311,26 +338,6 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
           </motion.section>
         )}
 
-        {/* Al invitado, lo que cargó él (al dueño, lo de su gente ya está en «Para hacer hoy»). */}
-        {!dueno && (mio.data?.length ?? 0) > 0 && (
-          <motion.section {...entra(6)} aria-labelledby="hoy-mio" className="flex flex-col gap-1">
-            <Encabezado id="hoy-mio" titulo="Lo que cargaste" bajada="Lo último que mandaste" />
-            <ul className="divide-y divide-borde">
-              {mio.data!.map((x) => (
-                <li key={x.id} className="flex items-center gap-3 py-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-superficie text-principal">
-                    <Icono nombre={ICONO_MIO[x.tipo]} tamano={16} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-texto">{x.titulo}</span>
-                    <span className={cn(BAJADA, 'block truncate')}>{[x.detalle, cuando(x.cuando)].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  {x.valor && <span className={cn(MONTO, 'shrink-0 text-texto')}>{x.valor}</span>}
-                </li>
-              ))}
-            </ul>
-          </motion.section>
-        )}
       </div>
     </div>
   )
@@ -349,6 +356,24 @@ function Subrayado({ children }: { children: React.ReactNode }) {
 }
 
 /** El título de cada sección y, debajo, para qué sirve. */
+/** «Para hacer» y «Lo nuevo» en la misma tarjeta (muestra C, 07/12), cada uno con su número. */
+function Pestanas({ valor, onCambio, hacer, nuevo }: { valor: 'hacer' | 'nuevo'; onCambio: (v: 'hacer' | 'nuevo') => void; hacer: number; nuevo: number }) {
+  const op = [
+    { v: 'hacer' as const, texto: 'Para hacer', n: hacer, clase: 'bg-estado-problema text-superficie' },
+    { v: 'nuevo' as const, texto: 'Lo nuevo', n: nuevo, clase: 'bg-acento text-acento-texto' },
+  ]
+  return (
+    <div role="tablist" aria-label="Qué ver" className="grid grid-cols-2 gap-1 rounded-full bg-superficie-hundida p-1">
+      {op.map((o) => (
+        <button key={o.v} type="button" role="tab" aria-selected={valor === o.v} onClick={() => onCambio(o.v)} className={cn('flex h-10 items-center justify-center gap-2 rounded-full text-[14.5px] font-bold transition-colors', valor === o.v ? 'bg-superficie text-texto shadow-[0_1px_3px_rgba(0,0,0,0.12)]' : 'text-texto-suave')}>
+          {o.texto}
+          {o.n > 0 && <span className={cn('grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[12px] font-extrabold', o.clase)}>{o.n}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function Encabezado({ id, titulo, bajada }: { id: string; titulo: string; bajada: string }) {
   return (
     <div className="flex flex-col gap-0.5">

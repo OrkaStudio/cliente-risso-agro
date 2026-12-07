@@ -19,6 +19,9 @@ import { useClima, usePronostico } from '@/features/cotizaciones/hooks'
 import type { DiaPronostico } from '@/features/cotizaciones/api'
 import { nivelDe, puedeCargar, puedeVer, veePlata } from '@/features/empresa/secciones'
 import { LoQueMandaste } from './lo-que-mandaste'
+import { LoQueSeCargo } from './lo-que-se-cargo'
+import { useFilasCargadas, useVisitaAnterior } from '../use-lo-cargado'
+import { bajadaCargado, nuevas, type Destino } from '../lo-cargado'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { WmoIcon } from '@/features/cotizaciones/wmo-icon'
 import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
@@ -89,7 +92,12 @@ export function ElDia() {
   const lluvia = useLluviaDelMes(lugar?.ubicacion ?? null)
   const cargada = useUltimaLluviaCargada(lugar?.id ?? null)
   const ganado = useGanadoCampania(campoId)
+  // Lo que se cargó (Lau eligió la muestra C, 07/12): al lado de «Para atender hoy».
+  const empresaId = membresia?.empresa_id ?? ''
+  const cargado = useFilasCargadas({ empresaId, campoId, ve: { campos: veCampos, hacienda: veHacienda, plata } })
+  const anterior = useVisitaAnterior(user?.id ?? null, empresaId)
   const reducir = useReducedMotion()
+  const navigate = useNavigate()
   // El pago que se está marcando, sobre el Inicio (con los datos que usa la Agenda).
   // Se guarda el pago entero (no sólo el id): al marcarlo sale de la lista de pendientes y,
   // si se buscara ahí, el panel se cerraría antes de mostrar el «Listo».
@@ -100,6 +108,16 @@ export function ElDia() {
     if (!v) return false
     setItemPago(v)
     return true
+  }
+
+  const irA = (d: Destino) => {
+    if (d.a === 'animal') navigate(`/hacienda/${d.id}`)
+    else if (d.a === 'potrero') navigate(`/campos?potrero=${d.id}`)
+    else if (d.a === 'pago') {
+      if (!abrirPago(d.id)) navigate(`/agenda?mov=${d.id}`)
+    }
+    else if (d.a === 'movimiento') navigate(`/analitica/movimientos${d.texto ? `?q=${encodeURIComponent(d.texto)}` : ''}`)
+    else document.getElementById('clima')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   if (panorama.isLoading || atender.isLoading) return <div className="h-[132px] animate-pulse rounded-[22px] bg-superficie-hundida" aria-busy />
@@ -131,7 +149,7 @@ export function ElDia() {
     <AbrirPago.Provider value={abrirPago}>
     <div className="mx-auto flex w-full ancho-pagina flex-col gap-5">
       <motion.div {...entra(0)}>
-        <Cabecera veAlgo={veCampos || plata} titulo={saludo(new Date().getHours(), nombre)} cosas={cosas} lluvia={chips.find((c) => c.key === 'lluvia') ?? null} campos={inicio.campos} elegido={inicio.elegido} />
+        <Cabecera veAlgo={veCampos || plata} titulo={saludo(new Date().getHours(), nombre)} cosas={cosas} lluvia={chips.find((c) => c.key === 'lluvia') ?? null} campos={inicio.campos} elegido={inicio.elegido} nuevas={anterior ? nuevas(cargado.filas, anterior, user?.id ?? null) : 0} />
       </motion.div>
 
       {/* Una sola franja, cuatro celdas: se lee como un tablero, no como cuatro cajas. */}
@@ -153,9 +171,17 @@ export function ElDia() {
         </motion.div>
       )}
 
-      {(veCampos || plata) && (
-        <motion.div {...entra(2)}>
-          <ParaAtenderHoy cosas={cosas} empresaId={membresia?.empresa_id ?? ''} />
+      {/* Lado a lado (muestra C): a la izquierda lo que te necesita, a la derecha lo que pasó. */}
+      {(veCampos || plata || veHacienda) && (
+        <motion.div {...entra(2)} className="grid overflow-hidden rounded-[20px] border border-borde bg-superficie lg:grid-cols-2">
+          {(veCampos || plata) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} angosto />}
+          <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('min-w-0 scroll-mt-6 border-borde', (veCampos || plata) && 'max-lg:border-t lg:border-l', !(veCampos || plata) && 'lg:col-span-2')}>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
+              <h2 id="lo-cargado-titulo" className={T.titulo}>Lo que se cargó</h2>
+              <span className={T.bajada}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</span>
+            </div>
+            <LoQueSeCargo filas={cargado.filas} anterior={anterior} yo={user?.id ?? null} onIr={irA} cargando={cargado.isLoading} />
+          </section>
         </motion.div>
       )}
 
@@ -212,7 +238,9 @@ function Cabecera({
   lluvia,
   campos,
   elegido,
+  nuevas = 0,
 }: {
+  nuevas?: number
   titulo: string
   cosas: Cosa[]
   lluvia: Chip | null
@@ -227,7 +255,16 @@ function Cabecera({
         <h1 className="t-pagina text-texto">{titulo}</h1>
         {/* Los avisos del día, en un botón con su número: se abren en un panelito, cada uno con su acción (Lau, 07/11). */}
         {/* «Todo en orden» sólo lo puede decir quien ve el campo o la plata (permisos, 14/11). */}
-        {(veAlgo || lluvia) && <Avisos cosas={cosas} lluvia={lluvia} onIr={ir} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {(veAlgo || lluvia) && <Avisos cosas={cosas} lluvia={lluvia} onIr={ir} />}
+          {/* Lo nuevo desde la visita anterior: lleva a «Lo que se cargó» (muestra C, 07/12). */}
+          {nuevas > 0 && (
+            <button type="button" onClick={() => ir('#lo-cargado')} className="mt-2.5 inline-flex h-10 items-center gap-2.5 rounded-full border-[1.5px] border-borde bg-superficie/95 py-1 pr-3.5 pl-1 text-[14.5px] font-bold text-texto transition-colors hover:border-principal">
+              <span className="grid size-8 place-items-center rounded-full bg-acento text-[13px] font-extrabold text-acento-texto">{nuevas}</span>
+              {nuevas === 1 ? 'Una cosa nueva' : 'Cosas nuevas'}
+            </button>
+          )}
+        </div>
     </CabeceraSeccion>
   )
 }
@@ -530,10 +567,10 @@ const TONO = {
   aviso: { icono: 'bg-superficie-hundida text-texto-suave', dato: 'text-texto-suave' },
 } as const
 
-function ParaAtenderHoy({ cosas, empresaId }: { cosas: Cosa[]; empresaId: string }) {
+function ParaAtenderHoy({ cosas, empresaId, angosto = false }: { cosas: Cosa[]; empresaId: string; angosto?: boolean }) {
   const [primera, ...resto] = cosas
   return (
-    <section id="para-atender" aria-labelledby="atender-hoy" className="scroll-mt-6 overflow-hidden rounded-[20px] border border-borde bg-superficie">
+    <section id="para-atender" aria-labelledby="atender-hoy" className={cn('min-w-0 scroll-mt-6', !angosto && 'overflow-hidden rounded-[20px] border border-borde bg-superficie')}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
         <h2 id="atender-hoy" className={T.titulo}>
           Para atender hoy
@@ -552,10 +589,10 @@ function ParaAtenderHoy({ cosas, empresaId }: { cosas: Cosa[]; empresaId: string
         </div>
       ) : (
         // Lo primero en grande, lo demás en filas.
-        <div className={cn(resto.length > 0 && 'lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]')}>
-          {resto.length > 0 ? <Destacada c={primera} empresaId={empresaId} /> : <Unica c={primera} empresaId={empresaId} />}
+        <div className={cn(resto.length > 0 && !angosto && 'lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]')}>
+          {resto.length > 0 || angosto ? <Destacada c={primera} empresaId={empresaId} /> : <Unica c={primera} empresaId={empresaId} />}
           {resto.length > 0 && (
-            <ul className="divide-y divide-borde border-borde max-lg:border-t lg:border-l">
+            <ul className={cn('divide-y divide-borde border-borde', angosto ? 'border-t' : 'max-lg:border-t lg:border-l')}>
               {resto.map((c) => (
                 <FilaCosa key={c.key} c={c} empresaId={empresaId} />
               ))}
