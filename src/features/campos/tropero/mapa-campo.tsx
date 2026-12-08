@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import type { CampoMapa } from '@/features/mapa/reglas'
+import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { ponerSatelite, precargarVista } from '@/features/mapa/satelite'
 import { VIAJE, recordarCampo, vistaGeneral } from './vista-mapa'
 import { ICONOS_SVG } from '@/components/tropero/iconos-svg'
@@ -69,7 +69,7 @@ export function MapaCampo({
     capaPotreros.style.transition = 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)'
     capa.current = L.layerGroup().addTo(map)
     map.on('click', () => fondo.current?.())
-    const puntos = [...(campo.contorno ?? []), ...campo.potreros.flatMap((p) => p.poligono ?? [])]
+    const puntos = [...partesDe(campo).flat(), ...campo.potreros.flatMap((p) => p.poligono ?? [])]
     // En la compu el mapa ocupa la pantalla y deja lugar arriba a la barra; en el celular es una
     // tarjeta chica: ahí el campo la llena, dejando arriba lugar al botón de volver a todos.
     const relleno = (): L.FitBoundsOptions => {
@@ -143,8 +143,9 @@ export function MapaCampo({
         [89, 179],
         [89, -179],
       ]
-      L.polygon([mundo, campo.contorno], { pane: 'potreros', stroke: false, fillColor: '#131b16', fillOpacity: 0.5, interactive: false }).addTo(g)
-      L.polygon(campo.contorno, { pane: 'potreros', color: '#fbfaf6', weight: 2.5, opacity: 0.9, fill: false, interactive: false }).addTo(g)
+      const partes = partesDe(campo)
+      L.polygon([mundo, ...partes], { pane: 'potreros', stroke: false, fillColor: '#131b16', fillOpacity: 0.5, interactive: false }).addTo(g)
+      for (const parte of partes) L.polygon(parte, { pane: 'potreros', color: '#fbfaf6', weight: 2.5, opacity: 0.9, fill: false, interactive: false }).addTo(g)
     }
     // Los nombres de potreros chicos se pisan: el que no entra en su potrero o choca con
     // uno ya puesto (de mayor a menor) se esconde hasta acercarse. El potrero sigue

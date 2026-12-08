@@ -8,7 +8,7 @@ import { useEmpresa } from '@/features/empresa/use-empresa'
 import { useMapa } from '@/features/mapa/api'
 import { primerPendiente } from '@/features/mapa/bloqueo'
 import { EjemploCampo } from '@/features/mapa/ejemplo'
-import { dibujadoEn, estadoDe, haTexto, type CampoMapa } from '@/features/mapa/reglas'
+import { dibujadoEn, estadoDe, haTexto, partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { cn } from '@/lib/utils'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
@@ -68,8 +68,8 @@ function Lista({ campo }: { campo: CampoMapa }) {
   const col = colorDeCampo(campo.colorIdx ?? 0)
   const borde = !!campo.contorno
   const potreros = [...campo.potreros].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
-  const hechos = borde ? potreros.filter((p) => dibujadoEn(p, campo.contorno)).length : 0
-  const sigue = !borde ? 'borde' : (potreros.find((p) => !dibujadoEn(p, campo.contorno))?.id ?? null)
+  const hechos = borde ? potreros.filter((p) => dibujadoEn(p, partesDe(campo))).length : 0
+  const sigue = !borde ? 'borde' : (potreros.find((p) => !dibujadoEn(p, partesDe(campo)))?.id ?? null)
   const fila = (hecho: boolean, ahora: boolean, titulo: React.ReactNode, detalle: string) => (
     <li className={cn('flex items-center gap-3 rounded-[14px] px-3 py-2.5', ahora && 'bg-principal-suave/50 ring-1 ring-principal/30')}>
       <span
@@ -102,7 +102,7 @@ function Lista({ campo }: { campo: CampoMapa }) {
       <ol className="flex flex-col gap-0.5">
         <Fragment key="borde">{fila(borde, sigue === 'borde', <b>Borde del campo</b>, borde ? 'listo' : '')}</Fragment>
         {potreros.map((p) => {
-          const hecho = borde && dibujadoEn(p, campo.contorno)
+          const hecho = borde && dibujadoEn(p, partesDe(campo))
           return <Fragment key={p.id}>{fila(hecho, sigue === p.id, <b className="cifra">{p.nombre}</b>, [p.hectareas ? `${haTexto(p.hectareas)} ha` : null, p.que].filter(Boolean).join(' · '))}</Fragment>
         })}
       </ol>

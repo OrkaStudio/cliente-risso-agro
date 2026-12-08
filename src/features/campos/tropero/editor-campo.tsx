@@ -10,7 +10,8 @@ import { Segmentos } from '@/components/tropero/segmentos'
 import { crearPotrero, eliminarCampo, eliminarPotrero, type CampoConPotreros } from '@/features/campos/api'
 import { elegirCampo } from '@/features/campos/campo-elegido'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
-import { parcelaEnPunto, parcelaPorPartida } from '@/features/lotes/catastro'
+import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
+import { unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
 import { asignarDibujo, campoDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
@@ -25,6 +26,8 @@ import {
   estadoDe,
   fueraDelBorde,
   haRedondo,
+  hectareasDelBorde,
+  partesDe,
   haTexto,
   hectareasDe,
   pisaA,
@@ -55,14 +58,22 @@ type Paso =
   | { e: 'bienvenida' }
   | { e: 'encontrar'; buscando: boolean }
   /** `fallos`: cuántas veces no encontró su campo; a la segunda se ofrece marcarlo a mano. */
-  | { e: 'tocar'; buscando: boolean; aviso?: string; fallos?: number }
+  /** `sumando`: las partidas que ya eligió; lo que toque se suma (o se saca, si ya estaba). */
+  | { e: 'tocar'; buscando: boolean; aviso?: string; fallos?: number; sumando?: PartidaCatastro[] }
   | { e: 'pregunta' }
-  /** Lo que trajo el catastro, para confirmar: de dónde vino, su partida y sus hectáreas. */
-  | { e: 'parcela'; borde: LatLng[]; partida: string; ha: number; origen: 'tocar' | 'partida'; fallos?: number }
-  | { e: 'boleta' }
+  /**
+   * Lo que trajo el catastro, para confirmar: de dónde vino y sus partidas. Un campo puede
+   * tener varias (Grancar, 07/12): el borde es el que forman juntas (partidas.ts).
+   */
+  | { e: 'parcela'; partidas: PartidaCatastro[]; origen: 'tocar' | 'partida'; fallos?: number }
+  | { e: 'boleta'; sumando?: PartidaCatastro[] }
   | { e: 'marcar' }
   /** `corrigiendo`: el campo ya tenía borde y se lo está ajustando. */
-  | { e: 'borde-listo'; borde: LatLng[]; ajustando: boolean; altaCorregida?: boolean; corrigiendo?: boolean }
+  /**
+   * `borde`: la parte principal (la que se ajusta); `otras`: las partes separadas del mismo
+   * campo; `partidas`: de qué partidas salió, para guardarlas (07/12).
+   */
+  | { e: 'borde-listo'; borde: LatLng[]; otras: LatLng[][]; partidas?: { partida: string; ha: number }[]; ajustando: boolean; altaCorregida?: boolean; corrigiendo?: boolean }
   | { e: 'sin-potreros' }
   // ===== Los potreros =====
   | { e: 'inicio' }
@@ -122,6 +133,9 @@ export default function EditorCampo({
   const api = useRef<MapaTutorialApi>(null)
   const raiz = useRef<HTMLDivElement>(null)
   const hostMapa = useRef<HTMLDivElement>(null)
+  const tarjeta = useRef<HTMLElement>(null)
+  /** La tarjeta tiene contenido que no se ve: se avisa con «Más abajo». */
+  const [masAbajo, setMasAbajo] = useState(false)
   const [paso, setPaso] = useState<Paso>(() => pasoDeEntrada(mapa))
   const [puntos, setPuntos] = useState(0)
   const [ocupado, setOcupado] = useState(false)
@@ -131,11 +145,16 @@ export default function EditorCampo({
   const [movido, setMovido] = useState(false)
   /** Cambia cuando el mapa se mueve: lo que se ubica sobre un punto del mapa se vuelve a medir. */
   const [vuelta, setVuelta] = useState(0)
+  /**
+   * Dijo «Sí, los dibujo ahora» sin potreros en el alta: no se sabe cuántos son, así que
+   * después de cada uno lo primero es dibujar otro (Lau, 07/12: «no me permite dibujar los demás»).
+   */
+  const [sinAlta, setSinAlta] = useState(false)
   const [tamMapa, setTamMapa] = useState({ w: 0, h: 0 })
   const letra = colorDeCampo(mapa.colorIdx ?? 0).letra
 
   // Un dibujo que quedó afuera del borde no cuenta: se pide de nuevo y no se muestra en otro lado.
-  const vistos = mapa.potreros.map((p) => (dibujadoEn(p, mapa.contorno) ? p : { ...p, poligono: null }))
+  const vistos = mapa.potreros.map((p) => (dibujadoEn(p, partesDe(mapa)) ? p : { ...p, poligono: null }))
   const faltan = ordenar(vistos.filter((p) => !p.poligono))
   const dibujados = ordenar(vistos.filter((p) => p.poligono))
   const de = (id: string) => mapa.potreros.find((p) => p.id === id)
@@ -151,6 +170,25 @@ export default function EditorCampo({
   // La primera vez que lo ve, el asistente se presenta en la bienvenida (una vez por persona, no por campo).
   const presentarse = usePendiente('presentacion')
   const marcarVista = useMarcarVista()
+
+  useEffect(() => {
+    const el = tarjeta.current
+    if (!el) return
+    // Sólo mientras no bajó: una vez que scrolleó ya sabe que hay más, y el aviso no tapa lo que quiere tocar.
+    const medir = () => setMasAbajo(el.scrollTop < 8 && el.scrollHeight - el.clientHeight > 12)
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    const mo = new MutationObserver(medir)
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    el.addEventListener('scroll', medir, { passive: true })
+    return () => (ro.disconnect(), mo.disconnect(), el.removeEventListener('scroll', medir))
+  }, [])
+
+  // Cada paso arranca arriba: si quedaba bajado del paso anterior, lo nuevo empezaba cortado.
+  useEffect(() => {
+    tarjeta.current?.scrollTo({ top: 0 })
+  }, [paso.e])
 
   useEffect(() => {
     const el = hostMapa.current
@@ -177,7 +215,7 @@ export default function EditorCampo({
     setVerNota(false)
     setError(null)
     setPuntos(0)
-    setPaso(anterior.e === 'tocar' ? { e: 'tocar', buscando: false, fallos: anterior.fallos } : anterior)
+    setPaso(anterior.e === 'tocar' ? { ...anterior, buscando: false, aviso: undefined } : anterior)
   }
   const puedeVolver = atras.current.length > 0 && (BORDE.includes(paso.e) || (paso.e === 'borde-listo' && !paso.corrigiendo))
   async function correr(fn: () => Promise<void>) {
@@ -234,14 +272,36 @@ export default function EditorCampo({
     )
   }
 
+  // ===== Varias partidas =====
+
+  /** Suma la parcela a las que ya eligió; si ya estaba, la saca (la tocó de nuevo). */
+  function conPartida(previas: PartidaCatastro[] | undefined, p: ParcelaCatastro): PartidaCatastro[] {
+    const xs = previas ?? []
+    if (p.partida && xs.some((x) => x.partida === p.partida)) return xs.filter((x) => x.partida !== p.partida)
+    return [...xs, { partida: p.partida, ha: p.areaHa, anillo: p.anillo as LatLng[] }]
+  }
+  /** Las partes que forman: la principal primero. */
+  const unido = (ps: PartidaCatastro[]): LatLng[][] => unirPartidas(ps)?.partes ?? []
+  /** Para encuadrar: todas las partes juntas. */
+  const bordeDe = (ps: PartidaCatastro[]): LatLng[] => unido(ps).flat()
+  /** Lo que se guarda de cada partida (las del borde que ya tenía no tienen número). */
+  const numeros = (ps: PartidaCatastro[]) => {
+    // Si sumó a un borde que ya tenía, sus partidas guardadas siguen siendo del campo.
+    const antes = ps.some((x) => !x.partida) ? (mapa.partidas ?? []) : []
+    const nuevas = ps.filter((x) => x.partida).map((x) => ({ partida: x.partida, ha: x.ha }))
+    return [...antes.filter((a) => !nuevas.some((n) => n.partida === a.partida)), ...nuevas]
+  }
+  /** Las que se están mostrando en el mapa. */
+  const elegidas = paso.e === 'parcela' ? paso.partidas : (paso.e === 'tocar' || paso.e === 'boleta') && paso.sumando?.length ? paso.sumando : null
+
   // ===== Lo que llega del mapa =====
 
   function alDibujar(p: LatLng[]) {
-    if (paso.e === 'marcar') return ir({ e: 'borde-listo', borde: p, ajustando: false })
+    if (paso.e === 'marcar') return ir({ e: 'borde-listo', borde: p, otras: [], partidas: [], ajustando: false })
     if (paso.e !== 'dibujar') return
     // Un dibujo rechazado no termina el paso: se avisa y el mapa ya está listo para el siguiente.
     const rechazar = (aviso: string) => (setPuntos(0), setPaso({ ...paso, aviso }))
-    if (mapa.contorno && fueraDelBorde(p, mapa.contorno) > 0.3) return rechazar('Ese dibujo se sale del borde del campo. Dibujalo adentro.')
+    if (mapa.contorno && fueraDelBorde(p, partesDe(mapa)) > 0.3) return rechazar('Ese dibujo se sale del borde del campo. Dibujalo adentro.')
     const pisado = pisaA(p, dibujados.filter((x) => x.id !== paso.id))
     if (pisado) return rechazar(`Se pisa con el ${pisado.nombre}. Dibujalo al lado.`)
     if (!paso.id) return ir(faltan.length ? { e: 'cual', dibujo: p } : { e: 'nuevo', dibujo: p })
@@ -268,14 +328,18 @@ export default function EditorCampo({
   async function alTocar(lat: number, lng: number) {
     if (paso.e === 'tocar' || (paso.e === 'parcela' && paso.origen === 'tocar')) {
       const fallos = paso.fallos ?? 0
-      setPaso({ e: 'tocar', buscando: true, fallos })
+      // Con una sola parcela, tocar otra la reemplaza (era la del vecino); sumando, la suma o la saca.
+      const sumando = paso.e === 'tocar' ? paso.sumando : paso.partidas.length > 1 ? paso.partidas : undefined
+      setPaso({ e: 'tocar', buscando: true, fallos, sumando })
       try {
         const p = await parcelaEnPunto(lat, lng)
-        if (!p) return setPaso({ e: 'tocar', buscando: false, fallos: fallos + 1, aviso: 'Ahí no hay una parcela del catastro. Tocá más adentro del campo.' })
-        enfocar(p.anillo as LatLng[])
-        setPaso({ e: 'parcela', borde: p.anillo as LatLng[], partida: p.partida, ha: p.areaHa, origen: 'tocar', fallos })
+        if (!p) return setPaso({ e: 'tocar', buscando: false, fallos: fallos + 1, sumando, aviso: 'Ahí no hay una parcela del catastro. Tocá más adentro del campo.' })
+        const partidas = conPartida(sumando, p)
+        if (partidas.length === 0) return setPaso({ e: 'tocar', buscando: false, fallos })
+        enfocar(bordeDe(partidas))
+        setPaso({ e: 'parcela', partidas, origen: 'tocar', fallos })
       } catch (e) {
-        setPaso({ e: 'tocar', buscando: false, fallos: fallos + 1, aviso: e instanceof Error ? e.message : 'No pudimos buscar la parcela.' })
+        setPaso({ e: 'tocar', buscando: false, fallos: fallos + 1, sumando, aviso: e instanceof Error ? e.message : 'No pudimos buscar la parcela.' })
       }
       return
     }
@@ -311,7 +375,7 @@ export default function EditorCampo({
 
   async function guardarBordePotrero(id: string, pts: LatLng[]) {
     const otros = dibujados.filter((x) => x.id !== id)
-    if (mapa.contorno && fueraDelBorde(pts, mapa.contorno) > 0.3) return setPaso({ e: 'borde', id, pts, aviso: 'Así se sale del borde del campo.' })
+    if (mapa.contorno && fueraDelBorde(pts, partesDe(mapa)) > 0.3) return setPaso({ e: 'borde', id, pts, aviso: 'Así se sale del borde del campo.' })
     const pisado = pisaA(pts, otros)
     if (pisado) return setPaso({ e: 'borde', id, pts, aviso: `Así se pisa con el ${pisado.nombre}.` })
     await guardarDibujo(id, pts, true)
@@ -375,6 +439,9 @@ export default function EditorCampo({
                 ? 'tocar'
                 : 'mirar'
   const contorno = paso.e === 'borde-listo' ? paso.borde : mapa.contorno
+  const otrasPartes = paso.e === 'borde-listo' ? paso.otras : (mapa.otrasPartes ?? [])
+  /** Todo el campo, para encuadrar: todas sus partes. */
+  const todoElCampo = partesDe(mapa).flat()
   const borrador = paso.e === 'confirmar' || paso.e === 'nuevo' || paso.e === 'cual' ? paso.dibujo : null
   const nombreNuevo = numeroSiguiente(mapa.potreros.map((p) => p.nombre))
   const conHa = (poligono: LatLng[], nombre: string) => ({ poligono, nombre, que: `${haTexto(haRedondo(hectareasDe(poligono)))} ha` })
@@ -444,7 +511,7 @@ export default function EditorCampo({
         return movil ? arriba('Seguí el alambrado y cerrá en el primer punto.') : [{ tipo: 'tarjeta' }, null]
       case 'borde-listo':
         if (paso.ajustando) return arriba('Arrastrá los puntos hasta el alambrado.')
-        if (!paso.altaCorregida && compararBorde(haRedondo(hectareasDe(paso.borde)), mapa.hectareas) === 'muy-distinto')
+        if (!paso.altaCorregida && compararBorde(haRedondo(hectareasDelBorde([paso.borde, ...paso.otras])), mapa.hectareas) === 'muy-distinto')
           return boton('corregir-alta', 'No cuadra con el alta: decidí cuál está bien.')
         return boton('seguir-potreros', paso.corrigiendo ? 'Si sigue el alambrado, guardalo.' : 'El borde está. Ahora, los potreros.')
       case 'sin-potreros':
@@ -504,6 +571,7 @@ export default function EditorCampo({
       className="size-full"
       centro={{ lat: mapa.lat ?? -35.57, lon: mapa.lon ?? -58.0, zoom: 14 }}
       contorno={contorno}
+      otrasPartes={otrasPartes}
       potreros={vistos}
       foco={!etapaBorde && !!mapa.contorno}
       pueblo={(paso.e === 'bienvenida' || paso.e === 'encontrar' || paso.e === 'tocar') && mapa.lat != null && mapa.lon != null && mapa.localidad ? { lat: mapa.lat, lon: mapa.lon, nombre: mapa.localidad } : null}
@@ -513,7 +581,8 @@ export default function EditorCampo({
       editable={paso.e === 'borde' ? (sel?.poligono ?? null) : null}
       ocultos={ocultos}
       piezas={piezas}
-      candidato={paso.e === 'parcela' ? paso.borde : null}
+      candidato={elegidas ? unido(elegidas) : null}
+      partes={elegidas && elegidas.length > 1 ? elegidas.map((x) => x.anillo) : null}
       elegido={paso.e === 'potrero' || paso.e === 'dividir' ? (sel?.id ?? null) : null}
       guia={guia}
       pistaCursor={dibujando ? pistaCursor : undefined}
@@ -549,8 +618,9 @@ export default function EditorCampo({
         )}
       </div>
       <aside
+        ref={tarjeta}
         className={cn(
-          'z-[600] flex flex-col gap-4 overflow-y-auto overscroll-contain bg-superficie p-5 pb-0',
+          'z-[600] flex flex-col gap-3.5 overflow-y-auto overscroll-contain bg-superficie p-5 pb-0',
           movil ? 'relative min-h-0 flex-1' : 'absolute top-3 right-3 max-h-[calc(100%-24px)] w-[380px] rounded-[22px] shadow-[0_12px_40px_rgba(19,27,22,0.22)]',
         )}
       >
@@ -564,20 +634,27 @@ export default function EditorCampo({
         {guiado && (
           // Fijo arriba: el asistente (y su ayuda) no se van con el scroll de la tarjeta.
           <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-center gap-3 bg-superficie px-5 pt-5 pb-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-gradient-to-b after:from-superficie after:to-transparent">
-            <span data-acompana="dock" aria-hidden className="size-16 shrink-0 rounded-full bg-[radial-gradient(circle,rgba(169,85,44,0.18)_0%,rgba(169,85,44,0)_68%)]" />
+            <span data-acompana="dock" aria-hidden className="h-12 w-16 shrink-0 rounded-full bg-[radial-gradient(circle,rgba(169,85,44,0.18)_0%,rgba(169,85,44,0)_68%)]" />
             <div className="flex min-w-0 flex-col">
               <span className="text-[14px] font-bold text-texto">Asistente de Troppero</span>
               <span className="text-[13.5px] text-texto-suave">Tocame si tenés una duda</span>
             </div>
           </div>
         )}
-        {puedeVolver && (
-          <button type="button" onClick={volver} className="-mb-1 inline-flex h-9 items-center gap-1.5 self-start rounded-full border-[1.5px] border-borde bg-superficie pr-4 pl-3 text-[14px] font-bold text-texto transition-colors hover:border-principal hover:text-principal">
-            <Icono nombre="Siguiente" tamano={16} className="rotate-180" />
-            Volver
-          </button>
+        {/* Volver y el paso, en una sola fila: la tarjeta entra sin scroll (Lau, 07/12). */}
+        {(puedeVolver || (etapaBorde && paso.e !== 'bienvenida' && !(paso.e === 'borde-listo' && paso.corrigiendo))) && (
+          <div className="flex items-center justify-between gap-3">
+            {puedeVolver ? (
+              <button type="button" onClick={volver} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie pr-4 pl-3 text-[14px] font-bold text-texto transition-colors hover:border-principal hover:text-principal">
+                <Icono nombre="Siguiente" tamano={16} className="rotate-180" />
+                Volver
+              </button>
+            ) : (
+              <span />
+            )}
+            {etapaBorde && paso.e !== 'bienvenida' && !(paso.e === 'borde-listo' && paso.corrigiendo) && <Progreso n={paso.e === 'encontrar' ? 1 : 2} texto={paso.e === 'encontrar' ? 'encontrar el campo' : 'el borde'} />}
+          </div>
         )}
-        {etapaBorde && paso.e !== 'bienvenida' && !(paso.e === 'borde-listo' && paso.corrigiendo) && <Progreso n={paso.e === 'encontrar' ? 1 : 2} texto={paso.e === 'encontrar' ? 'encontrar el campo' : 'el borde'} />}
 
         {paso.e === 'bienvenida' && (
           <Tarjeta titulo={`Armemos ${mapa.nombre} en el mapa`} texto="Unos 10 minutos. Si cortás, seguís donde quedaste.">
@@ -614,7 +691,14 @@ export default function EditorCampo({
         )}
 
         {paso.e === 'tocar' && (
-          <Tarjeta titulo="Buscá tu campo y tocalo" texto={`Escribí un paraje, un pueblo o una ruta cercana. Cuando veas tu campo, ${movil ? 'tocá' : 'hacé clic'} adentro: traemos su parcela del catastro.`}>
+          <Tarjeta
+            titulo={paso.sumando ? 'Tocá la otra partida' : 'Buscá tu campo y tocalo'}
+            texto={
+              paso.sumando
+                ? `${movil ? 'Tocá' : 'Hacé clic en'} la otra parcela del campo, esté al lado o separada. La sumamos al mismo campo.`
+                : `Escribí un paraje, un pueblo o una ruta cercana. Cuando veas tu campo, ${movil ? 'tocá' : 'hacé clic'} adentro: traemos su parcela del catastro.`
+            }
+          >
             <div data-acompana="buscador"><Buscador abierto={false} className="" cerca={mapa.lat != null && mapa.lon != null ? { lat: mapa.lat, lon: mapa.lon } : undefined} onElegir={(l) => api.current?.irA(l.lat, l.lon, 15)} /></div>
             {paso.buscando && (
               <div role="status" className="flex items-center gap-3 rounded-[16px] bg-superficie-hundida px-4 py-3">
@@ -623,6 +707,11 @@ export default function EditorCampo({
               </div>
             )}
             {paso.aviso && <Aviso tipo="atencion" icono="Ayuda" titulo={paso.aviso} />}
+            {paso.sumando && (
+              <BotonChico type="button" icono="Comprobante" className="self-start" onClick={() => ir({ e: 'boleta', sumando: paso.sumando })}>
+                Tengo el número de partida
+              </BotonChico>
+            )}
             {/* Recién si no lo encuentra dos veces: marcarlo a mano. */}
             {(paso.fallos ?? 0) >= 2 && (
               <BotonChico type="button" icono="Editar" className="self-start" onClick={() => ir({ e: 'marcar' })}>
@@ -633,28 +722,24 @@ export default function EditorCampo({
         )}
 
         {paso.e === 'parcela' && (
-          <Tarjeta
-            titulo="¿Es tu campo?"
-            texto={`Es la parcela del catastro${paso.partida ? ` de la partida ${paso.partida.replace('-', '\u2011')}` : ''}, de ${haTexto(paso.ha || ha(paso.borde))} ha. Fijate en el mapa que el borde siga tu alambrado.`}
-          >
-            <Comparacion medido={ha(paso.borde)} alta={mapa.hectareas} comp={compararBorde(ha(paso.borde), mapa.hectareas)} />
-            <BotonPrincipal icono="Siguiente" data-acompana="es-este" onClick={() => ir({ e: 'borde-listo', borde: paso.borde, ajustando: false })}>
-              Sí, es mi campo
-            </BotonPrincipal>
-            <BotonChico
-              type="button"
-              icono="Reintentar"
-              data-acompana="no-es"
-              className="self-start"
-              onClick={() =>
-                paso.origen === 'tocar'
-                  ? ir({ e: 'tocar', buscando: false, fallos: (paso.fallos ?? 0) + 1, aviso: 'Tocá bien adentro de tu campo, lejos del alambrado.' })
-                  : ir({ e: 'boleta' })
-              }
-            >
-              {paso.origen === 'tocar' ? 'No, toco otra' : 'No, reviso el número'}
-            </BotonChico>
-          </Tarjeta>
+          <Parcelas
+            partidas={paso.partidas}
+            alta={mapa.hectareas}
+            origen={paso.origen}
+            onSacar={(i) => {
+              const quedan = paso.partidas.filter((_, k) => k !== i)
+              if (quedan.length === 0) return ir(paso.origen === 'tocar' ? { e: 'tocar', buscando: false } : { e: 'boleta' })
+              enfocar(bordeDe(quedan))
+              setPaso({ ...paso, partidas: quedan })
+            }}
+            onSumar={() => ir(paso.origen === 'tocar' ? { e: 'tocar', buscando: false, sumando: paso.partidas } : { e: 'boleta', sumando: paso.partidas })}
+            onEs={(partes) => ir({ e: 'borde-listo', borde: partes[0]!, otras: partes.slice(1), partidas: numeros(paso.partidas), ajustando: false })}
+            onNoEs={() =>
+              paso.origen === 'tocar'
+                ? ir({ e: 'tocar', buscando: false, fallos: (paso.fallos ?? 0) + 1, aviso: 'Tocá bien adentro de tu campo, lejos del alambrado.' })
+                : ir({ e: 'boleta' })
+            }
+          />
         )}
 
         {paso.e === 'pregunta' && (
@@ -667,7 +752,14 @@ export default function EditorCampo({
         )}
 
         {paso.e === 'boleta' && (
-          <Tarjeta titulo="Tu número de partida" texto="Está en la boleta del Inmobiliario Rural de ARBA. Con eso traemos tu campo exacto.">
+          <Tarjeta
+            titulo={paso.sumando ? 'La otra partida' : 'Tu número de partida'}
+            texto={
+              paso.sumando
+                ? 'La de otra boleta del mismo campo. La sumamos a las que ya trajiste.'
+                : 'Está en la boleta del Inmobiliario Rural de ARBA. Si el campo tiene varias partidas, empezá por una: después sumás las otras.'
+            }
+          >
             <div data-acompana="boleta" className="flex flex-col gap-4">
               <Partida
                 ocupado={ocupado}
@@ -677,13 +769,15 @@ export default function EditorCampo({
                     async () => {
                       const p = await parcelaPorPartida(d.partido, d.partida)
                       if (!p) throw new Error('No encontramos esa partida en el catastro. Revisá los números, o buscá tu campo en el mapa.')
-                      enfocar(p.anillo as LatLng[])
-                      setPaso({ e: 'parcela', borde: p.anillo as LatLng[], partida: p.partida, ha: p.areaHa, origen: 'partida' })
+                      if (p.partida && paso.sumando?.some((x) => x.partida === p.partida)) throw new Error(`La partida ${p.partida} ya está sumada. Escribí la de la otra boleta.`)
+                      const partidas = conPartida(paso.sumando, p)
+                      enfocar(bordeDe(partidas))
+                      setPaso({ e: 'parcela', partidas, origen: 'partida' })
                     },
                     () => {},
                   )
                 }
-                onSinBoleta={error ? () => ir({ e: 'tocar', buscando: false }) : null}
+                onSinBoleta={error ? () => ir({ e: 'tocar', buscando: false, sumando: paso.sumando }) : null}
               />
             </div>
           </Tarjeta>
@@ -704,7 +798,8 @@ export default function EditorCampo({
           <BordeListo
             nombre={mapa.nombre}
             borde={paso.borde}
-            alta={paso.altaCorregida ? ha(paso.borde) : mapa.hectareas}
+            otras={paso.otras}
+            alta={paso.altaCorregida ? haRedondo(hectareasDelBorde([paso.borde, ...paso.otras])) : mapa.hectareas}
             ajustando={paso.ajustando}
             corrigiendo={!!paso.corrigiendo}
             ocupado={ocupado}
@@ -712,22 +807,33 @@ export default function EditorCampo({
             fallo={error}
             onAjustar={(si) => setPaso({ ...paso, ajustando: si })}
             onOtro={() => ir(esBA ? { e: 'tocar', buscando: false } : { e: 'marcar' })}
-            onCorregirAlta={() => void intentar(() => corregirHectareasCampo(campo.id, ha(paso.borde)), () => setPaso({ ...paso, altaCorregida: true }))}
+            onCorregirAlta={() => void intentar(() => corregirHectareasCampo(campo.id, haRedondo(hectareasDelBorde([paso.borde, ...paso.otras]))), () => setPaso({ ...paso, altaCorregida: true }))}
             onGuardar={() =>
               void intentar(
-                () => guardarBorde(campo.id, paso.borde),
+                () => guardarBorde(campo.id, paso.borde, { otrasPartes: paso.otras, partidas: paso.partidas }),
                 () => ir(paso.corrigiendo || mapa.potreros.length ? { e: 'inicio' } : { e: 'sin-potreros' }),
               )
             }
             onCancelar={paso.corrigiendo ? () => ir({ e: 'inicio' }) : null}
+            onSumarPartida={
+              esBA && paso.corrigiendo
+                ? () =>
+                    ir({
+                      e: 'tocar',
+                      buscando: false,
+                      // Lo que ya tenía va como partes sin número (sus partidas guardadas se conservan al guardar).
+                      sumando: [paso.borde, ...paso.otras].map((anillo) => ({ partida: '', ha: ha(anillo), anillo })),
+                    })
+                : null
+            }
           />
         )}
 
         {paso.e === 'sin-potreros' && (
-          <Tarjeta titulo="¿Está dividido en potreros?" texto={`${haTexto(mapa.contorno ? ha(mapa.contorno) : 0)} ha, todavía sin potreros.`}>
+          <Tarjeta titulo="¿Está dividido en potreros?" texto={`${haTexto(haRedondo(hectareasDelBorde(partesDe(mapa))))} ha${mapa.otrasPartes?.length ? ` en ${mapa.otrasPartes.length + 1} partes` : ''}, todavía sin potreros.`}>
             {problema}
             <div data-acompana="dividido" className="flex flex-col gap-3">
-              <BotonPrincipal icono="Siguiente" onClick={() => ir({ e: 'dibujar', id: null })}>
+              <BotonPrincipal icono="Siguiente" onClick={() => (setSinAlta(true), ir({ e: 'dibujar', id: null }))}>
                 Sí, los dibujo ahora
               </BotonPrincipal>
               <Boton
@@ -735,7 +841,7 @@ export default function EditorCampo({
                 tamano="grande"
                 className="w-full rounded-full"
                 disabled={ocupado}
-                onClick={() => void intentar(() => campoDeUnSoloPotrero(empresaId, mapa, mapa.contorno ? ha(mapa.contorno) : 0), () => ir({ e: 'cierre' }))}
+                onClick={() => void intentar(() => campoDeUnSoloPotrero(empresaId, mapa), () => ir({ e: 'cierre' }))}
               >
                 No, es un solo potrero
               </Boton>
@@ -751,9 +857,9 @@ export default function EditorCampo({
             campo={mapa}
             faltan={faltan}
             dibujados={dibujados}
-            onDibujar={(id) => (enfocar(mapa.contorno), ir({ e: 'dibujar', id }))}
+            onDibujar={(id) => (enfocar(todoElCampo), ir({ e: 'dibujar', id }))}
             onElegir={(id) => (enfocar(de(id)?.poligono), ir({ e: 'potrero', id }))}
-            onCorregirBorde={mapa.contorno ? () => ir({ e: 'borde-listo', borde: mapa.contorno!, ajustando: true, altaCorregida: true, corrigiendo: true }) : null}
+            onCorregirBorde={mapa.contorno ? () => ir({ e: 'borde-listo', borde: mapa.contorno!, otras: mapa.otrasPartes ?? [], ajustando: true, altaCorregida: true, corrigiendo: true }) : null}
             onSalir={onSalir}
             onSacarPotrero={guiado ? sacarPotrero : null}
             sacarCampo={guiado && sinHacienda ? <SacarCampo nombre={mapa.nombre} ocupado={ocupado} onSacar={sacarCampo} /> : null}
@@ -860,9 +966,9 @@ export default function EditorCampo({
               </p>
             )}
             <div data-acompana="siguiente">
-              {faltan.length > 0 ? (
-                <BotonPrincipal icono="Siguiente" onClick={() => (enfocar(mapa.contorno), ir({ e: 'dibujar', id: null }))}>
-                  Dibujar otro
+              {faltan.length > 0 || sinAlta ? (
+                <BotonPrincipal icono="Agregar" onClick={() => (enfocar(todoElCampo), ir({ e: 'dibujar', id: null }))}>
+                  {faltan.length > 0 ? 'Dibujar otro' : 'Dibujar otro potrero'}
                 </BotonPrincipal>
               ) : pendiente ? (
                 <BotonPrincipal icono="Siguiente" onClick={() => ir({ e: 'cierre' })}>
@@ -886,10 +992,19 @@ export default function EditorCampo({
                 <BotonChico type="button" onClick={() => abrirSoporte(`Hola, no encuentro uno de los potreros de ${mapa.nombre} en el mapa.`)}>
                   No encuentro uno: pedir ayuda
                 </BotonChico>
-              ) : (
-                <BotonChico type="button" onClick={() => ir({ e: 'inicio' })}>
-                  Ver los potreros
+              ) : sinAlta ? (
+                <BotonChico type="button" icono="Siguiente" onClick={() => (setSinAlta(false), pendiente ? ir({ e: 'cierre' }) : ir({ e: 'inicio' }))}>
+                  Ya están todos
                 </BotonChico>
+              ) : (
+                <>
+                  <BotonChico type="button" icono="Agregar" onClick={() => (enfocar(todoElCampo), ir({ e: 'dibujar', id: null }))}>
+                    Dibujar otro potrero
+                  </BotonChico>
+                  <BotonChico type="button" onClick={() => ir({ e: 'inicio' })}>
+                    Ver los potreros
+                  </BotonChico>
+                </>
               )}
             </div>
           </Tarjeta>
@@ -945,8 +1060,25 @@ export default function EditorCampo({
         {paso.e === 'cierre' && (
           <Cierre campo={mapa} campos={campos} siguiente={siguienteCampo ?? null} pendiente={pendiente} ocupado={ocupado} problema={null} fallo={error} onSeguir={onSeguirCon} onAbrir={() => void abrirLaApp()} onSalir={onSalir} />
         )}
-        {/* Si hay más abajo, la tarjeta se desvanece en vez de cortarse (Lau, 02/11). */}
-        <div aria-hidden className="pointer-events-none sticky bottom-0 -mx-5 -mt-4 h-8 shrink-0 bg-gradient-to-t from-superficie via-superficie/80 to-transparent" />
+        {/* Si hay más abajo, la tarjeta se desvanece (Lau, 02/11) y lo dice: «Más abajo» lleva hasta ahí (Lau, 07/12). */}
+        <div
+          className={cn(
+            'pointer-events-none sticky bottom-0 -mx-5 flex shrink-0 items-end justify-center bg-gradient-to-t from-superficie via-superficie/85 to-transparent transition-[height]',
+            // Con más abajo, el degradé crece: lo que queda debajo se apaga y el aviso se lee solo.
+            masAbajo ? '-mt-20 h-20' : '-mt-5 h-6',
+          )}
+        >
+          {masAbajo && (
+            <button
+              type="button"
+              onClick={() => tarjeta.current?.scrollBy({ top: tarjeta.current.clientHeight * 0.6, behavior: 'smooth' })}
+              className="pointer-events-auto mb-2 inline-flex h-8 items-center gap-1 rounded-full bg-tinta px-3.5 text-[13px] font-bold text-superficie shadow-[0_4px_14px_rgba(19,27,22,0.28)]"
+            >
+              Más abajo
+              <Icono nombre="Desplegar" tamano={16} />
+            </button>
+          )}
+        </div>
       </aside>
       <Acompanante
         raiz={raiz}
@@ -1307,17 +1439,119 @@ function Progreso({ n, texto }: { n: 1 | 2 | 3; texto: string }) {
           <span key={i} className={cn('h-1 w-7 rounded-full', i <= n ? 'bg-principal' : 'bg-borde')} />
         ))}
       </span>
-      <span className="text-[13px] font-semibold text-texto-suave">
-        Paso {n} de 3, {texto}
-      </span>
+      <span className="text-[13px] font-semibold text-texto-suave">Paso {n} de 3</span>
     </div>
   )
 }
 
 /** El borde marcado: lo medido contra el alta; si no cuadra, no se sigue sin decidir. */
+/**
+ * Lo que trajo el catastro, para confirmar: una partida (como siempre) o varias del
+ * mismo campo (Grancar, 07/12). Las que se tocan o tienen un camino en el medio forman
+ * una parte; las que quedan lejos son otra parte del mismo campo (Lau: «que sea un
+ * mismo campo aunque esté separado»).
+ */
+function Parcelas({
+  partidas,
+  alta,
+  origen,
+  onSacar,
+  onSumar,
+  onEs,
+  onNoEs,
+}: {
+  partidas: PartidaCatastro[]
+  alta: number | null
+  origen: 'tocar' | 'partida'
+  onSacar: (indice: number) => void
+  onSumar: () => void
+  onEs: (partes: LatLng[][]) => void
+  onNoEs: () => void
+}) {
+  const u = unirPartidas(partidas)
+  const partes = u?.partes ?? []
+  const medido = haRedondo(hectareasDelBorde(partes))
+  const una = partidas.length === 1 ? partidas[0]! : null
+  const numero = (n: string) => n.replace('-', '\u2011')
+  // El camino que las separa suma algo: se dice para que el número no sorprenda.
+  const separadas = partes.length > 1
+  const lejanas = u?.lejanas ?? []
+  const conCamino = !una && medido > haRedondo(partidas.reduce((s, x) => s + hectareasDe(x.anillo), 0)) * 1.005
+  return (
+    <Tarjeta
+      titulo="¿Es tu campo?"
+      texto={
+        una
+          ? `${una.partida ? `La partida ${numero(una.partida)}` : 'La parcela del catastro'}. Fijate en el mapa que el borde siga tu alambrado.`
+          : conCamino
+            ? `El borde cruza el camino que ${separadas ? 'separa a las que están al lado' : 'las separa'}.`
+            : 'Fijate en el mapa que el borde siga tu alambrado.'
+      }
+    >
+      {/* Chips y no filas: con tres o cuatro partidas la tarjeta tiene que entrar sin scroll (Lau, 07/12). */}
+      {!una && (
+        <ul className="flex flex-wrap gap-2" aria-label="Partidas de este campo">
+          {partidas.map((x, i) => (
+            <li key={`${x.partida}-${i}`} className="inline-flex h-9 items-center gap-1 rounded-full bg-superficie-hundida pr-0.5 pl-3.5">
+              <span className="t-cifra-chica font-bold text-texto" title={`${haTexto(x.ha || haRedondo(hectareasDe(x.anillo)))} ha`}>
+                {x.partida ? numero(x.partida) : 'Lo que ya tenía'}
+              </span>
+              <button
+                type="button"
+                aria-label={x.partida ? `Sacar la partida ${x.partida}` : 'Sacar el borde que ya tenía'}
+                className="grid size-8 place-items-center rounded-full text-texto-suave hover:bg-fondo hover:text-texto"
+                onClick={() => onSacar(i)}
+              >
+                <Icono nombre="Cerrar" tamano={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* Otro partido mal escrito, u otro campo: a decenas de km no es un pedazo del mismo (Lau, 07/12). */}
+      {lejanas.length > 0 && (
+        <Aviso
+          tipo="problema"
+          icono="Ayuda"
+          titulo={
+            partidas.length === 2
+              ? `Las dos partidas están a ${metrosTexto(lejanas[0]!.metros)}`
+              : `La ${numero(lejanas[0]!.partida)} queda a ${metrosTexto(lejanas[0]!.metros)} de las otras`
+          }
+        >
+          No pueden ser el mismo campo. Revisá el número{partidas.length === 2 ? ' y sacá la que no es' : ' o sacala'}; si es otro campo, sumalo aparte.
+        </Aviso>
+      )}
+      {separadas && !lejanas.length && (
+        <p className="text-[14.5px] text-texto">
+          Quedan en {partes.length} pedazos separados{u!.lejos.length ? ` (a ${metrosTexto(Math.min(...u!.lejos))} o más)` : ''}: es el mismo campo igual.
+        </p>
+      )}
+      {partes.length > 0 && !lejanas.length && <Comparacion compacta medido={medido} alta={alta} comp={compararBorde(medido, alta)} />}
+      <BotonPrincipal icono="Siguiente" data-acompana="es-este" disabled={partes.length === 0 || lejanas.length > 0} onClick={() => partes.length && !lejanas.length && onEs(partes)}>
+          {una ? 'Sí, es mi campo' : 'Sí, es mi campo entero'}
+        </BotonPrincipal>
+        <div className="flex flex-wrap gap-2">
+          <BotonChico type="button" icono="Agregar" data-acompana="sumar-partida" onClick={onSumar}>
+            {origen === 'tocar' ? 'Sumar parcela' : 'Sumar partida'}
+          </BotonChico>
+          {una && (
+            <BotonChico type="button" icono="Reintentar" data-acompana="no-es" onClick={onNoEs}>
+              {origen === 'tocar' ? 'No es, toco otra' : 'Revisar el número'}
+            </BotonChico>
+          )}
+        </div>
+    </Tarjeta>
+  )
+}
+
+/** «a 300 m», «a 1,2 km». */
+const metrosTexto = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 })} km`)
+
 function BordeListo({
   nombre,
   borde,
+  otras,
   alta,
   ajustando,
   corrigiendo,
@@ -1329,9 +1563,12 @@ function BordeListo({
   onCorregirAlta,
   onGuardar,
   onCancelar,
+  onSumarPartida,
 }: {
   nombre: string
   borde: LatLng[]
+  /** Las partes separadas del mismo campo: cuentan en las hectáreas. */
+  otras: LatLng[][]
   alta: number | null
   ajustando: boolean
   corrigiendo: boolean
@@ -1344,8 +1581,10 @@ function BordeListo({
   onCorregirAlta: () => void
   onGuardar: () => void
   onCancelar: (() => void) | null
+  /** Corrigiendo un campo de Buenos Aires: sumarle otra partida del catastro. */
+  onSumarPartida?: (() => void) | null
 }) {
-  const ha = haRedondo(hectareasDe(borde))
+  const ha = haRedondo(hectareasDelBorde([borde, ...otras]))
   const comp = compararBorde(ha, alta)
   const trabado = comp === 'muy-distinto'
   const lejos = trabado && lejosDelAlta(ha, alta)
@@ -1354,12 +1593,7 @@ function BordeListo({
       {ajustando ? (
         <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
       ) : (
-        <Comparacion medido={ha} alta={alta} comp={comp} />
-      )}
-      {lejos && !ajustando && !corrigiendo && (
-        <p className="text-[14.5px] text-texto">
-          Es {cuantoSeAleja(ha, alta!)}. Lo más probable es que el borde no siga el alambrado: ajustalo antes de cambiar el alta.
-        </p>
+        <Comparacion compacta medido={ha} alta={alta} comp={comp} />
       )}
       {problema}
       {ajustando && !corrigiendo ? (
@@ -1382,7 +1616,7 @@ function BordeListo({
       <div className="flex flex-wrap gap-2">
         {lejos && !ajustando && !corrigiendo ? (
           <BotonChico type="button" disabled={ocupado} onClick={onCorregirAlta}>
-            Mide {haTexto(ha)} ha: corregir el alta
+            Corregir el alta
           </BotonChico>
         ) : (
           !ajustando && (
@@ -1391,13 +1625,18 @@ function BordeListo({
             </BotonChico>
           )
         )}
+        {onSumarPartida && !ajustando && (
+          <BotonChico type="button" icono="Agregar" onClick={onSumarPartida}>
+            Sumar otra partida
+          </BotonChico>
+        )}
         {onCancelar ? (
           <BotonChico type="button" onClick={onCancelar}>
             Cancelar
           </BotonChico>
         ) : (
           <BotonChico type="button" icono="Reintentar" onClick={onOtro}>
-            Elegir otro borde
+            Otro borde
           </BotonChico>
         )}
       </div>
@@ -1525,12 +1764,24 @@ function Cierre({
       <Tarjeta titulo={`${campo.nombre} ya está`}>
         <Totales t={totalesDelMapa([campo])} />
         <p className="text-[15px] text-texto-suave">
-          Falta {siguiente.nombre}: {siguiente.potreros.length} {siguiente.potreros.length === 1 ? 'potrero' : 'potreros'}, unos {Math.max(3, siguiente.potreros.length * 2)} minutos.
-          {pendiente ? ' Con eso se abre toda la app.' : ''}
+          {pendiente ? 'Ya se abre toda la app. ' : ''}Falta {siguiente.nombre}: {siguiente.potreros.length} {siguiente.potreros.length === 1 ? 'potrero' : 'potreros'}, unos {Math.max(3, siguiente.potreros.length * 2)} minutos. Lo podés seguir ahora o cuando quieras.
         </p>
+        {problema}
         <BotonPrincipal icono="Siguiente" data-acompana="cierre" onClick={() => onSeguir(siguiente.id)}>
           Seguir con {siguiente.nombre}
         </BotonPrincipal>
+        {/* Con un campo terminado alcanza (Lau, 07/12): el resto no traba la app. */}
+        {pendiente ? (
+          <BotonChico type="button" className="self-start" disabled={ocupado} onClick={onAbrir}>
+            Ir al Inicio, lo sigo después
+          </BotonChico>
+        ) : (
+          onSalir && (
+            <BotonChico type="button" className="self-start" onClick={onSalir}>
+              Volver al campo
+            </BotonChico>
+          )
+        )}
       </Tarjeta>
     )
   const titulo = campos.length === 1 ? 'Tu campo, en el mapa' : campos.length === 2 ? 'Tus dos campos, en el mapa' : `Tus ${campos.length} campos, en el mapa`

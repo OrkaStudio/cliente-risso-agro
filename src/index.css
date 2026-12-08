@@ -1078,3 +1078,15 @@
   .card-acceso h1 { font-size: 30px; }
   .card-acceso input { height: 44px; }
 }
+
+/* La atribución del satélite es condición de la licencia (Esri): se achica y se apoya
+   sobre la imagen, sin caja blanca (Lau, 07/12: «eso de powered by como que molesta»). */
+.leaflet-container .leaflet-control-container .leaflet-control-attribution {
+  background: transparent;
+  color: rgb(251 250 246 / 0.72);
+  font-size: 9.5px;
+  line-height: 1.3;
+  padding: 0 8px 3px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+.leaflet-container .leaflet-control-container .leaflet-control-attribution a { color: inherit; }

@@ -402,11 +402,20 @@ export async function getCampoMapa(campoId: string): Promise<CampoMapa | null> {
 export async function setCampoContorno(
   campoId: string,
   contorno: LatLng[] | null,
+  /**
+   * Varias partidas (07/12): las partes separadas del mismo campo y los números de
+   * partida. Sin esto, el campo queda de una sola parte; sin borde, sin nada.
+   */
+  extra?: { otrasPartes?: LatLng[][]; partidas?: { partida: string; ha: number }[] },
 ): Promise<void> {
   const { error } = await supabase
     .from('campo')
     .update({
       contorno,
+      // Sin `extra` (ajustar el borde desde otro lado) las partes y partidas quedan como estaban.
+      ...(!contorno ? { otras_partes: [], partidas: null } : {}),
+      ...(contorno && extra?.otrasPartes ? { otras_partes: extra.otrasPartes } : {}),
+      ...(contorno && extra?.partidas ? { partidas: extra.partidas.length ? extra.partidas : null } : {}),
       // El contorno manda sobre la localidad: el clima pasa al centro real.
       ...(centroDelCampo({ lat: null, lon: null, contorno }) ?? {}),
     })

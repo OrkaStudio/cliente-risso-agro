@@ -34,18 +34,18 @@ test('campos: sumar un campo, y si todavía no está en el mapa, ubicarlo', asyn
   await expect(page.getByRole('heading', { name: '¿Tenés a mano la boleta de ARBA?' })).toBeVisible()
   await expect(page).toHaveURL(/\/campos/)
 
-  // Primero el mapa: mientras ese campo no esté dibujado, la Hacienda lleva a terminarlo.
-  await page.goto('/hacienda')
-  await expect(page).toHaveURL(/\/campos/)
-  await expect(page.getByRole('region', { name: 'Falta terminar el mapa' })).toContainText(`Falta terminar ${campo}`)
-  await expect(page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: new RegExp(campo) })).toContainText('Falta el mapa')
-
-  // Sumado por error y sin hacienda: se saca, y la app se destraba.
-  await page.getByRole('button', { name: 'Sumé este campo por error: sacarlo' }).click()
-  await page.getByRole('button', { name: `Sí, sacar ${campo}` }).click()
-  await expect(page.getByRole('radio', { name: new RegExp(campo) })).toHaveCount(0)
+  // Con otro campo terminado, el nuevo no traba la app (Lau, 07/12): queda «Falta el mapa» en la barra.
   await page.goto('/hacienda')
   await expect(page).toHaveURL(/\/hacienda$/)
+  const barra = page.getByRole('radiogroup', { name: 'Qué campo estás viendo' })
+  await expect(barra.getByRole('radio', { name: new RegExp(campo) })).toContainText('Falta el mapa')
+
+  // Sumado por error y sin hacienda: desde su mapa se saca.
+  await barra.getByRole('radio', { name: new RegExp(campo) }).click()
+  await page.getByRole('link', { name: 'Campos', exact: true }).click()
+  await page.getByRole('button', { name: 'Sumé este campo por error: sacarlo' }).click()
+  await page.getByRole('button', { name: `Sí, sacar ${campo}` }).click()
+  await expect(barra.getByRole('radio', { name: new RegExp(campo) })).toHaveCount(0)
 })
 
 test('el Modo Campo no se abre desde la compu: ni botón ni URL', async ({ page }) => {
