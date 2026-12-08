@@ -168,5 +168,9 @@ test('5b · Hoy en el celular: «Lo nuevo» al lado de «Para hacer»', async ({
   expect.soft(t, 'el cobro').toMatch(/\+\$900\.000/)
   expect.soft(t, 'quién').toMatch(/Vos ?, por WhatsApp/)
   await page.screenshot({ path: 'test-results/contrato/5b-hoy-celu.png', fullPage: true })
+  // Tocar la venta abre ese potrero, no sólo el campo.
+  await page.getByRole('button', { name: /Se vendieron 2 vacas/ }).first().click()
+  await expect(page).toHaveURL(new RegExp(`/campo/campos/[^?]+\\?potrero=${c.potrero.id}`))
+  await expect(page.getByText(c.potrero.nombre).first()).toBeVisible()
   await ctx.close()
 })

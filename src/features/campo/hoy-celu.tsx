@@ -113,7 +113,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const [pestana, setPestana] = useState<'hacer' | 'nuevo' | null>(null)
   const irA = (d: Destino) => {
     if (d.a === 'animal') navigate(`/campo/hacienda/${d.id}`)
-    else if (d.a === 'potrero') navigate(d.campoId ? `/campo/campos/${d.campoId}` : '/campo/campos')
+    else if (d.a === 'potrero') navigate(d.campoId ? `/campo/campos/${d.campoId}?potrero=${d.id}` : '/campo/campos')
     else if (d.a === 'pago' || d.a === 'movimiento') navigate('/campo/plata')
     else document.getElementById('hoy-lluvia')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
