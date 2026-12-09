@@ -195,3 +195,42 @@ test('una partida de otro partido (a cientos de km) no se une: se avisa y se sac
   await page.getByRole('button', { name: 'Sacar la partida 059-000146' }).click()
   await expect(page.getByRole('button', { name: 'Sí, es mi campo' })).toBeEnabled()
 })
+
+// Lau, 09/12: en la app publicada no aparecía cómo sumar una partida a un campo que ya tenía borde
+// (sólo dentro de «Corregir el borde», y escondida mientras se ajustaba). Campo sin provincia, como
+// los cargados antes de pedirla: igual está en Buenos Aires y tiene catastro.
+test('a un campo con borde se le suma otra partida', async ({ page }) => {
+  const token = (await sesionDePrueba()).access_token as string
+  const nombre = `E2E Con borde ${Date.now()}`
+  creados.push(nombre)
+  const cuadro: [number, number][] = [[-36.05, -59.1], [-36.05, -59.094], [-36.056, -59.094], [-36.056, -59.1]]
+  const post = async (tabla: string, cuerpo: unknown) => {
+    const r = await fetch(`${SUPABASE_LOCAL}/rest/v1/${tabla}`, {
+      method: 'POST',
+      headers: { apikey: CLAVE, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify(cuerpo),
+    })
+    if (!r.ok) throw new Error(await r.text())
+    return ((await r.json()) as { id: string }[])[0]!.id
+  }
+  const campoId = await post('campo', { empresa_id: EMPRESA, nombre, tipo: 'propio', provincia: null, lat: -36.053, lon: -59.097, hectareas: 36, contorno: cuadro })
+  await post('potrero', { empresa_id: EMPRESA, campo_id: campoId, nombre: '1', hectareas: 36, poligono: cuadro })
+
+  await entrar(page)
+  await page.goto(`/campos?campo=${campoId}`)
+  await page.getByRole('button', { name: 'Corregir el campo' }).click()
+  await page.getByRole('button', { name: 'Dibujar en el satélite' }).click()
+
+  // Directo, sin entrar a corregir el borde.
+  await page.getByRole('button', { name: 'Sumar otra partida' }).click()
+  await expect(page.getByRole('heading', { name: 'Tocá la otra partida' })).toBeVisible()
+
+  // Y también mientras se corrige el borde, con los puntos para arrastrar.
+  await page.goto(`/campos?campo=${campoId}`)
+  await page.getByRole('button', { name: 'Corregir el campo' }).click()
+  await page.getByRole('button', { name: 'Dibujar en el satélite' }).click()
+  await page.getByRole('button', { name: 'Corregir el borde del campo' }).click()
+  await page.getByRole('button', { name: 'Sumar otra partida' }).click()
+  await expect(page.getByRole('heading', { name: 'Tocá la otra partida' })).toBeVisible()
+})
+
