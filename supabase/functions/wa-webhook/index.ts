@@ -617,7 +617,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
       } else {
         await configurar(v, weekly === 'activar')
         await responder(v, m.from, { texto: weekly === 'activar'
-          ? 'Activé tu resumen semanal: los sábados a las *09:00, hora de Argentina*. Cubre los siete días completos anteriores, con lluvia, recorridas, novedades, gastos, hacienda y vencimientos. Para dejar de recibirlo: «desactivar resumen semanal».'
+          ? 'Activé tu resumen semanal: los lunes a las *09:00, hora de Argentina*. Cubre los siete días completos anteriores, con lluvia, recorridas, novedades, gastos, hacienda y vencimientos. Para dejar de recibirlo: «desactivar resumen semanal».'
           : 'Desactivé el resumen semanal. Podés seguir pidiéndome el documento cuando quieras.' })
       }
       return

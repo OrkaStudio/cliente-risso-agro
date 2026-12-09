@@ -18,7 +18,7 @@ await sql`insert into wa_vinculo(id,telefono,user_id,empresa_id) values(${V},${v
 let failures=0,count=0
 function equal(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error(`${JSON.stringify(a)} != ${JSON.stringify(b)}`)}
 async function test(name:string,run:()=>Promise<void>){
-  await sql`truncate interno.wa_resumen_config,interno.wa_resumen_envio,observacion_potrero,recorrida,lluvia,movimiento_financiero,animal,categoria_movimiento`
+  await sql`truncate interno.wa_resumen_config,interno.wa_resumen_envio,aviso_preferencia,observacion_potrero,recorrida,lluvia,movimiento_financiero,animal,categoria_movimiento`
   await sql`update wa_vinculo set activo=true`
   await sql`delete from miembro_empresa`;await sql`insert into miembro_empresa values(${U},${E}),(${UX},${X})`
   count++
@@ -43,6 +43,24 @@ await test('con varias cuentas (14/11): un resumen por cuenta, cada envío de un
   // Si lo sacan de una, ésa deja de mandarse y no se puede volver a activar.
   await sql`delete from miembro_empresa where user_id=${U} and empresa_id=${X}`
   let denied=false;try{await store.configurar(enX,true)}catch{denied=true}equal(denied,true)
+})
+await test('la preferencia de la app (10/12) también suscribe; el comando del bot y la app dicen lo mismo y vale la última',async()=>{
+  await sql`insert into aviso_preferencia(user_id,empresa_id,tipo,activo) values(${U},${E},'resumen',true)`
+  equal((await store.destinatarios(period)).map(r=>`${r.id}@${r.empresa_id}`),[`${V}@${E}`])
+  equal(Boolean(await store.reclamar(v,period)),true)
+  await sql`truncate interno.wa_resumen_envio`
+  // El comando del bot escribe las dos puertas.
+  await store.configurar(v,false)
+  equal((await sql`select activo from aviso_preferencia where user_id=${U} and tipo='resumen'`)[0].activo,false)
+  equal(await store.destinatarios(period),[])
+  // La app lo prende de nuevo (más nuevo que el comando).
+  await sql`update aviso_preferencia set activo=true where user_id=${U} and tipo='resumen'`
+  await sql`update interno.wa_resumen_config set actualizado_at=now()-interval '1 minute'`
+  equal((await store.destinatarios(period)).map(r=>r.id),[V])
+  // Otra preferencia (pagos) no suscribe al resumen.
+  await sql`delete from aviso_preferencia`;await sql`delete from interno.wa_resumen_config`
+  await sql`insert into aviso_preferencia(user_id,empresa_id,tipo,activo) values(${U},${E},'pagos',true)`
+  equal(await store.destinatarios(period),[])
 })
 await test('cuatro jobs simultáneos reclaman una sola entrega de la semana',async()=>{
   await store.configurar(v,true);const claims=await Promise.all(Array.from({length:4},()=>store.reclamar(v,period)));equal(claims.filter(Boolean).length,1)
