@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { tiempoEnRodeo } from '@/features/hacienda/tiempo-en-rodeo'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Boton } from '@/components/tropero/boton'
@@ -83,21 +84,14 @@ export function FichaPage() {
   // El peso ya está arriba.
   const saber = loQueHayQueSaber(a, resumen, evs, lote.data?.nombre ?? null, new Date(), estado === 'prenada' || estado === 'vacia').filter((f) => f.nombre !== 'Último peso')
   const rasgos = rasgosDelAnimal(a)
-  const alta = (eventos.data ?? []).filter((e) => e.tipo === 'alta').sort((x, y) => x.fecha.localeCompare(y.fecha))[0]?.fecha ?? a.created_at?.slice(0, 10)
-  const diasDesde = (f: string, hoy: string) => {
-    const d = Math.round((Date.parse(hoy) - Date.parse(f)) / 86_400_000)
-    return d <= 0 ? 'Desde hoy' : d === 1 ? '1 día' : d < 60 ? `${d} días` : d < 730 ? `${Math.floor(d / 30.4)} meses` : `${Math.floor(d / 365.25)} años`
-  }
-  const bajaFecha = !activo ? (eventos.data ?? []).filter((e) => e.tipo === 'baja').sort((x, y) => y.created_at.localeCompare(x.created_at))[0]?.fecha : undefined
+  // Cuánto estuvo o está en el rodeo, por el estado del animal (revisión 09/12: antes dependía de que hubiera una baja).
+  const rodeo = tiempoEnRodeo({ estado: a.estado ?? 'activo', eventos: eventos.data ?? [], createdAt: a.created_at, updatedAt: a.updated_at, hoy: hoyISO, cargando: eventos.isLoading })
   const ddmmaa = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)}`
   const datos: { nombre: string; valor: string | null; sub?: string; vacio?: string; cargar?: boolean }[] = [
     { nombre: 'Edad', valor: rasgos.find((r) => r.nombre === 'Edad')?.valor ?? null, cargar: true },
     { nombre: 'Raza', valor: rasgos.find((r) => r.nombre !== 'Edad')?.valor ?? null, cargar: true },
     { nombre: 'Último peso', valor: resumen?.ultimoPeso ? `${resumen.ultimoPeso.kg.toLocaleString('es-AR')} kg` : null, sub: resumen?.ultimoPeso ? `el ${ddmmaa(resumen.ultimoPeso.fecha)}` : undefined, vacio: 'Sin pesar' },
-    // Si ya salió (vendido, muerto), no está «en el rodeo desde hoy»: cuánto estuvo, de la entrada a la salida (TASK-080).
-    bajaFecha
-      ? { nombre: 'Estuvo en el rodeo', valor: alta ? diasDesde(alta, bajaFecha).replace('Desde hoy', 'Menos de un día') : null, sub: alta ? `del ${ddmmaa(alta)} al ${ddmmaa(bajaFecha)}` : undefined, vacio: '—' }
-      : { nombre: 'En el rodeo', valor: alta ? diasDesde(alta, hoyISO) : null, sub: alta ? `desde el ${ddmmaa(alta)}` : undefined, vacio: '—' },
+    { nombre: rodeo.nombre, valor: rodeo.valor, sub: rodeo.sub, vacio: '—' },
   ]
   const campoMapa = mapa?.find((c) => c.potreros.some((p) => p.id === a.potrero_id))
   const identidad = campos.find((c) => c.id === potrero?.campo_id)

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { tiempoEnRodeo } from '@/features/hacienda/tiempo-en-rodeo'
 import { useNavigate, useParams } from 'react-router-dom'
 import textura from '@/assets/tropero/textura-campo.webp'
 import { Icono } from '@/components/tropero/icono'
@@ -59,19 +60,12 @@ export function AnimalCelu() {
   const evs = (eventos.data ?? []).map((e) => ({ id: e.id, tipo: e.tipo, fecha: e.fecha, datos: e.datos, nota: e.nota }))
   const saber = loQueHayQueSaber(a, resumen, evs, lote.data?.nombre ?? null, new Date(), estado === 'prenada' || estado === 'vacia').filter((f) => f.nombre !== 'Último peso')
   const rasgos = rasgosDelAnimal(a)
-  const alta = (eventos.data ?? []).filter((e) => e.tipo === 'alta').sort((x, y) => x.fecha.localeCompare(y.fecha))[0]?.fecha ?? a.created_at?.slice(0, 10)
-  const bajaFecha = a.estado !== 'activo' ? (eventos.data ?? []).filter((e) => e.tipo === 'baja').sort((x, y) => y.created_at.localeCompare(x.created_at))[0]?.fecha : undefined
-  const diasDesde = (f: string, hasta = hoyISO) => {
-    const d = Math.round((Date.parse(hasta) - Date.parse(f)) / 86_400_000)
-    return d <= 0 ? 'Desde hoy' : d === 1 ? '1 día' : d < 60 ? `${d} días` : d < 730 ? `${Math.floor(d / 30.4)} meses` : `${Math.floor(d / 365.25)} años`
-  }
+  const rodeo = tiempoEnRodeo({ estado: a.estado ?? 'activo', eventos: eventos.data ?? [], createdAt: a.created_at, updatedAt: a.updated_at, hoy: hoyISO, cargando: eventos.isLoading })
   const datos = [
     { nombre: 'Edad', valor: rasgos.find((r) => r.nombre === 'Edad')?.valor ?? null, sub: undefined as string | undefined },
     { nombre: 'Raza', valor: rasgos.find((r) => r.nombre !== 'Edad')?.valor ?? null, sub: undefined },
     { nombre: 'Último peso', valor: resumen?.ultimoPeso ? `${resumen.ultimoPeso.kg.toLocaleString('es-AR')} kg` : null, sub: resumen?.ultimoPeso ? `el ${ddmmaa(resumen.ultimoPeso.fecha)}` : undefined },
-    bajaFecha
-      ? { nombre: 'Estuvo en el rodeo', valor: alta ? diasDesde(alta, bajaFecha).replace('Desde hoy', 'Menos de un día') : null, sub: alta ? `del ${ddmmaa(alta)} al ${ddmmaa(bajaFecha)}` : undefined }
-      : { nombre: 'En el rodeo', valor: alta ? diasDesde(alta) : null, sub: alta ? `desde el ${ddmmaa(alta)}` : undefined },
+    { nombre: rodeo.nombre, valor: rodeo.valor, sub: rodeo.sub },
   ]
   const campoMapa = mapa?.find((c) => c.potreros.some((p) => p.id === a.potrero_id))
   const historia = historiaDelAnimal(evs)
