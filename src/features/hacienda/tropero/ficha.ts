@@ -98,8 +98,21 @@ export function loQueHayQueSaber(
   return filas
 }
 
-/** «Su historia»: cada evento con un título corto y su detalle. Lo más nuevo arriba. */
-export function historiaDelAnimal(eventos: EventoFicha[]): { id: string; dia: string; anio: string; titulo: string; detalle: string | null; tono: Tono }[] {
+/**
+ * «Su historia»: cada evento con un título corto y su detalle. Lo más nuevo arriba. `cargado`: cuándo se cargó el
+ * animal (created_at). Si no tiene evento de alta —los que entraron con la carga inicial del campo—, la historia
+ * empieza igual con «Entró al rodeo» (revisión 09/12: «en los que saqué del 10B no aparece cuándo ingresaron»).
+ */
+export function historiaDelAnimal(eventos: EventoFicha[], cargado?: string | null): { id: string; dia: string; anio: string; titulo: string; detalle: string | null; tono: Tono }[] {
+  const lista = historiaDeEventos(eventos)
+  if (cargado && !eventos.some((e) => e.tipo === 'alta')) {
+    const f = cargado.slice(0, 10)
+    lista.push({ id: 'entrada', dia: diaCorto(f), anio: f.slice(0, 4), titulo: 'Entró al rodeo', detalle: 'Ya estaba cuando se cargó el campo', tono: 'neutro' })
+  }
+  return lista
+}
+
+function historiaDeEventos(eventos: EventoFicha[]): { id: string; dia: string; anio: string; titulo: string; detalle: string | null; tono: Tono }[] {
   // Las bajas que después se deshicieron (volvió al rodeo): se muestran como lo
   // que fueron, una anotación corregida, no como una venta o una muerte.
   const deshechas = new Set(

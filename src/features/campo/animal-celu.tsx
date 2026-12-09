@@ -68,7 +68,7 @@ export function AnimalCelu() {
     { nombre: rodeo.nombre, valor: rodeo.valor, sub: rodeo.sub },
   ]
   const campoMapa = mapa?.find((c) => c.potreros.some((p) => p.id === a.potrero_id))
-  const historia = historiaDelAnimal(evs)
+  const historia = historiaDelAnimal(evs, a.created_at)
   const autorDe = (eid: string) => {
     const e = (eventos.data ?? []).find((x) => x.id === eid)
     return e ? autor(e.created_by, e.canal, e.created_at) : null

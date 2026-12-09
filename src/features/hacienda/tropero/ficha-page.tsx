@@ -95,7 +95,7 @@ export function FichaPage() {
   ]
   const campoMapa = mapa?.find((c) => c.potreros.some((p) => p.id === a.potrero_id))
   const identidad = campos.find((c) => c.id === potrero?.campo_id)
-  const historia = historiaDelAnimal(evs)
+  const historia = historiaDelAnimal(evs, a.created_at)
   // Quién cargó cada cosa de la historia, si no fue uno (permisos, entrega 4).
   // Ronda 7 (A1): siempre, también lo propio, con la hora: «Vos, por WhatsApp · 17:08».
   const autorDe = (id: string) => {
