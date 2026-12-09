@@ -143,7 +143,8 @@ test('5 · Inicio: lo importante a la vista, sin buscarlo', async ({ page }) => 
   expect.soft(lc, 'el eléctrico').toMatch(new RegExp(`Eléctrico cortado en el ${c.potrero.nombre}`))
   expect.soft(lc, 'el cobro con su monto').toMatch(/Cobro · Venta de las vacas[^]*\+\$900\.000/)
   expect.soft(lc, 'la deuda con su vencimiento').toMatch(/Deuda · Siembra[^]*Vence el/)
-  expect.soft(lc, 'quién y cuándo').toMatch(/Vos ?, por WhatsApp · \d{2}\/\d{2} \d{2}:\d{2}/)
+  expect.soft(lc, 'quién, por dónde y cuándo').toMatch(/, por WhatsApp ?\d{2}\/\d{2} \d{2}:\d{2}/)
+  expect.soft(lc, 'con el nombre, nunca «Vos»').not.toMatch(/\bVos\b/)
   await cargado.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/contrato/5-inicio.png' })
   // Cada fila lleva a su lugar: la venta de varias, al potrero.
@@ -166,7 +167,8 @@ test('5b · Hoy en el celular: «Lo nuevo» al lado de «Para hacer»', async ({
   const t = await texto(page)
   expect.soft(t, 'la venta').toMatch(/Se vendieron 2 vacas/)
   expect.soft(t, 'el cobro').toMatch(/\+\$900\.000/)
-  expect.soft(t, 'quién').toMatch(/Vos ?, por WhatsApp/)
+  expect.soft(t, 'quién').toMatch(/, por WhatsApp/)
+  expect.soft(t, 'con el nombre, nunca «Vos»').not.toMatch(/\bVos\b/)
   await page.screenshot({ path: 'test-results/contrato/5b-hoy-celu.png', fullPage: true })
   // Tocar la venta abre ese potrero, no sólo el campo.
   await page.getByRole('button', { name: /Se vendieron 2 vacas/ }).first().click()

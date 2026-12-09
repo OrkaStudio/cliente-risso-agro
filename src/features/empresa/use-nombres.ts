@@ -21,6 +21,9 @@ export function useNombres() {
     },
   })
   const nombres = q.data
+  // Mientras no llega la lista de la empresa, el nombre propio sale de la cuenta.
+  const meta = (user?.user_metadata ?? {}) as { nombre?: string; apellido?: string }
+  const propio = [meta.nombre, meta.apellido].filter(Boolean).join(' ').trim() || 'Vos'
   /** «Cargó Juan Pérez · por WhatsApp», o null si lo cargó uno mismo o no se sabe quién. */
   const quienCargo = (createdBy: string | null | undefined, canal?: string | null): string | null => {
     if (!createdBy || createdBy === user?.id) return canal === 'whatsapp' ? 'Por WhatsApp' : null
@@ -45,10 +48,11 @@ export function useNombres() {
   /** Lo mismo que `autoria`, para el sello `<Autor>`: nombre corto, si entró por WhatsApp y «dd/mm hh:mm». */
   const autor = (createdBy: string | null | undefined, canal?: string | null, createdAt?: string | null): DatosAutor | null => {
     if (!createdBy && canal !== 'whatsapp') return null
-    const nombre = !createdBy ? 'Alguien' : createdBy === user?.id ? 'Vos' : (nombres?.get(createdBy)?.nombre ?? 'Alguien de tu equipo')
+    // Siempre el nombre, también lo propio (Lau, 09/12: «evitar decir Vos»).
+    const nombre = !createdBy ? 'Alguien' : (nombres?.get(createdBy)?.nombre ?? (createdBy === user?.id ? propio : 'Alguien de tu equipo'))
     return { nombre, whatsapp: canal === 'whatsapp', cuando: cuandoAR(createdAt) }
   }
   /** Nombre corto de quien cargó (para filtrar). */
-  const nombreDe = (createdBy: string): string => (createdBy === user?.id ? 'Vos' : (nombres?.get(createdBy)?.nombre ?? 'Alguien'))
+  const nombreDe = (createdBy: string): string => nombres?.get(createdBy)?.nombre ?? (createdBy === user?.id ? propio : 'Alguien')
   return { quienCargo, autoria, autor, nombreDe, yo: user?.id ?? null }
 }

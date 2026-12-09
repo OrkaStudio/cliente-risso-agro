@@ -38,7 +38,7 @@ export function MovimientosPage() {
   const campoId = identidad.elegido?.id ?? null
   const hoy = hoyLocal()
   const [params] = useSearchParams()
-  const { quienCargo, nombreDe } = useNombres()
+  const { quienCargo, nombreDe, yo } = useNombres()
   const { carga } = usePermiso('plata')
   const darPorBueno = useDarPorBueno()
   const todos = periodos(hoy)
@@ -70,7 +70,9 @@ export function MovimientosPage() {
   const esNuevo = (m: MovimientoConDetalle) => carga && !m.revisado_at
   const nuevos = (movs.data ?? []).filter(esNuevo)
   // Quién cargó: por nombre (dos cuentas con el mismo nombre son una opción).
-  const nombresAutores = [...new Set((movs.data ?? []).map((m) => m.created_by).filter((x): x is string => !!x).map((a) => nombreDe(a)))].sort((a, b) => (a === 'Vos' ? -1 : b === 'Vos' ? 1 : a.localeCompare(b, 'es')))
+  // Uno mismo primero (ya no se llama «Vos»: va con su nombre).
+  const propio = yo ? nombreDe(yo) : null
+  const nombresAutores = [...new Set((movs.data ?? []).map((m) => m.created_by).filter((x): x is string => !!x).map((a) => nombreDe(a)))].sort((a, b) => (a === propio ? -1 : b === propio ? 1 : a.localeCompare(b, 'es')))
 
   const lista = (movs.data ?? [])
     .filter(
