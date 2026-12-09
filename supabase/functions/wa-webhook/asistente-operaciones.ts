@@ -52,7 +52,28 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
   const d=p.datos,tipo=d.tipo,fecha=d.fecha
   if (typeof fecha!=='string'||!esFecha(fecha)||(tipo!=='nota'&&fecha>hoyAR())) throw Error('Revisá la fecha de la propuesta')
   const descripcion=typeof d.descripcion==='string'?d.descripcion:''
-  if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion'].includes(String(tipo))) throw Error('Operación no disponible')
+  if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha'].includes(String(tipo))) throw Error('Operación no disponible')
+  // Tareas (09/12): se escriben como la persona; la RLS y el disparador de 20261209120000 deciden quién puede.
+  if (tipo==='tarea') {
+    const campo=await campoValido(tx,v,d.campoId)
+    const potrero=typeof d.potreroId==='string'?(await potreroValido(tx,v,d.potreroId,campo)).id:null
+    if (!esFecha(d.vence)||d.vence<fecha) throw Error('Revisá para cuándo es la tarea')
+    if (typeof d.responsableId!=='string') throw Error('Falta para quién es la tarea')
+    const texto=descripcion.trim()
+    if (!texto||texto.length>1000) throw Error('Revisá qué hay que hacer')
+    const [t]=await tx<{id:string}[]>`insert into campo_tarea(id,empresa_id,campo_id,potrero_id,descripcion,responsable_id,vence)
+      values(${p.id},${v.empresa_id},${campo},${potrero},${texto},${d.responsableId},${d.vence}::date) returning id`
+    return {tabla:'campo_tarea',id:t.id,detalle:p.resumen,reversas:[{tipo:'anular_tarea',id:t.id}] as Reversa[]}
+  }
+  if (tipo==='tarea_hecha') {
+    if (typeof d.tareaId!=='string') throw Error('Falta la tarea')
+    const [t]=await tx<{estado:string}[]>`select estado from campo_tarea where id=${d.tareaId} and empresa_id=${v.empresa_id} for update`
+    if (!t||!['pendiente','aceptada'].includes(t.estado)) throw Error('La tarea ya está cerrada o no está disponible')
+    const filas=await tx`update campo_tarea set estado='completa',completada_at=now(),version=version+1
+      where id=${d.tareaId} and empresa_id=${v.empresa_id} returning id`
+    if (filas.length!==1) throw Error('No se pudo cerrar la tarea')
+    return {tabla:'campo_tarea',id:d.tareaId,detalle:p.resumen,reversas:[{tipo:'reabrir_tarea',id:d.tareaId,estado:t.estado}] as Reversa[]}
+  }
   if (tipo==='salida') {
     const potrero=await potreroValido(tx,v,d.potreroId,d.campoId)
     if (!['muerte','venta'].includes(String(d.motivo))||typeof d.cantidad!=='number') throw Error('Revisá la salida')
@@ -268,6 +289,18 @@ export async function aplicarReversas(tx:Tx,v:Vinculo,reversas:Reversa[]) {
     else if (r.tipo==='volver') for (const [potrero,ids] of Object.entries(r.grupos as Record<string,string[]>))
       await tx`select mover_animales(p_empresa_id:=${v.empresa_id},p_potrero_destino:=${potrero}::uuid,p_animal_ids:=${ids}::uuid[])`
     else if (r.tipo==='salida') await tx`select anular_salida(p_salida_id:=${String(r.salidaId)}::uuid)`
+    // Una tarea creada por error queda anulada (no se borra: queda su historia). Si ya la cerraron, no se toca.
+    else if (r.tipo==='anular_tarea') {
+      const f=await tx`update campo_tarea set estado='anulada',version=version+1 where id=${String(r.id)} and empresa_id=${v.empresa_id}
+        and estado in ('pendiente','aceptada') returning id`
+      if (f.length!==1) throw Error('La tarea ya cambió')
+    }
+    else if (r.tipo==='reabrir_tarea') {
+      const estado=r.estado==='aceptada'?'aceptada':'pendiente'
+      const f=await tx`update campo_tarea set estado=${estado},completada_at=null,version=version+1 where id=${String(r.id)} and empresa_id=${v.empresa_id}
+        and estado='completa' returning id`
+      if (f.length!==1) throw Error('La tarea ya cambió')
+    }
     else if (r.tipo==='estado_potrero') await tx`update potrero set estado_ciclo=${String(r.antes)}::estado_ciclo_potrero,descanso_desde=${(r.descansoAntes as string|null)??null}::date
       where id=${String(r.potreroId)} and empresa_id=${v.empresa_id}`
     else if (r.tipo==='nota_deshace'&&(r.ids as string[]).length)

@@ -326,7 +326,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   // Los botones de la planilla de vacunación y de los documentos responden a una propuesta
   // abierta en la cuenta actual (cada uno lo comprueba contra su captura): son hilo (unión, 18/11).
   // Los botones del asistente siguen en la cuenta de la charla (los de TASK-077 también: mapa, opciones y pendientes).
-  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|(?:waas|wamapa|waop|wapend|waub|waok)\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
+  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|(?:waas|wamapa|waop|wapend|waub|waok|watarea)\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
   const hilo = !sinCuenta && (botonDelHilo || v.pendiente !== null || (varias && pilotoHabilitado && (await pilotoStore.pendiente(v).catch(() => null)) !== null))
   if (varias && (confirmada || hilo)) {
     v = { ...v, cuenta: cuentas.find((c) => c.id === v!.empresa_id)?.nombre ?? null }
