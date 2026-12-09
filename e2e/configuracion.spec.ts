@@ -111,7 +111,7 @@ test('con «Ve» se mira sin cargar, y sin Campos no se cuentan cabezas ni se re
   const token = await invitarComoDueno(numero, 'Vera Mirada', 'encargado', { hacienda: 've', campos: 'no', plata: 'no' })
   await despejarGuia(page)
   await page.goto(`/invitacion/${token}`)
-  await expect(page.getByText('Hacienda', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Lo que vas a poder hacer' }).getByText('Ver la hacienda', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Entrar con mi celular' }).click()
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(800)
