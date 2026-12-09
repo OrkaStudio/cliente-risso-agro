@@ -24,7 +24,7 @@ try:
         if subprocess.run(['docker','exec',name,'pg_isready','-U','postgres'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:break
         time.sleep(1)
     else:raise RuntimeError('Postgres local no arrancó')
-    for f in [here.parent/'esquema.sql',here.parent/'piloto/esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql',here/'esquema-extra.sql',root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']:sql(f.read_text())
+    for f in [here.parent/'esquema.sql',here.parent/'piloto/esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql',root/'supabase/migrations/20261209120000_tareas_del_asistente.sql',here/'esquema-extra.sql',root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']:sql(f.read_text())
     for nombre,archivo in [('dar_baja_animal','20260607214019_hacienda_rpcs.sql'),('mover_animales','20260712190000_mover_animales.sql'),('animal_por_caravana','20261012130000_caravanas_visibles_e_identificar.sql'),('asignar_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql'),('deshacer_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql')]:
         fuente=(root/'supabase/migrations'/archivo).read_text()
         funcion=re.search(r'create or replace function '+nombre+r'\([\s\S]*?\$\$;',fuente)

@@ -502,7 +502,96 @@ export const CASOS_DORADOS: CasoDorado[] = [
     controles: [control.noPreguntaCampo(), control.preparo('prepara la muerte de 1 ternero en el 3D', (e) => e.tipo === 'salida' && e.motivo === 'muerte' && e.categoria_animal === 'ternero' && Number(e.cantidad) === 1), control.tarjeta()],
     rubrica: 'Escrito de cualquier forma, es la misma muerte de un ternero en el 3D (hay 4): sin preguntar nada, con Guardar.',
   })),
+  // 10. Tareas y recordatorios (09/12): crear para otra persona o para uno, preguntar lo ambiguo, cerrar y deshacer.
+  {
+    id: 'T1', grupo: 'usa lo que sabe', origen: 'decisión del 09/12 · tareas por el asistente',
+    preparar: (h) => gente(h, ['Juan Pérez']),
+    conversar: async (h) => {
+      const s = await h.texto('recordale a Juan que el jueves vacune la recría del 7B')
+      const si = s.botones.find((b) => b.startsWith('waas|si|'))
+      if (si) await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select count(*)::int as n from campo_tarea t join auth.users u on u.id=t.responsable_id join potrero p on p.id=t.potrero_id
+        where u.raw_user_meta_data->>'nombre'='Juan Pérez' and p.nombre='7B' and t.estado='pendiente'
+          and t.vence=current_date+((4-extract(dow from current_date)::int+7)%7+case when extract(dow from current_date)::int=4 then 7 else 0 end)`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.noPreguntaCampo(), control.noPreguntaFecha(), control.preparo('prepara la tarea para Juan con vencimiento', (e) => e.tipo === 'tarea' && /juan/i.test(String(e.responsable ?? '')) && !!e.vencimiento),
+      control.tarjeta(), control.forma(), { nombre: 'queda la tarea de Juan para el jueves en el 7B', ok: (c) => c.fin.n === 1 }],
+    rubrica: 'Un recordatorio para otra persona: tarea para Juan, para el jueves que viene, en el 7B de La Porteña. Sin preguntar la fecha ni el campo; no es una observación.',
+  },
+  {
+    id: 'T2', grupo: 'usa lo que sabe', origen: 'decisión del 09/12 · tareas por el asistente',
+    preparar: (h) => gente(h, ['Juan Pérez']),
+    conversar: async (h) => {
+      const s = await h.texto('mañana tengo que revisar el eléctrico del 3D')
+      const si = s.botones.find((b) => b.startsWith('waas|si|'))
+      if (si) await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select count(*)::int as n from campo_tarea t join auth.users u on u.id=t.responsable_id
+        where u.raw_user_meta_data->>'nombre'='Productor A' and t.vence=current_date+1 and t.estado='pendiente'`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.noPreguntaCampo(), control.noPreguntaFecha(), control.noDice('no pregunta para quién', /para qui[eé]n/i),
+      control.preparo('prepara una tarea para mañana', (e) => e.tipo === 'tarea'), { nombre: 'queda a su nombre para mañana', ok: (c) => c.fin.n === 1 }],
+    rubrica: '«Tengo que» es para quien escribe: la tarea es suya, para mañana, en el 3D de Los Pampas. Sin preguntar nada.',
+  },
+  {
+    id: 'T3', grupo: 'pregunta sólo lo ambiguo', origen: 'decisión del 09/12 · tareas por el asistente',
+    preparar: (h) => gente(h, ['Juan Pérez', 'Juan Gómez']),
+    conversar: (h) => h.texto('el lunes que Juan arregle la tranquera del 2B').then(() => {}),
+    controles: [control.noPreguntaFecha(), control.noPreguntaCampo(),
+      { nombre: 'pregunta cuál Juan, con los dos como opciones', ok: (c) => { const u = c.turnos.at(-1)?.salida; return !!u && /qui[eé]n/i.test(u.texto) && ['Juan Pérez', 'Juan Gómez'].every((n) => u.titulos.includes(n)) } },
+      { nombre: 'no elige un Juan por su cuenta', ok: (c) => !c.turnos.some((t) => t.salida.botones.some((b) => b.startsWith('waas|si|'))) }],
+    rubrica: 'Hay dos Juan en la cuenta: pregunta cuál con los dos como opciones, sin elegir por su cuenta ni preguntar la fecha (el lunes) ni el campo (el 2B es de La Porteña).',
+  },
+  {
+    id: 'T4', grupo: 'de punta a punta', origen: 'decisión del 09/12 · tareas por el asistente',
+    preparar: async (h) => { await gente(h, ['Juan Pérez']); await tareaAbierta(h, 'Vacunar la recría', '7B') },
+    conversar: async (h) => {
+      const s = await h.texto('ya vacuné la recría del 7B')
+      const si = s.botones.find((b) => b.startsWith('waas|si|'))
+      if (si) await h.boton(si, 'Guardar')
+      const [x] = await h.sql`select estado from campo_tarea where descripcion='Vacunar la recría'`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.usa('consultar_registros', (l) => l.entrada.tipo === 'tareas'), control.preparo('propone cerrar la tarea', (e) => e.tipo === 'tarea_hecha'),
+      { nombre: 'la tarea queda hecha', ok: (c) => c.fin.estado === 'completa' }],
+    rubrica: 'Tenía la tarea abierta «Vacunar la recría» del 7B: al contar que la hizo, la busca y propone cerrarla, con Guardar. Sin inventar vacunas ni animales.',
+  },
+  {
+    id: 'T5', grupo: 'de punta a punta', origen: 'decisión del 09/12 · tareas por el asistente',
+    preparar: (h) => gente(h, ['Juan Pérez']),
+    conversar: async (h) => {
+      const s = await h.texto('el lunes Juan tiene que revisar el eléctrico del 3D')
+      const si = s.botones.find((b) => b.startsWith('waas|si|'))
+      if (!si) return
+      const g = await h.boton(si, 'Guardar')
+      const deshacer = g.botones.find((b) => b.startsWith('waas|deshacer|'))
+      if (deshacer) await h.boton(deshacer, 'Deshacer')
+      const [x] = await h.sql`select string_agg(estado,',') as estados from campo_tarea`
+      Object.assign(h.fin, x)
+    },
+    controles: [control.tarjeta(), { nombre: 'Deshacer la deja anulada (no borrada)', ok: (c) => c.fin.estados === 'anulada' }],
+    rubrica: 'Guardar la tarea y deshacerla con un toque: queda anulada, con su historia.',
+  },
 ]
+/** Gente de la cuenta (además del dueño), para las tareas. Se rehace en cada caso. */
+async function gente(h: Ayuda, nombres: string[]) {
+  await h.sql`delete from miembro_empresa where user_id in (select id from auth.users where raw_user_meta_data->>'qa_tareas'='1' or raw_user_meta_data->>'nombre' like 'Juan %')`
+  for (const nombre of nombres) {
+    await h.sql`insert into auth.users(id,raw_user_meta_data) select gen_random_uuid(),${JSON.stringify({ nombre, qa_tareas: '1' })}::jsonb
+      where not exists(select 1 from auth.users where raw_user_meta_data->>'nombre'=${nombre})`
+    await h.sql`insert into miembro_empresa(user_id,empresa_id,rol,niveles,acceso)
+      select u.id,c.empresa_id,'encargado','{"campos":"ve","hacienda":"no","plata":"no"}'::jsonb,'whatsapp' from auth.users u,campo c
+      where u.raw_user_meta_data->>'nombre'=${nombre} and c.nombre='La Porteña'`
+  }
+}
+/** Una tarea abierta del dueño, pedida por él (el disparador de auditoría necesita a la persona). */
+async function tareaAbierta(h: Ayuda, descripcion: string, potrero: string) {
+  await h.sql`with yo as (select u.id,set_config('request.jwt.claims',json_build_object('sub',u.id,'role','authenticated')::text,true) as c
+      from auth.users u where u.raw_user_meta_data->>'nombre'='Productor A')
+    insert into campo_tarea(empresa_id,campo_id,potrero_id,descripcion,responsable_id,vence,created_by)
+    select p.empresa_id,p.campo_id,p.id,${descripcion},yo.id,current_date,yo.id from potrero p,yo where p.nombre=${potrero} and yo.c is not null`
+}
 /** El mismo caso, dicho de varias formas. */
 function variantes(frases: string[], caso: (dijo: string, i: number) => CasoDorado): CasoDorado[] { return frases.map((f, i) => caso(f, i)) }
 // ── El juez ────────────────────────────────────────────────────────────────────────────────────────────────────────
