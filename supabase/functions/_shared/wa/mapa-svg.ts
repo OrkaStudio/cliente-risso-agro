@@ -10,6 +10,11 @@ export function poligonoMapa(value: unknown): Pt[] | null {
   const area = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]; return a + (p[0] - base[0]) * (q[1] - base[1]) - (q[0] - base[0]) * (p[1] - base[1]) }, 0)
   return Math.abs(area) > 1e-12 ? pts : null
 }
+/** Las partes separadas del campo (`campo.otras_partes`): sólo los polígonos válidos; el resto se ignora. */
+export function otrasPartesMapa(value: unknown): Pt[][] {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 50).map(poligonoMapa).filter((p): p is Pt[] => p !== null)
+}
 function inside(p: Pt, polygon: Pt[]): boolean {
   let yes = false
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -150,11 +155,13 @@ export function geometriaMapa(datos: MapaCampo, focoId?: string) {
   const valid = datos.potreros.map(p => ({ ...p, points: poligonoMapa(p.poligono) })).filter((p): p is typeof p & { points: Pt[] } => p.points !== null)
   const faltantes = datos.potreros.filter(p => !valid.some(v => v.id === p.id)).map(p => p.nombre)
   const contorno = poligonoMapa(datos.contorno)
-  if (!valid.length && !contorno) return null
+  // El borde del campo: el contorno y, si tiene varias partes separadas, cada una de ellas.
+  const partes = [...(contorno ? [contorno] : []), ...otrasPartesMapa(datos.otrasPartes)]
+  if (!valid.length && !partes.length) return null
   valid.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
   const foco = focoId ? valid.find(p => p.id === focoId) : null
   if (focoId && !foco) throw new Error('El potrero solicitado no tiene un dibujo disponible')
-  const projected = (foco ? foco.points : [...valid.flatMap(p => p.points), ...(contorno ?? [])]).map(proyectarMapa)
+  const projected = (foco ? foco.points : [...valid.flatMap(p => p.points), ...partes.flat()]).map(proyectarMapa)
   const bounds = projected.reduce((b, p) => [Math.min(b[0], p[0]), Math.max(b[1], p[0]), Math.min(b[2], p[1]), Math.max(b[3], p[1])], [Infinity, -Infinity, Infinity, -Infinity])
   const [minX, maxX, minY, maxY] = bounds
   const width = 1400, mapW = 1400, mapH = 1100, mapX = 0, mapY = 82
@@ -171,7 +178,7 @@ export function geometriaMapa(datos: MapaCampo, focoId?: string) {
   }
   const extent = [cx - mapW / scale / 2, cy - mapH / scale / 2, cx + mapW / scale / 2, cy + mapH / scale / 2] as [number, number, number, number]
   const point = (p: Pt): Pt => { const [x, y] = proyectarMapa(p); return [mapX + (x - extent[0]) * scale, mapY + (extent[3] - y) * scale] }
-  return { valid, faltantes, width, height, mapW, mapH, mapX, mapY, extent, point, foco }
+  return { valid, faltantes, partes, width, height, mapW, mapH, mapX, mapY, extent, point, foco }
 }
 
 /** El raster se incrusta como bytes: el render nunca abre URLs externas. */
@@ -179,11 +186,10 @@ export function svgMapa(datos: MapaCampo, fecha: string, fondo?: FondoSatelital,
   const geo = geometriaMapa(datos, focoId)
   if (!geo) return null
   if (fondo && (!/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(fondo.dataUri) || fondo.dataUri.length > 6 * 1024 * 1024)) throw Error('Fondo satelital inválido')
-  const { valid, faltantes, width, height, mapW, mapH, mapX, mapY, point, foco } = geo
+  const { valid, faltantes, partes, width, height, mapW, mapH, mapX, mapY, point, foco } = geo
   const elements: string[] = []
-  const contorno = poligonoMapa(datos.contorno)
-  if (contorno) {
-    const puntos = contorno.map(point).map(([x, y]) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ')
+  for (const parte of partes) {
+    const puntos = parte.map(point).map(([x, y]) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ')
     elements.push(`<polygon points="${puntos}" fill="none" stroke="${fondo ? '#fbfaf6' : '#59645c'}" stroke-width="3.5" stroke-linejoin="round"/>`)
   }
   const labels: string[] = []
@@ -290,13 +296,12 @@ export function svgCroquis(datos: MapaCampo, focoId?: string, hoy?: string): { s
   // Siempre el campo entero: el potrero pedido se reconoce entre sus vecinos (como en la ficha del animal).
   const geo = geometriaMapa(datos)
   if (!geo) return null
-  const { valid, faltantes, width, mapW, mapH, mapX, mapY, point } = geo
+  const { valid, faltantes, partes: bordes, width, mapW, mapH, mapX, mapY, point } = geo
   const elegido = focoId ? valid.find(p => p.id === focoId) ?? null : null
   if (focoId && !elegido) throw new Error('El potrero solicitado no tiene un dibujo disponible')
   const escala = width / 600 // el croquis de la app mide 600 de ancho
   const formas: string[] = [], textos: string[] = [], nombres: { x: number; y: number; w: number; h: number }[] = []
-  const contorno = poligonoMapa(datos.contorno)
-  if (contorno) formas.push(`<polygon points="${contorno.map(point).map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ')}" fill="${CROQUIS.pasto}" fill-opacity=".45" stroke="${CROQUIS.borde}" stroke-width="${2 * escala}" stroke-dasharray="${7 * escala} ${6 * escala}"/>`)
+  for (const parte of bordes) formas.push(`<polygon points="${parte.map(point).map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ')}" fill="${CROQUIS.pasto}" fill-opacity=".45" stroke="${CROQUIS.borde}" stroke-width="${2 * escala}" stroke-dasharray="${7 * escala} ${6 * escala}"/>`)
   const infra = capaInfraestructura(datos.infraestructura ?? [], point, false, { x: mapX, y: mapY, w: mapW, h: mapH })
   // El elegido al final: su borde no queda tapado por los vecinos.
   const ordenados = [...valid].sort((a, b) => Number(a.id === elegido?.id) - Number(b.id === elegido?.id))
