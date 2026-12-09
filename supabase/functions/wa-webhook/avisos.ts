@@ -71,11 +71,13 @@ export async function entregarPendientes(v: Vinculo): Promise<number> {
   return filas.length
 }
 
-/** Los dueños de la cuenta con WhatsApp vinculado, menos quien cargó. */
+/** Los dueños de la cuenta con WhatsApp vinculado, menos quien cargó y quien apagó «urgente» en la app (10/12; prendido por defecto). */
 async function duenos(empresaId: string, menos: string): Promise<Destino[]> {
   return (await sql<{ id: string; telefono: string; user_id: string }[]>`select v.id, v.telefono, v.user_id from wa_vinculo v
     join miembro_empresa m on m.user_id=v.user_id and m.empresa_id=${empresaId}
-    where v.activo and m.rol='dueno' and v.user_id<>${menos}`).map((r) => ({ vinculoId: r.id, telefono: r.telefono, userId: r.user_id, empresaId }))
+    where v.activo and m.rol='dueno' and v.user_id<>${menos}
+      and coalesce((select p.activo from aviso_preferencia p where p.user_id=v.user_id and p.empresa_id=${empresaId} and p.tipo='urgente'), true)`)
+    .map((r) => ({ vinculoId: r.id, telefono: r.telefono, userId: r.user_id, empresaId }))
 }
 
 async function nombreDe(v: Vinculo): Promise<string> {

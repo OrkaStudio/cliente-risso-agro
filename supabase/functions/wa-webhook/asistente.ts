@@ -24,6 +24,8 @@ import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
 import { esFecha } from '../_shared/wa/texto.ts'
 import type { Boton } from '../_shared/wa/tipos.ts'
 import { partesTarea } from '../_shared/wa/tareas.ts'
+import { leerBotonTarea } from '../_shared/wa/avisos-diarios.ts'
+import { atenderVencimiento,posponerTarea,tareasDelGrupo } from './vencimientos.ts'
 
 // El modelo se puede cambiar por variable para compararlo en el banco de pruebas (plan del 01/12, fase 5); si no está, Haiku.
 export const MODELO_ASISTENTE=Deno.env.get('WA_ASISTENTE_MODELO')||'claude-haiku-5-5'
@@ -41,7 +43,7 @@ export type EntradaAsistente={
   context?:{id?:string}
 }
 const boton=(m:EntradaAsistente)=>m.interactive?.button_reply?.id??m.interactive?.list_reply?.id??m.button?.payload
-export const botonAsistente=(m:EntradaAsistente)=>/^(?:waas|wamapa|waop|wapend|waub|waok|waco|watarea)\|/.test(boton(m)??'')
+export const botonAsistente=(m:EntradaAsistente)=>/^(?:waas|wamapa|waop|wapend|waub|waok|waco|watarea|wavence)\|/.test(boton(m)??'')
 const idValido=(s:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
 
 type RespuestaGuardada={mensaje:Mensaje;mapas?:{campoId:string;potreroId?:string}[];archivos?:string[];secciones:Seccion[]}
@@ -398,7 +400,7 @@ async function deshacer(v:Vinculo,ps:Propuesta[]):Promise<string>{
     mal.length?`⚠️ No pude deshacer: ${mal.join(', ')}. Corregilo en la app.`:''].filter(Boolean).join('\n\n')
 }
 /**
- * El botón `watarea|hecha|<id>` del recordatorio: la tarea se cierra con el mismo camino que una carga (propuesta de
+ * El botón `watarea|hecha|<id>` del recordatorio (y `watarea|manana|…`, `watarea|hecha|g:<aviso>` del aviso diario): la tarea se cierra con el mismo camino que una carga (propuesta de
  * tarea_hecha, confirmación como la persona y Deshacer). El toque es la confirmación; un reenvío del mismo toque no repite.
  */
 async function tareaHecha(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsistente,mensajeId:string,io:{responder:(m:Mensaje)=>Promise<void>}){
@@ -406,8 +408,12 @@ async function tareaHecha(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsisten
   const turno=await store.iniciarTurno(v,mensajeId,dijo,'texto').catch(()=>null)
   if(!turno?.nuevo)return
   const responder=async(x:Mensaje)=>{await io.responder(x);await store.finalizarTurno(v,mensajeId,{mensaje:x,secciones:[]}).catch(()=>{})}
-  const [,accion,tareaId]=payload.split('|')
-  if(accion!=='hecha'||!idValido(tareaId??'')){await responder({texto:'Ese botón ya no está disponible.'});return}
+  const b=leerBotonTarea(payload)
+  if(!b){await responder({texto:'Ese botón ya no está disponible.'});return}
+  // Los botones del recordatorio diario (10/12): «Recordámelo mañana» corre el vencimiento; con varias tareas, «Listo» las lista.
+  if(b.accion==='manana'){await responder(await posponerTarea(v,b.ref,b.grupo,ctx.hoy));return}
+  if(b.grupo){await responder(await tareasDelGrupo(v,b.ref));return}
+  const tareaId=b.ref
   const h=herramientasAsistente(v,ctx,mensajeId,{mensaje:dijo,historial:[],consultar:async()=>'',leer:async()=>null,mapa:async()=>({estado:'no_disponible'})})
   const ref=await h.referenciaTarea(tareaId).catch(e=>(console.error('tarea hecha',e instanceof Error?e.message:e),null))
   if(!ref){await responder({texto:'Esa tarea ya está cerrada o no la encuentro en esta cuenta. Si hace falta, contame qué hiciste.'});return}
@@ -415,6 +421,15 @@ async function tareaHecha(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsisten
   const p=r.estado==='propuesta'?(await store.propuestas(v)).find(x=>h.propuestasNuevas.has(x.id)):undefined
   if(!p){await responder({texto:r.estado==='sin_permiso'?'Con tu acceso no la puedo cerrar desde acá: pedíselo a quien carga en Campos.':'No pude cerrar esa tarea. Contame qué hiciste y la cierro.'});return}
   await responder(await guardarYSeguir(v,mensajeId,[p]))
+}
+/** `wavence|…`: dentro de un turno, como un mensaje; un reenvío del mismo toque no repite nada. */
+async function botonVencimiento(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsistente,mensajeId:string,io:{responder:(m:Mensaje)=>Promise<void>}){
+  const dijo=m.interactive?.button_reply?.title??m.interactive?.list_reply?.title??m.button?.text??'(botón del aviso)'
+  const turno=await store.iniciarTurno(v,mensajeId,dijo,'texto').catch(()=>null)
+  if(!turno?.nuevo)return
+  const x=await atenderVencimiento(v,payload,ctx.hoy).catch(e=>(console.error('aviso de vencimiento',e instanceof Error?e.message:e),{texto:'No pude hacerlo ahora. Probá de nuevo en un rato.'} as Mensaje))
+  await io.responder(x)
+  await store.finalizarTurno(v,mensajeId,{mensaje:x,secciones:[]}).catch(()=>{})
 }
 /** «Sumarla y guardar» (B1): el aviso pasa a ser el plan completo: alta, el potrero con hacienda, la nota en su ficha y la observación. */
 async function planDeSumar(v:Vinculo,p:Propuesta,s:Sumable,hoy:string):Promise<Propuesta|null>{
@@ -540,8 +555,11 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   if(boton(m)?.startsWith('waub|')){await ayudarAUbicar(v,ctx,boton(m)!.split('|')[1],mensajeId,io);return}
   // «Ya está hecha» (el recordatorio de una tarea, 09/12): la cierra como la persona, con «Guardado» y Deshacer.
   if(boton(m)?.startsWith('watarea|')){await tareaHecha(v,ctx,boton(m)!,m,mensajeId,io);return}
+  // Los botones del aviso de pagos y cobros (wa-avisos-diarios, 10/12): «Ya está», «Avisame mañana», «Ver detalle» y Deshacer.
+  if(boton(m)?.startsWith('wavence|')){await botonVencimiento(v,ctx,boton(m)!,m,mensajeId,io);return}
   // Pendientes (TASK-077): se ofrecen una vez por día con contexto; «Sí» los muestra para guardar, «Mañana» los deja quietos.
-  // Honesto (ronda 2): el bot todavía no escribe solo, así que no promete un aviso a una hora.
+  // Honesto (ronda 2; revisado el 10/12): el bot ya escribe solo los avisos diarios (pagos, cobros y tareas, a la hora
+  // que elige cada uno), pero las cargas sin terminar no están entre ellos: no se promete un aviso a una hora.
   if(boton(m)==='wapend|luego'){await io.responder({texto:'Dale. Mañana, la primera vez que me escribas, te las muestro.'});return}
   if(boton(m)==='wapend|ver'){
     const ps=(await store.propuestas(v)).filter(p=>p.estado==='propuesta'||p.estado==='incompleta')

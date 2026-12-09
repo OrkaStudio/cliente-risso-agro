@@ -1274,6 +1274,34 @@ await test('Tareas: quien sólo avisa no crea tareas; sólo quien la creó la an
     await denegado(()=>db.comoUsuario(v1,tx=>tx`update campo_tarea set estado='pendiente',completada_at=null,version=version+1 where id=${vieja.id}`))
   })
 })
+await test('Avisos diarios: «Ya está» marca el pago como la persona con Deshacer; «Recordámelo mañana» corre la tarea un día',async()=>{
+  await limpiarCargas()
+  const hoy=hoyAR(),manana=new Date(Date.parse(hoy+'T12:00:00Z')+86_400_000).toISOString().slice(0,10)
+  const [m]=await admin<{id:string}[]>`insert into movimiento_financiero(id,empresa_id,campo_id,categoria_id,tipo,monto,fecha_devengo,estado,fecha_vencimiento,contraparte,created_by)
+    values(gen_random_uuid(),${E1},${C1},${CAT},'gasto',50000,${hoy},'pendiente',${manana},'Veterinaria',${U1}) returning id`
+  // Otra cuenta no lo encuentra (los permisos por nivel de Plata se prueban en tests/wa/avisos, con las políticas de producción).
+  assert(/No lo encuentro/.test(textoSalida(await pulsar(v2,'wavence|ya|'+m.id))))
+  const a=await pulsar(v1,'wavence|ya|'+m.id)
+  assert(/Listo, lo marqué como pagado/.test(textoSalida(a)),textoSalida(a))
+  const [x]=await admin`select estado,fecha_cobro_pago::text as f from movimiento_financiero where id=${m.id}`
+  assert(x.estado==='liquidado'&&x.f===hoy,JSON.stringify(x))
+  // El mismo toque reenviado por Meta (mismo wamid) no contesta dos veces; otro toque dice que ya estaba.
+  assert(/Ya estaba marcado/.test(textoSalida(await pulsar(v1,'wavence|ya|'+m.id))))
+  const d=await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('wavence|deshacer|'))!)
+  assert(/volví a pendiente/.test(textoSalida(d)),textoSalida(d))
+  assert((await admin`select estado from movimiento_financiero where id=${m.id}`)[0].estado==='pendiente')
+  // El botón de la plantilla llega como `button.payload`.
+  const t=await firmado(v1,{type:'button',button:{payload:'wavence|ver|'+m.id,text:'Ver detalle'}})
+  assert(/Detalle del pago/.test(textoSalida(t))&&/Sanidad/.test(textoSalida(t)),textoSalida(t))
+  await conJuanes(false,async()=>{
+    const tarea=await tareaDe(U1,{descripcion:'Revisar el eléctrico',responsable:U1})
+    const p=await pulsar(v1,'watarea|manana|'+tarea.id)
+    assert(/para mañana/.test(textoSalida(p)),textoSalida(p))
+    const [y]=await admin`select vence::text as v,estado from campo_tarea where id=${tarea.id}`
+    assert(y.v===manana&&y.estado==='pendiente',JSON.stringify(y))
+    assert(/Ya la había pasado/.test(textoSalida(await pulsar(v1,'watarea|manana|'+tarea.id))))
+  })
+})
 type MedicionTurno={productor:string;ms:number;rondas:number;entrada:number;salida:number;cacheLeida:number;cacheEscrita:number;rehechas:number;largo:number;markdown:boolean;herramientas:string[];estado:string}
 const mediciones:{caso:string;repeticion:number;ms:number;ok:boolean;objetivo:boolean;error?:string;turnos:MedicionTurno[];conversacion:unknown[];llamadas:unknown[]}[]=[]
 // Métricas por turno (TASK-077): lo que se compara entre corridas.
