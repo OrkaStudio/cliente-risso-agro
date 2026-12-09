@@ -11,7 +11,7 @@ import { crearPotrero, eliminarCampo, eliminarPotrero, type CampoConPotreros } f
 import { elegirCampo } from '@/features/campos/campo-elegido'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
-import { unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
+import { enBuenosAires, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
 import { asignarDibujo, campoDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
@@ -160,6 +160,10 @@ export default function EditorCampo({
   const de = (id: string) => mapa.potreros.find((p) => p.id === id)
   const fino = (id: string) => campo.potreros.find((p) => p.id === id)
   const esBA = mapa.provincia.includes('Buenos Aires')
+  // El catastro de ARBA sirve también para los campos cargados antes de pedir la provincia
+  // (Lau, 09/12: en sus campos, sin provincia, no aparecía «Sumar otra partida»).
+  const centro = mapa.lat != null && mapa.lon != null ? ([mapa.lat, mapa.lon] as const) : mapa.contorno?.[0] ?? null
+  const conCatastro = esBA || (!mapa.provincia && !!centro && enBuenosAires(centro[0], centro[1]))
   const siguienteCampo = campos.find((c) => c.id !== mapa.id && estadoDe(c).tipo !== 'listo')
   // El asistente acompaña mientras el campo se arma (o falta terminar el mapa); después, sólo la pista.
   // Arrancó trabando la app: sigue siendo el tutorial hasta el cierre, aunque al dibujar
@@ -600,6 +604,10 @@ export default function EditorCampo({
   )
 
   const ha = (p: LatLng[]) => haRedondo(hectareasDe(p))
+  // Sumar una partida a un campo que ya tiene borde: lo que tenía va como partes sin número
+  // (sus partidas guardadas se conservan al guardar).
+  const sumarPartida = (borde: LatLng[], otras: LatLng[][]) =>
+    ir({ e: 'tocar', buscando: false, sumando: [borde, ...otras].map((anillo) => ({ partida: '', ha: ha(anillo), anillo })) })
   const problema = error && <Aviso tipo="problema" titulo="No se pudo guardar">{error}</Aviso>
 
   // Compu: el mapa entero y la tarjeta flotando a la derecha. Celular (Figma M1–M4): el mapa arriba y la tarjeta abajo, sin taparlo.
@@ -815,17 +823,7 @@ export default function EditorCampo({
               )
             }
             onCancelar={paso.corrigiendo ? () => ir({ e: 'inicio' }) : null}
-            onSumarPartida={
-              esBA && paso.corrigiendo
-                ? () =>
-                    ir({
-                      e: 'tocar',
-                      buscando: false,
-                      // Lo que ya tenía va como partes sin número (sus partidas guardadas se conservan al guardar).
-                      sumando: [paso.borde, ...paso.otras].map((anillo) => ({ partida: '', ha: ha(anillo), anillo })),
-                    })
-                : null
-            }
+            onSumarPartida={conCatastro && paso.corrigiendo ? () => sumarPartida(paso.borde, paso.otras) : null}
           />
         )}
 
@@ -860,6 +858,7 @@ export default function EditorCampo({
             onDibujar={(id) => (enfocar(todoElCampo), ir({ e: 'dibujar', id }))}
             onElegir={(id) => (enfocar(de(id)?.poligono), ir({ e: 'potrero', id }))}
             onCorregirBorde={mapa.contorno ? () => ir({ e: 'borde-listo', borde: mapa.contorno!, otras: mapa.otrasPartes ?? [], ajustando: true, altaCorregida: true, corrigiendo: true }) : null}
+            onSumarPartida={mapa.contorno && conCatastro ? () => sumarPartida(mapa.contorno!, mapa.otrasPartes ?? []) : null}
             onSalir={onSalir}
             onSacarPotrero={guiado ? sacarPotrero : null}
             sacarCampo={guiado && sinHacienda ? <SacarCampo nombre={mapa.nombre} ocupado={ocupado} onSacar={sacarCampo} /> : null}
@@ -1218,6 +1217,7 @@ function Inicio({
   onDibujar,
   onElegir,
   onCorregirBorde,
+  onSumarPartida,
   onSalir,
   onSacarPotrero,
   sacarCampo,
@@ -1228,6 +1228,8 @@ function Inicio({
   onDibujar: (id: string | null) => void
   onElegir: (id: string) => void
   onCorregirBorde: (() => void) | null
+  /** Un campo con varias partidas (07/12): la que falta se suma al borde que ya está. */
+  onSumarPartida: (() => void) | null
   onSalir: (() => void) | null
   /** El potrero del alta ya no existe (lo unieron, se cargó de más): se saca de la lista. */
   onSacarPotrero: ((id: string) => void) | null
@@ -1272,6 +1274,11 @@ function Inicio({
         {onCorregirBorde && !faltan.length && (
           <BotonChico type="button" icono="Editar" onClick={onCorregirBorde}>
             Corregir el borde del campo
+          </BotonChico>
+        )}
+        {onSumarPartida && (
+          <BotonChico type="button" icono="Agregar" onClick={onSumarPartida}>
+            Sumar otra partida
           </BotonChico>
         )}
       </div>
@@ -1625,7 +1632,7 @@ function BordeListo({
             </BotonChico>
           )
         )}
-        {onSumarPartida && !ajustando && (
+        {onSumarPartida && (
           <BotonChico type="button" icono="Agregar" onClick={onSumarPartida}>
             Sumar otra partida
           </BotonChico>

@@ -40,7 +40,7 @@ export function dudasDe(e: string, movil: boolean): Duda[] {
     case 'boleta':
       return [
         { pregunta: '¿Dónde está el número de partida?', respuesta: 'Arriba en la boleta del Inmobiliario Rural de ARBA, donde dice «Partida»: primero el partido (3 números) y después la partida. También está en la web de ARBA.' },
-        { pregunta: 'Mi campo tiene varias partidas', respuesta: 'Poné la principal. Después ajustás el borde moviendo los puntos hasta tu alambrado.' },
+        { pregunta: 'Mi campo tiene varias partidas', respuesta: 'Poné una y tocá «Sumar partida» para las otras: quedan en el mismo campo, aunque estén separadas. Si el campo ya tiene borde, «Sumar otra partida» está en el campo.' },
         { pregunta: 'No tengo la boleta', respuesta: 'Tocá «Volver» y elegí «No»: lo buscás en el mapa y lo tocás.' },
       ]
     case 'marcar':

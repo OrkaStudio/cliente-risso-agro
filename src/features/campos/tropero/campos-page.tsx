@@ -684,7 +684,7 @@ function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { cam
         </div>
         <div className="flex flex-col gap-2 rounded-[16px] border border-borde bg-superficie p-4">
           <span className="text-[15px] font-bold text-texto">El dibujo</span>
-          <span className="text-[14px] text-texto-suave">Para corregir el borde de un potrero, dibujar uno que falta o sumar uno nuevo, sobre el satélite.</span>
+          <span className="text-[14px] text-texto-suave">Para corregir el borde del campo o de un potrero, sumar otra partida del campo, o dibujar un potrero que falta, sobre el satélite.</span>
           <button type="button" onClick={onDibujar} className={cn(BOTON, 'self-start')}>
             <Icono nombre="Editar" tamano={16} /> Dibujar en el satélite
           </button>

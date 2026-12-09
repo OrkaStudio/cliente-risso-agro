@@ -210,3 +210,10 @@ const hectareas = (r: LatLng[]) => area(turfPolygon([[...r.map(([lat, lng]) => [
 
 /** La suma de las partidas, como la dice la boleta. */
 export const haDePartidas = (ps: Partida[]) => Math.round(ps.reduce((s, p) => s + p.ha, 0) * 100) / 100
+
+/**
+ * ¿Cae en la provincia de Buenos Aires (donde está el catastro de ARBA)? Un rectángulo aproximado:
+ * sirve para los campos cargados antes de pedir la provincia. Si toca un borde y no es, ARBA no
+ * encuentra la parcela y se avisa como siempre.
+ */
+export const enBuenosAires = (lat: number, lon: number) => lat >= -41.1 && lat <= -33.2 && lon >= -63.4 && lon <= -56.6
