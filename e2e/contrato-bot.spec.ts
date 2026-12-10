@@ -128,14 +128,21 @@ test('5 · Inicio: lo importante a la vista, sin buscarlo', async ({ page }) => 
   await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /E2E Campo dos/ }).click()
   await page.waitForTimeout(1500)
   const t = await texto(page)
-  expect.soft(t, 'el eléctrico cortado se ve en el Inicio').toMatch(/eléctrico cortado/i)
-  expect.soft(t, 'lo cargado hoy dice «hoy», no «ayer»').toMatch(/Eléctrico cortado hoy/i)
+  // La bienvenida (opción B, 10/12): lo que hay que saber de cada campo, escrito.
+  expect.soft(t, 'la frase del campo').toMatch(new RegExp(`E2E Campo dos: eléctrico cortado en el ${c.potrero.nombre}`))
+  // «Para atender»: la fila dice qué es y cuándo; al abrirla, qué hacer (sin repetirlo).
+  const atender = page.locator('#para-atender')
+  expect.soft((await atender.innerText()).replace(/\s+/g, ' '), 'lo cargado hoy dice «hoy», no «ayer»').toMatch(/Eléctrico cortado Hoy/i)
+  const fila = atender.getByRole('button', { name: new RegExp(`${c.potrero.nombre} · Eléctrico cortado`) }).first()
+  await fila.click()
+  await expect(fila).toHaveAttribute('aria-expanded', 'true')
+  await expect(atender.getByRole('button', { name: 'Ver el potrero' }).first()).toBeVisible()
   expect.soft(t, 'la lluvia que se cargó se ve como «tu pluviómetro»').toMatch(/Tu pluviómetro: 17 mm el \d{2}\/\d{2}/)
-  // Lo que se cargó, al lado de «Para atender hoy» (muestra C, 07/12): cada cosa dicha como pasó y con quién.
+  // Lo que se cargó, al lado de «Para atender» (opción B, 10/12): cada cosa dicha como pasó y con quién.
   const cargado = page.locator('#lo-cargado')
   await expect(cargado.getByRole('heading', { name: 'Lo que se cargó' })).toBeVisible()
   // Las corridas anteriores también cargaron: se abre la lista entera (lo de esta corrida es lo más nuevo).
-  await cargado.getByRole('button', { name: /^Ver las/ }).click()
+  await cargado.getByRole('button', { name: /^Ver \d+ más$/ }).click()
   const lc = (await cargado.innerText()).replace(/\s+/g, ' ')
   expect.soft(lc, 'la venta, con lo que se vendió').toMatch(new RegExp(`Se vendieron 2 vacas del ${c.potrero.nombre}`))
   expect.soft(lc, 'la muerte').toMatch(/Murió 1 vaca/)
@@ -152,8 +159,8 @@ test('5 · Inicio: lo importante a la vista, sin buscarlo', async ({ page }) => 
   await expect(page).toHaveURL(new RegExp(`/campos\\?potrero=${c.potrero.id}`))
 })
 
-test('5b · Hoy en el celular: «Lo nuevo» al lado de «Para hacer»', async ({ browser }) => {
-  const ctx = await browser.newContext({ baseURL: 'http://localhost:5173', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+test('5b · Hoy en el celular: «Lo nuevo» al lado de «Para atender»', async ({ browser }) => {
+  const ctx = await browser.newContext({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const page = await ctx.newPage()
   // En el celular no hay «Salir» en la barra: se entra igual y se espera el Hoy.
   await despejarGuia(page)
@@ -163,7 +170,7 @@ test('5b · Hoy en el celular: «Lo nuevo» al lado de «Para hacer»', async ({
   await page.waitForURL('**/login/codigo')
   await page.locator('#codigo').fill(CODIGO_E2E)
   await page.getByRole('tab', { name: /Lo nuevo/ }).click()
-  await page.getByRole('button', { name: /^Ver las/ }).click()
+  await page.getByRole('button', { name: /^Ver \d+ más$/ }).click()
   const t = await texto(page)
   expect.soft(t, 'la venta').toMatch(/Se vendieron 2 vacas/)
   expect.soft(t, 'el cobro').toMatch(/\+\$900\.000/)

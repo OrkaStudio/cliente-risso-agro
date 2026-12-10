@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Autor } from '@/components/tropero/autor'
-import { BotonChico } from '@/components/tropero/boton'
 import { Icono } from '@/components/tropero/icono'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { porDia, type Cargado, type Destino, type Tono } from '../lo-cargado'
+import { Flecha } from './fila-plegable'
 
 const TONO: Record<Tono, string> = {
   hacienda: 'bg-principal-suave text-principal',
@@ -14,7 +14,7 @@ const TONO: Record<Tono, string> = {
   lluvia: 'bg-acento/30 text-acento-texto',
   campo: 'bg-superficie-hundida text-texto-suave',
 }
-const PRIMERAS = 5
+const PRIMERAS = 4
 const TODAS = 30
 
 /**
@@ -48,7 +48,7 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
               const a = autor(x.createdBy, x.canal, x.cuando)
               return (
                 <li key={x.key}>
-                  <button type="button" onClick={() => onIr(x.destino)} className={cn('group flex w-full items-center gap-3.5 py-2.5 text-left transition-colors hover:bg-principal-suave/30', pad)}>
+                  <button type="button" onClick={() => onIr(x.destino)} className={cn('group flex min-h-11 w-full items-center gap-3.5 py-2.5 text-left transition-colors hover:bg-superficie-hundida/50', pad)}>
                     <span className={cn('relative grid size-10 shrink-0 place-items-center rounded-[12px]', TONO[x.tono])}>
                       <Icono nombre={x.icono} tamano={16} />
                       {nueva && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-principal ring-2 ring-superficie" aria-label="Nueva" />}
@@ -63,12 +63,8 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
                         {x.detalle && <span className="truncate">{a ? '· ' : ''}{x.detalle}</span>}
                       </span>
                     </span>
-                    {!celu && (
-                      <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-superficie-hundida px-3 text-[13px] font-bold text-texto transition-colors group-hover:bg-principal group-hover:text-principal-texto">
-                        Ver
-                        <Icono nombre="Siguiente" tamano={16} />
-                      </span>
-                    )}
+                    {/* La flecha › de siempre (opción B, 10/12): la fila lleva a su lugar. */}
+                    <Flecha className="group-hover:text-principal" />
                   </button>
                 </li>
               )
@@ -77,10 +73,10 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
         </div>
       ))}
       {filas.length > PRIMERAS && (
-        <div className={cn('flex border-t border-borde py-3', celu ? 'justify-center' : '', pad)}>
-          <BotonChico type="button" onClick={() => setTodas((t) => !t)} aria-expanded={todas}>
-            {todas ? 'Ver menos' : filas.length > TODAS ? `Ver las últimas ${TODAS}` : `Ver las ${filas.length}`}
-          </BotonChico>
+        <div className="flex justify-center border-t border-borde py-3">
+          <button type="button" onClick={() => setTodas((t) => !t)} aria-expanded={todas} className="inline-flex min-h-10 items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie px-4 text-[14px] font-bold text-texto hover:bg-superficie-hundida">
+            {todas ? 'Ver menos' : `Ver ${Math.min(filas.length, TODAS) - PRIMERAS} más`}
+          </button>
         </div>
       )}
     </div>

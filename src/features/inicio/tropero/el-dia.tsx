@@ -1,6 +1,4 @@
-import { Popover } from '@base-ui/react/popover'
 import { Tooltip } from '@base-ui/react/tooltip'
-import { BellIcon, CloudRain } from 'lucide-react'
 import { createContext, useContext, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -20,8 +18,13 @@ import type { DiaPronostico } from '@/features/cotizaciones/api'
 import { nivelDe, puedeCargar, puedeVer, veePlata } from '@/features/empresa/secciones'
 import { LoQueMandaste } from './lo-que-mandaste'
 import { LoQueSeCargo } from './lo-que-se-cargo'
+import { botonFila } from './boton-fila'
+import { ConMas, FilaPlegable } from './fila-plegable'
+import { FraseDeBienvenida } from './frase-de-bienvenida'
+import { frasesDelDia, type CampoDeLaFrase, type Renglon } from './frase-del-dia'
+import { useNombres } from '@/features/empresa/use-nombres'
 import { useFilasCargadas, useVisitaAnterior } from '../use-lo-cargado'
-import { bajadaCargado, nuevas, type Destino } from '../lo-cargado'
+import { bajadaCargado, type Destino } from '../lo-cargado'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { WmoIcon } from '@/features/cotizaciones/wmo-icon'
 import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
@@ -32,7 +35,7 @@ import type { CategoriaConteo, Vencimiento } from '../api'
 import { usePanoramaInicio } from '../hooks'
 import { invalidarAvisos, useDeshacerMarca, useMarcarSenal } from '../marcar-senal'
 import { useParaAtender } from '../para-atender-api'
-import { delCampo, enCarriles, escenaDelClima, chipsDelDia, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, proximos30, saludo, type Chip, type Cosa, type PuntoPlata } from './dia'
+import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, proximos30, saludo, type Cosa, type PuntoPlata } from './dia'
 import { useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useCamposConPotreros } from '@/features/campos/hooks'
@@ -94,6 +97,8 @@ export function ElDia() {
   const ganado = useGanadoCampania(campoId)
   // Lo que se cargó (Lau eligió la muestra C, 07/12): al lado de «Para atender hoy».
   const empresaId = membresia?.empresa_id ?? ''
+  const { nombreDe } = useNombres()
+  const [haceUnDia] = useState(() => new Date(Date.now() - 86_400_000).toISOString())
   const cargado = useFilasCargadas({ empresaId, campoId, ve: { campos: veCampos, hacienda: veHacienda, plata } })
   const anterior = useVisitaAnterior(user?.id ?? null, empresaId)
   const reducir = useReducedMotion()
@@ -133,15 +138,20 @@ export function ElDia() {
   const cargaCampos = puedeCargar(membresia, 'campos')
   // Con la Plata en «Ve», marcar «Ya lo pagué» es cargar: abre el pago para mirarlo (ahí dice quién lo marca).
   const cargaPlata = puedeCargar(membresia, 'plata')
-  const cosas = cosasParaHoy(veCampos ? v.potreros : [], plata ? v.vencimientos : [], veCampos ? v.sinRecorrer : []).map((c) =>
+  // Todas las de hoy: la bienvenida las cuenta por campo y el panel las lista (4 a la vista y «Ver N más»).
+  const cosas = cosasParaHoy(veCampos ? v.potreros : [], plata ? v.vencimientos : [], veCampos ? v.sinRecorrer : [], 60).map((c) =>
     !cargaCampos && c.accion.to.startsWith('whatsapp:') ? { ...c, accion: { texto: 'Ver el campo', to: '/campos' } }
     : !cargaPlata && c.accion.to.startsWith('/agenda?mov=') ? { ...c, accion: { ...c.accion, texto: 'Ver' } }
     : c,
   )
+  // Lo nuevo que cargaron otros desde la visita anterior (o, la primera vez, en el último día).
+  const desdeNuevas = anterior ?? haceUnDia
+  const cargasNuevas = cargado.filas.filter((x) => x.cuando > desdeNuevas && x.createdBy && x.createdBy !== user?.id)
+  const camposDeLaFrase: CampoDeLaFrase[] = inicio.elegido ? [inicio.elegido] : inicio.campos
+  const renglones = frasesDelDia({ cosas, cargas: cargasNuevas, campos: camposDeLaFrase, nombreDe })
   const crudo = String(user?.user_metadata?.nombre ?? '').trim().split(/\s+/)[0] ?? ''
   const nombre = crudo.charAt(0).toLocaleUpperCase('es-AR') + crudo.slice(1)
   const manana = pronostico.data?.[1]
-  const chips = chipsDelDia({ cosas, vencimientos: v.vencimientos, lluviaManana: manana ? manana.lluviaProb : null })
   const entra = (i: number) =>
     reducir ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, delay: i * 0.06, ease: CURVA } }
 
@@ -149,7 +159,7 @@ export function ElDia() {
     <AbrirPago.Provider value={abrirPago}>
     <div className="mx-auto flex w-full ancho-pagina flex-col gap-5">
       <motion.div {...entra(0)}>
-        <Cabecera veAlgo={veCampos || plata} titulo={saludo(new Date().getHours(), nombre)} cosas={cosas} lluvia={chips.find((c) => c.key === 'lluvia') ?? null} campos={inicio.campos} elegido={inicio.elegido} nuevas={anterior ? nuevas(cargado.filas, anterior, user?.id ?? null) : 0} />
+        <Cabecera veAlgo={veCampos || plata || veHacienda} titulo={saludo(new Date().getHours(), nombre)} renglones={renglones} camposDeLaFrase={camposDeLaFrase} campos={inicio.campos} elegido={inicio.elegido} />
       </motion.div>
 
       {/* Una sola franja, cuatro celdas: se lee como un tablero, no como cuatro cajas. */}
@@ -171,11 +181,12 @@ export function ElDia() {
         </motion.div>
       )}
 
-      {/* Lado a lado (muestra C): a la izquierda lo que te necesita, a la derecha lo que pasó. */}
+      {/* Dos paneles (Lau, opción B del 10/12): lo que hay que atender y lo que cargó tu gente. Cada uno con su alto:
+          «Ver N más» abre ahí mismo y no deja al otro en blanco. */}
       {(veCampos || plata || veHacienda) && (
-        <motion.div {...entra(2)} className="grid overflow-hidden rounded-[20px] border border-borde bg-superficie lg:grid-cols-2">
-          {(veCampos || plata) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} angosto />}
-          <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('min-w-0 scroll-mt-6 border-borde', (veCampos || plata) && 'max-lg:border-t lg:border-l', !(veCampos || plata) && 'lg:col-span-2')}>
+        <motion.div {...entra(2)} className="grid items-start gap-5 lg:grid-cols-2">
+          {(veCampos || plata) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} />}
+          <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('min-w-0 scroll-mt-6 overflow-hidden rounded-[20px] border border-borde bg-superficie', !(veCampos || plata) && 'lg:col-span-2')}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
               <h2 id="lo-cargado-titulo" className={T.titulo}>Lo que se cargó</h2>
               <span className={T.bajada}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</span>
@@ -234,108 +245,29 @@ function useIr() {
 function Cabecera({
   veAlgo = true,
   titulo,
-  cosas,
-  lluvia,
+  renglones,
+  camposDeLaFrase,
   campos,
   elegido,
-  nuevas = 0,
 }: {
-  nuevas?: number
   titulo: string
-  cosas: Cosa[]
-  lluvia: Chip | null
+  renglones: Renglon[]
+  camposDeLaFrase: CampoDeLaFrase[]
   campos: CampoElegible[]
   elegido: CampoElegible | null
   veAlgo?: boolean
 }) {
-  const ir = useIr()
   return (
-    // La tranquera y el camino (Figma 233:113): el mismo encabezado de todas las secciones.
+    // La tranquera y el camino (Figma 233:113): el mismo encabezado de todas las secciones. Debajo del saludo, lo que
+    // hay que saber de cada campo (Lau, 10/12, opción B); para actuar están los paneles.
     <CabeceraSeccion imagen={tranquera} posicion="50% 42%" encima={<CampoVisto campos={campos} elegido={elegido} />}>
-        <h1 className="t-pagina text-texto">{titulo}</h1>
-        {/* Los avisos del día, en un botón con su número: se abren en un panelito, cada uno con su acción (Lau, 07/11). */}
-        {/* «Todo en orden» sólo lo puede decir quien ve el campo o la plata (permisos, 14/11). */}
-        <div className="flex flex-wrap items-center gap-2">
-          {(veAlgo || lluvia) && <Avisos cosas={cosas} lluvia={lluvia} onIr={ir} />}
-          {/* Lo nuevo desde la visita anterior: lleva a «Lo que se cargó» (muestra C, 07/12). */}
-          {nuevas > 0 && (
-            <button type="button" onClick={() => ir('#lo-cargado')} className="mt-2.5 inline-flex h-10 items-center gap-2.5 rounded-full border-[1.5px] border-borde bg-superficie/95 py-1 pr-3.5 pl-1 text-[14.5px] font-bold text-texto transition-colors hover:border-principal">
-              <span className="grid size-8 place-items-center rounded-full bg-acento text-[13px] font-extrabold text-acento-texto">{nuevas}</span>
-              {nuevas === 1 ? 'Una cosa nueva' : 'Cosas nuevas'}
-            </button>
-          )}
+      <h1 className="t-pagina text-texto">{titulo}</h1>
+      {veAlgo && (
+        <div className="mt-3 max-w-[540px]">
+          <FraseDeBienvenida renglones={renglones} campos={camposDeLaFrase} />
         </div>
+      )}
     </CabeceraSeccion>
-  )
-}
-
-/**
- * Los avisos del día (Lau, 07/11): lo mismo que «Para atender hoy», cosa por
- * cosa (el número de la barra lateral y éste son el mismo), cada una con su
- * ícono, qué pasa, cuándo y su botón. La lluvia, aparte, al pie.
- */
-function Avisos({ cosas, lluvia, onIr }: { cosas: Cosa[]; lluvia: Chip | null; onIr: (destino: string) => void }) {
-  const urgentes = cosas.filter((c) => c.tono === 'problema').length
-  if (!cosas.length && !lluvia)
-    return (
-      <p className="mt-2.5 inline-flex items-center gap-2 text-[15px] font-semibold text-estado-bien-texto">
-        <span className="size-2 rounded-full bg-estado-bien" />
-        Todo en orden hoy
-      </p>
-    )
-  return (
-    <Popover.Root>
-      <Popover.Trigger className="group mt-2.5 inline-flex h-10 items-center gap-2.5 rounded-full border-[1.5px] border-borde bg-superficie/95 py-1 pr-3.5 pl-1 text-[14.5px] font-bold text-texto transition-colors hover:border-principal data-[popup-open]:border-principal">
-        <span className={cn('relative grid size-8 place-items-center rounded-full', urgentes ? 'bg-estado-problema text-superficie' : 'bg-acento text-acento-texto')}>
-          <BellIcon className="size-4" />
-        </span>
-        {cosas.length === 0 ? 'Mañana llueve' : cosas.length === 1 ? 'Una cosa para hoy' : `${cosas.length} cosas para hoy`}
-        <span className="text-texto-suave transition-transform duration-300 group-data-[popup-open]:rotate-90">
-          <Icono nombre="Siguiente" tamano={16} />
-        </span>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={10} collisionPadding={16} className="z-40">
-          <Popover.Popup className="popup-suave w-[480px] overflow-hidden rounded-[24px] border border-borde bg-superficie shadow-[0_24px_56px_-16px_rgba(58,26,13,0.38)] outline-none">
-            <div className="flex items-center justify-between gap-3 border-b border-borde bg-fondo/60 px-5 py-3.5">
-              <Popover.Title className="t-tarjeta text-texto">Para hoy</Popover.Title>
-              {urgentes > 0 && <span className="rounded-full bg-estado-problema-suave px-2.5 py-0.5 text-[12.5px] font-bold text-estado-problema-texto">{urgentes === 1 ? '1 urgente' : `${urgentes} urgentes`}</span>}
-            </div>
-            <ul className="flex max-h-[min(440px,60vh)] flex-col divide-y divide-borde/70 overflow-y-auto">
-              {cosas.map((c) => {
-                const tono = TONO[c.tono as keyof typeof TONO] ?? TONO.aviso
-                return (
-                  <li key={c.key}>
-                    <Popover.Close onClick={() => onIr(c.accion.to)} className="group flex w-full items-center gap-3.5 px-5 py-3.5 text-left transition-colors hover:bg-principal-suave/40">
-                      <span className={cn('grid size-10 shrink-0 place-items-center rounded-[12px]', tono.icono)}>
-                        <Icono nombre={c.icono} tamano={16} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-bold text-texto">
-                          {c.lugar} <span className="font-semibold text-texto-suave">· {c.que}</span>
-                        </span>
-                        {c.datos[0] && <span className={cn('block truncate text-[13.5px] font-semibold', tono.dato)}>{c.datos[0]}</span>}
-                      </span>
-                      <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-superficie-hundida px-3 text-[13px] font-bold text-texto transition-colors group-hover:bg-principal group-hover:text-principal-texto">
-                        {c.accion.texto}
-                        <Icono nombre="Siguiente" tamano={16} />
-                      </span>
-                    </Popover.Close>
-                  </li>
-                )
-              })}
-            </ul>
-            {lluvia && (
-              <Popover.Close onClick={() => onIr(lluvia.destino)} className="flex w-full items-center gap-3 border-t border-borde bg-trigo-50/70 px-5 py-3 text-left text-[14px] font-semibold text-texto hover:bg-trigo-100/70">
-                <CloudRain className="size-4 text-trigo-700" />
-                <span className="flex-1">{lluvia.texto}</span>
-                <span className="text-[13px] font-bold text-principal">Pronóstico</span>
-              </Popover.Close>
-            )}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
   )
 }
 
@@ -567,17 +499,16 @@ const TONO = {
   aviso: { icono: 'bg-superficie-hundida text-texto-suave', dato: 'text-texto-suave' },
 } as const
 
-function ParaAtenderHoy({ cosas, empresaId, angosto = false }: { cosas: Cosa[]; empresaId: string; angosto?: boolean }) {
-  const [primera, ...resto] = cosas
+function ParaAtenderHoy({ cosas, empresaId }: { cosas: Cosa[]; empresaId: string }) {
   return (
-    <section id="para-atender" aria-labelledby="atender-hoy" className={cn('min-w-0 scroll-mt-6', !angosto && 'overflow-hidden rounded-[20px] border border-borde bg-superficie')}>
+    <section id="para-atender" aria-labelledby="atender-hoy" className="min-w-0 scroll-mt-6 overflow-hidden rounded-[20px] border border-borde bg-superficie">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
         <h2 id="atender-hoy" className={T.titulo}>
-          Para atender hoy
+          Para atender
         </h2>
-        {resto.length > 0 && <span className={T.bajada}>De lo más urgente a lo que puede esperar</span>}
+        {cosas.length > 1 && <span className={T.bajada}>De lo más urgente a lo que puede esperar</span>}
       </div>
-      {!primera ? (
+      {cosas.length === 0 ? (
         <div className="flex items-center gap-4 px-6 py-5">
           <span className="grid size-11 place-items-center rounded-full bg-estado-bien-suave text-estado-bien-texto">
             <Icono nombre="Guardar" />
@@ -588,112 +519,38 @@ function ParaAtenderHoy({ cosas, empresaId, angosto = false }: { cosas: Cosa[]; 
           </div>
         </div>
       ) : (
-        // Lo primero en grande, lo demás en filas.
-        <div className={cn(resto.length > 0 && !angosto && 'lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]')}>
-          {resto.length > 0 || angosto ? <Destacada c={primera} empresaId={empresaId} /> : <Unica c={primera} empresaId={empresaId} />}
-          {resto.length > 0 && (
-            <ul className={cn('divide-y divide-borde border-borde', angosto ? 'border-t' : 'max-lg:border-t lg:border-l')}>
-              {resto.map((c) => (
-                <FilaCosa key={c.key} c={c} empresaId={empresaId} />
-              ))}
-            </ul>
-          )}
-        </div>
+        <ConMas items={cosas} render={(c) => <FilaCosa key={c.key} c={c} empresaId={empresaId} />} />
       )}
     </section>
   )
 }
 
-/** Lo primero que hay que hacer: grande, con el color de su urgencia. */
-function Destacada({ c, empresaId }: { c: Cosa; empresaId: string }) {
-  const ir = useIr()
-  const t = TONO[c.tono]
-  return (
-    <article className="flex flex-col p-6">
-      <div className="flex items-center gap-3">
-        <span className={cn('grid size-12 shrink-0 place-items-center rounded-[14px]', t.icono)}>
-          <Icono nombre={c.icono} />
-        </span>
-        <span className="text-[13px] font-bold tracking-[0.02em] text-texto-suave uppercase">Lo primero</span>
-      </div>
-      <p className="t-numero mt-4 truncate text-texto">{c.lugar}</p>
-      <p className="mt-2 text-[17px] leading-snug font-semibold text-texto">{c.que}</p>
-      <p className={cn('mt-1 text-[14px] font-semibold', t.dato)}>{c.datos.join(' · ')}</p>
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => ir(c.accion.to)}
-          className="inline-flex h-10 items-center gap-2.5 rounded-full bg-principal py-1 pr-1 pl-4 text-[14.5px] font-bold text-principal-texto hover:bg-terracota-600"
-        >
-          {c.accion.texto}
-          <span className="grid size-8 place-items-center rounded-full bg-acento text-acento-texto">
-            <Icono nombre="Siguiente" tamano={16} />
-          </span>
-        </button>
-        {c.senal && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
-      </div>
-    </article>
-  )
-}
-
-/** Una sola cosa para atender: en una franja, no un bloque grande y vacío. */
-function Unica({ c, empresaId }: { c: Cosa; empresaId: string }) {
-  const ir = useIr()
-  const t = TONO[c.tono]
-  return (
-    <article className="flex flex-wrap items-center gap-x-5 gap-y-3 px-6 py-5">
-      <span className={cn('grid size-12 shrink-0 place-items-center rounded-[14px]', t.icono)}>
-        <Icono nombre={c.icono} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[17px] text-texto">
-          <b className="t-tarjeta">{c.lugar}</b>
-          <span className="text-texto-suave"> · </span>
-          <span className="font-semibold">{c.que}</span>
-        </p>
-        <p className={cn('text-[14px] font-semibold', t.dato)}>{c.datos.join(' · ')}</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {c.senal && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
-        <button
-          type="button"
-          onClick={() => ir(c.accion.to)}
-          className="inline-flex h-10 items-center gap-2.5 rounded-full bg-principal py-1 pr-1 pl-4 text-[14.5px] font-bold text-principal-texto hover:bg-terracota-600"
-        >
-          {c.accion.texto}
-          <span className="grid size-8 place-items-center rounded-full bg-acento text-acento-texto">
-            <Icono nombre="Siguiente" tamano={16} />
-          </span>
-        </button>
-      </div>
-    </article>
-  )
-}
-
-/** El resto: una fila compacta con el color de la urgencia a la izquierda. */
+/** Una cosa para atender (opción B, 10/12): la fila dice qué es; al abrirla, qué hacer. */
 function FilaCosa({ c, empresaId }: { c: Cosa; empresaId: string }) {
   const ir = useIr()
   const t = TONO[c.tono]
+  const cobro = c.plata?.cobro
   return (
-    <li className="flex items-center gap-4 px-5 py-3.5">
-      <span className={cn('grid size-10 shrink-0 place-items-center rounded-[12px]', t.icono)}>
-        <Icono nombre={c.icono} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] text-texto">
-          <b className="font-heading font-extrabold">{c.lugar}</b>
-          <span className="text-texto-suave"> · </span>
-          <span className="font-semibold">{c.que}</span>
-        </p>
-        <p className={cn('text-[13px] font-semibold', t.dato)}>{c.datos.join(' · ')}</p>
-      </div>
-      {c.senal && <SeSoluciono senal={c.senal} empresaId={empresaId} compacto />}
-      <BotonChico type="button" onClick={() => ir(c.accion.to)}>
-        {c.accion.texto.replace(' el potrero', '')}
-      </BotonChico>
+    <li>
+      <FilaPlegable
+        icono={<Icono nombre={c.icono} />}
+        iconoClase={t.icono}
+        titulo={c.plata ? mayuscula(c.que) : <><b className="font-heading font-extrabold">{c.lugar}</b> · {c.que}</>}
+        meta={mayuscula(c.datos.join(' · '))}
+        metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined}
+        monto={c.plata?.monto ? `${cobro ? '+' : ''}${plataCorta(cobro ? c.plata.monto : -c.plata.monto)}` : null}
+        montoClase={cobro ? 'text-estado-bien-texto' : undefined}
+      >
+        <button type="button" className={botonFila(true)} onClick={() => ir(c.accion.to)}>
+          {c.accion.texto}
+        </button>
+        {c.senal && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
+      </FilaPlegable>
     </li>
   )
 }
+
+const mayuscula = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
 
 /** «Se solucionó»: marca la señal de la recorrida. Queda confirmada en el lugar («Solucionado»)
  *  con «Deshacer» (deshacer existe de verdad: useDeshacerMarca); la lista se refresca después.
@@ -750,10 +607,7 @@ export function SeSoluciono({ senal, empresaId, compacto = false }: { senal: Non
       aria-busy={marcarAccion.estado === 'cargando' || undefined}
       aria-label={fallo ? `No salió: ${marcarAccion.estado === 'motivo' ? marcarAccion.motivo : 'probá de nuevo'}` : 'Se solucionó'}
       title={marcarAccion.estado === 'motivo' ? marcarAccion.motivo : 'Se solucionó'}
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-neutro-300 bg-superficie text-[14.5px] font-bold text-texto transition-colors hover:border-neutro-500 hover:bg-superficie-hundida disabled:opacity-50',
-        compacto ? 'size-9' : 'h-10 px-4',
-      )}
+      className={compacto ? 'inline-grid size-9 shrink-0 place-items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie text-texto hover:bg-superficie-hundida' : botonFila()}
     >
       {marcarAccion.estado === 'cargando' ? <Giro className="size-4" /> : <Icono nombre={fallo ? 'Reintentar' : 'Guardar'} tamano={16} />}
       {!compacto && (marcarAccion.estado === 'motivo' ? marcarAccion.motivo : marcarAccion.estado === 'fallo' ? 'Probar de nuevo' : 'Se solucionó')}

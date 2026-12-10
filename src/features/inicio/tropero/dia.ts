@@ -23,6 +23,11 @@ export type Cosa = {
   datos: string[]
   /** Si es una señal de la recorrida, lo que hace falta para marcarla resuelta. */
   senal?: { potreroId: string; observacionId: string; tipo: TipoSenal }
+  /** De qué campo es (potreros y recorridas); la plata no es de un campo. Para la frase del día por campo. */
+  campoId?: string
+  campo?: string
+  /** Vencimientos: si es un cobro, el monto y si ya venció. */
+  plata?: { cobro: boolean; monto: number; vencido: boolean }
 }
 
 const ICONO_SENAL: Record<TipoSenal, NombreIcono> = {
@@ -64,6 +69,8 @@ export function cosasParaHoy(
       que: a.titulo,
       datos: [p.hace <= 0 ? 'hoy' : p.hace === 1 ? 'ayer' : `hace ${p.hace} días`, ...(p.cabezas > 0 ? [`${p.cabezas} animales`] : []), ...(p.avisos.length > 1 ? [`+${p.avisos.length - 1} más`] : [])],
       senal: { potreroId: p.key, observacionId: p.observacionId, tipo: a.tipo },
+      campoId: p.campoId,
+      campo: p.campo,
     }
   }
   const deVencimiento = (v: Vencimiento): Cosa => {
@@ -80,6 +87,7 @@ export function cosasParaHoy(
       lugar: v.monto ? plataCorta(cobro ? v.monto : -v.monto, true) : v.descripcion,
       que: v.descripcion,
       datos: [d < 0 ? `venció hace ${dias(-d)}` : d === 0 ? 'vence hoy' : d === 1 ? 'vence mañana' : `vence en ${dias(d)}`],
+      plata: { cobro, monto: v.monto ?? 0, vencido: d < 0 },
     }
   }
   const atender = potreros.filter((p) => p.nivel === 'atender').map(dePotrero)
@@ -99,6 +107,8 @@ export function cosasParaHoy(
     lugar: c.campo,
     que: c.hace === null ? 'Nunca se recorrió' : 'Sin recorrer',
     datos: [...(c.hace === null ? [] : [`hace ${c.hace} días`]), ...(c.cabezas > 0 ? [`${c.cabezas} cabezas adentro`] : [])],
+    campoId: c.campoId,
+    campo: c.campo,
   }))
   return [...atender, ...vencidos, ...prevenir, ...proximos, ...recorrer].slice(0, max)
 }
