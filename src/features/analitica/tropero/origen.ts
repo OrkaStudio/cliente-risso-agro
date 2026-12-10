@@ -45,5 +45,3 @@ export const totalDe = (o: Origen) => {
   return o.movs.every(esIngreso) || o.movs.every((m) => !esIngreso(m)) ? fmtCompact(Math.abs(suma)) : conSigno(suma)
 }
 
-/** El número que se toca: subrayado de puntos al pasar, para que se note que abre algo. */
-export const TOCABLE = 'cursor-pointer rounded-[6px] decoration-current/35 decoration-dotted underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-principal'

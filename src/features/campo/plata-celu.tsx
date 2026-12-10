@@ -16,7 +16,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { PlataPage } from './plata-page'
 import { BAJADA, MONTO, TARJETA } from './sistema'
-import { DeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
+import { Chevron, DeDondeSale, VerDeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
 import { origenes, type Origen } from '@/features/analitica/tropero/origen'
 import { Encabezado, Portada } from './sistema-ui'
 
@@ -145,23 +145,36 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                 <div>
                   <p className={cn(BAJADA, 'font-semibold')}>{verbo}</p>
                   <p className={cn('titulo-display text-[34px] leading-none', ganando ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{pesos(Math.abs(anio.resultado))}</p>
+                  {/* El número no es el botón: abajo, «Ver de dónde sale ›» (Lau, 10/12). */}
+                  <VerDeDondeSale abierto={origen?.clave === 'resultado'} onTocar={() => tocar(origenes.resultado(doce))} etiqueta={`${verbo} ${pesos(Math.abs(anio.resultado))}`} className="mt-0.5 -mb-1.5" />
                 </div>
               </div>
+              <DeDondeSale origen={debajo((c) => c === 'resultado')} onCerrar={() => setOrigen(null)} max={5} />
               {/* De dónde sale: lo que entró contra lo que salió, en barras. */}
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-0.5">
                 {[
                   { texto: 'Entró', valor: anio.entro, clase: 'bg-plata-entra', tono: 'text-estado-bien-texto', o: origenes.entro(doce) },
                   { texto: 'Salió', valor: anio.salio, clase: 'bg-plata-sale', tono: 'text-estado-problema-texto', o: origenes.salio(doce) },
-                ].map((b) => (
-                  <button type="button" onClick={() => tocar(b.o)} key={b.texto} className={cn('grid grid-cols-[48px_minmax(0,1fr)_auto_12px] items-center gap-3 rounded-[10px] py-1 text-left', origen?.clave === b.o.clave && 'bg-superficie-hundida')}>
-                    <span className={BAJADA}>{b.texto}</span>
-                    <span className="h-2.5 overflow-hidden rounded-full bg-superficie-hundida">
-                      <span className={cn('block h-full rounded-full', b.clase)} style={{ width: `${Math.max(b.valor > 0 ? 3 : 0, (b.valor / Math.max(anio.entro, anio.salio, 1)) * 100)}%` }} />
-                    </span>
-                    <span className={cn(MONTO, b.tono)}>{pesos(b.valor)}</span>
-                    <span aria-hidden className="text-[15px] text-texto-suave">›</span>
-                  </button>
-                ))}
+                ].map((b) => {
+                  const abierta = origen?.clave === b.o.clave
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => tocar(b.o)}
+                      key={b.texto}
+                      aria-expanded={abierta}
+                      aria-label={`${b.texto} ${pesos(b.valor)}: ver de dónde sale`}
+                      className={cn('-mx-2.5 grid min-h-11 grid-cols-[44px_minmax(0,1fr)_auto_28px] items-center gap-3 rounded-[12px] py-1.5 pr-0.5 pl-2.5 text-left transition-colors hover:bg-superficie-hundida', abierta && 'bg-superficie-hundida')}
+                    >
+                      <span className={cn(BAJADA, 'font-semibold')}>{b.texto}</span>
+                      <span aria-hidden className="h-2.5 overflow-hidden rounded-full bg-superficie-hundida">
+                        <span className={cn('block h-full rounded-full', b.clase)} style={{ width: `${Math.max(b.valor > 0 ? 3 : 0, (b.valor / Math.max(anio.entro, anio.salio, 1)) * 100)}%` }} />
+                      </span>
+                      <span className={cn(MONTO, b.tono)}>{pesos(b.valor)}</span>
+                      <Chevron abierto={abierta} />
+                    </button>
+                  )
+                })}
               </div>
               <DeDondeSale origen={debajo((c) => c === 'entro' || c === 'salio')} onCerrar={() => setOrigen(null)} max={5} />
               {comparacion && (
@@ -235,23 +248,32 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
             {gastos.length === 0 ? (
               <p className={cn(BAJADA, 'mt-3')}>Cuando anotes gastos, acá ves en qué se va la plata.</p>
             ) : (
-              <ul className="mt-3 flex flex-col gap-3">
-                {gastos.map((g) => (
-                  <li key={g.nombre}>
-                    <button type="button" onClick={() => tocar(origenes.categoria(doce, g.nombre))} className="block w-full text-left">
-                    <p className="flex items-baseline justify-between gap-3 text-[15px] font-semibold text-texto">
-                      <span className="min-w-0">{g.nombre}</span>
-                      <span className={MONTO}>
-                        {pesos(g.monto)} · {Math.round((g.monto / totalGastos) * 100)} %
-                      </span>
-                    </p>
-                    <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-superficie-hundida">
-                      <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
-                    </span>
-                    </button>
-                    <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} max={5} />
-                  </li>
-                ))}
+              <ul className="mt-2 flex flex-col gap-0.5">
+                {gastos.map((g) => {
+                  const abierta = origen?.clave === `cat:${g.nombre}`
+                  const pct = Math.round((g.monto / totalGastos) * 100)
+                  return (
+                    <li key={g.nombre}>
+                      <button
+                        type="button"
+                        onClick={() => tocar(origenes.categoria(doce, g.nombre))}
+                        aria-expanded={abierta}
+                        aria-label={`${g.nombre} ${pesos(g.monto)}, ${pct} %: ver de dónde sale`}
+                        className={cn('-mx-2.5 grid min-h-11 w-[calc(100%+20px)] grid-cols-[minmax(0,1fr)_auto_28px] items-center gap-x-3 gap-y-1.5 rounded-[12px] py-2 pr-0.5 pl-2.5 text-left transition-colors hover:bg-superficie-hundida', abierta && 'bg-superficie-hundida')}
+                      >
+                        <span className="min-w-0 text-[15px] font-semibold text-texto">{g.nombre}</span>
+                        <span className={cn(MONTO, 'text-texto')}>
+                          {pesos(g.monto)} · {pct} %
+                        </span>
+                        <Chevron abierto={abierta} className="row-span-2" />
+                        <span aria-hidden className="col-span-2 block h-2 overflow-hidden rounded-full bg-superficie-hundida">
+                          <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
+                        </span>
+                      </button>
+                      <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} max={5} />
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </motion.section>
@@ -269,12 +291,19 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
             {rinde.length === 0 ? (
               <p className={cn(BAJADA, 'mt-3')}>Con lo que entra y sale de cada {vista === 'campo' ? 'campo' : 'actividad'}, acá ves cuál deja plata.</p>
             ) : (
-              <ul className="mt-3 divide-y divide-borde">
+              <ul className="mt-2 divide-y divide-borde">
                 {rinde.map((r) => {
                   const o = vista === 'campo' ? origenes.campo(doce, r.key, r.nombre) : origenes.actividad(doce, r.key, r.nombre)
+                  const abierta = origen?.clave === o.clave
                   return (
-                  <li key={r.key} className="py-3 first:pt-0 last:pb-0">
-                  <button type="button" onClick={() => tocar(o)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 text-left">
+                  <li key={r.key} className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => tocar(o)}
+                    aria-expanded={abierta}
+                    aria-label={`${r.nombre} ${conSigno(r.resultado)}: ver de dónde sale`}
+                    className={cn('-mx-2.5 grid min-h-11 w-[calc(100%+20px)] grid-cols-[minmax(0,1fr)_auto_28px] items-center gap-x-3 gap-y-2 rounded-[12px] py-2 pr-0.5 pl-2.5 text-left transition-colors hover:bg-superficie-hundida', abierta && 'bg-superficie-hundida')}
+                  >
                     <span className="min-w-0">
                       <span className="block truncate text-[15px] font-semibold text-texto">{r.nombre}</span>
                       <span className={BAJADA}>
@@ -282,6 +311,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                       </span>
                     </span>
                     <span className={cn(MONTO, r.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(r.resultado)}</span>
+                    <Chevron abierto={abierta} className="row-span-2" />
                     <span className="relative col-span-2 h-2.5">
                       <span aria-hidden className="absolute inset-y-[-4px] left-1/2 w-px bg-texto/30" />
                       <span aria-hidden className={cn('absolute inset-y-0 rounded-[4px]', r.resultado >= 0 ? 'left-1/2 bg-plata-entra' : 'right-1/2 bg-plata-sale')} style={{ width: `${Math.max(1, (Math.abs(r.resultado) / maxRinde) * 50)}%` }} />
@@ -339,17 +369,17 @@ function FilaAviso({ aviso, abierto, onTocar }: { aviso: Aviso; abierto: boolean
   const max = Math.max(aviso.barras[0].valor, aviso.barras[1].valor, 1)
   const mal = aviso.tono === 'mal'
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
-      <button type="button" onClick={onTocar} aria-expanded={abierto} className="flex w-full items-center gap-3 text-left">
+    <li className="py-1">
+      <button type="button" onClick={onTocar} aria-expanded={abierto} aria-label={`${aviso.tema}: ${aviso.titulo}. ${abierto ? 'Ocultar' : 'Ver'} por qué`} className={cn('-mx-2.5 flex min-h-11 w-[calc(100%+20px)] items-center gap-3 rounded-[12px] py-1.5 pr-0.5 pl-2.5 text-left transition-colors hover:bg-superficie-hundida', abierto && 'bg-superficie-hundida')}>
         <span className={cn('grid size-9 shrink-0 place-items-center rounded-full', mal ? 'bg-estado-problema-suave text-estado-problema-texto' : 'bg-estado-atencion-suave text-estado-atencion-texto')}>
           <Icono nombre={ICONO_AVISO[aviso.id] ?? 'Plata'} tamano={16} />
         </span>
         <span className="min-w-0 flex-1 text-[15px] font-semibold text-texto ">{aviso.tema}</span>
         <span className={cn(MONTO, mal ? 'text-estado-problema-texto' : 'text-texto')}>{aviso.titulo}</span>
-        <Icono nombre="Desplegar" tamano={16} className={cn('shrink-0 text-texto-suave transition-transform', abierto && 'rotate-180')} />
+        <Chevron abierto={abierto} />
       </button>
       {abierto && (
-        <div className="mt-3 flex flex-col gap-2.5 pl-12">
+        <div className="mt-2 mb-2 flex flex-col gap-2.5 pl-12">
           {aviso.barras.map((b) => (
             <div key={b.texto}>
               <p className="flex items-baseline justify-between text-[13.5px]">
