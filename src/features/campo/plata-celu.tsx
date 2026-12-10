@@ -369,17 +369,17 @@ function FilaAviso({ aviso, abierto, onTocar }: { aviso: Aviso; abierto: boolean
   const max = Math.max(aviso.barras[0].valor, aviso.barras[1].valor, 1)
   const mal = aviso.tono === 'mal'
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
-      <button type="button" onClick={onTocar} aria-expanded={abierto} className="flex w-full items-center gap-3 text-left">
+    <li className="py-1">
+      <button type="button" onClick={onTocar} aria-expanded={abierto} aria-label={`${aviso.tema}: ${aviso.titulo}. ${abierto ? 'Ocultar' : 'Ver'} por qué`} className={cn('-mx-2.5 flex min-h-11 w-[calc(100%+20px)] items-center gap-3 rounded-[12px] py-1.5 pr-0.5 pl-2.5 text-left transition-colors hover:bg-superficie-hundida', abierto && 'bg-superficie-hundida')}>
         <span className={cn('grid size-9 shrink-0 place-items-center rounded-full', mal ? 'bg-estado-problema-suave text-estado-problema-texto' : 'bg-estado-atencion-suave text-estado-atencion-texto')}>
           <Icono nombre={ICONO_AVISO[aviso.id] ?? 'Plata'} tamano={16} />
         </span>
         <span className="min-w-0 flex-1 text-[15px] font-semibold text-texto ">{aviso.tema}</span>
         <span className={cn(MONTO, mal ? 'text-estado-problema-texto' : 'text-texto')}>{aviso.titulo}</span>
-        <Icono nombre="Desplegar" tamano={16} className={cn('shrink-0 text-texto-suave transition-transform', abierto && 'rotate-180')} />
+        <Chevron abierto={abierto} />
       </button>
       {abierto && (
-        <div className="mt-3 flex flex-col gap-2.5 pl-12">
+        <div className="mt-2 mb-2 flex flex-col gap-2.5 pl-12">
           {aviso.barras.map((b) => (
             <div key={b.texto}>
               <p className="flex items-baseline justify-between text-[13.5px]">
