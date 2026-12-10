@@ -94,7 +94,7 @@ export function loQueHayQueSaber(
     filas.push({ nombre: 'Destete', valor: `Previsto para ${MES[t % 12]}${y! + Math.floor(t / 12) !== hoy.getFullYear() ? ` de ${y! + Math.floor(t / 12)}` : ''}, a los 8 meses` })
   }
   if (tropa) filas.push({ nombre: 'Tropa', valor: tropa })
-  if (texto(a.origen) && !['onboarding', 'nacimiento'].includes(a.origen!)) filas.push({ nombre: 'Origen', valor: a.origen! })
+  // Sin «Origen»: por dónde se cargó ya lo dice el sello de cada cosa en la historia (Lau, 10/12).
   return filas
 }
 

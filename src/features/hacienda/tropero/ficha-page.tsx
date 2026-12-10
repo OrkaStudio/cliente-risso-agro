@@ -197,19 +197,25 @@ export function FichaPage() {
         </div>
           {/* Dónde está, en el croquis del campo */}
           <section className="flex min-w-0 flex-col gap-2.5 border-t border-borde p-5 md:col-span-2 md:[&>*]:max-w-[440px] lg:col-span-1 lg:border-t-0 lg:border-l lg:[&>*]:max-w-none">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="flex items-baseline gap-2 font-heading text-[16px] font-extrabold text-texto">
-                {activo ? 'Dónde está' : 'Dónde estaba'}
-                <span className="cifra text-[24px] leading-none">{potrero?.nombre ?? '—'}</span>
-              </h2>
-              {identidad && (
-                <span className="inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-texto">
-                  <span className="grid size-5 place-items-center rounded-[6px] text-[11px] font-extrabold text-white" style={{ background: identidad.color }}>
-                    {identidad.letra}
+            {/* Primero dónde (campo y potrero, en ese orden, como se dice en el campo); abajo el croquis del campo entero con el potrero marcado. */}
+            <div>
+              <h2 className="font-heading text-[16px] font-extrabold text-texto">{activo ? 'Dónde está' : 'Dónde estaba'}</h2>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-texto">
+                {identidad && (
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <span className="grid size-5 place-items-center rounded-[6px] text-[11px] font-extrabold text-white" style={{ background: identidad.color }}>
+                      {identidad.letra}
+                    </span>
+                    {identidad.nombre}
                   </span>
-                  {identidad.nombre}
-                </span>
-              )}
+                )}
+                {identidad && potrero && <span aria-hidden className="text-texto-suave">·</span>}
+                {potrero && (
+                  <span>
+                    potrero <b className="cifra text-[18px]">{potrero.nombre}</b>
+                  </span>
+                )}
+              </p>
             </div>
             {campoMapa?.potreros.some((p) => p.poligono) && <CroquisDibujo campo={campoMapa} elegido={a.potrero_id} llenar className="min-h-[220px] flex-1" />}
             {campoMapa && campoMapa.potreros.some((p) => !p.poligono) ? (
