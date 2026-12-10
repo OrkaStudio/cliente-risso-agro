@@ -18,6 +18,7 @@ import { useAuth } from '@/features/auth/auth-context'
 import { celularLindo, useCambiarNombre } from '@/features/configuracion/api'
 import { Personas, Plan } from '@/features/configuracion/configuracion-page'
 import { PESTANAS, type Pestana } from '@/features/configuracion/pestanas'
+import { Avisos } from '@/features/configuracion/avisos'
 import { ListaCambiarCuenta } from '@/features/empresa/elegir-cuenta'
 import { esDueno, nombreRol } from '@/features/empresa/secciones'
 import { useCuentas, useEmpresa } from '@/features/empresa/use-empresa'
@@ -216,6 +217,9 @@ function TuCuentaCelu() {
         </div>
         <p className="mt-2 px-1 text-[12.5px] leading-snug text-texto-suave">Entrás con tu número y un código por WhatsApp. Sin contraseña.</p>
       </div>
+
+      {/* Qué te llega por WhatsApp (Lau, 10/12: dentro de Tu cuenta; por ahora, sólo el piloto). */}
+      <Avisos celular />
 
       {/* Una persona del equipo, siempre a mano (Lau, 19/11). */}
       {soporte && (
