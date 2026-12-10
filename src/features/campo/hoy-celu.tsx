@@ -235,9 +235,9 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
               </p>
             ) : (
               <ul className="mt-3 divide-y divide-borde">
-                {visibles.map((f, i) =>
+                {visibles.map((f) =>
                   f.tipo === 'cosa' ? (
-                    <FilaCosa key={f.cosa.key} primero={i === 0} c={f.cosa} vencimiento={vencimientos.find((x) => `v-${x.id}` === f.cosa.key)} cargaPlata={carga.plata} cargaCampos={carga.campos} empresaId={membresia?.empresa_id ?? ''} />
+                    <FilaCosa key={f.cosa.key} c={f.cosa} vencimiento={vencimientos.find((x) => `v-${x.id}` === f.cosa.key)} cargaPlata={carga.plata} cargaCampos={carga.campos} empresaId={membresia?.empresa_id ?? ''} />
                   ) : (
                     <FilaGente key={f.por} quien={f.quien} cargas={f.cargas} />
                   ),
@@ -386,9 +386,10 @@ function Dato({ icono, clase, titulo, valor, unidad, tono, children }: { icono: 
 }
 
 /** Una cosa para hacer: lo vencido (se paga acá), el potrero que pide ir o el campo sin recorrer. */
-function FilaCosa({ c, primero, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: Cosa; primero: boolean; vencimiento?: Vencimiento; cargaPlata: boolean; cargaCampos: boolean; empresaId: string }) {
+function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: Cosa; vencimiento?: Vencimiento; cargaPlata: boolean; cargaCampos: boolean; empresaId: string }) {
   const liquidar = useLiquidar()
   const revertir = useRevertirLiquidacion()
+  const navigate = useNavigate()
   const [confirmar, setConfirmar] = useState(false)
   const cobro = vencimiento?.tipo === 'ingreso'
   // Pagar saca la fila de lo vencido: eso confirma (sin «Listo»). Si no sale, lo dice el botón.
@@ -435,14 +436,20 @@ function FilaCosa({ c, primero, vencimiento, cargaPlata, cargaCampos, empresaId 
             </div>
           </div>
         ) : (
-          (accion || (c.senal && empresaId)) && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+          (accion || c.senal) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* El potrero que pide ir: se va a verlo y, si ya está, se marca (revisión 09/12 y opción B del 10/12). */}
+              {c.senal && (
+                <BotonChico lleno onClick={() => navigate(c.campoId ? `/campo/campos/${c.campoId}?potrero=${c.senal!.potreroId}` : '/campo/campos')}>
+                  Ver el potrero
+                </BotonChico>
+              )}
               {accion && (
-                <BotonChico onClick={accion.hacer} lleno={primero} aria-expanded={vencimiento ? confirmar : undefined}>
+                <BotonChico onClick={accion.hacer} lleno={!c.senal} aria-expanded={vencimiento ? confirmar : undefined}>
                   {accion.texto}
                 </BotonChico>
               )}
-              {c.senal && empresaId && <SeSoluciono senal={c.senal} empresaId={empresaId} compacto />}
+              {c.senal && empresaId && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
             </div>
           )
         )}
