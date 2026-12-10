@@ -20,7 +20,7 @@ import { ElegirPeriodo } from './elegir-periodo'
 import { avisosParaMejorar, campanas as porCampana, comparacionCorta, contraDe, delPeriodo, gastosUsdPorCategoria, mesAMes, mesMasApretado, periodos, proximos, rangoDePeriodo, resumenPeriodo, type Aviso, type Periodo } from './plata'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNuevosPlata } from '@/features/analitica/hooks'
-import { Chevron, DeDondeSale, VerDeDondeSale } from './de-donde-sale'
+import { Chevron, PanelDeDondeSale, VerDeDondeSale } from './de-donde-sale'
 import { origenes, type Origen } from './origen'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
@@ -56,7 +56,6 @@ export function PlataPage() {
   const [tocado, setTocado] = useState<{ o: Origen; ctx: string } | null>(null)
   const setOrigen = (o: null) => setTocado(o)
   const tocar = (o: Origen) => setTocado((x) => (x?.o.clave === o.clave && x.ctx === ctx ? null : { o, ctx }))
-  const debajo = (pred: (clave: string) => boolean) => (origen && pred(origen.clave) ? origen : null)
   // El período elegido: uno de los tres de siempre o las fechas del calendario (Lau, 24/11).
   const [elegido, setElegido] = useState<Periodo | null>(null)
   const hoy = hoyLocal()
@@ -198,7 +197,6 @@ export function PlataPage() {
         </Cabecera>
         {/* Angosta: a lo ancho de la página, el monto queda lejos de lo que es. */}
         <div className="max-w-[760px]">
-          <DeDondeSale origen={debajo((c) => c === 'entro' || c === 'salio' || c === 'resultado')} onCerrar={() => setOrigen(null)} />
         </div>
       </motion.div>
 
@@ -243,7 +241,6 @@ export function PlataPage() {
             </p>
           </div>
           <MesAMes meses={meses} apretado={apretado} marcado={origen?.clave.startsWith('mes:') ? origen.clave.slice(4) : null} onTocar={(ym) => tocar(origenes.mes(delCampo, ym))} />
-          <DeDondeSale origen={debajo((c) => c.startsWith('mes:'))} onCerrar={() => setOrigen(null)} />
         </motion.section>
       )}
 
@@ -302,7 +299,6 @@ export function PlataPage() {
                         <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
                       </span>
                     </button>
-                    <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} />
                   </li>
                 )
               })}
@@ -355,7 +351,6 @@ export function PlataPage() {
                   <span className={cn('t-cifra text-right font-bold', r.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(r.resultado)}</span>
                   <Chevron abierto={abierta} />
                 </button>
-                <DeDondeSale origen={debajo((c) => c === o.clave)} onCerrar={() => setOrigen(null)} />
                 </li>
               )
             })}
@@ -404,6 +399,8 @@ export function PlataPage() {
       )}
 
       {/* La key cambia al abrir: arranca de cero y sale con su animación. */}
+      {/* De dónde sale cualquier número: en un panel al costado (Lau, 10/12). */}
+      <PanelDeDondeSale origen={origen} onCerrar={() => setOrigen(null)} />
     </div>
   )
 }

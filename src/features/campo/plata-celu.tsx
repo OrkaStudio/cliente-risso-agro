@@ -16,7 +16,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { PlataPage } from './plata-page'
 import { BAJADA, MONTO, TARJETA } from './sistema'
-import { Chevron, DeDondeSale, VerDeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
+import { Chevron, PanelDeDondeSale, VerDeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
 import { origenes, type Origen } from '@/features/analitica/tropero/origen'
 import { Encabezado, Portada } from './sistema-ui'
 
@@ -82,7 +82,6 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const [tocado, setTocado] = useState<{ o: Origen; ctx: string } | null>(null)
   const setOrigen = (o: null) => setTocado(o)
   const tocar = (o: Origen) => setTocado((x) => (x?.o.clave === o.clave && x.ctx === ctx ? null : { o, ctx }))
-  const debajo = (pred: (clave: string) => boolean) => (origen && pred(origen.clave) ? origen : null)
   const hoy = hoyLocal()
   const manual = manualQ.data
   const canuelas = canuelasQ.data
@@ -149,7 +148,6 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                   <VerDeDondeSale abierto={origen?.clave === 'resultado'} onTocar={() => tocar(origenes.resultado(doce))} etiqueta={`${verbo} ${pesos(Math.abs(anio.resultado))}`} className="mt-0.5 -mb-1.5" />
                 </div>
               </div>
-              <DeDondeSale origen={debajo((c) => c === 'resultado')} onCerrar={() => setOrigen(null)} max={5} />
               {/* De dónde sale: lo que entró contra lo que salió, en barras. */}
               <div className="flex flex-col gap-0.5">
                 {[
@@ -176,7 +174,6 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                   )
                 })}
               </div>
-              <DeDondeSale origen={debajo((c) => c === 'entro' || c === 'salio')} onCerrar={() => setOrigen(null)} max={5} />
               {comparacion && (
                 <span className={cn('self-start rounded-full px-2.5 py-1 text-[13px] font-bold', comparacion.sube ? 'bg-estado-bien-suave text-estado-bien-texto' : 'bg-estado-problema-suave text-estado-problema-texto')}>
                   {comparacion.sube ? '▲' : '▼'} {comparacion.texto.replace(', en dólares', '')} {contraDe(periodo)}
@@ -238,7 +235,6 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
           <motion.section {...entra(4)} aria-labelledby="plata-meses" className={cn(TARJETA, 'p-4')}>
             <Encabezado id="plata-meses" titulo="Mes a mes" bajada="Lo que quedó cada mes y lo anotado para los que vienen" />
             <MesesChico meses={meses} onTocar={(ym) => tocar(origenes.mes(delCampo, ym))} marcado={origen?.clave.startsWith('mes:') ? origen.clave.slice(4) : null} />
-            <DeDondeSale origen={debajo((c) => c.startsWith('mes:'))} onCerrar={() => setOrigen(null)} max={5} />
             <Hechos meses={meses} />
           </motion.section>
 
@@ -270,7 +266,6 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                           <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
                         </span>
                       </button>
-                      <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} max={5} />
                     </li>
                   )
                 })}
@@ -317,7 +312,6 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                       <span aria-hidden className={cn('absolute inset-y-0 rounded-[4px]', r.resultado >= 0 ? 'left-1/2 bg-plata-entra' : 'right-1/2 bg-plata-sale')} style={{ width: `${Math.max(1, (Math.abs(r.resultado) / maxRinde) * 50)}%` }} />
                     </span>
                   </button>
-                  <DeDondeSale origen={debajo((c) => c === o.clave)} onCerrar={() => setOrigen(null)} max={5} />
                   </li>
                   )
                 })}
@@ -359,6 +353,8 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
       )}
 
       {/* Lugar para que el asistente no tape lo último. */}
+      {/* De dónde sale cualquier número: en un panel al costado (Lau, 10/12). */}
+      <PanelDeDondeSale origen={origen} onCerrar={() => setOrigen(null)} />
     </div>
     </>
   )

@@ -79,7 +79,6 @@ export function CamposPage() {
   if (aTerminar && armando !== aTerminar.id) setArmando(aTerminar.id)
   // Elegir otro campo en la barra (o desde un link) manda: se deja el que se estaba armando
   // (Lau, 07/12: «puse confirmar los potreros y como que me volvió para atrás»).
-  useAlElegirCampo(() => setArmando(null))
   // «Todos tus campos» es la vista general; sin el mapa, se arma el primero (el tutorial).
   const todos = !pedido && !identidad.elegido && campos.length > 1 && !pendienteMapa && !armando
   const campoId = todos ? '' : (aTerminar?.id ?? armando ?? (pedido && campos.some((c) => c.id === pedido) ? pedido : identidad.elegido?.id) ?? campos[0]?.id ?? '')
@@ -113,6 +112,15 @@ export function CamposPage() {
   // Llegó desde una sección que todavía no se abrió: se dice por qué, hasta el primer paso.
   const bloqueada = (useLocation().state as { bloqueada?: string } | null)?.bloqueada
   const [panel, setPanel] = useState<'campo' | 'potrero' | null>(null)
+  // Elegir otro campo en la barra (o desde un link): se deja el que se estaba armando (Lau, 07/12) y no queda
+  // nada seleccionado del campo anterior (Lau, 10/12: el potrero elegido pintaba todo el campo nuevo).
+  useAlElegirCampo(() => {
+    setArmando(null)
+    // Si el campo lo eligió un link a un potrero (desde el Inicio, `?potrero=`), ese potrero queda abierto.
+    if (new URLSearchParams(window.location.search).has('potrero')) return
+    setPotreroId(null)
+    setPanel(null)
+  })
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && !panel && setPotreroId(null)

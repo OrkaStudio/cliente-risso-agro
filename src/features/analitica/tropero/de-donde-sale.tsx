@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ChevronRight } from 'lucide-react'
 import { Autor } from '@/components/tropero/autor'
+import { PanelLateral } from '@/components/tropero/panel-lateral'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { cn } from '@/lib/utils'
@@ -91,6 +92,52 @@ function Contenido({ origen, onCerrar, max }: { origen: Origen; onCerrar: () => 
         <span className="tabular-nums">{totalDe(origen)}</span>
       </p>
     </section>
+  )
+}
+
+/**
+ * De dónde sale un número, en un panel al costado (Lau, 10/12: abierto debajo de todo «es cualquier cosa»).
+ * Cualquier número de Plata que se toque abre lo mismo: el título dice qué se tocó, la lista sus movimientos
+ * (los primeros y el resto a un toque) y el pie «Suman» cierra con el mismo número. En el celular sube desde abajo.
+ */
+export function PanelDeDondeSale({ origen, onCerrar }: { origen: Origen | null; onCerrar: () => void }) {
+  const [visto, setVisto] = useState<Origen | null>(origen)
+  // Mientras se cierra, el panel sigue mostrando lo último (no queda vacío en la animación).
+  if (origen && origen !== visto) setVisto(origen)
+  const o = origen ?? visto
+  const n = o?.movs.length ?? 0
+  return (
+    <PanelLateral
+      abierto={!!origen}
+      onCerrar={onCerrar}
+      titulo={o ? mayus(o.titulo) : ''}
+      bajada={o ? `De dónde sale · ${n} ${n === 1 ? 'movimiento' : 'movimientos'}` : undefined}
+      pie={
+        o ? (
+          <p className="flex items-baseline justify-between gap-3 text-[16px] font-bold text-texto">
+            <span>Suman</span>
+            <span className="tabular-nums">{totalDe(o)}</span>
+          </p>
+        ) : null
+      }
+    >
+      {o && (n === 0 ? <p className="py-4 text-[15px] text-texto-suave">No hay movimientos pagados ni cobrados acá.</p> : <ListaConMas key={o.clave} movs={o.movs} />)}
+    </PanelLateral>
+  )
+}
+
+function ListaConMas({ movs }: { movs: MovimientoConDetalle[] }) {
+  const [todos, setTodos] = useState(false)
+  const max = 12
+  return (
+    <>
+      <ListaMovimientos movs={todos ? movs : movs.slice(0, max)} />
+      {movs.length > max && (
+        <button type="button" onClick={() => setTodos((x) => !x)} className="mt-2 inline-flex min-h-10 items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie px-4 text-[14px] font-bold text-texto hover:bg-superficie-hundida">
+          {todos ? 'Ver menos' : `Ver ${movs.length - max} más`}
+        </button>
+      )}
+    </>
   )
 }
 

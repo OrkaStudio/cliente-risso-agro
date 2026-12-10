@@ -204,9 +204,11 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
 
         {/* 2. Lo que hay que saber de cada campo y de la plata (opción B, 10/12). */}
         {v && (
-          <motion.div {...entra(1)} className="-mt-2">
+          // En su tarjeta, con título (Lau, 10/12: suelta debajo de la portada quedaba como un texto perdido).
+          <motion.section {...entra(1)} aria-labelledby="hoy-en-tus-campos" className={cn(TARJETA, 'p-4')}>
+            <h2 id="hoy-en-tus-campos" className={cn(TITULO, 'mb-3')}>{campo ? `Hoy en ${campo.nombre}` : 'Hoy en tus campos'}</h2>
             <FraseDeBienvenida renglones={renglones} campos={camposDeLaFrase} celu />
-          </motion.div>
+          </motion.section>
         )}
 
         {/* 4. Para hacer hoy: una sola tarjeta con un renglón por cosa (Lau, 17/11: sin tarjetas sueltas). */}
