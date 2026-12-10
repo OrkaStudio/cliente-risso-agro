@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { ChevronRight } from 'lucide-react'
 import { Autor } from '@/components/tropero/autor'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -90,5 +91,34 @@ function Contenido({ origen, onCerrar, max }: { origen: Origen; onCerrar: () => 
         <span className="tabular-nums">{totalDe(origen)}</span>
       </p>
     </section>
+  )
+}
+
+/**
+ * La única señal de «se abre» (Lau, 10/12: «poné una flecha»): el chevron › del
+ * final de la fila, como en las listas del teléfono. Abierta, rota y toma el
+ * color principal. Con menos movimiento, rota sin transición.
+ */
+export function Chevron({ abierto, className }: { abierto: boolean; className?: string }) {
+  return (
+    <span aria-hidden className={cn('grid size-7 shrink-0 place-items-center', abierto ? 'text-principal' : 'text-texto-suave', className)}>
+      <ChevronRight size={18} strokeWidth={2.2} className={cn('transition-transform duration-[180ms] ease-out motion-reduce:transition-none', abierto && 'rotate-90')} />
+    </span>
+  )
+}
+
+/** «Ver de dónde sale ›» debajo del resultado grande: el número no es el botón, esto sí. */
+export function VerDeDondeSale({ abierto, onTocar, etiqueta, className }: { abierto: boolean; onTocar: () => void; etiqueta: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onTocar}
+      aria-expanded={abierto}
+      aria-label={`${etiqueta}: ver de dónde sale`}
+      className={cn('inline-flex min-h-11 items-center gap-0.5 rounded-[8px] text-[14.5px] font-bold text-principal focus-visible:outline-2 focus-visible:outline-principal', className)}
+    >
+      Ver de dónde sale
+      <ChevronRight size={18} strokeWidth={2.2} aria-hidden className={cn('transition-transform duration-[180ms] ease-out motion-reduce:transition-none', abierto && 'rotate-90')} />
+    </button>
   )
 }

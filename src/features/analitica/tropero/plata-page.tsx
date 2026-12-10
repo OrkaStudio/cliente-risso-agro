@@ -20,8 +20,8 @@ import { ElegirPeriodo } from './elegir-periodo'
 import { avisosParaMejorar, campanas as porCampana, comparacionCorta, contraDe, delPeriodo, gastosUsdPorCategoria, mesAMes, mesMasApretado, periodos, proximos, rangoDePeriodo, resumenPeriodo, type Aviso, type Periodo } from './plata'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNuevosPlata } from '@/features/analitica/hooks'
-import { DeDondeSale } from './de-donde-sale'
-import { origenes, TOCABLE, type Origen } from './origen'
+import { Chevron, DeDondeSale, VerDeDondeSale } from './de-donde-sale'
+import { origenes, type Origen } from './origen'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
 
@@ -149,28 +149,45 @@ export function PlataPage() {
           {vacio ? (
             <p className="mt-3 text-[17px] text-texto-suave">Anotá el primer gasto y mirá cómo viene el campo.</p>
           ) : (
-            <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2">
+            <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
+              {/* El número no es el botón: abajo, «Ver de dónde sale ›» (Lau, 10/12). */}
               <div>
                 <p className="text-[14.5px] font-semibold text-texto-suave">{verbo}</p>
-                <button type="button" onClick={() => tocar(origenes.resultado(doce))} className={cn('t-numero-hero block', TOCABLE, ganando ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{pesos(Math.abs(anio.resultado))}</button>
+                <p className={cn('t-numero-hero', ganando ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{pesos(Math.abs(anio.resultado))}</p>
+                <VerDeDondeSale abierto={origen?.clave === 'resultado'} onTocar={() => tocar(origenes.resultado(doce))} etiqueta={`${verbo} ${pesos(Math.abs(anio.resultado))}`} className="-mb-2" />
               </div>
-              <div className="flex flex-col gap-1.5 pb-1">
-                <p className="flex items-center gap-3 text-[14.5px] whitespace-nowrap text-texto-suave">
-                  <span>
-                    Entró <button type="button" onClick={() => tocar(origenes.entro(doce))} className={cn('t-cifra font-bold text-estado-bien-texto', TOCABLE)}>{pesos(anio.entro)}</button>
-                  </span>
-                  <span aria-hidden>·</span>
-                  <span>
-                    Salió <button type="button" onClick={() => tocar(origenes.salio(doce))} className={cn('t-cifra font-bold text-estado-problema-texto', TOCABLE)}>{pesos(anio.salio)}</button>
-                  </span>
-                </p>
-                <p className="h-[24px]">
-                  {comparacion && (
+              {/* Entró y Salió: filas de lista, con la barra, el monto y el chevron al final. */}
+              <div className="flex w-[340px] max-w-full flex-col gap-0.5">
+                {[
+                  { texto: 'Entró', valor: anio.entro, barra: 'bg-plata-entra', tono: 'text-estado-bien-texto', o: origenes.entro(doce) },
+                  { texto: 'Salió', valor: anio.salio, barra: 'bg-plata-sale', tono: 'text-estado-problema-texto', o: origenes.salio(doce) },
+                ].map((b) => {
+                  const abierta = origen?.clave === b.o.clave
+                  return (
+                    <button
+                      key={b.texto}
+                      type="button"
+                      onClick={() => tocar(b.o)}
+                      aria-expanded={abierta}
+                      aria-label={`${b.texto} ${pesos(b.valor)}: ver de dónde sale`}
+                      className={cn('-mx-2.5 grid min-h-11 grid-cols-[48px_minmax(0,1fr)_auto_28px] items-center gap-3 rounded-[12px] py-1.5 pr-1 pl-2.5 text-left transition-colors hover:bg-superficie-hundida focus-visible:outline-2 focus-visible:outline-principal', abierta && 'bg-superficie-hundida')}
+                    >
+                      <span className="text-[14.5px] font-semibold text-texto-suave">{b.texto}</span>
+                      <span aria-hidden className="h-2.5 overflow-hidden rounded-full bg-superficie-hundida">
+                        <span className={cn('block h-full rounded-full', b.barra)} style={{ width: `${Math.max(b.valor > 0 ? 3 : 0, (b.valor / Math.max(anio.entro, anio.salio, 1)) * 100)}%` }} />
+                      </span>
+                      <span className={cn('t-cifra font-bold whitespace-nowrap', b.tono)}>{pesos(b.valor)}</span>
+                      <Chevron abierto={abierta} />
+                    </button>
+                  )
+                })}
+                {comparacion && (
+                  <p className="mt-1.5 h-[24px]">
                     <span className={cn('inline-flex h-full items-center gap-1 rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap', comparacion.sube ? 'bg-estado-bien-suave text-estado-bien-texto' : 'bg-estado-problema-suave text-estado-problema-texto')}>
                       {comparacion.sube ? '▲' : '▼'} {comparacion.texto} {contra}
                     </span>
-                  )}
-                </p>
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -262,24 +279,33 @@ export function PlataPage() {
           {gastos.length === 0 ? (
             <p className="py-6 text-[15px] text-texto-suave">Cuando anotes gastos, acá ves en qué se va la plata.</p>
           ) : (
-            <ul className="flex flex-col gap-3.5 pt-2">
-              {gastos.map((g) => (
-                <li key={g.nombre}>
-                  <button type="button" onClick={() => tocar(origenes.categoria(doce, g.nombre))} className="block w-full text-left">
-                  <p className={cn('flex items-baseline justify-between gap-3 text-[14.5px] font-semibold hover:text-principal', origen?.clave === `cat:${g.nombre}` ? 'text-principal' : 'text-texto')}>
-                    <span className="truncate">{g.nombre}</span>
-                    <span className="shrink-0">
-                      <span className="cifra font-bold">{pesos(g.monto)}</span>
-                      <span className="cifra ml-1.5 text-texto-suave">{Math.round((g.monto / totalGastos) * 100)} %</span>
-                    </span>
-                  </p>
-                  <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-superficie-hundida">
-                    <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
-                  </span>
-                  </button>
-                  <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} />
-                </li>
-              ))}
+            <ul className="flex flex-col gap-0.5 pt-2">
+              {gastos.map((g) => {
+                const abierta = origen?.clave === `cat:${g.nombre}`
+                const pct = Math.round((g.monto / totalGastos) * 100)
+                return (
+                  <li key={g.nombre}>
+                    <button
+                      type="button"
+                      onClick={() => tocar(origenes.categoria(doce, g.nombre))}
+                      aria-expanded={abierta}
+                      aria-label={`${g.nombre} ${pesos(g.monto)}, ${pct} %: ver de dónde sale`}
+                      className={cn('-mx-2.5 grid w-[calc(100%+20px)] min-h-11 grid-cols-[minmax(0,1fr)_auto_28px] items-center gap-x-3 gap-y-1.5 rounded-[12px] py-2 pr-1 pl-2.5 text-left transition-colors hover:bg-superficie-hundida focus-visible:outline-2 focus-visible:outline-principal', abierta && 'bg-superficie-hundida')}
+                    >
+                      <span className="truncate text-[14.5px] font-semibold text-texto">{g.nombre}</span>
+                      <span className="shrink-0 text-[14.5px]">
+                        <span className="cifra font-bold text-texto">{pesos(g.monto)}</span>
+                        <span className="cifra ml-1.5 text-texto-suave">{pct} %</span>
+                      </span>
+                      <Chevron abierto={abierta} className="row-span-2" />
+                      <span aria-hidden className="col-span-2 block h-2 overflow-hidden rounded-full bg-superficie-hundida">
+                        <span className="block h-full rounded-full bg-plata-sale" style={{ width: `${Math.max(3, (g.monto / totalGastos) * 100)}%` }} />
+                      </span>
+                    </button>
+                    <DeDondeSale origen={debajo((c) => c === `cat:${g.nombre}`)} onCerrar={() => setOrigen(null)} />
+                  </li>
+                )
+              })}
             </ul>
           )}
         </motion.section>
@@ -304,9 +330,16 @@ export function PlataPage() {
             {rinde.map((r) => {
               const ancho = (Math.abs(r.resultado) / maxRinde) * 50
               const o = vista === 'campo' ? origenes.campo(doce, r.key, r.nombre) : origenes.actividad(doce, r.key, r.nombre)
+              const abierta = origen?.clave === o.clave
               return (
                 <li key={r.key} className="border-b border-borde/70 last:border-b-0">
-                <button type="button" onClick={() => tocar(o)} className={cn('grid w-full grid-cols-[minmax(0,220px)_minmax(0,1fr)_110px] items-center gap-5 py-3.5 text-left hover:bg-superficie-hundida/50', origen?.clave === o.clave && 'bg-superficie-hundida/60')}>
+                <button
+                  type="button"
+                  onClick={() => tocar(o)}
+                  aria-expanded={abierta}
+                  aria-label={`${r.nombre} ${conSigno(r.resultado)}: ver de dónde sale`}
+                  className={cn('grid min-h-11 w-full grid-cols-[minmax(0,220px)_minmax(0,1fr)_110px_28px] items-center gap-5 py-3.5 pr-1 pl-3 text-left transition-colors hover:bg-superficie-hundida focus-visible:outline-2 focus-visible:outline-principal', abierta && 'bg-superficie-hundida')}
+                >
                   <div className="min-w-0">
                     <p className="truncate text-[15.5px] font-bold text-texto">{r.nombre}</p>
                     <p className="truncate text-[13.5px] text-texto-suave">Entró {pesos(r.ingresos)}; salió {pesos(r.gastos)}</p>
@@ -320,6 +353,7 @@ export function PlataPage() {
                     />
                   </div>
                   <span className={cn('t-cifra text-right font-bold', r.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(r.resultado)}</span>
+                  <Chevron abierto={abierta} />
                 </button>
                 <DeDondeSale origen={debajo((c) => c === o.clave)} onCerrar={() => setOrigen(null)} />
                 </li>
