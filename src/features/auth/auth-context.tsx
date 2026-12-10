@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
+import { olvidarSiCambioDePersona, personaInicial } from '@/lib/memoria-por-persona'
 import { supabase } from '@/lib/supabase/client'
 import { leerSesionPersistida } from '@/lib/supabase/persisted-session'
 import { registrarAppAbierta, registrarSesionIniciada } from '@/lib/telemetria'
@@ -24,6 +25,7 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | undefined>(undefined)
 
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Arranque instantáneo desde storage, SIN esperar la red: si el token está
   // vencido y no hay señal, `getSession()` se colgaría intentando refrescar y
@@ -37,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(() => leerSesionPersistida() === null)
 
   useEffect(() => {
+    personaInicial(leerSesionPersistida()?.user.id ?? null)
     // Reconciliar con supabase (renueva el token si hay red, o levanta la sesión
     // que venía en la URL). Si se cuelga o falla offline no importa: la sesión de
     // storage ya se aplicó en el init del estado.
@@ -54,10 +57,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // offline (el refresh del token vencido falló por falta de red) NO debe
       // pisar la sesión que levantamos de storage y echar al usuario a /login.
       if (event === 'SIGNED_OUT') {
+        olvidarSiCambioDePersona(null)
         setSession(null)
         return
       }
-      if (next) setSession(next)
+      if (next) {
+        olvidarSiCambioDePersona(next.user.id)
+        setSession(next)
+      }
       // Sólo encola: el envío sale después. Llamar a supabase dentro de este
       // callback lo traba.
       if (event === 'SIGNED_IN' && next) registrarSesionIniciada(next.user.id)
