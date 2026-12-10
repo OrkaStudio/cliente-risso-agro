@@ -11,6 +11,8 @@ Spec del cerebro: `clientes/risso-agro/especificaciones/2026-12-07-avisos-pagos-
 
 Un mensaje por persona, cuenta, tipo y día, aunque venzan varios («3 pagos», «$120.000 en total»). Dentro de las 24 h va como texto libre con botones; fuera, la plantilla, **sólo si Meta la tiene aprobada en es_AR con la forma esperada** (variables del encabezado y del cuerpo, cantidad de botones; `FORMA` en `_shared/wa/avisos-diarios.ts`). Si no, se saltea y queda en el log (`wa-avisos … sin_plantilla`).
 
+Piloto (10/12): sólo reciben avisos diarios y ven la elección en la app quienes están en `interno.aviso_piloto` (se carga a mano en producción; `avisos_habilitados()` para la app).
+
 Preferencias: `public.aviso_preferencia` (una fila por persona, cuenta y tipo; RLS: cada uno las suyas en la cuenta pedida). Sin fila: pagos, cobros, tareas y urgente prendidos, repite y resumen apagados, hora 9. `aviso_preferencias_de(empresa)` devuelve lo efectivo para la app. `urgente` lo respeta el aviso al dueño (`util_aviso_carga_v1`); `resumen` el resumen semanal (vale la última elección entre el comando del bot y la app: `interno.wa_resumen_suscripcion`).
 
 Botones (wa-webhook → `vencimientos.ts`, siempre como la persona):

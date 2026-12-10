@@ -59,6 +59,22 @@ $$;
 revoke all on function public.aviso_preferencias_de(uuid) from public, anon;
 grant execute on function public.aviso_preferencias_de(uuid) to authenticated;
 
+-- Piloto (Lau, 10/12: «por el momento sólo lo vamos a habilitar para mí y para Fran»): quiénes ven la elección de
+-- avisos en la app y reciben los avisos diarios. Se carga a mano en producción (no va en el repo, que es público).
+create table interno.aviso_piloto (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+revoke all on interno.aviso_piloto from public, anon, authenticated;
+grant select on interno.aviso_piloto to service_role;
+
+create or replace function public.avisos_habilitados()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from interno.aviso_piloto where user_id = (select auth.uid()))
+$$;
+revoke all on function public.avisos_habilitados() from public, anon;
+grant execute on function public.avisos_habilitados() to authenticated;
+
 -- § envios ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 -- Turno de cada aviso diario: uno por persona (vínculo), cuenta, tipo y día. Igual que interno.wa_resumen_envio:
 -- preparando → enviando → enviado; si falla antes de Meta, error_preparacion (hasta 3 intentos); si falla durante el

@@ -29,6 +29,8 @@ await sql`insert into miembro_empresa(user_id, empresa_id, rol, niveles) values
 await sql`insert into campo values(${C}, ${E}, 'La Porteña'), (${CX}, ${X}, 'Ajeno')`
 await sql`insert into categoria_movimiento(id, empresa_id, nombre) values(${CAT}, ${E}, 'Sanidad')`
 for (const v of [vL, vF, vV, vJ, vX]) await sql`insert into wa_vinculo(id, telefono, user_id, empresa_id) values(${v.id}, ${v.telefono}, ${v.user_id}, ${v.empresa_id})`
+// El piloto (10/12): todos; un test saca a uno.
+for (const u of [U, UF, UV, UJ, UX]) await sql`insert into interno.aviso_piloto(user_id) values(${u})`
 
 let fallas = 0, casos = 0
 const eq = (a: unknown, b: unknown, m = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`${m} ${JSON.stringify(a)} != ${JSON.stringify(b)}`) }
@@ -282,6 +284,17 @@ await test('resumen semanal: la preferencia de la app y el comando del bot; vale
   await comoPersona(U, E, (tx) => tx`update aviso_preferencia set activo = true where user_id = ${U} and tipo = 'resumen'`)
   await sql`update interno.wa_resumen_config set actualizado_at = now() - interval '1 minute'`
   eq(await sus(), true, 'app prende de nuevo')
+})
+
+await test('piloto: a quien no está en interno.aviso_piloto no le llega nada, y la app no le muestra los avisos', async () => {
+  await mov({ monto: 50000 })
+  await sql`delete from interno.aviso_piloto where user_id = ${UF}`
+  try {
+    await correr()
+    eq(de(vF).length, 0, 'Fran fuera del piloto'); eq(de(vL, 'pagos').length, 1, 'Lau sigue')
+    eq((await comoPersona(UF, E, (tx) => tx`select public.avisos_habilitados() as si`))[0].si, false, 'app Fran')
+    eq((await comoPersona(U, E, (tx) => tx`select public.avisos_habilitados() as si`))[0].si, true, 'app Lau')
+  } finally { await sql`insert into interno.aviso_piloto(user_id) values(${UF})` }
 })
 
 await sql.end()

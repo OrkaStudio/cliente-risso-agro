@@ -6,7 +6,7 @@ import { movimientoDe, type FilaPreferencia, type TareaAviso, type TipoEnvio, ty
 
 export type Candidato = { vinculo: Vinculo; rol: string | null; niveles: Niveles | undefined; preferencias: FilaPreferencia[] }
 
-/** Cada número vinculado y activo, por cada cuenta habilitada donde la persona está, con sus preferencias guardadas. */
+/** Cada número vinculado y activo del piloto (interno.aviso_piloto), por cada cuenta habilitada donde la persona está, con sus preferencias guardadas. */
 export async function candidatos(empresas: string[]): Promise<Candidato[]> {
   if (!empresas.length) return []
   const filas = await sql<{ id: string; telefono: string; user_id: string; empresa_id: string; cuenta: string; varias: boolean; rol: string | null
@@ -19,6 +19,7 @@ export async function candidatos(empresas: string[]): Promise<Candidato[]> {
     join public.miembro_empresa m on m.user_id = v.user_id
     join public.empresa e on e.id = m.empresa_id
     where v.activo and m.empresa_id = any(${empresas}::uuid[])
+      and exists (select 1 from interno.aviso_piloto ap where ap.user_id = v.user_id)
     order by v.id, m.empresa_id`
   return filas.map((f) => ({
     vinculo: { id: f.id, telefono: f.telefono, user_id: f.user_id, empresa_id: f.empresa_id, pendiente: null, pendiente_at: null, varias: f.varias, cuenta: f.varias ? f.cuenta : null },
