@@ -24,6 +24,7 @@ import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
 import { PESTANAS, type Pestana } from './pestanas'
+import { Avisos } from './avisos'
 import { EditarPanel, InvitarPanel } from './personas-paneles'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -279,6 +280,9 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
           </button>
         </Ajuste>
       </section>
+
+      {/* Qué te llega por WhatsApp (Lau, 10/12: dentro de Tu cuenta; por ahora, sólo el piloto). */}
+      {!enCelular && <Avisos />}
     </div>
   )
 }

@@ -62,6 +62,41 @@ export type Database = {
         Update: { canal?: string; created_by?: string | null; resuelta_como?: string | null; resuelta_en?: string | null }
         Relationships: []
       }
+      aviso_preferencia: {
+        Row: {
+          activo: boolean
+          empresa_id: string
+          hora: number
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          activo: boolean
+          empresa_id: string
+          hora?: number
+          tipo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activo?: boolean
+          empresa_id?: string
+          hora?: number
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aviso_preferencia_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       animal: {
         Row: {
           canal: string
@@ -1892,6 +1927,16 @@ export type Database = {
         }[]
       }
       aceptar_invitacion: { Args: { p_token: string }; Returns: string }
+      avisos_habilitados: { Args: never; Returns: boolean }
+      aviso_preferencias_de: {
+        Args: { p_empresa: string }
+        Returns: {
+          activo: boolean
+          elegida: boolean
+          hora: number
+          tipo: string
+        }[]
+      }
       crear_empresa_con_dueno: { Args: { p_nombre: string }; Returns: string }
       crear_lote_repartido: {
         Args: {
