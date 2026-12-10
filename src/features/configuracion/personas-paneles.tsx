@@ -66,6 +66,7 @@ function ElegirNiveles({ niveles, onCambiar, soloWhatsapp = false }: { niveles: 
   )
 }
 
+const TODO: Niveles = { hacienda: 'carga', campos: 'carga', plata: 'carga' }
 const SIN_ELEGIR = 'Elegí qué puede hacer en cada sección.'
 const SIN_NADA = 'Tiene que poder ver o cargar al menos una sección.'
 
@@ -95,12 +96,15 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
   const [nombre, setNombre] = useState('')
   const [celular, setCelular] = useState('')
   // Qué hace: uno de los conocidos u «Otro», que escribe el dueño («Contador»).
-  const [tipoRol, setTipoRol] = useState<RolConocido | 'otro' | ''>((rolInicial as RolConocido | undefined) ?? '')
+  const [tipoRol, setTipoRol] = useState<RolConocido | 'dueno' | 'otro' | ''>((rolInicial as RolConocido | undefined) ?? '')
   const [otroRol, setOtroRol] = useState('')
   const rol: Rol | '' = tipoRol === 'otro' ? otroRol.trim() : tipoRol
-  const [niveles, setNiveles] = useState<Niveles>({})
+  // Otro dueño (Lau, 10/12): hace todo lo que hace el dueño. No se eligen niveles: ve y carga todo, por la app.
+  const dueno = tipoRol === 'dueno'
+  const [elegidos, setNiveles] = useState<Niveles>({})
+  const niveles: Niveles = dueno ? TODO : elegidos
   // Un solo ingreso (Lau, 25/11): cómo entra sale de los niveles que elige el dueño.
-  const acceso = accesoDeNiveles(niveles)
+  const acceso = dueno ? 'app' : accesoDeNiveles(niveles)
   const [token, setToken] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -110,7 +114,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
     if (!cel) { setError('Ese número no parece un celular argentino: característica y número, sin el 0 ni el 15.'); return 'falta' }
     if (!tipoRol) { setError('Tocá qué hace en el campo.'); return 'falta' }
     if (tipoRol === 'otro' && otroRol.trim().length < 2) { setError('Escribí qué hace en el campo.'); return 'falta' }
-    const falta = faltaElegir(niveles)
+    const falta = dueno ? null : faltaElegir(niveles)
     if (falta) { setError(falta); return 'falta' }
     setToken(await invitar.mutateAsync({ nombre: nombre.trim(), celular: cel, rol, niveles, acceso }))
   }
@@ -178,7 +182,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
       {/* 2. Qué hace: sólo lo nombra, no trae permisos armados (Lau, 13/11). */}
       <Paso n={2} titulo="Qué hace en el campo">
         <div role="radiogroup" aria-label="Qué hace" className="flex flex-wrap gap-1.5">
-          {[...ROLES, { valor: 'otro' as const, texto: 'Otro' }].map((r) => {
+          {[{ valor: 'dueno' as const, texto: 'Dueño, como vos' }, ...ROLES, { valor: 'otro' as const, texto: 'Otro' }].map((r) => {
             const si = tipoRol === r.valor
             return (
               <button
@@ -199,7 +203,25 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
         )}
       </Paso>
 
-      {/* 3. Qué puede hacer: la misma tabla que la ficha de cada persona. Cómo entra sale de acá. */}
+      {/* 3. Un dueño no elige: se dice qué significa, antes de invitar (qué hace, por qué, qué pasa). */}
+      {dueno ? (
+        <Paso n={3} titulo="Qué puede hacer">
+          <div className="flex flex-col gap-3 rounded-[16px] bg-superficie px-4 py-4 text-[14.5px] text-texto shadow-[inset_0_0_0_1px_var(--borde)]">
+            <p className="flex items-start gap-2.5">
+              <Icono nombre="Guardar" tamano={16} className="mt-0.5 shrink-0 text-estado-bien-texto" />
+              <span>Lo mismo que vos: ve y carga todo en Hacienda, Campos, Plata y Agenda, invita gente y cambia lo que ve cada uno.</span>
+            </p>
+            <p className="flex items-start gap-2.5">
+              <Icono nombre="Celular" tamano={16} className="mt-0.5 shrink-0 text-principal" />
+              <span>Usa la app: le llega un link por WhatsApp para entrar con su celular.</span>
+            </p>
+            <p className="flex items-start gap-2.5 rounded-[12px] bg-estado-atencion-suave px-3 py-2.5 text-estado-atencion-texto">
+              <Icono nombre="Candado" tamano={16} className="mt-0.5 shrink-0" />
+              <span>Un dueño no se puede sacar ni cambiar desde la app, ni por vos ni por otro dueño. Invitá así sólo a quien maneja el campo con vos.</span>
+            </p>
+          </div>
+        </Paso>
+      ) : (
       <Paso n={3} titulo="Qué puede hacer en cada sección">
         <div className="flex flex-col gap-3">
           <TablaNiveles etiqueta="Qué puede hacer en cada sección" niveles={niveles} onElegir={(sec, n) => setNiveles((v) => ({ ...v, [sec]: n }))} />
@@ -217,6 +239,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
         )}
         <Resumen niveles={niveles} nombre={nombre} />
       </Paso>
+      )}
     </PanelLateral>
   )
 }

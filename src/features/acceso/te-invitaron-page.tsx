@@ -80,8 +80,10 @@ export function TeInvitaronPage() {
       </AccesoLayout>
     )
   // Lo que le habilitó el dueño, en palabras y con el ícono de cada sección (Lau, 05/12: muestra A).
-  const puede = loQuePuede(inv.niveles)
-  const icono = (s: string) => SECCIONES_CON_PERMISO.find((x) => x.id === s)!.icono
+  // Invitado como dueño (Lau, 10/12): lo mismo que quien lo invita, también sumar gente.
+  const comoDueno = inv.rol === 'dueno'
+  const puede = [...loQuePuede(inv.niveles), ...(comoDueno ? [{ seccion: 'personas', nivel: 'carga', texto: 'Invitar gente y elegir qué ve cada uno', aclara: undefined as string | undefined }] : [])]
+  const icono = (s: string) => SECCIONES_CON_PERMISO.find((x) => x.id === s)?.icono ?? 'Usuario'
 
   async function entrar() {
     setMandando(true)
@@ -117,7 +119,7 @@ export function TeInvitaronPage() {
       tituloCelu="Te esperan en el campo."
       encabezado={{
         // Lo personal va en el título del formulario: se ve también en el celular (27/11).
-        titulo: `${inv.invita} te sumó a ${inv.empresa}.`,
+        titulo: comoDueno ? `${inv.invita} te sumó como dueño de ${inv.empresa}.` : `${inv.invita} te sumó a ${inv.empresa}.`,
         // Sin prometer un código que hoy no llega solo (05/12): lo que importa es que no hay contraseña.
         bajada: 'Entrás con tu celular, sin contraseña.',
       }}
