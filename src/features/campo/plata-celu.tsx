@@ -17,8 +17,10 @@ import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { PlataPage } from './plata-page'
 import { BAJADA, MONTO, TARJETA } from './sistema'
-import { Chevron, PanelDeDondeSale, VerDeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
-import { origenes, type Origen } from '@/features/analitica/tropero/origen'
+import type { MovimientoConDetalle } from '@/features/analitica/api'
+import { Chevron, ListaMovimientos, PanelDeDondeSale, VerDeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
+import { MovimientoPanel } from '@/features/analitica/tropero/movimiento-panel'
+import { origenes, recientes, type Origen } from '@/features/analitica/tropero/origen'
 import { Encabezado, Portada } from './sistema-ui'
 
 /**
@@ -26,6 +28,7 @@ import { Encabezado, Portada } from './sistema-ui'
  * la compu, en el orden en que se mira en el celular y con el sistema de Hoy:
  *   1. ¿Cómo vengo? El resultado del período, lo que entró y salió, en dólares.
  *   2. Anotar un movimiento (el teclado del celular, anda sin señal; adentro, la foto).
+ *   2b. Movimientos: lo anotado del período, cada uno se abre para corregirlo o anularlo (MOV-05).
  *   3. Para mejorar: un renglón por aviso; tocándolo se abre el detalle.
  *   4. Lo que viene, 5. mes a mes, 6. en qué se va, 7. qué rinde, 8. campañas.
  * Nada lleva a una pantalla de la compu (Lau, 17/11): lo que se hace, se hace acá.
@@ -39,6 +42,8 @@ const conSigno = (n: number) => (n >= 0 ? `+${fmtCompact(n)}` : fmtCompact(n))
 const diaYmes = (ymd: string) => new Date(`${ymd}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^\w/, (c) => c.toUpperCase())
 // La comparación ya está en dólares (US$): alcanza con decir contra qué.
 // En el celular, el período en palabras cortas que entran en una línea.
+// La lista de movimientos del celular: de a ocho, el resto a un toque.
+const MOVS_DE_A = 8
 const ICONO_AVISO: Record<string, NombreIcono> = { apretado: 'Agenda', subio: 'Plata', campo: 'Campos' }
 
 export function PlataCelu() {
@@ -56,7 +61,14 @@ export function PlataCelu() {
       </div>
       {anotar && (
         <div role="dialog" aria-modal="true" aria-label="Anotar un movimiento" className="fixed inset-0 z-[60] flex flex-col bg-fondo">
-          <PlataPage onCerrar={() => setAnotar(null)} conFoto={anotar === 'foto'} />
+          <PlataPage
+            onCerrar={(verLista) => {
+              setAnotar(null)
+              // «Ver en la lista» (MOV-05): baja a Movimientos, donde lo recién guardado está primero.
+              if (verLista) requestAnimationFrame(() => document.getElementById('plata-movimientos')?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+            }}
+            conFoto={anotar === 'foto'}
+          />
         </div>
       )}
     </>
@@ -78,6 +90,9 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const [elegido, setElegido] = useState<Periodo | null>(null)
   const [vista, setVista] = useState<'campo' | 'actividad'>('campo')
   const [abierto, setAbierto] = useState<string | null>(null)
+  // Un movimiento de la lista, abierto en su detalle (corregir o anular, MOV-05).
+  const [mov, setMov] = useState<MovimientoConDetalle | null>(null)
+  const [cuantos, setCuantos] = useState(MOVS_DE_A)
   // Plata transparente (TASK-080): el número tocado y, debajo, sus movimientos.
   // Lo tocado vale para el campo, el período y la vista en que se tocó: si cambian, se cierra.
   const [tocado, setTocado] = useState<{ o: Origen; ctx: string } | null>(null)
@@ -95,6 +110,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const pendientes = useMemo(() => (pend.data ?? []).filter((p) => !campoId || p.campoId === campoId), [pend.data, campoId])
   const anio = useMemo(() => resumenPeriodo(delCampo, periodo, serie), [delCampo, periodo, serie])
   const doce = useMemo(() => delPeriodo(delCampo, periodo.desde, periodo.hasta), [delCampo, periodo.desde, periodo.hasta])
+  const lista = useMemo(() => recientes(doce), [doce])
   const filasCampana = useMemo(() => porCampana(delCampo, hoy, serie), [delCampo, hoy, serie])
   const todosGastos = useMemo(() => gastosPorCategoria(doce, 'caja'), [doce])
   const gastos = todosGastos.slice(0, 5)
@@ -207,6 +223,25 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
 
       {!cargando && !vacio && (
         <>
+          {/* 2b. Movimientos (auditoría del 7/12, MOV-05): en el celular no había cómo ver lo anotado
+               ni anularlo. Lo del período, lo último arriba; cada uno abre su detalle, con Corregir y
+               Anular para quien carga la plata (el mismo panel de la compu, que en el celular sube). */}
+          <motion.section {...entra(1)} id="plata-movimientos" aria-labelledby="plata-movs" className={cn(TARJETA, 'scroll-mt-[calc(var(--enc,0px)+12px)] p-4')}>
+            <Encabezado id="plata-movs" titulo="Movimientos" bajada={`Lo anotado en ${delPeriodoTexto(periodo)}${carga ? '. Tocá uno para corregirlo o anularlo' : ''}`} />
+            {lista.length === 0 ? (
+              <p className={cn(BAJADA, 'mt-3')}>No hay movimientos pagados ni cobrados en {delPeriodoTexto(periodo)}.</p>
+            ) : (
+              <div className="mt-2">
+                <ListaMovimientos movs={lista.slice(0, cuantos)} onAbrir={setMov} />
+                {lista.length > cuantos && (
+                  <button type="button" onClick={() => setCuantos((n) => n + MOVS_DE_A)} className="mt-2 inline-flex min-h-11 items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie px-4 text-[14px] font-bold text-texto hover:bg-superficie-hundida">
+                    Ver {Math.min(MOVS_DE_A, lista.length - cuantos)} más
+                  </button>
+                )}
+              </div>
+            )}
+          </motion.section>
+
           {/* 3. Para mejorar: un renglón por aviso; tocándolo se ve por qué. */}
           {avisos.length > 0 && (
             <motion.section {...entra(2)} aria-labelledby="plata-mejorar" className={cn(TARJETA, 'p-4')}>
@@ -367,6 +402,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
       {/* Lugar para que el asistente no tape lo último. */}
       {/* De dónde sale cualquier número: en un panel al costado (Lau, 10/12). */}
       <PanelDeDondeSale origen={origen} onCerrar={() => setOrigen(null)} />
+      <MovimientoPanel m={mov} onCerrar={() => setMov(null)} />
     </div>
     </>
   )

@@ -18,6 +18,13 @@ const mayus = (s: string) => s.replace(/^./, (c) => c.toLocaleUpperCase('es-AR')
 /** Lo más nuevo primero; el mismo día, lo más grande. */
 const ordenar = (ms: MovimientoConDetalle[]) => [...ms].sort((a, b) => (b.fecha_cobro_pago ?? '').localeCompare(a.fecha_cobro_pago ?? '') || Number(b.monto) - Number(a.monto))
 
+/**
+ * La lista de movimientos de Plata en el celular (MOV-05): lo realizado del período, lo más nuevo
+ * primero y, el mismo día, lo último que se anotó arriba (lo recién guardado se ve primero).
+ */
+export const recientes = (doce: MovimientoConDetalle[]) =>
+  [...doce].sort((a, b) => (b.fecha_cobro_pago ?? b.fecha_devengo).localeCompare(a.fecha_cobro_pago ?? a.fecha_devengo) || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+
 /** Los orígenes de cada número de Plata. `doce` es lo realizado del período (delPeriodo). */
 export const origenes = {
   entro: (doce: MovimientoConDetalle[]): Origen => ({ clave: 'entro', titulo: 'Lo que entró', movs: ordenar(doce.filter(esIngreso)) }),
