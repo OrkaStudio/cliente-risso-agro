@@ -5,7 +5,6 @@
 
 import type { Cargado } from '../lo-cargado'
 import type { Cosa } from './dia'
-import { queConNota } from '@/features/agenda/tropero/tarea-campo'
 
 export type TonoParte = 'urgente' | 'aviso' | 'nuevo'
 
@@ -23,15 +22,6 @@ const mayuscula = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
 /** «11B», «11B y 7B», «11B, 7B y 5B». */
 export const lista = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`)
 const primerNombre = (s: string) => s.trim().split(/\s+/)[0] ?? s
-
-/** La nota de una novedad, como mucho `max` letras y cortada entre palabras (AGE-05): la pastilla es corta; la nota
- *  entera está en la fila de «Para atender» / «Para hacer», que va en dos renglones. */
-export function corta(nota: string, max = 40): string {
-  const t = nota.trim().replace(/\s+/g, ' ')
-  if (t.length <= max) return t
-  const hasta = t.lastIndexOf(' ', max)
-  return `${t.slice(0, hasta > max / 2 ? hasta : max).replace(/[\s,.;:]+$/, '')}…`
-}
 
 /** Las cargas de otros desde la visita anterior, de a una persona: «Fran cargó 3 cosas». */
 function partesDeCargas(cargas: Cargado[], prefijo: string, nombreDe: (id: string) => string): Parte[] {
@@ -55,10 +45,9 @@ function partesDeTareas(campoId: string, cosas: Cosa[]): Parte[] {
 /** Lo de un campo: cada potrero que pide ir, si hace rato no se recorre, sus tareas y lo nuevo que cargó su gente. */
 function partesDeCampo(campoId: string, cosas: Cosa[], cargas: Cargado[], nombreDe: (id: string) => string): Parte[] {
   const partes: Parte[] = []
-  // Los potreros con el mismo problema, juntos: «Aguada bajando · 11B, 7B y 5B». Una novedad dice qué anotó la recorrida
-  // («Novedad: eléctrico cortado · 8B», AGE-05), así que sólo se juntan las que dicen lo mismo.
+  // Los potreros con el mismo problema, juntos: «Aguada bajando · 11B, 7B y 5B».
   const porQue = new Map<string, Cosa[]>()
-  for (const c of cosas) if (c.key.startsWith('p-')) { const k = queConNota(c.que, c.nota && corta(c.nota)); porQue.set(k, [...(porQue.get(k) ?? []), c]) }
+  for (const c of cosas) if (c.key.startsWith('p-')) porQue.set(c.que, [...(porQue.get(c.que) ?? []), c])
   for (const [que, xs] of porQue)
     partes.push({ key: xs[0]!.key, texto: mayuscula(que), dato: lista(xs.map((c) => c.lugar)), tono: xs.some((c) => c.tono === 'problema') ? 'urgente' : 'aviso', cosas: xs, cargas: [] })
   for (const c of cosas)
