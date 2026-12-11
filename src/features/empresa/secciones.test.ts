@@ -35,8 +35,8 @@ describe('qué ve y qué carga cada uno (permisos, 13/11)', () => {
     expect(primeraRuta(m('vet', { hacienda: 've' }))).toBe('/')
   })
   it('lo que va a poder hacer, en una frase', () => {
-    expect(resumenNiveles({ hacienda: 'carga', campos: 've', plata: 'no' })).toBe('Ve y carga la Hacienda y ve los Campos. No ve la Plata y la Agenda.')
-    expect(resumenNiveles({ hacienda: 'no', campos: 'solo_manda', plata: 'solo_manda' })).toBe('Manda por WhatsApp lo de los Campos y la Plata y la Agenda. No ve la Hacienda.')
+    expect(resumenNiveles({ hacienda: 'carga', campos: 've', plata: 'no' })).toBe('Mira y anota en la Hacienda y sólo mira los Campos. No ve la Plata y la Agenda.')
+    expect(resumenNiveles({ hacienda: 'no', campos: 'solo_manda', plata: 'solo_manda' })).toBe('Sólo manda por WhatsApp lo de los Campos y la Plata y la Agenda. No ve la Hacienda.')
   })
   it('cada ruta es de su sección; Configuración no es de ninguna', () => {
     expect(seccionDeRuta('/')).toBe('inicio')
