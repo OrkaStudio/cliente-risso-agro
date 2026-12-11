@@ -449,3 +449,28 @@ export function resumirSalidos(salidos: { categoria: Categoria; estado: string |
   }
   return { total, porCategoria, frase }
 }
+
+// ── Las pestañas de la lista (HAC-11) ───────────────────────────────────────
+// Con un campo elegido faltaban pestañas: se mostraban sólo las que tenían algo
+// en ese campo. Ahora son las mismas que con «Todos tus campos» (las que tienen
+// algo en todo el rodeo), cada una con su número en el campo, aunque sea 0.
+
+export type Pestana = 'sinIdentificar' | 'retiro' | 'destetar' | 'vacia' | 'vender' | 'sinCaravana' | 'sinElectronica' | 'salieron'
+
+export function contarPestanas(r: ResumenRodeo, sinIdentificar: number, salieron: number): Record<Pestana, number> {
+  return {
+    sinIdentificar,
+    retiro: r.porEstado.retiro ?? 0,
+    destetar: r.porEstado.destetar ?? 0,
+    vacia: r.porEstado.vacia ?? 0,
+    vender: r.porEstado.vender ?? 0,
+    sinCaravana: r.faltan.sinCaravana,
+    sinElectronica: r.faltan.sinElectronica,
+    salieron,
+  }
+}
+
+/** Qué pestañas se ven: las que tienen algo en el campo o en todo el rodeo. */
+export function pestanasVisibles(enVista: Record<Pestana, number>, enTodos: Record<Pestana, number>): Set<Pestana> {
+  return new Set((Object.keys(enVista) as Pestana[]).filter((p) => enVista[p] > 0 || enTodos[p] > 0))
+}

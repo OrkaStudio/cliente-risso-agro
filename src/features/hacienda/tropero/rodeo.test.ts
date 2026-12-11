@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resumirEventos } from '../senales'
-import { bajadaDelRodeo, edadTexto, faltaDe, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, queCuenta, resumirRodeo, resumirSalidos, type AnimalRodeo } from './rodeo'
+import { bajadaDelRodeo, edadTexto, faltaDe, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, queCuenta, resumirRodeo, resumirSalidos, contarPestanas, pestanasVisibles, type AnimalRodeo } from './rodeo'
 
 const hoy = new Date('2026-10-12T12:00:00')
 const HOY = '2026-10-12'
@@ -198,5 +198,33 @@ describe('el resumen de «Salieron» (HAC-10)', () => {
   })
   it('sin salidas, nada', () => {
     expect(resumirSalidos([])).toEqual({ total: 0, porCategoria: [], frase: '' })
+  })
+})
+
+describe('con un campo elegido, las mismas pestañas (HAC-11)', () => {
+  const sin = { caravana_visual: null, caravana_rfid: null }
+  const filas = filasDelRodeo(
+    [
+      animal('a', { ...sin, potrero_id: 'p2' }),
+      animal('b', { ...sin, potrero_id: 'p2' }),
+      animal('1172', { caravana_rfid: null }), // sin electrónica, en el otro campo
+      animal('1040'),
+    ],
+    potreros, campos, resumirEventos([]), HOY, hoy,
+  )
+  const todos = contarPestanas(resumirRodeo(filas, campos), 0, 2)
+  const enLosPampas = contarPestanas(resumirRodeo(filas.filter((f) => f.campoId === 'c2'), campos), 0, 2)
+
+  it('«Sin electrónica» se ve en el campo aunque ahí sea 0', () => {
+    expect(enLosPampas.sinElectronica).toBe(0)
+    expect(enLosPampas.sinCaravana).toBe(2)
+    const v = pestanasVisibles(enLosPampas, todos)
+    expect([...v].sort()).toEqual(['salieron', 'sinCaravana', 'sinElectronica'])
+  })
+  it('son las mismas que con todos los campos', () => {
+    expect([...pestanasVisibles(enLosPampas, todos)].sort()).toEqual([...pestanasVisibles(todos, todos)].sort())
+  })
+  it('lo que no hay en ningún lado no aparece', () => {
+    expect(pestanasVisibles(enLosPampas, todos).has('retiro')).toBe(false)
   })
 })
