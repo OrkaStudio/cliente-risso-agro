@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { formatearCelularAR } from '@/lib/telefono'
 import { cn } from '@/lib/utils'
@@ -14,6 +14,7 @@ import {
   segundosParaReenviar,
   WHATSAPP_TROPERO,
 } from './reglas'
+import { conVolver, volverDe } from './volver'
 
 /** El reloj de la pantalla: avanza cada segundo para el contador y el vencimiento. */
 function useAhora() {
@@ -28,11 +29,13 @@ function useAhora() {
 /** A2 · El código. */
 export function CodigoPage() {
   const [envio, setEnvio] = useState<Envio | null>(leerEnvio)
-  if (!envio) return <Navigate to="/login" replace />
-  return <Codigo envio={envio} onEnvio={(e) => (guardarEnvio(e), setEnvio(e))} />
+  // El link que se pidió sin sesión (TRA-04), si viene de entrar.
+  const volver = volverDe(useLocation().search)
+  if (!envio) return <Navigate to={conVolver('/login', volver)} replace />
+  return <Codigo envio={envio} volver={volver} onEnvio={(e) => (guardarEnvio(e), setEnvio(e))} />
 }
 
-function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void }) {
+function Codigo({ envio, volver, onEnvio }: { envio: Envio; volver: string | null; onEnvio: (e: Envio) => void }) {
   const navigate = useNavigate()
   const ahora = useAhora()
   const [codigo, setCodigo] = useState('')
@@ -62,8 +65,9 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
         }
       }
       borrarEnvio()
-      // La regla de destino la aplican los guardas: sin empresa → onboarding.
-      navigate('/', { replace: true })
+      // Vuelve al link que se pidió, o al Inicio. Los guardas siguen mandando:
+      // sin empresa → onboarding.
+      navigate(volver ?? '/', { replace: true })
       return
     }
     setEntrando(false)
