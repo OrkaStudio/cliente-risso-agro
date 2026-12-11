@@ -19,6 +19,8 @@ import { cn } from '@/lib/utils'
 import { cheques, fechaDeCosa, keyDe, pendiente, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
 import { FilaTareaAgenda } from '@/features/tareas/fila-tarea'
 import { useTareas } from '@/features/tareas/hooks'
+import { AnotarTarea } from '@/features/tareas/anotar-tarea'
+import { usePermiso } from '@/features/empresa/use-permiso'
 import { Dia } from '@/features/analitica/tropero/revisar-movimientos'
 import { AgendaCalendario } from './agenda-calendario'
 import campoArriba from '@/assets/tropero/campo-de-arriba.webp'
@@ -58,6 +60,8 @@ export function AgendaPage() {
   const venc = useVencimientos()
   // Las tareas del campo (10/12): del bot y del asistente; acá se ven el día que vencen y se marcan hechas.
   const tareasQ = useTareas()
+  const cargaCampos = usePermiso('campos').carga
+  const [anotarTarea, setAnotarTarea] = useState(false)
   const empresaId = useEmpresa().data?.empresa_id ?? ''
   const { campos, elegido } = useCampoElegido()
   const arreglarQ = useParaAtender()
@@ -186,12 +190,20 @@ export function AgendaPage() {
         </div>
         </div>
         {empresaId && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+          {/* AGE-01: las tareas del campo también se anotan desde acá (antes, sólo por WhatsApp). */}
+          {cargaCampos && (
+            <button type="button" onClick={() => setAnotarTarea(true)} className="inline-flex h-10 items-center gap-2 rounded-full border-[1.5px] border-principal bg-superficie px-4 text-[14.5px] font-bold text-principal hover:bg-principal-suave">
+              <Icono nombre="Tarea" tamano={16} />
+              Anotar una tarea
+            </button>
+          )}
           <AnotarPlata
             empresaId={empresaId}
             campoInicial={elegido?.id}
             vence
             renderTrigger={(abrir) => (
-              <button type="button" onClick={() => abrir()} className="mb-2 inline-flex h-10 items-center gap-2.5 rounded-full bg-principal py-1 pr-1 pl-4 text-[14.5px] font-bold text-principal-texto hover:bg-terracota-600">
+              <button type="button" onClick={() => abrir()} className="inline-flex h-10 items-center gap-2.5 rounded-full bg-principal py-1 pr-1 pl-4 text-[14.5px] font-bold text-principal-texto hover:bg-terracota-600">
                 Anotar un pago o un cobro
                 <span className="grid size-8 place-items-center rounded-full bg-acento text-acento-texto">
                   <Icono nombre="Agregar" tamano={16} />
@@ -199,7 +211,9 @@ export function AgendaPage() {
               </button>
             )}
           />
+          </div>
         )}
+        {empresaId && cargaCampos && <AnotarTarea empresaId={empresaId} abierto={anotarTarea} onCerrar={() => setAnotarTarea(false)} campoInicial={elegido?.id} />}
       </motion.div>
       {enCartera && (
         <p className="-mt-2 text-[15px] text-texto-suave">
