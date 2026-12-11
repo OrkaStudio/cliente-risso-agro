@@ -161,4 +161,21 @@ describe('Plata', () => {
     expect(avisos[2]!.accion.campoId).toBe('c2')
     expect(avisos[0]!.barras.map((b) => b.texto)).toEqual(['Entra', 'Sale'])
   })
+
+  it('el campo que pierde poco no dice «0 kg de gordo por ha» (PLA-12)', () => {
+    const campo = (resultado: number) =>
+      avisosParaMejorar({
+        apretado: null,
+        gordo: 4000,
+        gastosAhora: new Map(),
+        gastosAntes: new Map(),
+        campos: [{ campoId: 'c2', nombre: 'La Loma', resultado, gastos: -resultado, ingresos: 0, hectareas: 500 }],
+        periodo: periodos('2026-12-11')[0]!,
+      })[0]!.detalle
+    // $ 1.000 por ha con el gordo a $ 4.000: no llega a un kilo, va sólo la plata.
+    expect(campo(-500_000)).not.toMatch(/kg/)
+    expect(campo(-500_000)).toMatch(/por hectárea\.$/)
+    expect(campo(-2_000_000)).toContain('cerca de 1 kg de gordo por ha')
+    expect(campo(-30_000_000)).toContain('unos 15 kg de gordo por ha')
+  })
 })

@@ -84,7 +84,9 @@ export function ElegirPeriodo({ periodos, periodo, onElegir, hoy, celular = fals
         }
       >
         <div className="flex flex-col gap-3">
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
+          {/* En varias filas: con scroll de costado el último quedaba cortado («Este…») y no se
+              veía que había más (PLA-12, auditoría del 7/12). */}
+          <div className="flex flex-wrap gap-1.5">
             {[...atajos(hoy), ...(conTodo ? [{ texto: 'Desde el principio', desde: DESDE_EL_PRINCIPIO, hasta: hoy }] : [])].map((a) => {
               const si = a.desde === d && a.hasta === h
               return (
