@@ -159,7 +159,7 @@ test('lo que manda un invitado le llega al dueño como nuevo, con su nombre, y l
     )
     insert into public.movimiento_financiero (empresa_id, campo_id, tipo, categoria_id, monto, fecha_devengo, fecha_cobro_pago, estado, descripcion, created_by, canal)
     select m.empresa_id, (select id from public.campo where empresa_id = m.empresa_id order by color_idx limit 1), 'gasto',
-      (select id from public.categoria_movimiento where empresa_id is null limit 1), 85000, current_date, current_date, 'liquidado', '${detalle}', m.user_id, 'whatsapp'
+      (select id from public.categoria_movimiento where empresa_id is null limit 1), 85000, (now() at time zone 'America/Argentina/Buenos_Aires')::date, (now() at time zone 'America/Argentina/Buenos_Aires')::date, 'liquidado', '${detalle}', m.user_id, 'whatsapp'
     from m`)
 
   await entrar(page)

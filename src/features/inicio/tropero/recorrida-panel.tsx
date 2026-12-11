@@ -24,7 +24,7 @@ const TONO_VISTO: Record<Visto['tono'], string> = {
 /**
  * La última recorrida, sobre el Inicio (INI-03, auditoría del 7/12): la tarjeta
  * «Última recorrida» sólo bajaba la página. Arriba, los potreros que quedaron
- * para mirar (los mismos que cuenta la tarjeta, «Dejó N potreros para mirar»);
+ * para mirar (los mismos que cuenta la tarjeta, «N potreros para mirar», MOV-04);
  * abajo, qué se vio en cada potrero ese día.
  */
 export function RecorridaPanel({
