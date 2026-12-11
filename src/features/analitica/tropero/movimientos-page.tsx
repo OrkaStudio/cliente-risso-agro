@@ -38,7 +38,7 @@ export function MovimientosPage() {
   const campoId = identidad.elegido?.id ?? null
   const hoy = hoyLocal()
   const [params] = useSearchParams()
-  const { quienCargo, nombreDe, yo } = useNombres()
+  const { quienCargo, autor, nombreDe, yo } = useNombres()
   const { carga } = usePermiso('plata')
   const darPorBueno = useDarPorBueno()
   const todos = periodos(hoy)
@@ -279,7 +279,7 @@ export function MovimientosPage() {
                     {/* Por día: la fecha una vez, como separador, no en cada fila. */}
                     {g.movs.flatMap((m, i) => {
                       const dia = fechaDe(m)
-                      const fila = <FilaMovimiento key={m.id} m={m} nuevo={esNuevo(m)} quien={quienCargo(m.created_by, m.canal)} sinCampo={!!campoId} onAbrir={abrir} onBien={(x) => void darPorBueno([x.id], 'lo diste por bueno')} />
+                      const fila = <FilaMovimiento key={m.id} m={m} nuevo={esNuevo(m)} quien={autor(m.created_by, m.canal, m.created_at)?.nombre} sinCampo={!!campoId} onAbrir={abrir} onBien={(x) => void darPorBueno([x.id], 'lo diste por bueno')} />
                       return i === 0 || fechaDe(g.movs[i - 1]!) !== dia ? [<Dia key={`d${dia}`} ymd={dia} />, fila] : [fila]
                     })}
                   </Grupo>

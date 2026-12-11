@@ -21,7 +21,6 @@ import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
-import { cuandoAR } from '@/components/tropero/autor-datos'
 
 /** El link de la foto del comprobante (guardada en privado): dura una hora. */
 function useFotoComprobante(path: string | null): string | null {
@@ -55,7 +54,7 @@ export function MovimientoPanel({ m, onCerrar, editar = false }: { m: Movimiento
 
 function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; abierto: boolean; onCerrar: () => void; editar: boolean }) {
   const { carga } = usePermiso('plata')
-  const { quienCargo } = useNombres()
+  const { autor } = useNombres()
   const corregir = useCorregirMovimiento()
   const anular = useAnularMovimiento()
   const [editando, setEditando] = useState(editar)
@@ -73,7 +72,8 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   const opcionesCategoria = (categorias.data ?? []).filter((c) => c.aplica_a === null || c.aplica_a === tipo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   const ingreso = m.tipo === 'ingreso'
   const titulo = m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')
-  const quien = quienCargo(m.created_by, m.canal)
+  // Quién lo cargó, siempre: también lo que cargó uno mismo desde la compu (PLA-09).
+  const quien = autor(m.created_by, m.canal, m.created_at)
   const nuevo = carga && !m.revisado_at
   const darPorBueno = useDarPorBueno()
   const fechaLarga = new Date(`${m.fecha_cobro_pago ?? m.fecha_devengo}T12:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -220,7 +220,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
           </dl>
           {quien && (
             <div className="flex items-center gap-2.5 px-1 text-[13.5px] text-texto-suave">
-              <Autor nombre={quien.replace(/^Cargó /, '').replace(/ · por WhatsApp$/, '')} whatsapp={m.canal === 'whatsapp'} cuando={cuandoAR(m.created_at)} />
+              <Autor {...quien} />
               <span>{m.canal === 'whatsapp' ? '· lo mandó por WhatsApp' : '· lo cargó en la app'}</span>
             </div>
           )}
