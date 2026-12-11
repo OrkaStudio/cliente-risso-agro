@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gordoDelRemate, leerNovillos, MIN_NOVILLOS, num } from './canuelas.ts'
+import { gordoDelRemate, leerCotizaciones, leerNovillos, MIN_NOVILLOS, num } from './canuelas.ts'
 
 // Páginas armadas con la forma de la tabla «Precios por Categoría» de Cañuelas:
 // una fila por subcategoría y la fila de total del bloque después de los guiones.
@@ -72,5 +72,40 @@ describe('gordoDelRemate', () => {
   it(`no usa un remate con menos de ${MIN_NOVILLOS} novillos`, () => {
     expect(leerNovillos(POCOS_NOVILLOS)?.cabezas).toBe(280)
     expect(gordoDelRemate(POCOS_NOVILLOS)).toBeNull()
+  })
+})
+
+// En la tabla real la fila de total conserva las columnas de mínimos, máximos y mediana vacías.
+const totalMercado = (prom: string, cab: string) =>
+  `<tr><td></td><td></td><td></td><td>${prom}</td><td></td><td>${cab}</td><td>$1.000.000,00</td></tr>`
+
+describe('leerCotizaciones', () => {
+  it('lee los totales por categoría, incluso con pocos novillos', () => {
+    expect(leerCotizaciones(pagina(
+      fila('NOVILLOS', 'Especial', '4.299,820', '280'),
+      totalMercado('4.299,820', '280'),
+      fila('VACAS', 'Buenas', '2.650,000', '1.400'),
+      totalMercado('2.650,000', '1.400'),
+    ))).toEqual([
+      { rubro: 'NOVILLOS', valor: 4299.82, cabezas: 280 },
+      { rubro: 'VACAS', valor: 2650, cabezas: 1400 },
+    ])
+  })
+
+  it('no adjudica a una categoría el total del bloque siguiente si el suyo falta', () => {
+    expect(leerCotizaciones(pagina(
+      fila('NOVILLOS', 'Especial', '4.050,000', '1.095'),
+      fila('NOVILLITOS', 'Especial', '4.250,000', '2.010'),
+      totalMercado('4.250,000', '2.010'),
+    ))).toEqual([{ rubro: 'NOVILLITOS', valor: 4250, cabezas: 2010 }])
+  })
+
+  it('omite totales sin cabezas y categorías ajenas a la barra', () => {
+    expect(leerCotizaciones(pagina(
+      fila('MEJ', 'Especial', '3.200,000', '0'),
+      totalMercado('3.200,000', '0'),
+      fila('OVINOS', 'Especial', '3.100,000', '90'),
+      totalMercado('3.100,000', '90'),
+    ))).toEqual([])
   })
 })

@@ -16,7 +16,7 @@
 // Cache: se guarda en memoria del worker por fecha; el cliente además la
 // cachea 12 h. Con JWT: es un dato público, pero no es un endpoint abierto.
 
-import { gordoDelRemate, type Categoria } from '../_shared/precios/canuelas.ts'
+import { gordoDelRemate, leerCotizaciones, type Categoria, type CotizacionCanuelas } from '../_shared/precios/canuelas.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -31,7 +31,9 @@ const FUENTE = 'Mercado Agroganadero de Cañuelas'
 
 type Resultado = { valor: number; fecha: string; fuente: string; categorias: Categoria[] }
 
-const cache = new Map<string, Resultado | null>()
+type Remate = { fecha: string; fuente: string; cotizaciones: CotizacionCanuelas[] }
+type Dia = { novillo: Resultado | null; remate: Remate | null }
+const cache = new Map<string, { dia: Dia; vence: number }>()
 
 function ddmmaaaa(iso: string): string {
   const [y, m, d] = iso.split('-')
@@ -42,8 +44,9 @@ function restarDias(iso: string, n: number): string {
   d.setUTCDate(d.getUTCDate() - n)
   return d.toISOString().slice(0, 10)
 }
-async function traer(fecha: string): Promise<Resultado | null> {
-  if (cache.has(fecha)) return cache.get(fecha)!
+async function traer(fecha: string): Promise<Dia> {
+  const entrada = cache.get(fecha)
+  if (entrada && entrada.vence > Date.now()) return entrada.dia
   const body = new URLSearchParams({
     ID: '', CP: '', FLASH: '', USUARIO: 'SIN IDENTIFICAR', OPCIONMENU: '', OPCIONSUBMENU: '',
     txtFechaIni: ddmmaaaa(fecha), txtFechaFin: ddmmaaaa(fecha),
@@ -56,9 +59,34 @@ async function traer(fecha: string): Promise<Resultado | null> {
   if (!res.ok) throw new Error(`Cañuelas ${res.status}`)
   const html = new TextDecoder('latin1').decode(await res.arrayBuffer())
   const n = gordoDelRemate(html)
-  const out = n ? { valor: n.valor, fecha, fuente: FUENTE, categorias: n.categorias } : null
-  cache.set(fecha, out)
-  return out
+  const cotizaciones = leerCotizaciones(html)
+  const dia = {
+    novillo: n ? { valor: n.valor, fecha, fuente: FUENTE, categorias: n.categorias } : null,
+    remate: cotizaciones.length ? { fecha, fuente: FUENTE, cotizaciones } : null,
+  }
+  // Si la consulta fue antes de que se publicara el remate, volvemos a mirar en 15 minutos.
+  cache.set(fecha, { dia, vence: Date.now() + 15 * 60 * 1000 })
+  return dia
+}
+
+async function buscarMercado(pedida: string) {
+  let novillo: Resultado | null = null
+  let remate: Remate | null = null
+  let anterior: Remate | null = null
+  try {
+    for (let i = 0; i < 7; i++) {
+      const dia = await traer(restarDias(pedida, i))
+      novillo ??= dia.novillo
+      if (dia.remate) {
+        if (!remate) remate = dia.remate
+        else anterior ??= dia.remate
+      }
+      if (novillo && anterior) break
+    }
+  } catch (error) {
+    if (!remate && !novillo) throw error
+  }
+  return { novillo, remate, anterior }
 }
 
 Deno.serve(async (req) => {
@@ -68,11 +96,12 @@ Deno.serve(async (req) => {
   const hoy = new Date().toISOString().slice(0, 10)
   const pedida = url.searchParams.get('fecha') ?? hoy
   try {
+    if (url.searchParams.get('vista') === 'mercado') return json(await buscarMercado(pedida))
     // Sin remate ese día (fin de semana, feriado): el último disponible.
     for (let i = 0; i < 7; i++) {
       const fecha = restarDias(pedida, i)
-      const r = await traer(fecha)
-      if (r) return json(r)
+      const { novillo } = await traer(fecha)
+      if (novillo) return json(novillo)
     }
     return json({ error: 'Sin precios en los últimos 7 días' }, 404)
   } catch (e) {

@@ -53,3 +53,33 @@ export function gordoDelRemate(html: string): Novillos | null {
   const n = leerNovillos(html)
   return n && n.cabezas >= MIN_NOVILLOS ? n : null
 }
+
+const RUBROS = ['NOVILLOS', 'NOVILLITOS', 'VAQUILLONAS', 'VACAS', 'TOROS', 'MEJ'] as const
+type Rubro = typeof RUBROS[number]
+export type CotizacionCanuelas = { rubro: Rubro; valor: number; cabezas: number }
+
+const esRubro = (s: string): s is Rubro => RUBROS.some((rubro) => rubro === s)
+
+/** Lee los totales de la tabla. Cada total pertenece al último bloque que lo precede. */
+export function leerCotizaciones(html: string): CotizacionCanuelas[] {
+  const cotizaciones: CotizacionCanuelas[] = []
+  let rubro: Rubro | null = null
+  for (const [, fila] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    const celdas = [...fila!.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)]
+      .map(([, celda]) => celda!.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').trim())
+    if (celdas[0]) {
+      const nombre = celdas[0].split(/\s+/, 1)[0]!.toUpperCase()
+      rubro = esRubro(nombre) ? nombre : null
+      continue
+    }
+    if (!rubro || celdas[1] || celdas[2] || !celdas[6]?.startsWith('$')) continue
+    if (!/^[\d.]+,\d{3}$/.test(celdas[3] ?? '') || !/^[\d.]+$/.test(celdas[5] ?? '')) continue
+    const valor = num(celdas[3]!)
+    const cabezas = num(celdas[5]!)
+    if (Number.isFinite(valor) && valor > 0 && Number.isInteger(cabezas) && cabezas > 0) {
+      cotizaciones.push({ rubro, valor: Math.round(valor * 100) / 100, cabezas })
+    }
+    rubro = null
+  }
+  return cotizaciones
+}
