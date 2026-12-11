@@ -91,7 +91,7 @@ function Paso({ n, titulo, children }: { n: number; titulo: string; children: Re
 }
 
 /** Invitar: quién es, qué hace (sólo lo nombra) y qué puede hacer en cada sección (lo elige el dueño). */
-export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abierto: boolean; empresa: string; rolInicial?: Rol; onCerrar: () => void }) {
+export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, onCerrar }: { abierto: boolean; empresa: string; rolInicial?: Rol; /** Sin el mapa terminado sólo se suma otro dueño, que lo puede hacer él (Lau, 11/12). */ soloDueno?: boolean; onCerrar: () => void }) {
   const invitar = useInvitar()
   const [nombre, setNombre] = useState('')
   const [celular, setCelular] = useState('')
@@ -182,7 +182,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
       {/* 2. Qué hace: sólo lo nombra, no trae permisos armados (Lau, 13/11). */}
       <Paso n={2} titulo="Qué hace en el campo">
         <div role="radiogroup" aria-label="Qué hace" className="flex flex-wrap gap-1.5">
-          {[{ valor: 'dueno' as const, texto: 'Otro dueño' }, ...ROLES, { valor: 'otro' as const, texto: 'Otro' }].map((r) => {
+          {(soloDueno ? [{ valor: 'dueno' as const, texto: 'Otro dueño' }] : [{ valor: 'dueno' as const, texto: 'Otro dueño' }, ...ROLES, { valor: 'otro' as const, texto: 'Otro' }]).map((r) => {
             const si = tipoRol === r.valor
             return (
               <button
