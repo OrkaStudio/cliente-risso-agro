@@ -307,7 +307,7 @@ export function MovimientosPage() {
       )}
 
       {/* Mirarlo y cerrarlo no lo da por revisado: eso lo deciden «Está bien», «Corregir» o «Anular». */}
-      <MovimientoPanel m={abierto} editar={editar} onCerrar={() => setAbierto(null)} />
+      <MovimientoPanel m={abierto} editar={editar} onCerrar={() => (setAbierto(null), setEditar(false))} />
     </div>
   )
 }
