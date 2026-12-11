@@ -5,7 +5,7 @@ import { Icono } from '@/components/tropero/icono'
 import { SECCIONES_CON_PERMISO } from '@/features/empresa/secciones'
 import { cn } from '@/lib/utils'
 import { recordarQueAcepto } from '@/features/legales/aceptacion'
-import { WHATSAPP_TROPERO } from './reglas'
+import { separarNombre, WHATSAPP_TROPERO } from './reglas'
 import { AccesoLayout, Legales, TarjetaWhatsApp } from './acceso-layout'
 import { leerInvitacion, marcarEnviado, pedirCodigo, type Invitacion } from './envio'
 import { loQuePuede } from './invitacion-textos'
@@ -88,12 +88,12 @@ export function TeInvitaronPage() {
   async function entrar() {
     setMandando(true)
     setFallo(null)
-    const partes = inv.nombre.trim().split(/\s+/)
+    const { nombre, apellido } = separarNombre(inv.nombre)
     // Crea la cuenta del invitado si no existe; si ya tiene, sólo le manda el código.
     recordarQueAcepto('invitacion')
     const r = await pedirCodigo(inv.celular, {
-      nombre: partes.slice(0, -1).join(' ') || inv.nombre,
-      apellido: partes.length > 1 ? partes.at(-1)! : '',
+      nombre: nombre || inv.nombre,
+      apellido,
       mail: '',
     })
     setMandando(false)

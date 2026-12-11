@@ -111,6 +111,10 @@ describe('crear cuenta', () => {
   it('separa nombre y apellido del campo único del celular', () => {
     expect(separarNombre('Daniel Risso')).toEqual({ nombre: 'Daniel', apellido: 'Risso' })
     expect(separarNombre('María José Pérez')).toEqual({ nombre: 'María José', apellido: 'Pérez' })
+    expect(separarNombre('Marianela Di Salvo')).toEqual({ nombre: 'Marianela', apellido: 'Di Salvo' })
+    expect(separarNombre('Juan De la Torre')).toEqual({ nombre: 'Juan', apellido: 'De la Torre' })
+    expect(separarNombre('María de los Ángeles Pérez')).toEqual({ nombre: 'María de los Ángeles', apellido: 'Pérez' })
+    expect(separarNombre('De Luca')).toEqual({ nombre: 'De', apellido: 'Luca' })
     expect(separarNombre('Daniel')).toEqual({ nombre: 'Daniel', apellido: '' })
   })
 })
