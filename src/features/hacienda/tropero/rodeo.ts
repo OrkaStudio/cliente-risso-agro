@@ -1,5 +1,5 @@
 import type { Database } from '@/lib/supabase/types'
-import { categoriaLabel, especiePorCategoria, type Especie } from '../labels'
+import { categoriaLabel, categoriaNombre, especiePorCategoria, type Especie } from '../labels'
 import { edadMeses, PESO_VENTA_KG, DESTETE_DESDE_M, DESTETE_HASTA_M, type ResumenAnimal } from '../senales'
 
 // Hacienda · El rodeo (página 35): cada animal en una fila que dice qué es,
@@ -411,4 +411,41 @@ export function juntarSinCaravana(filas: FilaRodeo[]): ItemLista[] {
     items.push({ tipo: 'grupo', g: nuevo })
   }
   return items
+}
+
+// ── Los que salieron (HAC-10) ───────────────────────────────────────────────
+// En la pestaña «Salieron» el resumen de arriba decía «0 vacunos» y «Todavía
+// no hay hacienda en esta vista» mientras la lista mostraba la ternera que
+// murió: arriba tiene que decir lo mismo que se ve abajo.
+
+export type ResumenSalidos = {
+  total: number
+  porCategoria: { categoria: Categoria; cabezas: number }[]
+  /** «1 ternera, murió»; «se vendieron 3 y murió 1». */
+  frase: string
+}
+
+export function resumirSalidos(salidos: { categoria: Categoria; estado: string | null }[]): ResumenSalidos {
+  const cats = new Map<Categoria, number>()
+  let vendidos = 0
+  let muertos = 0
+  for (const s of salidos) {
+    cats.set(s.categoria, (cats.get(s.categoria) ?? 0) + 1)
+    if (s.estado === 'muerto') muertos++
+    else vendidos++
+  }
+  const porCategoria = [...cats].map(([categoria, cabezas]) => ({ categoria, cabezas })).sort((a, b) => b.cabezas - a.cabezas)
+  const total = salidos.length
+  let frase = ''
+  if (porCategoria.length === 1 && (!vendidos || !muertos)) {
+    // Una sola categoría y una sola forma: «1 ternera, murió», «4 novillos, vendidos».
+    const { categoria, cabezas } = porCategoria[0]!
+    const fem = FEMENINO.includes(categoria)
+    const verbo = muertos ? (cabezas === 1 ? 'murió' : 'murieron') : `vendid${fem ? 'a' : 'o'}${cabezas === 1 ? '' : 's'}`
+    frase = `${cabezas} ${categoriaNombre(categoria, cabezas).toLowerCase()}, ${verbo}`
+  } else if (total) {
+    frase = [vendidos ? (vendidos === 1 ? 'se vendió 1' : `se vendieron ${vendidos}`) : null, muertos ? (muertos === 1 ? 'murió 1' : `murieron ${muertos}`) : null].filter(Boolean).join(' y ')
+    frase = frase.charAt(0).toUpperCase() + frase.slice(1)
+  }
+  return { total, porCategoria, frase }
 }
