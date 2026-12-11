@@ -25,7 +25,7 @@ import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
 import { botonFila } from '@/features/inicio/tropero/boton-fila'
 import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
-import { FraseDeBienvenida } from '@/features/inicio/tropero/frase-de-bienvenida'
+import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
 import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
 import { IconoDia, SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { LoQueSeCargo } from '@/features/inicio/tropero/lo-que-se-cargo'
@@ -210,17 +210,12 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
           </div>
         </motion.div>
 
+        {/* 2. Lo de hoy de cada campo y de la plata (Lau, 11/12, opción E): pastillas que pasan solas, sin tarjeta propia. */}
+        {v && <div className="-mt-4"><FraseEnPastillas renglones={renglones} campos={camposDeLaFrase} /></div>}
+
         {antes}
 
         {/* 2. Lo que hay que saber de cada campo y de la plata (opción B, 10/12). */}
-        {v && (
-          // En su tarjeta, con título (Lau, 10/12: suelta debajo de la portada quedaba como un texto perdido).
-          <motion.section {...entra(1)} aria-labelledby="hoy-en-tus-campos" className={cn(TARJETA, 'p-4')}>
-            <h2 id="hoy-en-tus-campos" className={cn(TITULO, 'mb-3')}>{campo ? `Hoy en ${campo.nombre}` : 'Hoy en tus campos'}</h2>
-            <FraseDeBienvenida renglones={renglones} campos={camposDeLaFrase} celu />
-          </motion.section>
-        )}
-
         {/* 4. Para hacer hoy: una sola tarjeta con un renglón por cosa (Lau, 17/11: sin tarjetas sueltas). */}
         {v && (ve.campos || ve.plata || tareas.length > 0) && (
           <motion.section {...entra(3)} aria-label="Para hacer hoy y lo nuevo" className={cn(TARJETA, "p-4")}>
@@ -668,3 +663,4 @@ function cuando(iso: string): string {
 
 /** «gasoil» → «Gasoil»: lo cargado por WhatsApp a veces llega en minúscula. */
 const mayuscula = (t: string) => t.charAt(0).toLocaleUpperCase('es-AR') + t.slice(1)
+

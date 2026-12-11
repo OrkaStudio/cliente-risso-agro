@@ -1090,3 +1090,10 @@
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 }
 .leaflet-container .leaflet-control-container .leaflet-control-attribution a { color: inherit; }
+
+/* Lo de hoy en el celular (11/12): las pastillas pasan solas y despacio; al tocarlas o con el mouse encima se frenan.
+   Con «menos movimiento», quietas. */
+@keyframes cinta-pasa { to { transform: translateX(-50%); } }
+.cinta-que-pasa > div { animation: cinta-pasa 30s linear infinite; }
+.cinta-que-pasa:hover > div, .cinta-que-pasa:active > div { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .cinta-que-pasa > div { animation: none; } }

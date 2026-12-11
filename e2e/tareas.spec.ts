@@ -44,7 +44,7 @@ test('tareas en el Inicio de la compu: se ven, se marcan «Listo» y se deshacen
   await entrar(page)
   const panel = page.locator('#para-atender')
   // La bienvenida las cuenta en el renglón de su campo.
-  await expect(page.getByText(/una tarea vencida/).first()).toBeVisible()
+  await expect(page.getByText(/^Tarea vencida$/).first()).toBeVisible()
   const fila = await filaEnParaAtender(page, panel, HOY_TAREA)
   await expect(fila).toContainText('Hoy · Prueba')
   await expect(fila).not.toContainText('Vos')
