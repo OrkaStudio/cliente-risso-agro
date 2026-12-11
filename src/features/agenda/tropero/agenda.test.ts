@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Vencimiento } from '@/features/agenda/api'
-import { cheques, cuandoVence, pactadoDe, proximos30, semanasDelMes, tituloDe } from './agenda'
+import { cheques, cuandoVence, pactadoDe, proximos30, semanasDelMes, semanasHastaElUltimo, semanasQueVienen, tituloDe } from './agenda'
+import type { Tarea } from '@/features/tareas/tareas'
 
 const v = (x: Partial<Vencimiento>): Vencimiento => ({
   id: crypto.randomUUID(),
@@ -143,5 +144,45 @@ describe('Agenda · los cheques que suma el resumen se ven en la lista (AGE-03)'
     expect(semanasHastaElUltimo([], HOY)).toBe(1)
     expect(semanasHastaElUltimo([v({ fechaVencimiento: '2026-11-09' })], HOY)).toBe(2)
     expect(semanasHastaElUltimo([v({ fechaVencimiento: '2026-11-08' })], HOY)).toBe(1)
+  })
+})
+
+describe('Agenda · cheques y tareas en la misma lista (AGE-03 con las tareas del 10/12)', () => {
+  const tarea = (x: Partial<Tarea>): Tarea => ({
+    id: crypto.randomUUID(),
+    descripcion: 'Vacunar la recría',
+    vence: HOY,
+    estado: 'pendiente',
+    campoId: 'c1',
+    campo: 'La Porteña',
+    potreroId: null,
+    potrero: null,
+    responsableId: 'juan',
+    createdBy: 'dueno',
+    completadaAt: null,
+    version: 1,
+    ...x,
+  })
+
+  it('las tareas se ven junto a los cheques y no cambian lo que suma la lista ni el resumen', () => {
+    const items = [
+      v({ medio: 'cheque', monto: 1_000_000, fechaVencimiento: '2026-11-07' }),
+      v({ medio: 'cheque', monto: 44_400_000, fechaVencimiento: '2027-03-15' }),
+      v({ medio: 'cheque', tipo: 'ingreso', monto: 2_000_000, fechaVencimiento: '2027-01-10' }),
+    ]
+    const tareas = [tarea({ vence: '2026-11-07' }), tarea({ vence: '2026-11-03' }), tarea({ vence: '2027-03-15' })]
+    const n = Math.max(5, semanasHastaElUltimo(items, HOY))
+    const conTareas = semanasQueVienen(items, HOY, n, tareas)
+    const sinTareas = semanasQueVienen(items, HOY, n)
+    const cosas = conTareas.flatMap((s) => s.cosas)
+    // Los tres cheques siguen en la lista, y las tres tareas también (la atrasada, en la semana de hoy).
+    expect(cosas.filter((x) => x.tipo === 'plata')).toHaveLength(3)
+    expect(cosas.filter((x) => x.tipo === 'tarea')).toHaveLength(3)
+    expect(conTareas[0]!.cosas.map((x) => x.tipo)).toEqual(['tarea', 'tarea', 'plata'])
+    // Las tareas no son plata: los totales son los mismos con o sin ellas, e iguales al resumen.
+    const r = cheques(items, HOY)
+    expect(conTareas.map((s) => [s.sale, s.entra])).toEqual(sinTareas.map((s) => [s.sale, s.entra]))
+    expect(conTareas.reduce((t, x) => t + x.sale, 0)).toBe(r.emitidos)
+    expect(conTareas.reduce((t, x) => t + x.entra, 0)).toBe(r.enCartera)
   })
 })

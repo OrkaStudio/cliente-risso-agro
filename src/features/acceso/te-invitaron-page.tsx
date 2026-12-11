@@ -5,7 +5,7 @@ import { Icono } from '@/components/tropero/icono'
 import { SECCIONES_CON_PERMISO } from '@/features/empresa/secciones'
 import { cn } from '@/lib/utils'
 import { recordarQueAcepto } from '@/features/legales/aceptacion'
-import { WHATSAPP_TROPERO } from './reglas'
+import { separarNombre, WHATSAPP_TROPERO } from './reglas'
 import { AccesoLayout, Legales, TarjetaWhatsApp } from './acceso-layout'
 import { leerInvitacion, marcarEnviado, pedirCodigo, type Invitacion } from './envio'
 import { loQuePuede } from './invitacion-textos'
@@ -80,18 +80,20 @@ export function TeInvitaronPage() {
       </AccesoLayout>
     )
   // Lo que le habilitó el dueño, en palabras y con el ícono de cada sección (Lau, 05/12: muestra A).
-  const puede = loQuePuede(inv.niveles)
-  const icono = (s: string) => SECCIONES_CON_PERMISO.find((x) => x.id === s)!.icono
+  // Invitado como dueño (Lau, 10/12): lo mismo que quien lo invita, también sumar gente.
+  const comoDueno = inv.rol === 'dueno'
+  const puede = [...loQuePuede(inv.niveles), ...(comoDueno ? [{ seccion: 'personas', nivel: 'carga', texto: 'Invitar gente y elegir qué ve cada uno', aclara: undefined as string | undefined }] : [])]
+  const icono = (s: string) => SECCIONES_CON_PERMISO.find((x) => x.id === s)?.icono ?? 'Usuario'
 
   async function entrar() {
     setMandando(true)
     setFallo(null)
-    const partes = inv.nombre.trim().split(/\s+/)
+    const { nombre, apellido } = separarNombre(inv.nombre)
     // Crea la cuenta del invitado si no existe; si ya tiene, sólo le manda el código.
     recordarQueAcepto('invitacion')
     const r = await pedirCodigo(inv.celular, {
-      nombre: partes.slice(0, -1).join(' ') || inv.nombre,
-      apellido: partes.length > 1 ? partes.at(-1)! : '',
+      nombre: nombre || inv.nombre,
+      apellido,
       mail: '',
     })
     setMandando(false)
@@ -117,7 +119,7 @@ export function TeInvitaronPage() {
       tituloCelu="Te esperan en el campo."
       encabezado={{
         // Lo personal va en el título del formulario: se ve también en el celular (27/11).
-        titulo: `${inv.invita} te sumó a ${inv.empresa}.`,
+        titulo: comoDueno ? `${inv.invita} te sumó como dueño de ${inv.empresa}.` : `${inv.invita} te sumó a ${inv.empresa}.`,
         // Sin prometer un código que hoy no llega solo (05/12): lo que importa es que no hay contraseña.
         bajada: 'Entrás con tu celular, sin contraseña.',
       }}
