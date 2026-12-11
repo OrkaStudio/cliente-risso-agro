@@ -7,7 +7,7 @@ import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 if (typeof window !== 'undefined') (window as unknown as { L: typeof L }).L = L
 await import('@geoman-io/leaflet-geoman-free')
 import { cn } from '@/lib/utils'
-import type { LatLng, PotreroMapa } from './reglas'
+import { haTexto, superficieDe, type LatLng, type PotreroMapa } from './reglas'
 import { ponerSatelite } from './satelite'
 
 // Colores de Troppero (Leaflet dibuja en SVG: no lee las clases de Tailwind).
@@ -15,6 +15,7 @@ const TERRACOTA = '#b85c2e'
 const TRIGO = '#ecc46a'
 const HUESO = '#fbfaf6'
 const TINTA = '#131b16'
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 /** Cada potrero con el color de lo que tiene (el mismo lenguaje que el ejemplo). */
 const COLOR: Record<NonNullable<PotreroMapa['tipo']>, { fill: string; op: number }> = {
   hacienda: { fill: TERRACOTA, op: 0.62 },
@@ -56,7 +57,14 @@ export const MapaTutorial = forwardRef<
     contorno: LatLng[] | null
     /** Las partes separadas del mismo campo (varias partidas, 07/12): se ven igual que el borde. */
     otrasPartes?: LatLng[][]
+    /** Con varias partes: el nombre de cada una sobre el mapa («Parte 1 · 120 ha»), en orden. */
+    nombresPartes?: string[] | null
     potreros: PotreroMapa[]
+    /**
+     * El relleno de cada potrero con los colores de la vista del campo (CAM-06). Sin esto, el
+     * lenguaje del ejemplo del tutorial (terracota, trigo, hueso).
+     */
+    colorDe?: (p: PotreroMapa) => string
     /** El que se está asignando: va lleno en terracota. */
     borrador?: LatLng[] | null
     borradorNombre?: string
@@ -101,7 +109,9 @@ export const MapaTutorial = forwardRef<
     centro,
     contorno,
     otrasPartes = SIN_PARTES,
+    nombresPartes,
     potreros,
+    colorDe,
     borrador,
     borradorNombre,
     borradorQue,
@@ -257,37 +267,55 @@ export const MapaTutorial = forwardRef<
       ]
       L.polygon([mundo, contorno, ...otrasPartes], { stroke: false, fillColor: TINTA, fillOpacity: 0.62, interactive: false, snapIgnore: true, pmIgnore: true } as L.PolylineOptions).addTo(g)
     }
-    if (contorno && (modo !== 'ajustar' || editable)) {
-      L.polygon(contorno, {
-        color: TERRACOTA,
-        weight: 3,
-        fillColor: TERRACOTA,
-        fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
-        interactive: false,
-      }).addTo(g)
+    // Las etiquetas de potreros vecinos se pisan (CAM-06): se acomodan después de ubicarse.
+    const etiquetas: Etiqueta[] = []
+    // Con varias partes, cada una lleva su nombre: así se sabe cuál es cuál en la tarjeta.
+    // Es de lo que se habla: se ve siempre, y la de un potrero que la pisa se esconde (CAM-06).
+    const nombrar = (l: L.Polygon, i: number) => {
+      if (!nombresPartes?.[i]) return
+      l.bindTooltip(esc(nombresPartes[i]!), { permanent: true, direction: 'center', className: 'tropero-etiqueta' })
+      etiquetas.push({ el: () => l.getTooltip()?.getElement(), area: 0, fija: true })
     }
-    // Las otras partes no se ajustan con los puntos (salen del catastro): se ven siempre.
-    for (const parte of contorno ? otrasPartes : []) {
-      L.polygon(parte, {
+    if (contorno && (modo !== 'ajustar' || editable)) {
+      const l = L.polygon(contorno, {
         color: TERRACOTA,
         weight: 3,
         fillColor: TERRACOTA,
         fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
         interactive: false,
       }).addTo(g)
+      nombrar(l, 0)
+    }
+    // Las otras partes no se ajustan con los puntos (salen del catastro o se dibujaron aparte): se ven siempre.
+    for (const [i, parte] of (contorno ? otrasPartes : []).entries()) {
+      const l = L.polygon(parte, {
+        color: TERRACOTA,
+        weight: 3,
+        fillColor: TERRACOTA,
+        fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
+        interactive: false,
+      }).addTo(g)
+      nombrar(l, i + 1)
     }
     for (const p of potreros) {
       // El que se está mostrando como borrador va una sola vez, con su etiqueta.
       if (!p.poligono || p.poligono === borrador || ocultos?.includes(p.id)) continue
       const c = COLOR[p.tipo ?? 'vacio']
+      const relleno = colorDe?.(p)
+      const op = relleno ? 0.5 : c.op
       const si = p.id === elegido
-      L.polygon(p.poligono, { color: si ? TRIGO : HUESO, weight: si ? 4.5 : 2, fillColor: c.fill, fillOpacity: elegido && !si ? c.op * 0.55 : c.op, interactive: false })
-        .bindTooltip(`<b>${p.nombre}</b><span>${p.que}</span>`, {
+      // Debajo del nombre, la superficie y lo que tiene: «15 ha · Descansa».
+      const ha = superficieDe(p)
+      const detalle = [ha ? `${haTexto(ha)} ha` : null, p.que || null].filter(Boolean).join(' · ')
+      const pol = L.polygon(p.poligono, { color: si ? TRIGO : HUESO, weight: si ? 4.5 : 2, fillColor: relleno ?? c.fill, fillOpacity: elegido && !si ? op * 0.55 : op, interactive: false })
+        .bindTooltip(`<b>${relleno ? `<i style="background:${relleno}"></i>` : ''}${esc(p.nombre)}</b>${detalle ? `<span>${esc(detalle)}</span>` : ''}`, {
           permanent: true,
           direction: 'center',
-          className: `tropero-etiqueta tropero-etiqueta--${p.tipo ?? 'vacio'}`,
+          className: relleno ? 'tropero-etiqueta tropero-etiqueta--uso' : `tropero-etiqueta tropero-etiqueta--${p.tipo ?? 'vacio'}`,
         })
         .addTo(g)
+      const b = pol.getBounds()
+      etiquetas.push({ el: () => pol.getTooltip()?.getElement(), area: (b.getNorth() - b.getSouth()) * (b.getEast() - b.getWest()), fija: si })
     }
     if (pueblo) {
       L.marker([pueblo.lat, pueblo.lon], {
@@ -319,24 +347,41 @@ export const MapaTutorial = forwardRef<
       } as L.MarkerOptions).addTo(g)
     }
     for (const pz of piezas ?? []) {
-      L.polygon(pz.poligono, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.55, interactive: false })
-        .bindTooltip(`<b>${pz.nombre}</b>${pz.que ? `<span>${pz.que}</span>` : ''}`, {
+      const l = L.polygon(pz.poligono, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.55, interactive: false })
+        .bindTooltip(`<b>${esc(pz.nombre)}</b>${pz.que ? `<span>${esc(pz.que)}</span>` : ''}`, {
           permanent: true,
           direction: 'center',
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
         .addTo(g)
+      etiquetas.push({ el: () => l.getTooltip()?.getElement(), area: 0, fija: true })
     }
     if (borrador) {
       const l = L.polygon(borrador, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.88, interactive: false }).addTo(g)
-      if (borradorNombre)
-        l.bindTooltip(`<b>${borradorNombre}</b>${borradorQue ? `<span>${borradorQue}</span>` : ''}`, {
+      if (borradorNombre) {
+        l.bindTooltip(`<b>${esc(borradorNombre)}</b>${borradorQue ? `<span>${esc(borradorQue)}</span>` : ''}`, {
           permanent: true,
           direction: 'center',
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
+        etiquetas.push({ el: () => l.getTooltip()?.getElement(), area: 0, fija: true })
+      }
     }
-  }, [contorno, otrasPartes, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
+    // Una etiqueta que choca con otra ya puesta se esconde hasta acercarse; las del potrero
+    // elegido, el borrador y las piezas se ven siempre. El potrero sigue pintado y se toca igual.
+    const map = mapa.current
+    let cuadro = 0
+    const programar = () => {
+      cancelAnimationFrame(cuadro)
+      cuadro = requestAnimationFrame(() => acomodarEtiquetas(etiquetas))
+    }
+    programar()
+    map?.on('zoomend moveend', programar)
+    return () => {
+      cancelAnimationFrame(cuadro)
+      map?.off('zoomend moveend', programar)
+    }
+  }, [contorno, otrasPartes, nombresPartes, potreros, colorDe, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
 
   // El modo: dibujar el borde o un potrero, o ajustar el borde arrastrando puntos.
   useEffect(() => {
@@ -447,3 +492,24 @@ function htmlGuia(g: Guia): string {
   void mano
   return `<div class="guia guia--${g.tipo}"><span class="guia-onda"></span>${texto}</div>`
 }
+
+type Etiqueta = { el: () => HTMLElement | undefined; area: number; fija: boolean }
+
+/**
+ * Las etiquetas de potreros chicos y vecinos se pisan (CAM-06, como en la vista del campo):
+ * primero las fijas, después de mayor a menor; la que choca con una ya puesta se esconde.
+ */
+function acomodarEtiquetas(etiquetas: Etiqueta[]) {
+  const puestas: DOMRect[] = []
+  for (const e of [...etiquetas].sort((a, b) => Number(b.fija) - Number(a.fija) || b.area - a.area)) {
+    const el = e.el()
+    if (!el) continue
+    el.classList.remove('tropero-etiqueta--oculta')
+    const r = el.getBoundingClientRect()
+    if (!r.width) continue
+    if (!e.fija && seTocan(r, puestas)) el.classList.add('tropero-etiqueta--oculta')
+    else puestas.push(r)
+  }
+}
+
+const seTocan = (r: DOMRect, otras: DOMRect[]) => otras.some((q) => r.left < q.right + 2 && r.right > q.left - 2 && r.top < q.bottom + 2 && r.bottom > q.top - 2)

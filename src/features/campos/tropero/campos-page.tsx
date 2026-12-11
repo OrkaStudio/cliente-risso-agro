@@ -17,6 +17,7 @@ import { CampoVisto } from '@/features/campos/campo-visto'
 import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura, useUsoVisible } from '@/features/campos/hooks'
 import { tipoCampoLabel } from '@/features/campos/labels'
 import { usoDeEstado, usoToEstadoCiclo, type Uso } from '@/features/campos/use-campo-mapa'
+import { COLOR_USO, USO_TEXTO } from '@/features/campos/colores-uso'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useAnimales } from '@/features/hacienda/hooks'
@@ -51,14 +52,8 @@ const EditorCampo = lazy(() => import('./editor-campo'))
 
 type Potrero = CampoConPotreros['potreros'][number]
 
-/** El color de lo que tiene cada potrero: el mismo en el mapa, el croquis, la leyenda y la lista. */
-const COLOR: Record<Uso, string> = {
-  ganadero: 'var(--color-principal)',
-  agricola: 'var(--color-trigo-400)',
-  // Azul grisáceo calmo: el verde se perdía contra el pasto del satélite (Lau, 09/11).
-  vacio: '#8aa5c4',
-}
-const USO_TEXTO: Record<Uso, string> = { ganadero: 'Con hacienda', agricola: 'Sembrado', vacio: 'Descansa' }
+/** El color de lo que tiene cada potrero: el mismo en el mapa, el croquis, la leyenda, la lista y el editor. */
+const COLOR = COLOR_USO
 const ha = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 export function CamposPage() {
   const quien = useQuienMira()
