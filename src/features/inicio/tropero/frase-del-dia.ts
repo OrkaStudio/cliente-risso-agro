@@ -27,14 +27,25 @@ function partesDeCargas(cargas: Cargado[], prefijo: string, nombreDe: (id: strin
   return [...porNombre].map(([quien, xs]) => ({ key: `${prefijo}-n-${quien}`, texto: `${quien} cargó ${cuantas(xs.length)}`, tono: 'nuevo' as const, cosas: [], cargas: xs }))
 }
 
-/** Lo de un campo: cada potrero que pide ir, si hace rato no se recorre, y lo nuevo que cargó su gente. */
+/** Las tareas del campo, contadas: «una tarea vencida», «2 tareas para hoy». */
+function partesDeTareas(campoId: string, cosas: Cosa[]): Parte[] {
+  const tareas = cosas.filter((c) => c.tarea)
+  const vencidas = tareas.filter((c) => c.tono === 'problema')
+  const hoy = tareas.filter((c) => c.tono !== 'problema')
+  return [
+    ...(vencidas.length ? [{ key: `${campoId}-tareas-vencidas`, texto: vencidas.length === 1 ? 'una tarea vencida' : `${vencidas.length} tareas vencidas`, tono: 'urgente' as const, cosas: vencidas, cargas: [] }] : []),
+    ...(hoy.length ? [{ key: `${campoId}-tareas-hoy`, texto: hoy.length === 1 ? 'una tarea para hoy' : `${hoy.length} tareas para hoy`, tono: 'aviso' as const, cosas: hoy, cargas: [] }] : []),
+  ]
+}
+
+/** Lo de un campo: cada potrero que pide ir, si hace rato no se recorre, sus tareas y lo nuevo que cargó su gente. */
 function partesDeCampo(campoId: string, cosas: Cosa[], cargas: Cargado[], nombreDe: (id: string) => string): Parte[] {
   const partes: Parte[] = []
   for (const c of cosas) {
     if (c.key.startsWith('p-')) partes.push({ key: c.key, texto: `${c.que.charAt(0).toLowerCase()}${c.que.slice(1)} en el ${c.lugar}`, tono: c.tono === 'problema' ? 'urgente' : 'aviso', cosas: [c], cargas: [] })
     else if (c.key.startsWith('r-')) partes.push({ key: c.key, texto: c.que === 'Nunca se recorrió' ? 'todavía no se recorrió' : `no se recorre ${c.datos[0] ?? 'hace días'}`, tono: 'aviso', cosas: [c], cargas: [] })
   }
-  return [...partes, ...partesDeCargas(cargas, campoId, nombreDe)]
+  return [...partes, ...partesDeTareas(campoId, cosas), ...partesDeCargas(cargas, campoId, nombreDe)]
 }
 
 /** La plata: lo vencido (pagos y cobros aparte) y lo que vence en los próximos días. */
