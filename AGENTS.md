@@ -76,6 +76,11 @@ supabase db reset    # vuelve la base local a cero (migraciones + seed)
 4. Verificá: `pnpm lint` sin errores nuevos, `pnpm test`, `pnpm build`. Si tocaste una pantalla, mirala en el navegador o con Playwright contra la base local.
 5. **PR en borrador** con la plantilla de `.github/pull_request_template.md` y la clave en el título.
 6. **Linear:** pasá el issue a **In Review**, ponele la etiqueta **Para probar** y dejá un comentario «Cómo probarlo» con los pasos y el link al PR.
+   Además, la descripción del issue **empieza siempre con tres secciones** (actualizalas cada vez que tocás la tarea, con un patch que no borre lo de abajo):
+   - `## Qué se pidió`: el problema o pedido en palabras simples y de dónde salió (auditoría, Lau, Fran…).
+   - `## Qué se hizo`: qué cambió en la app, el PR (borrador o no), qué se probó y qué no. Si no hubo cambio: «Todavía nada» y por qué.
+   - `## Info`: prioridad, rama, base y PRs que van antes, orden de merge, migraciones sin aplicar, qué falta que decida Lau, y quién la hizo y cuándo.
+   Lo que no sepas va como «sin dato»; no inventes. Debajo, separado con `---`, sigue el detalle (Cómo probarlo, antes/después, Agent notes).
 7. **Aviso:** si tenés acceso a Slack, un mensaje corto en español en `#avisos` con qué se hizo y el link al issue. Si no, alcanza con el aviso automático de Linear.
 8. En Claude Code con acceso al cerebro, el flujo de Lau sigue: `/intake` → trabajar → `pnpm build` → `/post` → commit del repo → commit de `orka-brain`. No commitear sin `/post`. Cada tarea tiene su registro en `orka-brain/clientes/risso-agro/tareas/`.
 
@@ -99,7 +104,7 @@ El check «Lint + Build» corre en cada PR y está rojo en `main` por errores de
 - El cambio hace lo que pide el issue y nada más.
 - Lint sin errores nuevos, `pnpm test` y `pnpm build` en verde, y lo que no pudiste verificar está dicho en el PR.
 - PR en borrador con la plantilla completa, incluida la evidencia antes/después si cambia algo que se ve.
-- Issue en In Review con la etiqueta Para probar y los pasos para probarlo.
+- Issue en In Review con la etiqueta Para probar, las tres secciones arriba (Qué se pidió, Qué se hizo, Info) y los pasos para probarlo.
 - Una persona lo prueba y lo mergea. La IA no.
 
 ## Pendientes técnicos conocidos (no perder)
