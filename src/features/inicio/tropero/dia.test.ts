@@ -124,6 +124,12 @@ describe('la línea de la plata', () => {
     const [c] = cosasParaHoy([potrero('11B', 'atender')], [], [])
     expect(c).toMatchObject({ icono: 'Eléctrico', lugar: '11B', que: 'El eléctrico está cortado', datos: ['hace 3 días', '60 animales'], senal: { potreroId: '11B', tipo: 'electrico' } })
   })
+  it('con un solo animal dice «1 animal», no «1 animales» (auditoría del 7/12)', () => {
+    const [c] = cosasParaHoy([{ ...potrero('11B', 'atender'), cabezas: 1 }], [], [])
+    expect(c!.datos).toEqual(['hace 3 días', '1 animal'])
+    const [r] = cosasParaHoy([], [], [{ key: 'r', campo: 'La Porteña', campoId: 'c1', cabezas: 1, hace: 1, to: '/campos' }])
+    expect(r!.datos).toEqual(['hace un día', '1 cabeza adentro'])
+  })
 })
 
 describe('la escena del clima', () => {
