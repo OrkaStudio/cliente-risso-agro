@@ -17,6 +17,7 @@ import { useDolarHistorico } from './dolar'
 import { AnotarPlata } from './anotar-plata'
 import { MesAMes } from './mes-a-mes'
 import { ElegirPeriodo } from './elegir-periodo'
+import { elegirCampoAvisando } from '@/features/campos/cambio-de-campo'
 import { avisosParaMejorar, campanas as porCampana, comparacionCorta, contraDe, delPeriodo, gastosUsdPorCategoria, mesAMes, mesMasApretado, periodos, proximos, rangoDePeriodo, resumenPeriodo, type Aviso, type Periodo } from './plata'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNuevosPlata } from '@/features/analitica/hooks'
@@ -221,7 +222,9 @@ export function PlataPage() {
           <ul className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">
             {avisos.map((a) => (
               <AvisoTarjeta key={a.id} aviso={a} onIr={() => {
-                if (a.accion.campoId) identidad.elegir(a.accion.campoId)
+                // El campo del aviso pasa a la barra, y se dice (TRA-01): no cambia en silencio.
+                const nuevo = identidad.campos.find((c) => c.id === a.accion.campoId)
+                if (nuevo) elegirCampoAvisando(nuevo, identidad.campos.find((c) => c.id === campoId) ?? null, identidad.campos.length)
                 navigate(a.accion.a)
               }} />
             ))}

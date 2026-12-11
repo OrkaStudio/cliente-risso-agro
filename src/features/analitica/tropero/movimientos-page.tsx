@@ -61,7 +61,9 @@ export function MovimientosPage() {
 
   const [pestana, setPestana] = useState<Pestana>(() => (params.get('nuevos') === '1' ? 'revisar' : 'todos'))
   const [q, setQ] = useState(() => params.get('q') ?? '')
-  const [tipo, setTipo] = useState<Tipo>('todo')
+  // Desde «Ver cada compra» de Plata llegan salió y la categoría del aviso (TRA-01): la lista suma lo mismo.
+  const [tipo, setTipo] = useState<Tipo>(() => (params.get('tipo') === 'gasto' ? 'gasto' : params.get('tipo') === 'ingreso' ? 'ingreso' : 'todo'))
+  const [categoria, setCategoria] = useState<string | null>(() => params.get('categoria'))
   const [quien, setQuien] = useState<string | null>(null)
   const [abierto, setAbierto] = useState<MovimientoConDetalle | null>(null)
   const [editar, setEditar] = useState(false)
@@ -80,6 +82,7 @@ export function MovimientosPage() {
         (!campoId || m.campo_id === campoId) &&
         enRango(m, 'fechas', hoy, { desde: periodo.desde, hasta: periodo.hasta }) &&
         (tipo === 'todo' || m.tipo === tipo) &&
+        (categoria === null || (m.categoria?.nombre ?? 'Sin categoría') === categoria) &&
         coincide(m, q) &&
         (quien === null || (m.created_by ? nombreDe(m.created_by) : '') === quien),
     )
@@ -95,7 +98,7 @@ export function MovimientosPage() {
     if (g?.clave === k) g.movs.push(m)
     else meses.push({ clave: k, movs: [m] })
   }
-  const filtrando = tipo !== 'todo' || quien !== null || q.trim() !== ''
+  const filtrando = tipo !== 'todo' || quien !== null || q.trim() !== '' || categoria !== null
 
   function bajar() {
     const url = URL.createObjectURL(new Blob([aCsv(lista)], { type: 'text/csv;charset=utf-8' }))
@@ -210,6 +213,12 @@ export function MovimientosPage() {
                 </select>
               </label>
             )}
+            {categoria !== null && (
+              <button type="button" onClick={() => setCategoria(null)} aria-label={`Sacar el filtro de ${categoria}`} className="flex h-10 items-center gap-2 rounded-full bg-principal-suave pr-2 pl-3.5 text-[14px] font-bold text-acento-texto shadow-[inset_0_0_0_1.5px_var(--principal)]">
+                Solo {categoria}
+                <Icono nombre="Cerrar" tamano={16} />
+              </button>
+            )}
             <label className="ml-auto flex h-10 min-w-[240px] items-center gap-2 rounded-full bg-superficie px-3.5 shadow-[inset_0_0_0_1.5px_var(--borde)] focus-within:shadow-[inset_0_0_0_1.5px_var(--principal)] max-sm:ml-0 max-sm:w-full">
               <Icono nombre="Buscar" tamano={16} className="text-texto-suave" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Proveedor, detalle o CUIT" aria-label="Buscar un movimiento" className="w-full bg-transparent text-[14.5px] text-texto outline-none placeholder:text-texto-suave" />
@@ -237,7 +246,7 @@ export function MovimientosPage() {
             <div className="flex flex-col items-center gap-3 rounded-[24px] bg-superficie px-6 py-10 text-center shadow-[inset_0_0_0_1px_var(--borde)]">
               <p className="text-[15.5px] text-texto-suave">{filtrando ? 'Nada con esos filtros en estas fechas.' : 'No hay movimientos en estas fechas.'}</p>
               {filtrando ? (
-                <button type="button" onClick={() => (setTipo('todo'), setQuien(null), setQ(''))} className="text-[14.5px] font-bold text-principal underline underline-offset-2">
+                <button type="button" onClick={() => (setTipo('todo'), setQuien(null), setQ(''), setCategoria(null))} className="text-[14.5px] font-bold text-principal underline underline-offset-2">
                   Sacar los filtros
                 </button>
               ) : (

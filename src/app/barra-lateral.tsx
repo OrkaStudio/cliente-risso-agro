@@ -57,15 +57,18 @@ export function BarraLateral({ hoy }: { hoy: number }) {
     : { titulo: [nombreDe(user?.user_metadata), user?.user_metadata?.apellido].filter(Boolean).join(' ') || contacto, bajada: `${nombreRol(membresia?.rol ?? '')} de ${membresia?.empresa?.nombre ?? 'el campo'}` }
 
   return (
-    <aside className="hidden h-full w-[256px] shrink-0 flex-col border-r border-borde bg-fondo md:flex">
-      <div className={cn('px-6 pt-6', varias ? 'pb-4' : 'pb-7')}>
-        <Logo alto={30} />
+    // En ventanas angostas (de 768 a 1023 px) la barra se achica a una columna de íconos y letras:
+    // el contenido gana el ancho y no se cortan los títulos (auditoría del 7/12, TRA-03).
+    <aside className="hidden h-full w-[76px] shrink-0 flex-col border-r border-borde bg-fondo md:flex lg:w-[256px]">
+      <div className={cn('flex justify-center pt-6 lg:justify-start lg:px-6', varias ? 'pb-4' : 'pb-7')}>
+        <Logo alto={30} className="hidden lg:block" />
+        <Logo alto={28} soloIsotipo className="lg:hidden" />
       </div>
       {/* Con varias cuentas (un veterinario que atiende varios campos), siempre a la vista en cuál está. */}
       {varias && <SelectorDeCuenta nombre={membresia?.empresa?.nombre ?? ''} detalle={membresia ? queEsEnLaCuenta(membresia) : ''} />}
 
       <nav aria-label="Oficina" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3">
-        <p className="shrink-0 px-3 pb-2 text-[12px] font-semibold tracking-[0.04em] text-texto-suave">Oficina</p>
+        <p className="shrink-0 px-3 pb-2 text-[12px] font-semibold tracking-[0.04em] text-texto-suave max-lg:sr-only">Oficina</p>
         {SECCIONES.filter((s) => puedeVer(membresia, s.seccion)).map((s) => {
           const bloqueada = pendiente && !abiertoSinMapa(s.to)
           return (
@@ -75,13 +78,14 @@ export function BarraLateral({ hoy }: { hoy: number }) {
               aria-description={s.seccion === 'plata' && (nuevosPlata.data ?? 0) > 0 ? `${nuevosPlata.data} cargados por otros, sin mirar` : undefined}
               state={bloqueada ? { bloqueada: seccionBloqueada(s.to) } : undefined}
               end={s.end}
+              title={s.texto}
               onMouseEnter={() => {
                 const t = CHUNKS_OFICINA[s.to]
                 if (t) prefetch(t)
               }}
               className={({ isActive }) =>
                 cn(
-                  'relative flex h-11 shrink-0 items-center gap-3 rounded-[12px] px-3 text-[15px] transition-colors',
+                  'relative flex h-11 shrink-0 items-center gap-3 rounded-[12px] px-3 text-[15px] transition-colors max-lg:justify-center max-lg:px-0',
                   // La sección en la que estás: fondo terracota suave, texto e ícono terracota (Lau, 08/11).
                   isActive && !bloqueada
                     ? 'bg-principal-suave font-bold text-acento-texto shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--principal)_22%,transparent)]'
@@ -97,20 +101,20 @@ export function BarraLateral({ hoy }: { hoy: number }) {
                   <span className={cn(isActive && !bloqueada ? 'text-principal' : bloqueada ? 'opacity-60' : 'text-texto')}>
                     <Icono nombre={s.icono} />
                   </span>
-                  {s.texto}
+                  <span className="max-lg:sr-only">{s.texto}</span>
                   {bloqueada && (
-                    <span className="ml-auto opacity-60" aria-label="Se abre al terminar el mapa">
+                    <span className="ml-auto opacity-60 max-lg:absolute max-lg:top-0.5 max-lg:right-1" aria-label="Se abre al terminar el mapa">
                       <Icono nombre="Candado" tamano={16} />
                     </span>
                   )}
                   {/* Lo que cargaron otros y el dueño todavía no miró (permisos, entrega 4). */}
                   {s.seccion === 'plata' && !bloqueada && (nuevosPlata.data ?? 0) > 0 && (
-                    <span aria-hidden data-nuevos className="ml-auto grid h-[22px] min-w-[22px] place-items-center rounded-full bg-principal px-1.5 text-[12px] font-bold text-principal-texto">
+                    <span aria-hidden data-nuevos className="ml-auto grid h-[22px] min-w-[22px] place-items-center max-lg:absolute max-lg:top-0.5 max-lg:right-0.5 max-lg:h-[18px] max-lg:min-w-[18px] max-lg:text-[11px] rounded-full bg-principal px-1.5 text-[12px] font-bold text-principal-texto">
                       {nuevosPlata.data}
                     </span>
                   )}
                   {s.to === '/' && hoy > 0 && (
-                    <span aria-label={`${hoy} para hoy`} className="ml-auto grid size-[22px] place-items-center rounded-full bg-principal text-[12px] font-bold text-principal-texto">
+                    <span aria-label={`${hoy} para hoy`} className="ml-auto grid size-[22px] place-items-center max-lg:absolute max-lg:top-0.5 max-lg:right-0.5 max-lg:size-[18px] max-lg:text-[11px] rounded-full bg-principal text-[12px] font-bold text-principal-texto">
                       {hoy}
                     </span>
                   )}
@@ -122,11 +126,11 @@ export function BarraLateral({ hoy }: { hoy: number }) {
 
         {!!campos?.length && (
           <>
-            <p className="shrink-0 px-3 pt-7 pb-2 text-[12px] font-semibold tracking-[0.04em] text-texto-suave">
+            <p className="shrink-0 px-3 pt-7 pb-2 text-[12px] font-semibold tracking-[0.04em] text-texto-suave max-lg:sr-only">
               {quien.losCampos}
             </p>
             {/* El único lugar donde se elige el campo: filtra toda la app y te quedás donde estás. */}
-            <div role="radiogroup" aria-label="Qué campo estás viendo" className="-mx-1 flex shrink-0 flex-col gap-0.5">
+            <div role="radiogroup" aria-label="Qué campo estás viendo" className="-mx-1 flex shrink-0 flex-col gap-0.5 max-lg:mx-0 max-lg:mt-5 max-lg:border-t max-lg:border-borde max-lg:pt-3">
               {campos.length > 1 && (
                 <OpcionCampo
                   activo={!elegido}
@@ -171,8 +175,9 @@ export function BarraLateral({ hoy }: { hoy: number }) {
       <div className="mx-3 mt-3 border-t border-borde pt-3">
       <NavLink
         to="/configuracion"
+        title="Configuración"
         className={({ isActive }) =>
-          cn('relative flex h-11 shrink-0 items-center gap-3 rounded-[12px] px-3 text-[15px] transition-colors', isActive ? 'bg-principal-suave font-bold text-acento-texto shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--principal)_22%,transparent)]' : 'font-medium text-texto hover:bg-superficie-hundida/70')
+          cn('relative flex h-11 shrink-0 items-center gap-3 rounded-[12px] px-3 text-[15px] transition-colors max-lg:justify-center max-lg:px-0', isActive ? 'bg-principal-suave font-bold text-acento-texto shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--principal)_22%,transparent)]' : 'font-medium text-texto hover:bg-superficie-hundida/70')
         }
       >
         {({ isActive }) => (
@@ -181,22 +186,22 @@ export function BarraLateral({ hoy }: { hoy: number }) {
             <span className={cn(isActive ? 'text-principal' : 'text-texto')}>
               <Icono nombre="Configuración" />
             </span>
-            Configuración
+            <span className="max-lg:sr-only">Configuración</span>
           </>
         )}
       </NavLink>
       </div>
-      <div className="mx-3 flex items-center gap-1 pt-1 pb-3">
-        <button type="button" onClick={() => navigate('/configuracion')} aria-label="Tu cuenta y la configuración" className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-2 py-1.5 text-left hover:bg-superficie-hundida/70">
+      <div className="mx-3 flex items-center gap-1 pt-1 pb-3 max-lg:flex-col">
+        <button type="button" onClick={() => navigate('/configuracion')} aria-label="Tu cuenta y la configuración" title={pie.titulo ?? undefined} className="flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-2 py-1.5 text-left hover:bg-superficie-hundida/70 max-lg:flex-none max-lg:justify-center">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-principal font-heading text-[14px] font-extrabold text-principal-texto">
             {(pie.titulo ?? 'T').charAt(0).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 leading-tight">
+          <span className="min-w-0 flex-1 leading-tight max-lg:sr-only">
             <span className="block truncate text-[14px] font-bold text-texto">{pie.titulo ?? '—'}</span>
             {pie.bajada && <span className="block truncate text-[12px] text-texto-suave">{pie.bajada}</span>}
           </span>
         </button>
-        <button type="button" onClick={() => void signOut()} aria-label="Salir" className="grid size-9 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida">
+        <button type="button" onClick={() => void signOut()} aria-label="Salir" title="Salir" className="grid size-9 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida">
           <Icono nombre="Salir" />
         </button>
       </div>
@@ -213,18 +218,21 @@ function OpcionCampo({ activo, onClick, marca, nombre, cabezas, falta = false }:
       role="radio"
       aria-checked={activo}
       onClick={onClick}
+      title={nombre}
       className={cn(
-        'flex min-h-10 shrink-0 items-center gap-2.5 rounded-[12px] px-2.5 py-1 text-left text-[15px] transition-colors',
+        'relative flex min-h-10 shrink-0 items-center gap-2.5 rounded-[12px] px-2.5 py-1 text-left text-[15px] transition-colors max-lg:justify-center max-lg:px-0',
         activo ? 'bg-tinta font-bold text-white' : 'text-texto hover:bg-superficie-hundida/70',
       )}
     >
       {marca}
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 max-lg:sr-only">
         <span className="block truncate">{nombre}</span>
         {/* Al dueño le dice qué le falta hacer; a un invitado, sólo cómo está (no lo arma él). */}
         {falta && <span className={cn('block text-[12px] font-bold', activo ? 'text-white/75' : dueno ? 'text-principal' : 'text-texto-suave')}>{dueno ? 'Falta el mapa' : 'Sin mapa todavía'}</span>}
       </span>
-      {cabezas !== null && <span className={cn('t-cifra-mini shrink-0', activo ? 'text-white/70' : 'text-texto-suave')}>{cabezas} cab</span>}
+      {/* En la columna angosta, el campo sin mapa lleva un punto (el texto queda para el lector de pantalla). */}
+      {falta && <span aria-hidden className="absolute top-1 right-2 size-2 rounded-full bg-principal lg:hidden" />}
+      {cabezas !== null && <span className={cn('t-cifra-mini shrink-0 max-lg:hidden', activo ? 'text-white/70' : 'text-texto-suave')}>{cabezas} cab</span>}
     </button>
   )
 }
@@ -250,31 +258,31 @@ function SelectorDeCuenta({ nombre, detalle }: { nombre: string; detalle: string
     }
   }, [abierto])
   return (
-    <div ref={caja} className="relative mx-3 mb-5">
+    <div ref={caja} className="relative mx-3 mb-5 max-lg:mx-2">
       <button
         type="button"
         onClick={() => setAbierto((v) => !v)}
         aria-expanded={abierto}
         aria-label={`Estás en ${nombre}. Cambiar de cuenta`}
         className={cn(
-          'flex w-full items-center gap-2.5 rounded-[14px] border-[1.5px] bg-superficie px-3 py-2 text-left transition-colors',
+          'flex w-full items-center gap-2.5 rounded-[14px] border-[1.5px] bg-superficie px-3 py-2 text-left transition-colors max-lg:justify-center max-lg:px-1',
           abierto ? 'border-principal' : 'border-borde hover:border-principal/60',
         )}
       >
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-principal-suave font-heading text-[13px] font-extrabold text-acento-texto">
           {nombre.charAt(0).toUpperCase()}
         </span>
-        <span className="min-w-0 flex-1 leading-tight">
+        <span className="min-w-0 flex-1 leading-tight max-lg:sr-only">
           <span className="block text-[11.5px] font-semibold tracking-[0.03em] text-texto-suave">Estás en</span>
           <span className="block truncate text-[15px] font-bold text-texto">{nombre}</span>
           <span className="sr-only">{detalle}</span>
         </span>
-        <span className={cn('text-texto-suave transition-transform duration-200', abierto && 'rotate-180')}>
+        <span className={cn('text-texto-suave transition-transform duration-200 max-lg:hidden', abierto && 'rotate-180')}>
           <Icono nombre="Desplegar" tamano={16} />
         </span>
       </button>
       {abierto && (
-        <div className="absolute inset-x-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-[16px] border border-borde bg-superficie shadow-[0_16px_40px_rgba(19,27,22,0.16)]">
+        <div className="absolute inset-x-0 top-[calc(100%+6px)] z-30 overflow-hidden max-lg:right-auto max-lg:w-[260px] rounded-[16px] border border-borde bg-superficie shadow-[0_16px_40px_rgba(19,27,22,0.16)]">
           <ListaCambiarCuenta onElegido={() => setAbierto(false)} />
         </div>
       )}

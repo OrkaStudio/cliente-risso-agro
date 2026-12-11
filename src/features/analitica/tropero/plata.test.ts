@@ -159,6 +159,9 @@ describe('Plata', () => {
     // Cada uno lleva a donde se resuelve: la Agenda en ese mes, y el campo elegido en la barra.
     expect(avisos[0]!.accion.a).toBe('/agenda?mes=2026-12')
     expect(avisos[2]!.accion.campoId).toBe('c2')
+    // Los «Ver…» abren los movimientos del mismo período del aviso, no «Desde el principio» (TRA-01).
+    expect(avisos[1]!.accion.a).toBe('/analitica/movimientos?rango=12m&tipo=gasto&categoria=Combustible')
+    expect(avisos[2]!.accion.a).toBe('/analitica/movimientos?rango=12m')
     expect(avisos[0]!.barras.map((b) => b.texto)).toEqual(['Entra', 'Sale'])
   })
 })

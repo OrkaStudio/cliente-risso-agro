@@ -12,7 +12,8 @@ import { SumarCampo } from './sumar-campo'
 import { Segmentos } from '@/components/tropero/segmentos'
 import { MapErrorBoundary } from '@/components/map-error-boundary'
 import type { CampoConPotreros } from '@/features/campos/api'
-import { elegirCampo as elegirEnBarra, useAlElegirCampo, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
+import { elegirCampoAvisando } from '@/features/campos/cambio-de-campo'
+import { useAlElegirCampo, useCampoElegidoId, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura } from '@/features/campos/hooks'
 import { tipoCampoLabel } from '@/features/campos/labels'
@@ -91,11 +92,16 @@ export function CamposPage() {
   // Un link con ?potrero= (el Inicio, un link viejo a /potrero/:id) elige su campo en la barra y abre su tarjeta.
   const [params, setParams] = useSearchParams()
   const pedidoPotrero = params.get('potrero')
+  const elegidoId = useCampoElegidoId()
   const delPedido = pedidoPotrero ? campos.find((c) => c.potreros.some((p) => p.id === pedidoPotrero)) : undefined
   if (pedidoPotrero && delPedido && potreroId !== pedidoPotrero) setPotreroId(pedidoPotrero)
   useEffect(() => {
     if (!pedidoPotrero || !camposQ.data) return
-    if (delPedido) elegirEnBarra(delPedido.id)
+    // El campo de la barra cambia para mostrar el potrero, y lo dice (TRA-01): no en silencio.
+    if (delPedido) {
+      const antes = campos.find((c) => c.id === elegidoId)
+      elegirCampoAvisando({ id: delPedido.id, nombre: delPedido.nombre }, antes ? { id: antes.id, nombre: antes.nombre } : null, campos.length)
+    }
     setParams(
       (p) => {
         p.delete('potrero')
@@ -103,6 +109,7 @@ export function CamposPage() {
       },
       { replace: true },
     )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lo elegido antes se lee una vez, al llegar el link
   }, [pedidoPotrero, delPedido, camposQ.data, setParams])
   const [dibujar, setDibujar] = useState(false)
   const [ultimoVisto, setUltimoVisto] = useState<string | null>(null)
