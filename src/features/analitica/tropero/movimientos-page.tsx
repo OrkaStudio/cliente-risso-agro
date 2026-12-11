@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { montoExacto } from '@/features/analitica/compute'
 
 import { Icono } from '@/components/tropero/icono'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
@@ -124,8 +125,8 @@ export function MovimientosPage() {
             {pestana === 'todos' ? (
               <>
                 <b className="text-texto">{lista.length === 1 ? '1 movimiento' : `${lista.length} movimientos`}</b>
-                {salio > 0 && <> · salieron <b className="text-estado-problema-texto">{fmtCompact(salio)}</b></>}
-                {entro > 0 && <> · entraron <b className="text-estado-bien-texto">{fmtCompact(entro)}</b></>}
+                {salio > 0 && <> · salieron <b className="text-estado-problema-texto" title={montoExacto(salio)}>{fmtCompact(salio)}</b></>}
+                {entro > 0 && <> · entraron <b className="text-estado-bien-texto" title={montoExacto(entro)}>{fmtCompact(entro)}</b></>}
               </>
             ) : (
               'Lo que cargó tu equipo y todavía no miraste.'
@@ -265,12 +266,12 @@ export function MovimientosPage() {
                       <span className="flex items-baseline gap-3 text-[13px]">
                         {s > 0 && (
                           <span>
-                            Salió <b className="t-cifra-chica text-texto">{fmtCompact(s)}</b>
+                            Salió <b className="t-cifra-chica text-texto" title={montoExacto(s)}>{fmtCompact(s)}</b>
                           </span>
                         )}
                         {e > 0 && (
                           <span>
-                            Entró <b className="t-cifra-chica text-estado-bien-texto">{fmtCompact(e)}</b>
+                            Entró <b className="t-cifra-chica text-estado-bien-texto" title={montoExacto(e)}>{fmtCompact(e)}</b>
                           </span>
                         )}
                       </span>

@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Icono } from '@/components/tropero/icono'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useCampoDesdeUrl, useCampoElegido } from '@/features/campos/campo-elegido'
-import { actividadLabel, fmtCompact, gastosPorCategoria, porActividad, porCampo } from '@/features/analitica/compute'
+import { actividadLabel, fmtCompact, gastosPorCategoria, montoExacto, porActividad, porCampo } from '@/features/analitica/compute'
 import { useMovimientos, usePendientes } from '@/features/analitica/hooks'
 import { useCampos } from '@/features/campos/hooks'
 import { useGordoActual, useNovilloCanuelas } from '@/features/cotizaciones/hooks'
@@ -152,7 +152,7 @@ export function PlataPage() {
               {/* El número no es el botón: abajo, «Ver de dónde sale ›» (Lau, 10/12). */}
               <div>
                 <p className="text-[14.5px] font-semibold text-texto-suave">{verbo}</p>
-                <p className={cn('t-numero-hero', ganando ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{pesos(Math.abs(anio.resultado))}</p>
+                <p className={cn('t-numero-hero', ganando ? 'text-estado-bien-texto' : 'text-estado-problema-texto')} title={montoExacto(Math.abs(anio.resultado))}>{pesos(Math.abs(anio.resultado))}</p>
                 <VerDeDondeSale abierto={origen?.clave === 'resultado'} onTocar={() => tocar(origenes.resultado(doce))} etiqueta={`${verbo} ${pesos(Math.abs(anio.resultado))}`} className="-mb-2" />
               </div>
               {/* Entró y Salió: filas de lista, con la barra, el monto y el chevron al final. */}
@@ -175,7 +175,7 @@ export function PlataPage() {
                       <span aria-hidden className="h-2.5 overflow-hidden rounded-full bg-superficie-hundida">
                         <span className={cn('block h-full rounded-full', b.barra)} style={{ width: `${Math.max(b.valor > 0 ? 3 : 0, (b.valor / Math.max(anio.entro, anio.salio, 1)) * 100)}%` }} />
                       </span>
-                      <span className={cn('t-cifra font-bold whitespace-nowrap', b.tono)}>{pesos(b.valor)}</span>
+                      <span className={cn('t-cifra font-bold whitespace-nowrap', b.tono)} title={montoExacto(b.valor)}>{pesos(b.valor)}</span>
                       <Chevron abierto={abierta} />
                     </button>
                   )
@@ -263,7 +263,7 @@ export function PlataPage() {
                   color={p.tipo === 'ingreso' ? 'bg-estado-bien' : 'bg-acento'}
                   titulo={p.descripcion}
                   detalle={diaYmes(p.fechaVencimiento!)}
-                  derecha={<span className={cn('t-cifra font-bold', p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{conSigno((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0))}</span>}
+                  derecha={<span className={cn('t-cifra font-bold', p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{montoExacto((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0), true)}</span>}
                 />
               ))}
             </ul>
@@ -291,7 +291,7 @@ export function PlataPage() {
                     >
                       <span className="truncate text-[14.5px] font-semibold text-texto">{g.nombre}</span>
                       <span className="shrink-0 text-[14.5px]">
-                        <span className="cifra font-bold text-texto">{pesos(g.monto)}</span>
+                        <span className="cifra font-bold text-texto" title={montoExacto(g.monto)}>{pesos(g.monto)}</span>
                         <span className="cifra ml-1.5 text-texto-suave">{pct} %</span>
                       </span>
                       <Chevron abierto={abierta} className="row-span-2" />
@@ -348,7 +348,7 @@ export function PlataPage() {
                       style={{ width: `${Math.max(1, ancho)}%` }}
                     />
                   </div>
-                  <span className={cn('t-cifra text-right font-bold', r.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(r.resultado)}</span>
+                  <span className={cn('t-cifra text-right font-bold', r.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')} title={montoExacto(r.resultado, true)}>{conSigno(r.resultado)}</span>
                   <Chevron abierto={abierta} />
                 </button>
                 </li>
@@ -383,9 +383,9 @@ export function PlataPage() {
                       {c.nombre}
                       {c.enCurso && <span className="ml-2 text-[13px] font-semibold text-texto-suave">hasta hoy</span>}
                     </td>
-                    <td className="t-cifra py-3.5 text-right text-texto">{pesos(c.entro)}</td>
-                    <td className="t-cifra py-3.5 text-right text-texto">{pesos(c.salio)}</td>
-                    <td className={cn('t-cifra py-3.5 text-right font-bold', c.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(c.resultado)}</td>
+                    <td className="t-cifra py-3.5 text-right text-texto" title={montoExacto(c.entro)}>{pesos(c.entro)}</td>
+                    <td className="t-cifra py-3.5 text-right text-texto" title={montoExacto(c.salio)}>{pesos(c.salio)}</td>
+                    <td className={cn('t-cifra py-3.5 text-right font-bold', c.resultado >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')} title={montoExacto(c.resultado, true)}>{conSigno(c.resultado)}</td>
                     <td className="t-cifra py-3.5 text-right text-texto">
                       {c.usd == null ? '—' : `${c.usd >= 0 ? '+' : '−'}US$ ${Math.round(Math.abs(c.usd) / 1000).toLocaleString('es-AR')} mil`}
                       {cambio != null && <span className={cn('ml-2 text-[14px] font-bold', cambio >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{cambio >= 0 ? '▲' : '▼'} {Math.round(Math.abs(cambio) * 100)} %</span>}
