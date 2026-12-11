@@ -14,6 +14,10 @@ export type AnimalRodeo = {
   potrero_id: string | null
   caravana_visual: string | null
   caravana_rfid: string | null
+  /** Cuándo se cargó: lo único que separa a dos animales iguales sin caravana. */
+  created_at?: string | null
+  pelaje?: string | null
+  raza?: string | null
 }
 export type PotreroRodeo = { id: string; nombre: string; campo_id: string }
 
@@ -53,6 +57,11 @@ export type FilaRodeo = {
   tacto: string | null
   /** «Oxitetraciclina · hasta el 30/10» */
   retiro: string | null
+  /**
+   * Sólo sin caravana: lo que lo separa de otro igual («colorada, cargada el
+   * 03/12»). Con caravana, null: el número ya lo dice.
+   */
+  distingue: string | null
 }
 
 const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -131,10 +140,93 @@ export function filasDelRodeo(
       peso: r?.ultimoPeso ? `${r.ultimoPeso.kg.toLocaleString('es-AR')} kg` : null,
       tacto: r?.ultimoTacto ? `${r.ultimoTacto.resultado === 'prenada' ? 'Preñada' : 'Vacía'} el ${r.ultimoTacto.fecha.slice(8, 10)}/${r.ultimoTacto.fecha.slice(5, 7)}` : null,
       retiro: r?.retiroHasta && r.retiroHasta >= hoyISO ? `${r.tratamiento ?? 'Tratamiento'} · hasta el ${r.retiroHasta.slice(8, 10)}/${r.retiroHasta.slice(5, 7)}` : null,
+      distingue: null,
     }
   })
+  distinguirSinCaravana(filas, new Map(animales.map((a) => [a.id, a])), hoyISO)
   // Lo que hay que hacer primero; a igual estado, por caravana.
   return filas.sort((x, y) => ORDEN_ESTADO.indexOf(x.estado) - ORDEN_ESTADO.indexOf(y.estado) || (x.visual ?? '~').localeCompare(y.visual ?? '~', 'es', { numeric: true }))
+}
+
+/**
+ * Qué le falta de la caravana, por el dato y no por el estado: un ternero sin
+ * caravana que está para destetar también está sin caravana. Es lo que cuentan
+ * las pestañas «Sin caravana» y «Sin electrónica».
+ */
+export function faltaDe(f: { visual: string | null; rfid: string | null }): 'sinCaravana' | 'sinElectronica' | null {
+  if (!f.visual && !f.rfid) return 'sinCaravana'
+  if (f.visual && !f.rfid) return 'sinElectronica'
+  return null
+}
+
+const dd = (n: number) => String(n).padStart(2, '0')
+const FEMENINO: Categoria[] = ['vaca', 'vaquillona', 'ternera', 'oveja', 'cordera', 'yegua', 'potranca']
+const esFem = (f: FilaRodeo) => !!f.categoria && FEMENINO.includes(f.categoria)
+
+/**
+ * Dos vaquillonas sin caravana en el mismo potrero se veían iguales («s/c
+ * Vaquillona») y no había cómo elegir una (HAC-06). A cada una se le suma lo
+ * que el dato ya tiene: pelaje, raza y cuándo se cargó. Si aun así quedan
+ * iguales, la hora de la carga; y si se cargaron juntas, cuál es de cuántas
+ * (por orden de carga, que no cambia).
+ */
+function distinguirSinCaravana(filas: FilaRodeo[], animal: Map<string, AnimalRodeo>, hoyISO: string) {
+  const anio = hoyISO.slice(0, 4)
+  const alta = (iso: string | null | undefined) => (iso ? new Date(iso) : null)
+  const sin = filas.filter((f) => !f.visual && !f.rfid)
+  const base = new Map<string, string[]>()
+  for (const f of sin) {
+    const a = animal.get(f.id)
+    const d = alta(a?.created_at)
+    const fecha = d && !Number.isNaN(d.getTime()) ? `${esFem(f) ? 'cargada' : 'cargado'} el ${dd(d.getDate())}/${dd(d.getMonth() + 1)}${String(d.getFullYear()) === anio ? '' : `/${String(d.getFullYear()).slice(2)}`}` : null
+    base.set(f.id, [a?.pelaje?.trim().toLowerCase(), a?.raza?.trim(), fecha].filter((x): x is string => !!x))
+  }
+  // Lo que se ve de cada fila: si dos coinciden, no se distinguen.
+  const visto = (f: FilaRodeo) => [f.potreroId, f.categoria, f.queEs, f.ultimoDato, ...(base.get(f.id) ?? [])].join('|')
+  const iguales = new Map<string, FilaRodeo[]>()
+  for (const f of sin) iguales.set(visto(f), [...(iguales.get(visto(f)) ?? []), f])
+  for (const grupo of iguales.values()) {
+    if (grupo.length > 1) {
+      const hora = (f: FilaRodeo) => {
+        const d = alta(animal.get(f.id)?.created_at)
+        return d && !Number.isNaN(d.getTime()) ? `a las ${dd(d.getHours())}:${dd(d.getMinutes())}` : null
+      }
+      const horas = new Map<string, number>()
+      for (const f of grupo) horas.set(hora(f) ?? '', (horas.get(hora(f) ?? '') ?? 0) + 1)
+      // Por orden de carga (y por id, para que no cambie entre una vez y otra).
+      const orden = [...grupo].sort((x, y) => (animal.get(x.id)?.created_at ?? '').localeCompare(animal.get(y.id)?.created_at ?? '') || x.id.localeCompare(y.id))
+      for (const f of grupo) {
+        const h = hora(f)
+        const partes = base.get(f.id)!
+        if (h && horas.get(h) === 1) partes.push(h)
+        else {
+          const mismos = orden.filter((x) => (hora(x) ?? '') === (h ?? ''))
+          const juntos = h ? (esFem(f) ? 'cargadas juntas' : 'cargados juntos') : 'iguales'
+          partes.push(`${mismos.indexOf(f) + 1} de ${mismos.length} ${juntos}`)
+        }
+      }
+    }
+  }
+  for (const f of sin) {
+    const partes = base.get(f.id)!
+    f.distingue = partes.length ? partes.join(', ') : null
+  }
+}
+
+/** Qué cuenta cada pestaña, en una línea: el «title» de la píldora y la explicación de abajo. */
+export const QUE_CUENTA: Record<string, string> = {
+  todos: 'todas las cabezas que hay hoy en lo que mirás',
+  sinCaravana: 'no tienen ninguna caravana, ni visible ni electrónica',
+  sinElectronica: 'tienen la visible pero les falta la electrónica',
+  salieron: 'los que se vendieron o murieron',
+}
+/** Qué cuenta cada número de las pestañas, en una frase: «Todos (209): …; Sin caravana (208): …». */
+export function queCuenta(total: number, faltan: { sinCaravana: number; sinElectronica: number }, salieron: number): string {
+  const partes = [`Todos (${total}): ${QUE_CUENTA.todos}`]
+  if (faltan.sinCaravana) partes.push(`Sin caravana (${faltan.sinCaravana}): ${QUE_CUENTA.sinCaravana}`)
+  if (faltan.sinElectronica) partes.push(`Sin electrónica (${faltan.sinElectronica}): ${QUE_CUENTA.sinElectronica}`)
+  if (salieron) partes.push(`Salieron (${salieron}): ${QUE_CUENTA.salieron}`)
+  return `${partes.join('. ')}.`
 }
 
 export type ResumenRodeo = {
@@ -144,6 +236,8 @@ export type ResumenRodeo = {
   porCategoria: { categoria: Categoria; cabezas: number }[]
   /** Cuántos hay en cada estado (para los chips). */
   porEstado: Partial<Record<Estado, number>>
+  /** Cuántos no tienen ninguna caravana y cuántos tienen la visible sin la electrónica (por el dato, ver `faltaDe`). */
+  faltan: { sinCaravana: number; sinElectronica: number }
 }
 
 /** Una salida que restó del número sin decir qué animal fue (una fila propia en la lista). */
@@ -192,7 +286,10 @@ export function resumirRodeo(filas: FilaRodeo[], campos: { id: string; nombre: s
   const cats = new Map<Categoria, number>()
   const porCampo = new Map<string, number>()
   const porEstado: Partial<Record<Estado, number>> = {}
+  const faltan = { sinCaravana: 0, sinElectronica: 0 }
   for (const f of filas) {
+    const falta = faltaDe(f)
+    if (falta) faltan[falta] += 1
     porEspecie[f.especie] += 1
     if (f.categoria) cats.set(f.categoria, (cats.get(f.categoria) ?? 0) + 1)
     if (f.campoId) porCampo.set(f.campoId, (porCampo.get(f.campoId) ?? 0) + 1)
@@ -210,6 +307,7 @@ export function resumirRodeo(filas: FilaRodeo[], campos: { id: string; nombre: s
     porCampo: campos.flatMap((c) => ((porCampo.get(c.id) ?? 0) > 0 ? [{ id: c.id, nombre: c.nombre, cabezas: porCampo.get(c.id)! }] : [])),
     porCategoria: [...cats].filter(([, n]) => n > 0).map(([categoria, cabezas]) => ({ categoria, cabezas })).sort((a, b) => b.cabezas - a.cabezas),
     porEstado,
+    faltan,
   }
 }
 

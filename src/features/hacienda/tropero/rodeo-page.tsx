@@ -20,7 +20,7 @@ import { IdentificarSalidas } from './caravanas-paneles'
 import { CargarCaravanas } from './caravanas-carga'
 import { EntradasSalidas } from './entradas-salidas-panel'
 import { AnimalNuevo } from './paneles'
-import { ESTADO_TEXTO, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, resumirRodeo, type Estado, type FilaRodeo, type FilaSalida, type GrupoPotrero, type GrupoSinCaravana } from './rodeo'
+import { ESTADO_TEXTO, faltaDe, QUE_CUENTA, queCuenta, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, resumirRodeo, type Estado, type FilaRodeo, type FilaSalida, type GrupoPotrero, type GrupoSinCaravana } from './rodeo'
 import { usePermiso } from '@/features/empresa/use-permiso'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
@@ -29,6 +29,7 @@ const PRIMERAS = 12
 /** `?potrero=sin`: los que no están en ningún potrero. */
 const SIN_POTRERO = 'sin'
 /** Hay algún filtro de estado (una pestaña) elegido. */
+const esDato = (e: string | null): e is 'sinCaravana' | 'sinElectronica' => e === 'sinCaravana' || e === 'sinElectronica'
 const filtroActivoDe = (salieron: boolean, sinIdentificar: boolean, estado: string | null) => salieron || sinIdentificar || !!estado
 type Vista = Especie | 'todas'
 const ESPECIES: { especie: Vista; nombre: string; icono: 'Hacienda' | 'Vaca' | 'Oveja' | 'Caballo' }[] = [
@@ -59,8 +60,8 @@ const EXPLICA: Record<string, string> = {
   destetar: 'Terneros de 6 a 8 meses. Cuando los destetes, anotalo en su ficha.',
   vacia: 'Dieron vacías en el último tacto. Mirá si conviene venderlas o darles otro servicio.',
   vender: 'Novillos que pasaron los 400 kg.',
-  sinCaravana: 'No tienen caravana: se la ponés con una planilla, o abriendo un grupo, desde la ficha de cada uno.',
-  sinElectronica: 'Tienen la visible pero no el chip.',
+  sinCaravana: 'No tienen ni la visible ni la electrónica (aunque estén para destetar o para vender). Se la ponés con una planilla, o abriendo un grupo, desde la ficha de cada uno.',
+  sinElectronica: 'Tienen la caravana visible pero no la electrónica (el chip).',
   salieron: 'Vendidos y muertos, del más reciente al más viejo.',
   prenada: '',
   nada: '',
@@ -163,7 +164,7 @@ export function RodeoPage() {
   const base = useMemo(() => {
     const activos = (animales.data ?? []).filter((a) => a.estado === 'activo' && a.id)
     const filas = filasDelRodeo(
-      activos.map((a) => ({ id: a.id!, categoria: a.categoria, fecha_nacimiento: a.fecha_nacimiento, potrero_id: a.potrero_id, caravana_visual: a.caravana_visual, caravana_rfid: a.caravana_rfid })),
+      activos.map((a) => ({ id: a.id!, categoria: a.categoria, fecha_nacimiento: a.fecha_nacimiento, potrero_id: a.potrero_id, caravana_visual: a.caravana_visual, caravana_rfid: a.caravana_rfid, created_at: a.created_at, pelaje: a.pelaje, raza: a.raza })),
       (potreros.data ?? []).map((p) => ({ id: p.id, nombre: p.nombre, campo_id: p.campo_id })),
       elegido.campos,
       resumirEventos(eventos.data ?? []),
@@ -190,7 +191,8 @@ export function RodeoPage() {
     (f) =>
       // Buscar una caravana busca en todo el rodeo, esté en la pestaña que esté.
       !verSalieron &&
-      (q || (!verSinIdentificar && (!estado || f.estado === estado))) &&
+      // «Sin caravana» y «Sin electrónica» van por el dato (faltaDe), no por el estado.
+      (q || (!verSinIdentificar && (!estado || (esDato(estado) ? faltaDe(f) === estado : f.estado === estado)))) &&
       (!categoria || f.categoria === categoria) &&
       (!q || (f.visual ?? '').replace(/\s+/g, '').includes(q) || (f.rfid ?? '').replace(/\s+/g, '').includes(q)),
   )
@@ -220,6 +222,8 @@ export function RodeoPage() {
   const vacio = base.length === 0 && nSalieron === 0 && sinIdentificar === 0
   // Lo general que tiene todo potrero, aunque no se cargue nada más: hectáreas y su campo.
   const infoPotrero = new Map<string, { ha: number | null; campo: CampoElegible | null }>()
+  // Mientras no llegan los campos (o si un potrero no está ahí), el campo sale igual del potrero.
+  for (const p of potreros.data ?? []) infoPotrero.set(p.id, { ha: null, campo: elegido.campos.find((x) => x.id === p.campo_id) ?? null })
   for (const c of camposQ.data ?? []) for (const pt of c.potreros) infoPotrero.set(pt.id, { ha: pt.hectareas, campo: elegido.campos.find((x) => x.id === c.id) ?? null })
   const cara = caraSinHacienda(campoId ? (camposQ.data?.find((c) => c.id === campoId) ?? null) : null)
   const cuantosDe = (e: Vista) => (e === 'todas' ? resumen.total : resumen.porEspecie[e])
@@ -400,10 +404,10 @@ export function RodeoPage() {
       {!vacio && (
       <motion.section {...entra(3)} className="overflow-hidden rounded-[20px] border border-borde bg-superficie">
         {/* Filtrar: agrupado por intención (para atender, datos que faltan, los que ya no están). */}
-        {(FILTROS.some((f) => r.porEstado[f.estado]) || sinIdentificar > 0 || nSalieron > 0) && (
+        {(FILTROS.some((f) => (esDato(f.estado) ? r.faltan[f.estado] : r.porEstado[f.estado])) || sinIdentificar > 0 || nSalieron > 0) && (
           <div className="border-b border-borde px-5 pt-4 pb-3.5">
             <div role="tablist" aria-label="Mostrar" className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
-              <Pildora activo={!verSinIdentificar && !verSalieron && !estado} onClick={() => elegirEstado(null)} texto="Todos" n={r.total} />
+              <Pildora activo={!verSinIdentificar && !verSalieron && !estado} onClick={() => elegirEstado(null)} texto="Todos" n={r.total} title={`${r.total}: ${QUE_CUENTA.todos}`} />
               {(GRUPO_ATENDER.some((e) => (e === 'sinIdentificar' ? sinIdentificar : r.porEstado[e])) ) && (
                 <>
                   <span aria-hidden className="mx-1 h-6 w-px bg-borde" />
@@ -415,12 +419,12 @@ export function RodeoPage() {
                   })}
                 </>
               )}
-              {GRUPO_DATOS.some((e) => r.porEstado[e]) && (
+              {GRUPO_DATOS.some((e) => r.faltan[e]) && (
                 <>
                   <span aria-hidden className="mx-1 h-6 w-px bg-borde" />
-                  {GRUPO_DATOS.filter((e) => r.porEstado[e]).map((e) => {
+                  {GRUPO_DATOS.filter((e) => r.faltan[e]).map((e) => {
                     const activo = !verSinIdentificar && !verSalieron && estado === e
-                    return <Pildora key={e} activo={activo} onClick={() => elegirEstado(activo ? null : e)} texto={TEXTO_FILTRO[e]} n={r.porEstado[e]!} />
+                    return <Pildora key={e} activo={activo} onClick={() => elegirEstado(activo ? null : e)} texto={TEXTO_FILTRO[e]} n={r.faltan[e]} title={`${r.faltan[e]} ${QUE_CUENTA[e]}`} />
                   })}
                 </>
               )}
@@ -430,13 +434,21 @@ export function RodeoPage() {
                   role="tab"
                   aria-selected={verSalieron}
                   onClick={() => elegirEstado(verSalieron ? null : 'salieron')}
+                  title={`${nSalieron}: ${QUE_CUENTA.salieron}`}
                   className={cn('ml-auto inline-flex h-9 items-center gap-1.5 border-b-2 px-1 text-[14.5px] font-bold transition-colors', verSalieron ? 'border-principal text-texto' : 'border-transparent text-texto-suave hover:text-texto')}
                 >
                   Salieron <span className="cifra">{nSalieron}</span>
                 </button>
               )}
             </div>
-            {filtroActivo && <p className="mt-3 text-[14px] text-texto-suave">{EXPLICA[filtroActivo]}</p>}
+            {filtroActivo ? (
+              <p className="mt-3 text-[14px] text-texto-suave">{EXPLICA[filtroActivo]}</p>
+            ) : (
+              GRUPO_DATOS.some((e) => r.faltan[e]) && (
+                // Sin pestaña elegida, qué cuenta cada número (HAC-06: «Todos 209 · Sin caravana 208» no se entendía).
+                <p className="mt-3 text-[14px] text-texto-suave">{queCuenta(r.total, r.faltan, nSalieron)}</p>
+              )
+            )}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-3 border-b border-borde px-5 py-3.5">
@@ -665,7 +677,7 @@ function Fila({ f, filtro, onClick, adentro = false, hondo = false, sinDonde = f
             ? 'se completa desde su ficha o con una planilla'
             : f.ultimoDato
   // Dentro de su potrero no se repite dónde está; sin nada antes, el dato va sin «·».
-  const antes = meta([sinDonde ? null : (f.donde ?? 'Sin potrero'), f.estado === 'sinElectronica' && !filtro ? null : f.visual ? (f.rfid ? null : 'sin electrónica') : f.rfid ? 'sin visible' : null])
+  const antes = meta([sinDonde ? null : (f.donde ?? 'Sin potrero'), f.distingue, f.estado === 'sinElectronica' && !filtro ? null : f.visual ? (f.rfid ? null : 'sin electrónica') : f.rfid ? 'sin visible' : null])
   return (
     <tr onClick={onClick} className={cn(TR, adentro && 'bg-fondo/50')}>
       <td className={cn(TD1, adentro && 'pl-10', hondo && 'pl-16')}>
@@ -747,9 +759,10 @@ function FilaPotrero({ id, g, ha, campo, abierto, onClick }: { id: string; g: Gr
         <p className="flex flex-wrap items-baseline gap-x-2.5">
           <span className="text-[19px] leading-none font-extrabold text-texto tabular-nums">{g.total.toLocaleString('es-AR')}</span>
           <span className="text-[14.5px] font-semibold text-texto">{g.total === 1 ? 'cabeza' : 'cabezas'}</span>
-          {(cxh || ha) && (
+          {/* El campo va siempre; antes sólo salía con hectáreas y un potrero sin ellas quedaba sin campo (HAC-06). */}
+          {g.donde && (
             <span className="text-[13.5px] text-texto-suave">
-              {meta([cxh, ha ? `${ha.toLocaleString('es-AR', { maximumFractionDigits: 1 })} ha` : null, nombreCampo])}
+              {meta([cxh, ha ? `${ha.toLocaleString('es-AR', { maximumFractionDigits: 1 })} ha` : 'sin hectáreas cargadas', nombreCampo ?? campo?.nombre])}
             </span>
           )}
           {!g.donde && <span className="text-[13.5px] text-texto-suave">sin potrero asignado</span>}
@@ -869,6 +882,7 @@ function RenglonAnimal({ f, onClick }: { f: FilaRodeo; onClick: () => void }) {
       )}
       <span className="min-w-0 flex-1 truncate text-[14.5px]">
         <span className="font-semibold text-texto">{f.queEs}</span>
+        {f.distingue && <span className="text-texto-suave"> · {f.distingue}</span>}
         {dato && <span className="text-texto-suave"> · {dato}</span>}
       </span>
       {/* Sin caravana ya lo dice el ícono en lugar del número. */}
@@ -948,13 +962,14 @@ function FilaSalido({ a, b, donde, onClick, conEstado = true }: { conEstado?: bo
 }
 
 /** Una píldora de filtro: la elegida en tinta, el resto con borde. */
-function Pildora({ activo, onClick, texto, n, punto }: { activo: boolean; onClick: () => void; texto: string; n: number; punto?: string }) {
+function Pildora({ activo, onClick, texto, n, punto, title }: { activo: boolean; onClick: () => void; texto: string; n: number; punto?: string; title?: string }) {
   return (
     <button
       type="button"
       role="tab"
       aria-selected={activo}
       onClick={onClick}
+      title={title}
       className={cn(
         'inline-flex h-9 items-center gap-2 border-b-2 px-1 text-[14.5px] font-bold transition-colors',
         activo ? 'border-principal text-texto' : 'border-transparent text-texto-suave hover:text-texto',
