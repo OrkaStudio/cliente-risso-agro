@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import type { CampoMapa } from '@/features/mapa/reglas'
+import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { ponerSatelite, precargarVista } from '@/features/mapa/satelite'
 import { VIAJE, recordarGeneral, vistaDeCampo } from './vista-mapa'
 
@@ -11,7 +11,7 @@ export type CampoEnMapa = { campo: CampoMapa; letra: string; color: string }
 
 /** Los límites de un campo: su borde o, si todavía no lo tiene, un recuadro chico en su pueblo. */
 function limites(c: CampoMapa): L.LatLngBounds | null {
-  if (c.contorno?.length) return L.latLngBounds(c.contorno)
+  if (c.contorno?.length) return L.latLngBounds(partesDe(c).flat())
   if (c.lat != null && c.lon != null) return L.latLngBounds([c.lat - 0.012, c.lon - 0.018], [c.lat + 0.012, c.lon + 0.018])
   return null
 }
@@ -70,8 +70,11 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
     for (const { campo, color, b } of todos) {
       for (const p of campo.potreros) if (p.poligono) L.polygon(p.poligono, { pane: 'formas', color: '#fbfaf6', weight: 1, opacity: 0.7, fill: false, interactive: false }).addTo(formas)
       if (campo.contorno?.length) {
-        const borde = L.polygon(campo.contorno, { pane: 'formas', color, weight: 3, opacity: 1, fillColor: color, fillOpacity: 0.18 }).addTo(formas)
-        borde.on('click', () => entrar(campo))
+        // Un campo de varias partes separadas: todas con su color, y cualquiera entra al campo.
+        for (const parte of partesDe(campo)) {
+          const borde = L.polygon(parte, { pane: 'formas', color, weight: 3, opacity: 1, fillColor: color, fillOpacity: 0.18 }).addTo(formas)
+          borde.on('click', () => entrar(campo))
+        }
       } else {
         L.circleMarker(b.getCenter(), { pane: 'formas', radius: 7, color: '#fbfaf6', weight: 2, fillColor: color, fillOpacity: 1 }).addTo(formas).on('click', () => entrar(campo))
       }

@@ -28,6 +28,10 @@ alter table interno.wa_resumen_config add primary key (vinculo_id, empresa_id);
 alter table interno.wa_resumen_envio drop constraint wa_resumen_envio_vinculo_id_desde_hasta_key;
 alter table interno.wa_resumen_envio add constraint wa_resumen_envio_un_envio_por_cuenta unique (vinculo_id, empresa_id, desde, hasta);
 '''
+    # La preferencia de la app como otra puerta del resumen (20261210120000_avisos_diarios, secciones § preferencias y § resumen).
+    avisos=(project/'supabase/migrations/20261210120000_avisos_diarios.sql').read_text()
+    seccion=lambda n:avisos.split('\n-- § '+n,1)[1].split('\n',1)[1].split('\n-- § ',1)[0]
+    schema+=seccion('preferencias')+seccion('resumen')
     subprocess.run(['docker','exec','-i',name,'psql','-U','postgres','-v','ON_ERROR_STOP=1'],input=schema,text=True,check=True,stdout=subprocess.DEVNULL)
     env=dict(os.environ,SUPABASE_DB_URL='postgres://postgres:qa_local_only@127.0.0.1:'+port+'/postgres',WA_QA_WEEKLY_LOCAL_DB='1')
     subprocess.run([deno,'run','--no-config','--no-lock','--node-modules-dir=none','--allow-env','--allow-net=127.0.0.1:'+port,'--allow-read',str(root/'db.test.ts')],env=env,check=True)

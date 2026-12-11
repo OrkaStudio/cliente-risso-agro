@@ -16,7 +16,9 @@ import { haceLabel, useParaAtender, type Nivel } from '@/features/inicio/para-at
 import { SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
-import { cheques, fechaDe, pendiente, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
+import { cheques, fechaDeCosa, keyDe, pendiente, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
+import { FilaTareaAgenda } from '@/features/tareas/fila-tarea'
+import { useTareas } from '@/features/tareas/hooks'
 import { Dia } from '@/features/analitica/tropero/revisar-movimientos'
 import { AgendaCalendario } from './agenda-calendario'
 import campoArriba from '@/assets/tropero/campo-de-arriba.webp'
@@ -54,6 +56,8 @@ const COLOR_NIVEL: Record<Nivel, string> = { atender: 'bg-estado-problema', prev
  */
 export function AgendaPage() {
   const venc = useVencimientos()
+  // Las tareas del campo (10/12): del bot y del asistente; acá se ven el día que vencen y se marcan hechas.
+  const tareasQ = useTareas()
   const empresaId = useEmpresa().data?.empresa_id ?? ''
   const { campos, elegido } = useCampoElegido()
   const arreglarQ = useParaAtender()
@@ -86,7 +90,9 @@ export function AgendaPage() {
     [todos, filtro],
   )
   const vencidos = useMemo(() => todos.filter((v) => pendiente(v) && v.fechaVencimiento! < hoy).sort((a, b) => a.fechaVencimiento!.localeCompare(b.fechaVencimiento!)), [todos, hoy])
-  const semanas = useMemo(() => semanasQueVienen(items, hoy, cuantas), [items, hoy, cuantas])
+  // Las tareas no son plata: van con «Todo» y no con los filtros de pagos, cobros o cheques.
+  const tareasVistas = useMemo(() => (filtro === 'todo' ? (tareasQ.data ?? []) : []), [filtro, tareasQ.data])
+  const semanas = useMemo(() => semanasQueVienen(items, hoy, cuantas, tareasVistas), [items, hoy, cuantas, tareasVistas])
   const cuatro = semanasQueVienen(todos, hoy, 4)
   const sale4 = cuatro.reduce((s, x) => s + x.sale, 0)
   const entra4 = cuatro.reduce((s, x) => s + x.entra, 0)
@@ -209,7 +215,7 @@ export function AgendaPage() {
         venc.isLoading ? (
           <div className="h-[520px] animate-pulse rounded-[24px] bg-superficie-hundida" aria-busy />
         ) : (
-          <AgendaCalendario key={mesPedido ?? 'hoy'} mesInicial={mesPedido ?? undefined} items={items} hoy={hoy} empresaId={empresaId} campoId={elegido?.id} onAbrir={setAbierto} />
+          <AgendaCalendario key={mesPedido ?? 'hoy'} mesInicial={mesPedido ?? undefined} items={items} tareas={tareasVistas} hoy={hoy} empresaId={empresaId} campoId={elegido?.id} onAbrir={setAbierto} />
         )
       ) : (
         <>
@@ -326,7 +332,7 @@ function tramos(semanas: Semana[], tareas: Tarea[]) {
   const out: ({ s: Semana; tareas: Tarea[]; vacias?: undefined } | { vacias: Semana[] })[] = []
   semanas.forEach((s, i) => {
     const t = i === 0 ? tareas : []
-    if (s.items.length || t.length) return void out.push({ s, tareas: t })
+    if (s.cosas.length || t.length) return void out.push({ s, tareas: t })
     const prev = out[out.length - 1]
     if (prev?.vacias) prev.vacias.push(s)
     else out.push({ vacias: [s] })
@@ -379,13 +385,13 @@ function FranjaSemana({ s, hoy, tareas, empresaId, onAbrir }: { s: Semana; hoy: 
         )}
       </div>
       <ul className="flex flex-col divide-y divide-borde/60 border-t border-borde/60">
-        {s.items.map((v, i) => {
-          const f = fechaDe(v)
-          const nuevoDia = i === 0 || fechaDe(s.items[i - 1]!) !== f
+        {s.cosas.map((x, i) => {
+          const f = fechaDeCosa(x)
+          const nuevoDia = i === 0 || fechaDeCosa(s.cosas[i - 1]!) !== f
           return (
-            <Fragment key={v.id}>
+            <Fragment key={keyDe(x)}>
               {nuevoDia && <Dia ymd={f} />}
-              <Cosa v={v} hoy={hoy} onAbrir={onAbrir} />
+              {x.tipo === 'plata' ? <Cosa v={x.v} hoy={hoy} onAbrir={onAbrir} /> : <FilaTareaAgenda t={x.t} hoy={hoy} />}
             </Fragment>
           )
         })}

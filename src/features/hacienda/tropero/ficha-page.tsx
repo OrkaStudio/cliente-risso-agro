@@ -1,5 +1,6 @@
 import { claveSalida } from '@/features/hacienda/api'
 import { useMemo, useState } from 'react'
+import { tiempoEnRodeo } from '@/features/hacienda/tiempo-en-rodeo'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Boton } from '@/components/tropero/boton'
@@ -84,25 +85,18 @@ export function FichaPage() {
   // El peso ya está arriba.
   const saber = loQueHayQueSaber(a, resumen, evs, lote.data?.nombre ?? null, new Date(), estado === 'prenada' || estado === 'vacia').filter((f) => f.nombre !== 'Último peso')
   const rasgos = rasgosDelAnimal(a)
-  const alta = (eventos.data ?? []).filter((e) => e.tipo === 'alta').sort((x, y) => x.fecha.localeCompare(y.fecha))[0]?.fecha ?? a.created_at?.slice(0, 10)
-  const diasDesde = (f: string, hoy: string) => {
-    const d = Math.round((Date.parse(hoy) - Date.parse(f)) / 86_400_000)
-    return d <= 0 ? 'Desde hoy' : d === 1 ? '1 día' : d < 60 ? `${d} días` : d < 730 ? `${Math.floor(d / 30.4)} meses` : `${Math.floor(d / 365.25)} años`
-  }
-  const bajaFecha = !activo ? (eventos.data ?? []).filter((e) => e.tipo === 'baja').sort((x, y) => y.created_at.localeCompare(x.created_at))[0]?.fecha : undefined
+  // Cuánto estuvo o está en el rodeo, por el estado del animal (revisión 09/12: antes dependía de que hubiera una baja).
+  const rodeo = tiempoEnRodeo({ estado: a.estado ?? 'activo', eventos: eventos.data ?? [], createdAt: a.created_at, updatedAt: a.updated_at, hoy: hoyISO, cargando: eventos.isLoading })
   const ddmmaa = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)}`
   const datos: { nombre: string; valor: string | null; sub?: string; vacio?: string; cargar?: boolean }[] = [
     { nombre: 'Edad', valor: rasgos.find((r) => r.nombre === 'Edad')?.valor ?? null, cargar: true },
     { nombre: 'Raza', valor: rasgos.find((r) => r.nombre !== 'Edad')?.valor ?? null, cargar: true },
     { nombre: 'Último peso', valor: resumen?.ultimoPeso ? `${resumen.ultimoPeso.kg.toLocaleString('es-AR')} kg` : null, sub: resumen?.ultimoPeso ? `el ${ddmmaa(resumen.ultimoPeso.fecha)}` : undefined, vacio: 'Sin pesar' },
-    // Si ya salió (vendido, muerto), no está «en el rodeo desde hoy»: cuánto estuvo, de la entrada a la salida (TASK-080).
-    bajaFecha
-      ? { nombre: 'Estuvo en el rodeo', valor: alta ? diasDesde(alta, bajaFecha).replace('Desde hoy', 'Menos de un día') : null, sub: alta ? `del ${ddmmaa(alta)} al ${ddmmaa(bajaFecha)}` : undefined, vacio: '—' }
-      : { nombre: 'En el rodeo', valor: alta ? diasDesde(alta, hoyISO) : null, sub: alta ? `desde el ${ddmmaa(alta)}` : undefined, vacio: '—' },
+    { nombre: rodeo.nombre, valor: rodeo.valor, sub: rodeo.sub, vacio: '—' },
   ]
   const campoMapa = mapa?.find((c) => c.potreros.some((p) => p.id === a.potrero_id))
   const identidad = campos.find((c) => c.id === potrero?.campo_id)
-  const historia = historiaDelAnimal(evs)
+  const historia = historiaDelAnimal(evs, a.created_at)
   // Quién cargó cada cosa de la historia, si no fue uno (permisos, entrega 4).
   // Ronda 7 (A1): siempre, también lo propio, con la hora: «Vos, por WhatsApp · 17:08».
   const autorDe = (id: string) => {
@@ -204,19 +198,25 @@ export function FichaPage() {
         </div>
           {/* Dónde está, en el croquis del campo */}
           <section className="flex min-w-0 flex-col gap-2.5 border-t border-borde p-5 md:col-span-2 md:[&>*]:max-w-[440px] lg:col-span-1 lg:border-t-0 lg:border-l lg:[&>*]:max-w-none">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="flex items-baseline gap-2 font-heading text-[16px] font-extrabold text-texto">
-                {activo ? 'Dónde está' : 'Dónde estaba'}
-                <span className="cifra text-[24px] leading-none">{potrero?.nombre ?? '—'}</span>
-              </h2>
-              {identidad && (
-                <span className="inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-texto">
-                  <span className="grid size-5 place-items-center rounded-[6px] text-[11px] font-extrabold text-white" style={{ background: identidad.color }}>
-                    {identidad.letra}
+            {/* Primero dónde (campo y potrero, en ese orden, como se dice en el campo); abajo el croquis del campo entero con el potrero marcado. */}
+            <div>
+              <h2 className="font-heading text-[16px] font-extrabold text-texto">{activo ? 'Dónde está' : 'Dónde estaba'}</h2>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-texto">
+                {identidad && (
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <span className="grid size-5 place-items-center rounded-[6px] text-[11px] font-extrabold text-white" style={{ background: identidad.color }}>
+                      {identidad.letra}
+                    </span>
+                    {identidad.nombre}
                   </span>
-                  {identidad.nombre}
-                </span>
-              )}
+                )}
+                {identidad && potrero && <span aria-hidden className="text-texto-suave">·</span>}
+                {potrero && (
+                  <span>
+                    potrero <b className="cifra text-[18px]">{potrero.nombre}</b>
+                  </span>
+                )}
+              </p>
             </div>
             {campoMapa?.potreros.some((p) => p.poligono) && <CroquisDibujo campo={campoMapa} elegido={a.potrero_id} llenar className="min-h-[220px] flex-1" />}
             {campoMapa && campoMapa.potreros.some((p) => !p.poligono) ? (

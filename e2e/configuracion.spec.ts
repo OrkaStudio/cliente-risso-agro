@@ -111,7 +111,7 @@ test('con «Ve» se mira sin cargar, y sin Campos no se cuentan cabezas ni se re
   const token = await invitarComoDueno(numero, 'Vera Mirada', 'encargado', { hacienda: 've', campos: 'no', plata: 'no' })
   await despejarGuia(page)
   await page.goto(`/invitacion/${token}`)
-  await expect(page.getByText('Hacienda', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Lo que vas a poder hacer' }).getByText('Ver la hacienda', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Entrar con mi celular' }).click()
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(800)
@@ -159,7 +159,7 @@ test('lo que manda un invitado le llega al dueño como nuevo, con su nombre, y l
     )
     insert into public.movimiento_financiero (empresa_id, campo_id, tipo, categoria_id, monto, fecha_devengo, fecha_cobro_pago, estado, descripcion, created_by, canal)
     select m.empresa_id, (select id from public.campo where empresa_id = m.empresa_id order by color_idx limit 1), 'gasto',
-      (select id from public.categoria_movimiento where empresa_id is null limit 1), 85000, current_date, current_date, 'liquidado', '${detalle}', m.user_id, 'whatsapp'
+      (select id from public.categoria_movimiento where empresa_id is null limit 1), 85000, (now() at time zone 'America/Argentina/Buenos_Aires')::date, (now() at time zone 'America/Argentina/Buenos_Aires')::date, 'liquidado', '${detalle}', m.user_id, 'whatsapp'
     from m`)
 
   await entrar(page)

@@ -32,9 +32,22 @@ export type CampoMapa = {
   lat: number | null
   lon: number | null
   hectareas: number | null
+  /** La parte principal del borde (la única, casi siempre). */
   contorno: LatLng[] | null
+  /** Las partes separadas del mismo campo (varias partidas que no se tocan, 07/12). */
+  otrasPartes?: LatLng[][]
+  /** Las partidas del catastro que lo forman, si salió del catastro. */
+  partidas?: { partida: string; ha: number }[] | null
   potreros: PotreroMapa[]
 }
+
+/** Todas las partes del borde del campo: la principal y las separadas. Vacío sin borde. */
+export function partesDe(c: { contorno: LatLng[] | null; otrasPartes?: LatLng[][] }): LatLng[][] {
+  return c.contorno ? [c.contorno, ...(c.otrasPartes ?? [])] : []
+}
+
+/** Hectáreas del campo según su borde: todas sus partes. */
+export const hectareasDelBorde = (partes: LatLng[][]) => partes.reduce((s, p) => s + hectareasDe(p), 0)
 
 // ===== Geometría =====
 
@@ -80,11 +93,25 @@ export function pisaA(dibujo: LatLng[], otros: PotreroMapa[]): PotreroMapa | nul
   return null
 }
 
-/** Parte del dibujo que queda afuera del borde del campo (0 a 1). */
-export function fueraDelBorde(dibujo: LatLng[], contorno: LatLng[]): number {
+/**
+ * La parte del campo que pisa un dibujo nuevo (más del 10 % del más chico), o -1.
+ * Una parte dibujada a mano va separada de las otras: si cae encima, es la misma.
+ */
+export function pisaParte(dibujo: LatLng[], partes: LatLng[][]): number {
+  const ha = hectareasDe(dibujo)
+  return partes.findIndex((p) => compartidas(dibujo, p) > Math.min(ha, hectareasDe(p)) * 0.1)
+}
+
+/** Las partes sin la de la posición `i`: la que queda primera pasa a ser la principal. */
+export function sinParte(partes: LatLng[][], i: number): LatLng[][] {
+  return partes.filter((_, k) => k !== i)
+}
+
+/** Parte del dibujo que queda afuera del borde del campo (0 a 1), con todas sus partes. */
+export function fueraDelBorde(dibujo: LatLng[], partes: LatLng[][]): number {
   const ha = hectareasDe(dibujo)
   if (ha === 0) return 0
-  return Math.max(0, 1 - compartidas(dibujo, contorno) / ha)
+  return Math.max(0, 1 - partes.reduce((s, p) => s + compartidas(dibujo, p), 0) / ha)
 }
 
 /** La esquina de más arriba a la izquierda del borde: ahí señala la mano. */
@@ -126,6 +153,8 @@ export type EstadoCampo =
   | { tipo: 'sin-borde' }
   | { tipo: 'sin-potreros' }
   | { tipo: 'faltan'; faltan: PotreroMapa[] }
+  /** Una parte separada sin ningún potrero adentro (se sumó después, 10/12): `parte` es su posición. */
+  | { tipo: 'parte-sin-potreros'; parte: number }
   | { tipo: 'listo' }
 
 /**
@@ -133,17 +162,34 @@ export type EstadoCampo =
  * campo (con más de la mitad afuera, quedó en otro lado: hay que redibujarlo).
  * Sin borde todavía, alcanza con tener el dibujo.
  */
-export function dibujadoEn(p: PotreroMapa, contorno: LatLng[] | null): boolean {
+export function dibujadoEn(p: PotreroMapa, partes: LatLng[][]): boolean {
   if (!p.poligono || p.poligono.length < 3) return false
-  return !contorno || fueraDelBorde(p.poligono, contorno) <= 0.5
+  return partes.length === 0 || fueraDelBorde(p.poligono, partes) <= 0.5
 }
 
-/** Primero el borde, después cada potrero dibujado adentro (Lau, 30/10). */
+/**
+ * Las partes separadas del campo que no tienen ningún potrero adentro (sus posiciones).
+ * Con una sola parte, o sin potreros dibujados, ninguna: eso ya lo dicen los otros estados.
+ */
+export function partesSinPotreros(c: { contorno: LatLng[] | null; otrasPartes?: LatLng[][]; potreros: PotreroMapa[] }): number[] {
+  const partes = partesDe(c)
+  if (partes.length < 2) return []
+  const dibujos = c.potreros.flatMap((p) => (p.poligono && p.poligono.length >= 3 ? [p.poligono] : []))
+  if (!dibujos.length) return []
+  return partes.flatMap((parte, i) => (dibujos.some((d) => compartidas(d, parte) > Math.min(hectareasDe(d), hectareasDe(parte)) * 0.1) ? [] : [i]))
+}
+
+/**
+ * Primero el borde, después cada potrero dibujado adentro (Lau, 30/10). Una parte que se
+ * sumó sin potreros tampoco deja el campo terminado (Lau, 10/12).
+ */
 export function estadoDe(c: CampoMapa): EstadoCampo {
   if (!c.contorno) return { tipo: 'sin-borde' }
   if (c.potreros.length === 0) return { tipo: 'sin-potreros' }
-  const faltan = c.potreros.filter((p) => !dibujadoEn(p, c.contorno))
-  return faltan.length ? { tipo: 'faltan', faltan } : { tipo: 'listo' }
+  const faltan = c.potreros.filter((p) => !dibujadoEn(p, partesDe(c)))
+  if (faltan.length) return { tipo: 'faltan', faltan }
+  const solas = partesSinPotreros(c)
+  return solas.length ? { tipo: 'parte-sin-potreros', parte: solas[0]! } : { tipo: 'listo' }
 }
 
 /**
@@ -180,7 +226,7 @@ export function nadaUbicado(cs: CampoMapa[]): boolean {
 /** Totales del mapa: hectáreas medidas (del borde), potreros y cabezas. */
 export function totalesDelMapa(cs: CampoMapa[]): { hectareas: number; potreros: number; cabezas: number } {
   return {
-    hectareas: Math.round(cs.reduce((s, c) => s + (c.contorno ? hectareasDe(c.contorno) : 0), 0)),
+    hectareas: Math.round(cs.reduce((s, c) => s + hectareasDelBorde(partesDe(c)), 0)),
     potreros: cs.reduce((s, c) => s + c.potreros.length, 0),
     cabezas: cs.reduce((s, c) => s + c.potreros.reduce((t, p) => t + p.cabezas, 0), 0),
   }

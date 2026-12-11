@@ -918,7 +918,8 @@ export async function potrerosDibujados(v: Vinculo): Promise<PotreroDibujado[]> 
 /** Campo y polígonos con el rol del usuario, y acotados a la empresa del vínculo. */
 export function datosMapa(v: Vinculo, campoId: string, mostrarHacienda = true): Promise<MapaCampo | null> {
   return comoUsuario(v, async tx => {
-    const [campo] = await tx<{ id: string; nombre: string; contorno: unknown; hectareas: number | null }[]>`select c.id,c.nombre,to_jsonb(c)->'contorno' as contorno,(to_jsonb(c)->>'hectareas')::float8 as hectareas from campo c where c.id=${campoId} and c.empresa_id=${v.empresa_id}
+    // `otras_partes`: los polígonos del campo además del contorno, cuando tiene varias partes separadas.
+    const [campo] = await tx<{ id: string; nombre: string; contorno: unknown; otrasPartes: unknown; hectareas: number | null }[]>`select c.id,c.nombre,to_jsonb(c)->'contorno' as contorno,coalesce(to_jsonb(c)->'otras_partes','[]'::jsonb) as "otrasPartes",(to_jsonb(c)->>'hectareas')::float8 as hectareas from campo c where c.id=${campoId} and c.empresa_id=${v.empresa_id}
       and exists(select 1 from miembro_empresa where user_id=${v.user_id} and empresa_id=${v.empresa_id})`
     if (!campo) return null
     // Cabezas activas (vista con security_invoker: respeta RLS) y la última recorrida de cada potrero.

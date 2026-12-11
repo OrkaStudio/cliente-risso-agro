@@ -37,7 +37,9 @@ import {
   haRedondo,
   haTexto,
   hectareasDe,
+  hectareasDelBorde,
   nadaUbicado,
+  partesDe,
   pisaA,
   preseleccion,
   totalesDelMapa,
@@ -212,7 +214,7 @@ function Tutorial({ empresaId, campos }: { empresaId: string; campos: CampoMapa[
     if (paso.e !== 'dibujar' || !campo) return
     // Un dibujo rechazado no termina el paso: se avisa y el mapa ya está listo para el siguiente.
     const rechazar = (aviso: string) => setPaso({ e: 'dibujar', aviso })
-    if (campo.contorno && fueraDelBorde(p, campo.contorno) > 0.3) {
+    if (campo.contorno && fueraDelBorde(p, partesDe(campo)) > 0.3) {
       rechazar('Ese dibujo se sale del borde del campo. Dibujalo adentro.')
       return
     }
@@ -237,6 +239,7 @@ function Tutorial({ empresaId, campos }: { empresaId: string; campos: CampoMapa[
           zoom: ZOOM_PUEBLO,
         }}
         contorno={contornoVisible}
+        otrasPartes={campo?.otrasPartes}
         potreros={campo?.potreros ?? []}
         borrador={borrador ?? listo?.poligono ?? null}
         borradorNombre={paso.e === 'potrero-listo' ? listo?.nombre : undefined}
@@ -484,7 +487,7 @@ function Tutorial({ empresaId, campos }: { empresaId: string; campos: CampoMapa[
     }
 
     case 'sin-potreros': {
-      const ha = campo?.contorno ? haRedondo(hectareasDe(campo.contorno)) : 0
+      const ha = campo ? haRedondo(hectareasDelBorde(partesDe(campo))) : 0
       return (
         <LayoutMapa {...comun} encima={<PasoDe n={3} texto="dibujar los potreros" />} titulo="¿Está dividido en potreros?">
           <p className="text-[15.5px] text-texto-suave">{haTexto(ha)} ha, todavía sin potreros.</p>
@@ -499,7 +502,7 @@ function Tutorial({ empresaId, campos }: { empresaId: string; campos: CampoMapa[
             disabled={ocupado}
             onClick={() =>
               correr(async () => {
-                await campoDeUnSoloPotrero(empresaId, campo!, ha)
+                await campoDeUnSoloPotrero(empresaId, campo!)
                 await recargar()
                 ir({ e: 'campo-listo' })
               })

@@ -57,10 +57,13 @@ export function Comparacion({
   alta,
   comp,
   revisar = 'Revisá que sea tu campo. Si el campo mide eso, corregimos el alta.',
+  compacta = false,
 }: {
   medido: number
   alta: number | null
   comp: ReturnType<typeof compararBorde>
+  /** En una línea y sin la explicación: para tarjetas que tienen que entrar sin scroll. */
+  compacta?: boolean
   /** Qué hacer si no cuadra. */
   revisar?: string
 }) {
@@ -72,6 +75,22 @@ export function Comparacion({
     afuera: 'Un poco más grande que el alta',
     'muy-distinto': 'No cuadra con el alta',
   }[comp]
+  const chip = (
+    <p className={cn('inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-bold',
+      tono === 'problema' ? 'bg-estado-problema-suave text-estado-problema-texto' : tono === 'bien' ? 'bg-estado-bien text-superficie' : 'bg-estado-atencion-suave text-estado-atencion-texto')}>
+      <Icono nombre={tono === 'problema' ? 'Ayuda' : 'Guardar'} tamano={16} />
+      {veredicto}
+    </p>
+  )
+  if (compacta)
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-[15px] text-texto">
+          <b className="t-cifra">{haTexto(medido)} ha</b> en el mapa{alta !== null && <span className="text-texto-suave"> · {haTexto(alta)} en el alta</span>}
+        </p>
+        {chip}
+      </div>
+    )
   return (
     <div className={cn('flex flex-col gap-3 rounded-[20px] border-[1.5px] bg-superficie px-5 py-4',
       tono === 'problema' ? 'border-estado-problema/60' : tono === 'bien' ? 'border-estado-bien' : 'border-estado-atencion/60')}>

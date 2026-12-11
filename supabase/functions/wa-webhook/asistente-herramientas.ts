@@ -10,14 +10,18 @@ import { canalOriginal } from './asistente-medios.ts'
 import { lluviaDeLaZona } from './resumen-campo.ts'
 import { camposDeLaObservacion } from '../_shared/wa/observacion.ts'
 import { cuandoFue, mismoHecho } from '../_shared/wa/repetidos.ts'
+import { resolverResponsable, resolverVencimiento, resumenTarea, type Miembro, type OpcionResponsable } from '../_shared/wa/tareas.ts'
+import { diaConSemana } from '../_shared/wa/fechas-elegir.ts'
 
+type TareaAbierta = { id: string; descripcion: string; vence: string; estado: string; version: number; responsable_id: string; created_by: string
+  campo_id: string; potrero_id: string | null; campo: string; potrero: string | null }
 type Animal = { id: string; identificador: string; categoria: string; estado: string; campo: string | null; potrero: string | null; potrero_id: string | null; visual:string|null; rfid:string|null }
 const cadena = { type: 'string', maxLength: 150 }
 const opcional = { type: ['string', 'null'], maxLength: 150 }
 const definir = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []): HerramientaAsistente =>
   ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })
 const registro = {
-  tipo: { type: 'string', enum: ['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion'], description: 'observacion conserva hechos de campo, incluso animales muertos sin identificar o lugar pendiente. muerte es una baja formal de un animal individual previamente buscado; no es un sinónimo de informar un hallazgo.' },
+  tipo: { type: 'string', enum: ['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha'], description: 'observacion conserva hechos de campo, incluso animales muertos sin identificar o lugar pendiente. muerte es una baja formal de un animal individual previamente buscado; no es un sinónimo de informar un hallazgo. tarea: algo que hay que hacer más adelante, con responsable y vencimiento (un recordatorio). tarea_hecha: cerrar una tarea abierta, con su referencia en tarea.' },
   fuente: { type: 'string', maxLength: 8000, description: 'Fragmento literal del productor o referencia de un archivo leído. No es una confirmación.' },
   referencia_propuesta: opcional, campo: opcional, potrero: opcional, destino: opcional, fecha: opcional,
   descripcion: { type: ['string','null'], maxLength: 8000 },
@@ -28,7 +32,9 @@ const registro = {
   cobro: { type: ['string','null'], enum: ['cobrado','a_cobrar',null], description: 'En un ingreso: cobrado (ya entró la plata) o a_cobrar (se cobra más adelante; necesita la fecha en vencimiento). null = falta aclarar.' },
   pago: { type: ['string','null'], enum: ['campo','yo','a_pagar',null], description: 'Sólo si lo dijo; null = falta aclarar. campo: ya se pagó. yo: ya lo pagó quien escribe (es un gasto pagado; se anota quién pagó; no hay reintegros). a_pagar: todavía no se pagó (queda la deuda con la contraparte, con su vencimiento).' },
   vence_dias: { type: ['integer','null'], minimum: 0, maximum: 3650, description: 'Días desde la fecha del comprobante. Si el comprobante o la persona dicen la fecha de vencimiento, usá vencimiento.' },
-  vencimiento: { type: ['string','null'], description: 'Fecha de vencimiento AAAA-MM-DD tal como la dice el comprobante o la persona. El servidor calcula los días.' },
+  vencimiento: { type: ['string','null'], description: 'Fecha de vencimiento AAAA-MM-DD tal como la dice el comprobante o la persona. El servidor calcula los días. En una tarea, para cuándo es: AAAA-MM-DD o como lo dijo («hoy», «mañana», «pasado mañana», «el jueves»); el servidor la calcula.' },
+  responsable: { ...opcional, description: 'En una tarea: para quién es, el nombre como lo dijo («Juan», «Fran»); «yo» si es para quien escribe. null si no lo dijo: el servidor pregunta con opciones.' },
+  tarea: { ...opcional, description: 'En tarea_hecha: la referencia (tarea:N) que devolvió consultar_registros tipo tareas.' },
   motivo: { type: ['string','null'], enum: ['muerte','venta',null], description: 'En una salida: murieron o se vendieron.' },
   nota_ficha: { type: ['string','null'], maxLength: 300, description: 'En un alta: lo que dijo del animal («rengueando», «flaca»). Queda en su ficha.' },
   caravanas: { type: 'array', items: cadena, maxItems: 200, description: 'Sólo en un alta: los números de caravana que dijo la persona, uno por animal. El animal queda con esa caravana.' },
@@ -44,7 +50,7 @@ const HERRAMIENTAS: HerramientaAsistente[] = [
   definir('buscar_animal','Busca por caravana exacta en Hacienda de la cuenta autorizada. No equipara ceros o prefijos. La ubicación es la registrada, no el lugar de un hallazgo.',{ identificador: cadena, campo: opcional, potrero: opcional },['identificador']),
   definir('buscar_animales','Busca hasta cien identificadores exactos de una planilla en esta cuenta. Devuelve referencias verificadas; no equipara ceros ni prefijos.',{identificadores:{type:'array',items:cadena,minItems:1,maxItems:100},campo:opcional},['identificadores']),
   definir('consultar_registros','Consulta datos reales con alcance y fecha. No modifica registros.',{
-    tipo: { type: 'string', enum: ['hacienda','lluvia','gastos','vencimientos','recorrida','observacion','novedades','cargas','animal_historial'] },
+    tipo: { type: 'string', enum: ['hacienda','lluvia','gastos','vencimientos','recorrida','observacion','novedades','cargas','animal_historial','tareas'], description: 'tareas: las tareas abiertas de esta persona (a su cargo o que pidió), con referencias para cerrarlas.' },
     campo: opcional, potrero: opcional, fecha: opcional, periodo: { type: ['string','null'], enum: ['semana','mes','anio',null] }, referencia_animal: opcional,
   },['tipo']),
   definir('buscar_historial','Recupera mensajes anteriores de ESTA persona, en ESTA cuenta. No busca conversaciones ajenas.',{ texto: cadena },['texto']),
@@ -87,6 +93,27 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   const lugaresUsados = new Map<string,{campoId:string;potreroId?:string}>()
   const usarLugar=(campoId?:string,potreroId?:string)=>{if(campoId)lugaresUsados.set(campoId+':'+(potreroId??''),{campoId,potreroId})}
   const stocks=new Map<string,{estado:string;categorias:{categoria:string;cabezas:number}[]}>()
+  // Tareas abiertas vistas en este turno (referencias tarea:N) y la gente de la cuenta (para el responsable).
+  const tareas=new Map<string,TareaAbierta>()
+  let gente:Miembro[]|null=null
+  /** La gente de la cuenta con sus nombres, leída como la persona (RLS: nombres_de_empresa de la cuenta del vínculo). */
+  const miembros=async()=>gente??=await store.conAlcance(v,tx=>store.datosComoPersona(tx,v,()=>tx<Miembro[]>`
+    select user_id::text as id,nombre from nombres_de_empresa() order by nombre`))
+  /** «vos», el nombre de pila o, si dos comparten el de pila, el nombre completo. */
+  const nombreDe=(id:string,lista:Miembro[])=>{
+    if(id===v.user_id)return 'vos'
+    const m=lista.find(x=>x.id===id),pila=(x:Miembro)=>x.nombre.split(' ')[0]
+    return !m?'alguien del equipo':lista.filter(x=>pila(x)===pila(m)).length>1?m.nombre:pila(m)
+  }
+  /** Las tareas abiertas a cargo de la persona o que pidió ella, como la persona (RLS de campo_tarea). */
+  const tareasAbiertas=(id?:string)=>store.conAlcance(v,tx=>store.datosComoPersona(tx,v,()=>tx<TareaAbierta[]>`
+    select t.id,t.descripcion,t.vence::text as vence,t.estado,t.version,t.responsable_id::text as responsable_id,t.created_by::text as created_by,
+      t.campo_id,t.potrero_id,c.nombre as campo,p.nombre as potrero
+    from campo_tarea t join campo c on c.id=t.campo_id left join potrero p on p.id=t.potrero_id
+    where t.empresa_id=${v.empresa_id} and t.estado in ('pendiente','aceptada')
+      and (${id??null}::uuid is null or t.id=${id??null}::uuid)
+      and (${id??null}::uuid is not null or t.responsable_id=${v.user_id} or t.created_by=${v.user_id})
+    order by t.vence,t.created_at limit 30`))
   const referenciar = <T extends { id: string }>(mapa: Map<string,T>, prefijo: string, valor: T) => {
     const ref = [...mapa].find(([, x]) => x.id === valor.id)?.[0] ?? `${prefijo}:${mapa.size + 1}`
     mapa.set(ref, valor); return ref
@@ -280,6 +307,16 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           seccionesLeidas.add('hacienda')
           return {estado:'consultado',identificador:a.identificador,eventos:filas}
         }
+        // Las tareas abiertas de la persona (a su cargo o que pidió): las ve aunque no vea Campos (RLS de campo_tarea).
+        if (tipo==='tareas') {
+          const [filas,lista]=await Promise.all([tareasAbiertas(),miembros()])
+          const hoy=ctx.fechaMensaje??ctx.hoy
+          if(veSeccion(niveles,'campos'))seccionesLeidas.add('campos')
+          return {estado:'consultado',tareas:filas.map(t=>({referencia:referenciar(tareas,'tarea',t),descripcion:t.descripcion,
+            para:nombreDe(t.responsable_id,lista),pidio:nombreDe(t.created_by,lista),vence:diaConSemana(t.vence),vencida:t.vence<hoy,
+            lugar:t.potrero?`${t.potrero} de ${t.campo}`:t.campo,aceptada:t.estado==='aceptada'})),
+            ...(filas.length?{}:{nota:'No tiene tareas abiertas a su cargo ni pedidas por ella.'})}
+        }
         if (!tipo||!tipos[tipo]) return invalida()
         if (!permiso(niveles,tipos[tipo]).ok) return {estado:'sin_permiso'}
         const l=lugares(o)
@@ -342,7 +379,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const datos:Record<string,unknown>={...combinada}
         delete datos.referencia_propuesta
         const tipo=texto(datos,'tipo')
-        if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion'].includes(tipo??'')) return invalida()
+        if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha'].includes(tipo??'')) return invalida()
         const tipoAnterior=anterior?.datos.tipo==='incompleta'?(anterior.datos.entrada as Record<string,unknown>|undefined)?.tipo:anterior?.datos.tipo
         if (tipoAnterior&&tipo!==tipoAnterior) return {estado:'requiere_propuesta_distinta',tipo_anterior:tipoAnterior,
           detalle:'Una corrección conserva el tipo de operación. Completá esa misma propuesta con su tipo original; no conviertas un aviso en una baja ni en otra carga. Una operación diferente sólo se prepara aparte si la persona la pidió.'}
@@ -351,6 +388,12 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const seccion:Seccion=tipo==='gasto'||tipo==='ingreso'?'plata':['muerte','salida','movimiento','alta','vacunacion'].includes(tipo!)?'hacienda'
           :tipo==='nota'&&['hacienda','plata'].includes(String(datos.seccion))?datos.seccion as Seccion:'campos'
         if (!tieneSeccion(niveles,seccion)) return {estado:'sin_permiso'}
+        // Una tarea la anota quien carga en Campos (RLS tarea_crear); cerrarla, también quien sólo avisa si es suya.
+        const esTarea=tipo==='tarea'||tipo==='tarea_hecha'
+        if (tipo==='tarea'&&nivelDe(niveles,'campos')!=='carga') return {estado:'sin_permiso',detalle:'Las tareas las anota quien carga en Campos. Decilo simple y ofrecé dejarlo como aviso.'}
+        if (tipo==='tarea_hecha'&&!cargaSeccion(niveles,'campos')) return {estado:'sin_permiso'}
+        // La fecha de una tarea es la de hoy (cuándo se pidió); para cuándo es va en vencimiento.
+        if (esTarea){if(tipo==='tarea'&&!texto(datos,'vencimiento')&&texto(datos,'fecha'))datos.vencimiento=datos.fecha;delete datos.fecha}
         const l=lugares(datos)
         if (l.estado!=='resuelto') return l
         const hacienda=l.potrero&&['observacion','muerte','movimiento'].includes(tipo!)?await stockVerificado(l.potrero.id):null
@@ -508,6 +551,31 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           if (!vacuna) faltantes.push('vacuna')
           op.vacuna=vacuna??null
         }
+        // ── Tareas (09/12): para quién y para cuándo los resuelve el servidor; lo que falta se pregunta con opciones.
+        let opcionesResponsable:OpcionResponsable[]|undefined,resumenDeTarea:string|undefined
+        if (tipo==='tarea') {
+          // La entrada no guarda la fecha de la carga: al completarla, «fecha» se tomaría como el vencimiento.
+          delete datos.fecha
+          const campo=l.campo??(ctx.campos.length===1?ctx.campos[0]:undefined)
+          if (!campo) faltantes.push('campo')
+          const dicho=texto(datos,'vencimiento'),vence=dicho?resolverVencimiento(dicho,base):null
+          if (dicho&&!vence) return {estado:'vencimiento_invalido',detalle:'Para cuándo: AAAA-MM-DD, «hoy», «mañana», «pasado mañana» o el día de la semana.'}
+          if (vence&&vence<base) return {estado:'vencimiento_invalido',detalle:'Una tarea no puede vencer antes de hoy.'}
+          if (vence) datos.vencimiento=vence; else faltantes.push('para_cuando')
+          const lista=await miembros(),r=resolverResponsable(texto(datos,'responsable'),lista,v.user_id)
+          if ('ok' in r) datos.responsable=r.ok.id; else {faltantes.push('responsable');opcionesResponsable=r.opciones}
+          if (!descripcion.trim()||descripcion.length>1000) return invalida()
+          const lugar=l.potrero?`${l.potrero.nombre} de ${campo?.nombre}`:campo?.nombre
+          Object.assign(op,{campoId:campo?.id??null,vence,responsableId:'ok' in r?r.ok.id:null,responsableNombre:'ok' in r?nombreDe(r.ok.id,lista):null,propia:'ok' in r&&r.ok.propio})
+          resumenDeTarea=resumenTarea({descripcion:sinLugar(descripcion,l),para:'ok' in r?nombreDe(r.ok.id,lista):null,vence,lugar})
+        }
+        if (tipo==='tarea_hecha') {
+          const ref=texto(datos,'tarea'),t=ref?tareas.get(ref):undefined
+          if (!t) return {estado:'requiere_tarea',detalle:'Primero consultá las tareas abiertas (consultar_registros tipo tareas) y usá su referencia. Si encajan varias, preguntá cuál con opciones; si ninguna, no cierres nada.'}
+          const lista=await miembros()
+          Object.assign(op,{tareaId:t.id,estadoAnterior:t.estado,campoId:t.campo_id,potreroId:t.potrero_id,descripcion:t.descripcion,vence:t.vence})
+          resumenDeTarea=resumenTarea({descripcion:t.descripcion,para:nombreDe(t.responsable_id,lista),lugar:t.potrero?`${t.potrero} de ${t.campo}`:t.campo,hecha:true})
+        }
         const donde=l.potrero?`en el ${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?`en ${l.campo.nombre}`:''
         const fichas=op.animales as {identificador:string}[]|undefined
         // ── Consecuencias (plan del 03/12): lo que el hecho implica, decidido acá con reglas del dominio, no por el modelo.
@@ -578,8 +646,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           :tipo==='vacunacion'?`${op.vacuna??'Vacuna por indicar'} para ${fichas?.length??'?'} animales`:descripcion
         // Ronda 3 (E2): «qué · dónde · cuándo», cada cosa una vez; el lugar no se repite dentro de la descripción.
         const que=tipo==='lluvia'?`Lluvia de ${op.mm??'?'} mm`:tipo==='vacunacion'||tipo==='muerte'||tipo==='salida'||tipo==='movimiento'||tipo==='alta'||tipo==='gasto'||tipo==='ingreso'?detalle:sinLugar(String(detalle??''),l)
-        const resumen=[que,l.potrero?`${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?.nombre??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()
-        const guardados=faltantes.length?{tipo:'incompleta',entrada:datos,faltantes,seccion}:op
+        const resumen=resumenDeTarea??[que,l.potrero?`${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?.nombre??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()
+        const guardados=faltantes.length?{tipo:'incompleta',entrada:datos,faltantes,seccion,...(opcionesResponsable?{opciones:{responsable:opcionesResponsable.slice(0,10)}}:{})}:op
         const normalizada=Object.fromEntries(Object.entries(op).filter(([k])=>k!=='entrada').sort(([a],[b])=>a.localeCompare(b)))
         const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(normalizada)))
         const clave=[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('')
@@ -594,8 +662,10 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
       throw e
     }
   }
+  /** La referencia de una tarea abierta por su id (el botón «Ya está hecha» de un recordatorio), si la persona la puede ver. */
+  const referenciaTarea=async(id:string)=>{const [t]=await tareasAbiertas(id);return t?referenciar(tareas,'tarea',t):null}
   return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,propuestasNuevas,aDescartar,lugaresUsados,
-    contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos}),referenciaDe}
+    contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos}),referenciaDe,referenciaTarea}
 }
 /** «Se murió un animal con caravana 77 en el 9B (La Porteña).» → «Se murió un animal con caravana 77»: el lugar va aparte. */
 export function sinLugar(descripcion:string,l:{campo?:{nombre:string}|null;potrero?:{nombre:string}|null}):string{

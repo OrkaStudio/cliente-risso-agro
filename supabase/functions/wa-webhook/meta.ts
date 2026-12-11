@@ -3,6 +3,7 @@
 // (no vence); vive como secret WA_TOKEN, nunca en el repo.
 
 import type { Mensaje } from '../_shared/wa/tipos.ts'
+import { coincideForma, type FormaPlantilla } from '../_shared/wa/avisos-diarios.ts'
 
 const GRAPH = 'https://graph.facebook.com/v23.0'
 
@@ -110,13 +111,15 @@ export async function enviar(to: string, m: Mensaje): Promise<{ wamid: string; c
  * Plantilla aprobada por Meta (para escribir fuera de las 24 h). Las variables del cuerpo no admiten saltos de línea,
  * tabulaciones ni más de 4 espacios seguidos; cada botón rápido lleva su payload en el envío (el texto es fijo).
  */
-export function payloadPlantilla(to: string, nombre: string, variables: string[], botones: string[] = [], idioma = 'es_AR'): Record<string, unknown> {
+export function payloadPlantilla(to: string, nombre: string, variables: string[], botones: string[] = [], idioma = 'es_AR', encabezado: string[] = []): Record<string, unknown> {
   const limpia = (s: string) => s.replace(/[\n\t]+/g, ' ').replace(/ {4,}/g, ' ').trim() || '-'
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'template',
     template: {
       name: nombre, language: { code: idioma },
       components: [
+        // El encabezado de texto con variable (util_recordatorio_v1: «Recordatorio · {{1}}»).
+        ...(encabezado.length ? [{ type: 'header', parameters: encabezado.map((t) => ({ type: 'text', text: limpia(t) })) }] : []),
         ...(variables.length ? [{ type: 'body', parameters: variables.map((t) => ({ type: 'text', text: limpia(t) })) }] : []),
         ...botones.map((p, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: p }] })),
       ],
@@ -124,8 +127,8 @@ export function payloadPlantilla(to: string, nombre: string, variables: string[]
   }
 }
 
-export async function enviarPlantilla(to: string, nombre: string, variables: string[], botones: string[] = []): Promise<{ wamid: string; cuerpo: Record<string, unknown> }> {
-  const cuerpo = payloadPlantilla(to, nombre, variables, botones)
+export async function enviarPlantilla(to: string, nombre: string, variables: string[], botones: string[] = [], encabezado: string[] = []): Promise<{ wamid: string; cuerpo: Record<string, unknown> }> {
+  const cuerpo = payloadPlantilla(to, nombre, variables, botones, 'es_AR', encabezado)
   const r = await graph(`${phoneId()}/messages`, cuerpo)
   const wamid = (r.messages as { id: string }[] | undefined)?.[0]?.id
   if (!wamid) throw new Error(`Meta no devolvió id: ${JSON.stringify(r)}`)
@@ -188,15 +191,22 @@ export async function enviarDocumento(to: string, mediaId: string, filename: str
   return { wamid, cuerpo }
 }
 
-export async function plantillaSemanalAprobada(name: string): Promise<boolean> {
+/**
+ * ¿Está aprobada en Meta la plantilla `name` (es_AR) con la forma que se le va a mandar? Generaliza la comprobación del
+ * resumen semanal: cantidad de variables del encabezado y del cuerpo, formato del encabezado y cantidad de botones.
+ * Sin WA_BUSINESS_ACCOUNT_ID, false (no se manda nada que Meta podría rechazar o cobrar mal).
+ */
+export async function plantillaAprobada(name: string, forma: FormaPlantilla): Promise<boolean> {
   const waba = Deno.env.get('WA_BUSINESS_ACCOUNT_ID')
   if (!waba) return false
   const url = `${GRAPH}/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,language,components&limit=100`
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(15_000) })
   if (!res.ok) throw new Error(`Meta plantilla ${res.status}`)
-  const result = await res.json() as { data?: { name: string; status: string; language: string; components?: { type: string; format?: string }[] }[] }
-  return Boolean(result.data?.some(t => t.name === name && t.status === 'APPROVED' && t.language === 'es_AR' && t.components?.some(c => c.type === 'HEADER' && c.format === 'DOCUMENT')))
+  const result = await res.json() as { data?: { name: string; status: string; language: string; components?: { type: string; format?: string; text?: string; buttons?: unknown[] }[] }[] }
+  return Boolean(result.data?.some(t => t.name === name && coincideForma(t, forma)))
 }
+
+export const plantillaSemanalAprobada = (name: string) => plantillaAprobada(name, { formatoEncabezado: 'DOCUMENT' })
 
 /** Tildes azules + "escribiendo…" mientras el bot piensa. No es crítico: si falla, sigue. */
 /** Marca leído y muestra «escribiendo…»; con `escribiendo=false`, sólo leído (un «gracias» se contesta con 👍: ronda 5, G2). */

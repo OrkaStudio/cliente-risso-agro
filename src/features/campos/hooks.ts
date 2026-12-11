@@ -1,15 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '@/features/campos/api'
 import type { TablesUpdate } from '@/lib/supabase/types'
+import { useEmpresa } from '@/features/empresa/use-empresa'
 
 export const useCampos = () =>
   useQuery({ queryKey: ['campos'], queryFn: api.listCampos })
 
-export const useCamposConPotreros = () =>
-  useQuery({
-    queryKey: ['campos-con-potreros'],
+// La cuenta va en la clave (Lau, 10/12): con varias cuentas, o si entra otra persona, nunca se muestran los campos
+// de otra (Campos decía «Todavía no hay campos» buscando el campo elegido entre los de la cuenta anterior).
+export function useCamposConPotreros() {
+  const empresaId = useEmpresa().data?.empresa_id ?? null
+  return useQuery({
+    queryKey: ['campos-con-potreros', empresaId],
     queryFn: api.listCamposConPotreros,
+    enabled: !!empresaId,
   })
+}
 
 export const useCampo = (id: string) =>
   useQuery({

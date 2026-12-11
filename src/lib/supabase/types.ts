@@ -62,6 +62,41 @@ export type Database = {
         Update: { canal?: string; created_by?: string | null; resuelta_como?: string | null; resuelta_en?: string | null }
         Relationships: []
       }
+      aviso_preferencia: {
+        Row: {
+          activo: boolean
+          empresa_id: string
+          hora: number
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          activo: boolean
+          empresa_id: string
+          hora?: number
+          tipo: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          activo?: boolean
+          empresa_id?: string
+          hora?: number
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aviso_preferencia_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       animal: {
         Row: {
           canal: string
@@ -154,6 +189,8 @@ export type Database = {
           localidad: string | null
           lon: number | null
           nombre: string
+          otras_partes: Json
+          partidas: Json | null
           provincia: string | null
           tipo: Database["public"]["Enums"]["tipo_campo"]
         }
@@ -169,6 +206,8 @@ export type Database = {
           localidad?: string | null
           lon?: number | null
           nombre: string
+          otras_partes?: Json
+          partidas?: Json | null
           provincia?: string | null
           tipo?: Database["public"]["Enums"]["tipo_campo"]
         }
@@ -184,6 +223,8 @@ export type Database = {
           localidad?: string | null
           lon?: number | null
           nombre?: string
+          otras_partes?: Json
+          partidas?: Json | null
           provincia?: string | null
           tipo?: Database["public"]["Enums"]["tipo_campo"]
         }
@@ -193,6 +234,73 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campo_tarea: {
+        Row: {
+          campo_id: string
+          completada_at: string | null
+          created_at: string
+          created_by: string
+          descripcion: string
+          empresa_id: string
+          estado: string
+          id: string
+          potrero_id: string | null
+          responsable_id: string
+          vence: string
+          version: number
+        }
+        Insert: {
+          campo_id: string
+          completada_at?: string | null
+          created_at?: string
+          created_by?: string
+          descripcion: string
+          empresa_id: string
+          estado?: string
+          id?: string
+          potrero_id?: string | null
+          responsable_id: string
+          vence: string
+          version?: number
+        }
+        Update: {
+          campo_id?: string
+          completada_at?: string | null
+          created_at?: string
+          created_by?: string
+          descripcion?: string
+          empresa_id?: string
+          estado?: string
+          id?: string
+          potrero_id?: string | null
+          responsable_id?: string
+          vence?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campo_tarea_campo_id_fkey"
+            columns: ["campo_id"]
+            isOneToOne: false
+            referencedRelation: "campo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campo_tarea_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campo_tarea_potrero_id_fkey"
+            columns: ["potrero_id"]
+            isOneToOne: false
+            referencedRelation: "potrero"
             referencedColumns: ["id"]
           },
         ]
@@ -1886,6 +1994,16 @@ export type Database = {
         }[]
       }
       aceptar_invitacion: { Args: { p_token: string }; Returns: string }
+      avisos_habilitados: { Args: never; Returns: boolean }
+      aviso_preferencias_de: {
+        Args: { p_empresa: string }
+        Returns: {
+          activo: boolean
+          elegida: boolean
+          hora: number
+          tipo: string
+        }[]
+      }
       crear_empresa_con_dueno: { Args: { p_nombre: string }; Returns: string }
       crear_lote_repartido: {
         Args: {

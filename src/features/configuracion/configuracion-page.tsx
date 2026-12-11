@@ -24,6 +24,7 @@ import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
 import { PESTANAS, type Pestana } from './pestanas'
+import { Avisos } from './avisos'
 import { EditarPanel, InvitarPanel } from './personas-paneles'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -89,7 +90,7 @@ export function ConfiguracionPage() {
 
 export function Personas({ empresa }: { empresa: string }) {
   const personas = usePersonas(true)
-  const [invitar, setInvitar] = useState<{ vez: number; rol?: Rol } | null>(null)
+  const [invitar, setInvitar] = useState<{ vez: number; rol?: Rol; soloDueno?: boolean } | null>(null)
   const [vez, setVez] = useState(0)
   const [editar, setEditar] = useState<Persona | null>(null)
   const lista = personas.data ?? []
@@ -138,9 +139,13 @@ export function Personas({ empresa }: { empresa: string }) {
         </button>
       </div>
       {sinMapa && (
-        <p className="-mt-2 rounded-[16px] bg-estado-atencion-suave px-4 py-3 text-[15px] text-texto">
-          Para sumar a tu gente, primero terminá el mapa: el borde de tus campos y sus potreros. Así, el que entra ve el campo como es.
-        </p>
+        // Otro dueño no espera al mapa: lo puede hacer él (Lau, 11/12).
+        <div className="-mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-estado-atencion-suave px-4 py-3">
+          <p className="min-w-0 flex-1 text-[15px] text-texto">Para sumar a tu gente, primero terminá el mapa. Si lo hace otro dueño, invitalo ya.</p>
+          <button type="button" onClick={() => (setVez((v) => v + 1), setInvitar({ vez: vez + 1, rol: 'dueno', soloDueno: true }))} className={BOTON_CHICO}>
+            Invitar a otro dueño
+          </button>
+        </div>
       )}
 
       {/* Quién ve qué: tocar a alguien abre su ficha y ahí se cambia (Lau, 19/11, opción A). */}
@@ -196,7 +201,7 @@ export function Personas({ empresa }: { empresa: string }) {
         </section>
       )}
 
-      {invitar && <InvitarPanel key={invitar.vez} abierto empresa={empresa} rolInicial={invitar.rol} onCerrar={() => setInvitar(null)} />}
+      {invitar && <InvitarPanel key={invitar.vez} abierto empresa={empresa} rolInicial={invitar.rol} soloDueno={invitar.soloDueno} onCerrar={() => setInvitar(null)} />}
       <EditarPanel persona={editar} empresa={empresa} onCerrar={() => setEditar(null)} />
     </div>
   )
@@ -279,6 +284,9 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
           </button>
         </Ajuste>
       </section>
+
+      {/* Qué te llega por WhatsApp (Lau, 10/12: dentro de Tu cuenta; por ahora, sólo el piloto). */}
+      {!enCelular && <Avisos />}
     </div>
   )
 }

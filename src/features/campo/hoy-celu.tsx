@@ -23,10 +23,21 @@ import type { CategoriaConteo, Vencimiento } from '@/features/inicio/api'
 import { usePanoramaInicio } from '@/features/inicio/hooks'
 import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
+import { botonFila } from '@/features/inicio/tropero/boton-fila'
+import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
+import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
+import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
 import { IconoDia, SeSoluciono } from '@/features/inicio/tropero/el-dia'
-import { useLoUltimoMio } from '@/features/inicio/tropero/lo-ultimo-mio'
+import { LoQueSeCargo } from '@/features/inicio/tropero/lo-que-se-cargo'
+import { bajadaCargado, nuevas, type Destino } from '@/features/inicio/lo-cargado'
+import { useFilasCargadas, useVisitaAnterior } from '@/features/inicio/use-lo-cargado'
+import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { useGenteParaRevisar, useLluviasRegistradas, type CargaDeOtro } from './hoy-datos'
+import { FilaTareaInicio } from '@/features/tareas/fila-tarea'
+import { useTareas } from '@/features/tareas/hooks'
+import { tareasParaAtender } from '@/features/tareas/tareas'
+import { hoyLocal } from '@/lib/fecha'
 
 /**
  * Hoy en el celular (Lau, 16/11; maqueta elegida tras cuatro vueltas). Qué ve
@@ -72,7 +83,6 @@ const COLOR_CATEGORIA: Partial<Record<CategoriaConteo['categoria'], string>> = {
 const OTRO_COLOR = '#c8c1b4'
 const PRIMERAS = 4
 const DIA_CORTO = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-const ICONO_MIO: Record<'plata' | 'lluvia' | 'recorrida', NombreIcono> = { plata: 'Plata', lluvia: 'Lluvia', recorrida: 'Recorrida' }
 
 const pesos = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('es-AR')}`
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
@@ -88,6 +98,8 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const clima = useCampoClima()
   const panorama = usePanoramaInicio()
   const atender = useParaAtender()
+  // Las tareas del bot y del asistente (10/12): las de hoy o vencidas, de quien mira (el dueño, todas).
+  const tareasQ = useTareas()
   const campo = inicio.elegido
   const lugar = (campo ? clima.opciones.find((o) => o.id === campo.id) : null) ?? clima.actual
   const tiempo = useTiempo(lugar?.ubicacion ?? null, (t) => t)
@@ -103,25 +115,44 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const carga = { campos: puedeCargar(membresia, 'campos'), plata: puedeCargar(membresia, 'plata') }
   const dueno = esDueno(membresia)
   const gente = useGenteParaRevisar(carga.plata)
-  const mio = useLoUltimoMio({ plata: !dueno && carga.plata, campos: !dueno && carga.campos, cuantos: 4 })
+  // Lo que se cargó (muestra C, 07/12): una pestaña al lado de «Para hacer», con lo nuevo desde la visita anterior.
+  const empresaId = membresia?.empresa_id ?? ''
+  const cargado = useFilasCargadas({ empresaId, campoId: campo?.id ?? null, ve })
+  const anterior = useVisitaAnterior(user?.id ?? null, empresaId)
+  const navigate = useNavigate()
+  const [pestana, setPestana] = useState<'hacer' | 'nuevo' | null>(null)
+  const [haceUnDia] = useState(() => new Date(Date.now() - 86_400_000).toISOString())
+  const irA = (d: Destino) => {
+    if (d.a === 'animal') navigate(`/campo/hacienda/${d.id}`)
+    else if (d.a === 'potrero') navigate(d.campoId ? `/campo/campos/${d.campoId}?potrero=${d.id}` : '/campo/campos')
+    else if (d.a === 'pago' || d.a === 'movimiento') navigate('/campo/plata')
+    else document.getElementById('hoy-lluvia')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const crudo = String(user?.user_metadata?.nombre ?? '').trim().split(/\s+/)[0] ?? ''
   const nombre = crudo.charAt(0).toLocaleUpperCase('es-AR') + crudo.slice(1)
   const entra = (i: number) => (reducir ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, delay: i * 0.05, ease: CURVA } })
 
   const v = panorama.data ? delCampo(campo?.id ?? null, panorama.data, atender.data) : null
   const vencimientos = v && ve.plata ? v.vencimientos : []
-  const cosas = v ? cosasParaHoy(ve.campos ? v.potreros : [], vencimientos, ve.campos ? v.sinRecorrer : [], 12) : []
+  const hoy = hoyLocal()
+  const tareas = tareasParaAtender(tareasQ.data ?? [], hoy, user?.id ?? null, dueno)
+  const cosas = v ? cosasParaHoy(ve.campos ? v.potreros : [], vencimientos, ve.campos ? v.sinRecorrer : [], 60, tareas, hoy) : []
   // Lo que cargó cada uno, junto: «Revisar lo que cargó Vera» (sus gastos de una).
   const porPersona = new Map<string, CargaDeOtro[]>()
   for (const c of gente.data ?? []) porPersona.set(c.por, [...(porPersona.get(c.por) ?? []), c])
   const deGente: Fila[] = [...porPersona].map(([por, cargas]) => ({ tipo: 'gente', quien: nombreDe(por), por, cargas }))
-  // Lo más urgente primero; lo de su gente enseguida, que es lo que no sabe.
-  const filas: Fila[] = [...cosas.slice(0, 1).map((c): Fila => ({ tipo: 'cosa', cosa: c })), ...deGente, ...cosas.slice(1).map((c): Fila => ({ tipo: 'cosa', cosa: c }))]
+  // Lo más urgente primero (y las tareas de hoy, que son de una persona: 10/12); lo de su gente enseguida, que es lo
+  // que no sabe.
+  const primeras = Math.max(1, cosas.findLastIndex((c) => !!c.tarea) + 1)
+  const filas: Fila[] = [...cosas.slice(0, primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c })), ...deGente, ...cosas.slice(primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c }))]
   const visibles = todas ? filas : filas.slice(0, PRIMERAS)
 
+  // La bienvenida (opción B, 10/12): lo que hay que saber de cada campo y de la plata, como en la compu.
+  const desdeNuevas = anterior ?? haceUnDia
+  const cargasNuevas = cargado.filas.filter((x) => x.cuando > desdeNuevas && x.createdBy && x.createdBy !== user?.id)
+  const camposDeLaFrase = campo ? [campo] : inicio.campos
+  const renglones = frasesDelDia({ cosas, cargas: cargasNuevas, campos: camposDeLaFrase, nombreDe })
   const vencidos = vencimientos.filter((x) => (x.diasParaVencer ?? 0) < 0 && x.tipo !== 'ingreso')
-  const potrerosAtender = ve.campos && v ? v.potreros.filter((p) => p.nivel === 'atender').length : 0
-  const cargasGente = gente.data?.length ?? 0
   const t = tiempo.data
   const manana = t?.dias[1]
   const lluviaMes = t ? t.pasado.slice(-30).reduce((s, d) => s + d.mm, 0) : null
@@ -129,12 +160,6 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const gordo = canuelas.data && (!manual.data || canuelas.data.fecha > manual.data.fecha) ? { valor: canuelas.data.valor, fecha: canuelas.data.fecha, fuente: 'Cañuelas' } : manual.data ? { valor: manual.data.valor, fecha: manual.data.fecha, fuente: 'Cargado por vos' } : null
   const fecha = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
 
-  // La frase del día: hasta dos cosas, la primera subrayada (es la que pide hacer algo).
-  const partes = [
-    vencidos.length > 0 ? plural(vencidos.length, 'pago vencido', 'pagos vencidos') : null,
-    cargasGente > 0 ? `${plural(cargasGente, 'carga', 'cargas')} de tu gente para revisar` : null,
-    potrerosAtender > 0 ? `${plural(potrerosAtender, 'potrero', 'potreros')} para mirar` : null,
-  ].filter((x): x is string => !!x)
 
   return (
     <div className="relative isolate">
@@ -185,22 +210,59 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
           </div>
         </motion.div>
 
+        {/* 2. Lo de hoy de cada campo y de la plata (Lau, 11/12, opción E): pastillas que pasan solas, sin tarjeta propia. */}
+        {v && <div className="-mt-4"><FraseEnPastillas renglones={renglones} campos={camposDeLaFrase} /></div>}
+
         {antes}
 
-        {/* 2. La frase del día. */}
-        {v && (
-          <motion.p {...entra(1)} className="-mt-2 text-[18.5px] leading-snug font-medium text-texto">
-            {partes.length === 0 ? (
-              <>
-                Todo en orden{manana && manana.lluviaProb >= 60 ? ', y mañana llueve' : ''}. <span className="text-texto-suave">Nada vencido ni para mirar.</span>
-              </>
+        {/* 2. Lo que hay que saber de cada campo y de la plata (opción B, 10/12). */}
+        {/* 4. Para hacer hoy: una sola tarjeta con un renglón por cosa (Lau, 17/11: sin tarjetas sueltas). */}
+        {v && (ve.campos || ve.plata || tareas.length > 0) && (
+          <motion.section {...entra(3)} aria-label="Para hacer hoy y lo nuevo" className={cn(TARJETA, "p-4")}>
+            {/* Sin nada para hacer, abre en «Lo nuevo». */}
+            <Pestanas
+              valor={pestana ?? (filas.length === 0 && cargado.filas.length > 0 ? 'nuevo' : 'hacer')}
+              onCambio={setPestana}
+              hacer={filas.length}
+              nuevo={anterior ? nuevas(cargado.filas, anterior, user?.id ?? null) : 0}
+            />
+            {(pestana ?? (filas.length === 0 && cargado.filas.length > 0 ? 'nuevo' : 'hacer')) === 'nuevo' ? (
+              <div className="-mx-4 mt-2">
+                <p className={cn(BAJADA, 'px-4')}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</p>
+                <LoQueSeCargo filas={cargado.filas} anterior={anterior} yo={user?.id ?? null} onIr={irA} celu cargando={cargado.isLoading} />
+              </div>
+            ) : (<>
+            <p className={cn(BAJADA, 'mt-2')}>De lo más urgente a lo que puede esperar</p>
+            {filas.length === 0 ? (
+              <p className="mt-3 flex items-center gap-3 text-[15px] text-texto">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-estado-bien-suave text-estado-bien-texto">
+                  <Icono nombre="Guardar" tamano={16} />
+                </span>
+                {dueno ? 'Nada pendiente. Lo que cargue tu gente aparece acá.' : 'Nada pendiente.'}
+              </p>
             ) : (
-              <>
-                Tenés <Subrayado>{partes[0]}</Subrayado>
-                {partes[1] ? ` y ${partes[1]}` : ''}.
-              </>
+              <ul className="mt-3 divide-y divide-borde">
+                {visibles.map((f) =>
+                  f.tipo === 'cosa' && f.cosa.tarea ? (
+                    <FilaTareaInicio key={f.cosa.key} t={f.cosa.tarea} hoy={hoy} celu />
+                  ) : f.tipo === 'cosa' ? (
+                    <FilaCosa key={f.cosa.key} c={f.cosa} vencimiento={vencimientos.find((x) => `v-${x.id}` === f.cosa.key)} cargaPlata={carga.plata} cargaCampos={carga.campos} empresaId={membresia?.empresa_id ?? ''} />
+                  ) : (
+                    <FilaGente key={f.por} quien={f.quien} cargas={f.cargas} />
+                  ),
+                )}
+              </ul>
             )}
-          </motion.p>
+            {filas.length > PRIMERAS && (
+              <div className="mt-3 flex justify-center border-t border-borde pt-3">
+                <button type="button" onClick={() => setTodas((x) => !x)} aria-expanded={todas} className="inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-principal/55 px-4 text-[14px] font-bold text-principal">
+                  {todas ? 'Ver menos' : `Ver ${filas.length - PRIMERAS} más`}
+                  <Icono nombre="Desplegar" tamano={16} className={cn('transition-transform', todas && 'rotate-180')} />
+                </button>
+              </div>
+            )}
+            </>)}
+          </motion.section>
         )}
 
         {/* 3. Los números del día: lo suyo (rodeo y plata) y el mercado (gordo y dólar).
@@ -229,39 +291,6 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
               </Dato>
             )}
           </motion.div>
-        )}
-
-        {/* 4. Para hacer hoy: una sola tarjeta con un renglón por cosa (Lau, 17/11: sin tarjetas sueltas). */}
-        {v && (ve.campos || ve.plata) && (
-          <motion.section {...entra(3)} aria-labelledby="hoy-hacer" className={cn(TARJETA, 'p-4')}>
-            <Encabezado id="hoy-hacer" titulo="Para hacer hoy" bajada="De lo más urgente a lo que puede esperar" />
-            {filas.length === 0 ? (
-              <p className="mt-3 flex items-center gap-3 text-[15px] text-texto">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-estado-bien-suave text-estado-bien-texto">
-                  <Icono nombre="Guardar" tamano={16} />
-                </span>
-                {dueno ? 'Nada pendiente. Lo que cargue tu gente aparece acá.' : 'Nada pendiente.'}
-              </p>
-            ) : (
-              <ul className="mt-3 divide-y divide-borde">
-                {visibles.map((f, i) =>
-                  f.tipo === 'cosa' ? (
-                    <FilaCosa key={f.cosa.key} primero={i === 0} c={f.cosa} vencimiento={vencimientos.find((x) => `v-${x.id}` === f.cosa.key)} cargaPlata={carga.plata} cargaCampos={carga.campos} empresaId={membresia?.empresa_id ?? ''} />
-                  ) : (
-                    <FilaGente key={f.por} quien={f.quien} cargas={f.cargas} />
-                  ),
-                )}
-              </ul>
-            )}
-            {filas.length > PRIMERAS && (
-              <div className="mt-3 flex justify-center border-t border-borde pt-3">
-                <button type="button" onClick={() => setTodas((x) => !x)} aria-expanded={todas} className="inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-principal/55 px-4 text-[14px] font-bold text-principal">
-                  {todas ? 'Ver menos' : 'Ver más'}
-                  <Icono nombre="Desplegar" tamano={16} className={cn('transition-transform', todas && 'rotate-180')} />
-                </button>
-              </div>
-            )}
-          </motion.section>
         )}
 
         {/* 5. El contexto: la lluvia, el mercado y el rodeo. */}
@@ -311,44 +340,30 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
           </motion.section>
         )}
 
-        {/* Al invitado, lo que cargó él (al dueño, lo de su gente ya está en «Para hacer hoy»). */}
-        {!dueno && (mio.data?.length ?? 0) > 0 && (
-          <motion.section {...entra(6)} aria-labelledby="hoy-mio" className="flex flex-col gap-1">
-            <Encabezado id="hoy-mio" titulo="Lo que cargaste" bajada="Lo último que mandaste" />
-            <ul className="divide-y divide-borde">
-              {mio.data!.map((x) => (
-                <li key={x.id} className="flex items-center gap-3 py-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-superficie text-principal">
-                    <Icono nombre={ICONO_MIO[x.tipo]} tamano={16} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-texto">{x.titulo}</span>
-                    <span className={cn(BAJADA, 'block truncate')}>{[x.detalle, cuando(x.cuando)].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  {x.valor && <span className={cn(MONTO, 'shrink-0 text-texto')}>{x.valor}</span>}
-                </li>
-              ))}
-            </ul>
-          </motion.section>
-        )}
       </div>
     </div>
   )
 }
 
-/** El subrayado a mano de la landing, sobre lo que pide hacer algo. */
-function Subrayado({ children }: { children: React.ReactNode }) {
+/** El título de cada sección y, debajo, para qué sirve. */
+/** «Para hacer» y «Lo nuevo» en la misma tarjeta (muestra C, 07/12), cada uno con su número. */
+function Pestanas({ valor, onCambio, hacer, nuevo }: { valor: 'hacer' | 'nuevo'; onCambio: (v: 'hacer' | 'nuevo') => void; hacer: number; nuevo: number }) {
+  const op = [
+    { v: 'hacer' as const, texto: 'Para atender', n: hacer, clase: 'bg-estado-problema text-superficie' },
+    { v: 'nuevo' as const, texto: 'Lo nuevo', n: nuevo, clase: 'bg-acento text-acento-texto' },
+  ]
   return (
-    <span className="relative font-bold whitespace-nowrap">
-      {children}
-      <svg aria-hidden viewBox="0 0 100 9" preserveAspectRatio="none" className="absolute -bottom-[7px] -left-0.5 h-[9px] w-[calc(100%+4px)]">
-        <path d="M2 6 C 25 2, 55 2, 98 5" fill="none" stroke="var(--principal)" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-    </span>
+    <div role="tablist" aria-label="Qué ver" className="grid grid-cols-2 gap-1 rounded-full bg-superficie-hundida p-1">
+      {op.map((o) => (
+        <button key={o.v} type="button" role="tab" aria-selected={valor === o.v} onClick={() => onCambio(o.v)} className={cn('flex h-10 items-center justify-center gap-2 rounded-full text-[14.5px] font-bold transition-colors', valor === o.v ? 'bg-superficie text-texto shadow-[0_1px_3px_rgba(0,0,0,0.12)]' : 'text-texto-suave')}>
+          {o.texto}
+          {o.n > 0 && <span className={cn('grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[12px] font-extrabold', o.clase)}>{o.n}</span>}
+        </button>
+      ))}
+    </div>
   )
 }
 
-/** El título de cada sección y, debajo, para qué sirve. */
 function Encabezado({ id, titulo, bajada }: { id: string; titulo: string; bajada: string }) {
   return (
     <div className="flex flex-col gap-0.5">
@@ -380,9 +395,10 @@ function Dato({ icono, clase, titulo, valor, unidad, tono, children }: { icono: 
 }
 
 /** Una cosa para hacer: lo vencido (se paga acá), el potrero que pide ir o el campo sin recorrer. */
-function FilaCosa({ c, primero, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: Cosa; primero: boolean; vencimiento?: Vencimiento; cargaPlata: boolean; cargaCampos: boolean; empresaId: string }) {
+function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: Cosa; vencimiento?: Vencimiento; cargaPlata: boolean; cargaCampos: boolean; empresaId: string }) {
   const liquidar = useLiquidar()
   const revertir = useRevertirLiquidacion()
+  const navigate = useNavigate()
   const [confirmar, setConfirmar] = useState(false)
   const cobro = vencimiento?.tipo === 'ingreso'
   // Pagar saca la fila de lo vencido: eso confirma (sin «Listo»). Si no sale, lo dice el botón.
@@ -408,7 +424,7 @@ function FilaCosa({ c, primero, vencimiento, cargaPlata, cargaCampos, empresaId 
   const titulo = vencimiento ? mayuscula(vencimiento.descripcion ?? '') : `${c.lugar} · ${c.que}`
   const meta = c.datos.join(' · ').replace(/^./, (x) => x.toUpperCase())
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li>
       <Renglon icono={<Icono nombre={c.icono} tamano={16} />} iconoClase={ICONO_TONO[c.tono]} titulo={titulo} meta={meta} metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined} monto={vencimiento?.monto ? (cobro ? '+' : '') + plataCorta(vencimiento.monto) : null}>
         {/* Al tocar «Ya lo pagué», el mismo renglón pregunta cuándo: hoy o el día que vencía. */}
         {confirmar && vencimiento ? (
@@ -429,14 +445,20 @@ function FilaCosa({ c, primero, vencimiento, cargaPlata, cargaCampos, empresaId 
             </div>
           </div>
         ) : (
-          (accion || (c.senal && empresaId)) && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+          (accion || c.senal) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* El potrero que pide ir: se va a verlo y, si ya está, se marca (revisión 09/12 y opción B del 10/12). */}
+              {c.senal && (
+                <BotonChico lleno onClick={() => navigate(c.campoId ? `/campo/campos/${c.campoId}?potrero=${c.senal!.potreroId}` : '/campo/campos')}>
+                  Ver el potrero
+                </BotonChico>
+              )}
               {accion && (
-                <BotonChico onClick={accion.hacer} lleno={primero} aria-expanded={vencimiento ? confirmar : undefined}>
+                <BotonChico onClick={accion.hacer} lleno={!c.senal} aria-expanded={vencimiento ? confirmar : undefined}>
                   {accion.texto}
                 </BotonChico>
               )}
-              {c.senal && empresaId && <SeSoluciono senal={c.senal} empresaId={empresaId} compacto />}
+              {c.senal && empresaId && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
             </div>
           )
         )}
@@ -447,18 +469,11 @@ function FilaCosa({ c, primero, vencimiento, cargaPlata, cargaCampos, empresaId 
 
 /** Un renglón de lista: ícono, qué es y su dato, el monto a la derecha y, abajo, lo que se hace. */
 function Renglon({ icono, iconoClase, titulo, meta, metaClase, monto, montoClase, children }: { icono: React.ReactNode; iconoClase: string; titulo: string; meta: string; metaClase?: string; monto?: string | null; montoClase?: string; children?: React.ReactNode }) {
+  // La misma fila que la compu (opción B, 10/12): se toca y abre lo que se hace; sin nada que hacer, no se abre.
   return (
-    <div className="flex items-start gap-3">
-      <span className={cn('relative grid size-9 shrink-0 place-items-center rounded-full', iconoClase)}>{icono}</span>
-      <div className="min-w-0 flex-1">
-        <p className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 text-[15px] leading-snug font-semibold text-texto">{titulo}</span>
-          {monto && <span className={cn(MONTO, 'shrink-0', montoClase ?? 'text-texto')}>{monto}</span>}
-        </p>
-        <p className={cn('text-[13.5px] text-texto-suave', metaClase)}>{meta}</p>
-        {children}
-      </div>
-    </div>
+    <FilaPlegable celu icono={icono} iconoClase={iconoClase} titulo={titulo} meta={meta} metaClase={metaClase} monto={monto} montoClase={cn(MONTO, montoClase)}>
+      {children || null}
+    </FilaPlegable>
   )
 }
 
@@ -475,7 +490,7 @@ function BotonChico({ lleno = false, accion, className, children, onClick, ...pr
       {...props}
       onClick={accion ? () => void accion.correr() : onClick}
       aria-busy={accion?.estado === 'cargando' || undefined}
-      className={cn('inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-bold whitespace-nowrap disabled:opacity-60', lleno ? 'bg-principal text-principal-texto' : 'border-[1.5px] border-principal/55 text-principal', className)}
+      className={cn(botonFila(lleno), className)}
     >
       {accion?.estado === 'cargando' && <Giro className="size-3.5" />}
       {accion ? <Texto k={k}>{texto}</Texto> : children}
@@ -514,7 +529,7 @@ function FilaGente({ quien, cargas }: { quien: string; cargas: CargaDeOtro[] }) 
     </>
   )
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li>
       <Renglon icono={inicial} iconoClase="bg-[#f7e7bd] text-[14px] font-extrabold text-acento-texto" titulo={`Cargó ${quien}`} meta={`${que} · ${cuando(cargas[0]!.cuando)}`} monto={plataCorta(total)} montoClase={total < 0 ? 'text-texto' : 'text-estado-bien-texto'}>
         {cargas.length === 1 ? (
           // Una sola carga: ya se ve entera en el renglón, se da por buena de una.
@@ -648,3 +663,4 @@ function cuando(iso: string): string {
 
 /** «gasoil» → «Gasoil»: lo cargado por WhatsApp a veces llega en minúscula. */
 const mayuscula = (t: string) => t.charAt(0).toLocaleUpperCase('es-AR') + t.slice(1)
+

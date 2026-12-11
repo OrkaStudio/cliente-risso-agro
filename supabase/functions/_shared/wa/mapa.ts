@@ -81,8 +81,9 @@ export function noRecuerdaPotrero(texto: string, p: Pendiente | null): boolean {
 /** Infraestructura del campo. El bot la encuentra por tipo + potrero («el molino del 9B»);
  * en la imagen basta el tipo, porque el potrero ya se ve. El apodo sólo distingue dos iguales. */
 export type ElementoMapa = { id: string; tipo: 'molino' | 'tanque' | 'bebedero' | 'energizador' | 'tranquera' | 'electrico'; nombre: string; apodo?: string | null; nuevo?: boolean; punto?: [number, number]; linea?: [number, number][] | null; falla?: string | null }
-/** cabezas y ultimaRecorrida son opcionales: si no vienen, el cartel queda como siempre. null = nunca recorrido. */
-export type MapaCampo = { id: string; nombre: string; contorno?: unknown; hectareas?: number | null; potreros: { id: string; nombre: string; poligono: unknown; hectareas?: number | null; estadoCiclo?: string | null; cabezas?: number; categorias?: { categoria: string; cabezas: number }[]; ultimaRecorrida?: string | null; ultimaObservacion?: { fecha: string; agua: string | null; electrico: string | null; novedad: string | null } | null }[]; alertas?: string[]; equipos?: {id:string;lat:number;lng:number}[]; infraestructura?: ElementoMapa[] }
+/** otrasPartes: polígonos ([lat, lng][][]) del campo además del contorno; los inválidos se ignoran al dibujar.
+ * cabezas y ultimaRecorrida son opcionales: si no vienen, el cartel queda como siempre. null = nunca recorrido. */
+export type MapaCampo = { id: string; nombre: string; contorno?: unknown; otrasPartes?: unknown; hectareas?: number | null; potreros: { id: string; nombre: string; poligono: unknown; hectareas?: number | null; estadoCiclo?: string | null; cabezas?: number; categorias?: { categoria: string; cabezas: number }[]; ultimaRecorrida?: string | null; ultimaObservacion?: { fecha: string; agua: string | null; electrico: string | null; novedad: string | null } | null }[]; alertas?: string[]; equipos?: {id:string;lat:number;lng:number}[]; infraestructura?: ElementoMapa[] }
 
 export type MapaIO = {
   datos: (campoId: string) => Promise<MapaCampo | null>

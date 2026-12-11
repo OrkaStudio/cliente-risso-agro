@@ -1137,6 +1137,171 @@ await test('Esquema anterior: dueño conserva acceso, invitado sin niveles no he
 })
 /** Quién habla en los casos con modelo real: el dueño por defecto; el banco cambia al encargado «Avisa» (03/12). */
 let vReal:db.Vinculo=v1
+// ── Tareas por el asistente (09/12): crear, cerrar y Deshacer como cualquier carga ─────────────────────────────────
+const JUAN=id(14),JUAN2=id(15)
+const jueves=(()=>{const h=hoyAR(),d=new Date(h+'T12:00:00Z').getUTCDay();const n=(4-d+7)%7||7;const x=new Date(h+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)})()
+const mananaISO=(()=>{const x=new Date(hoyAR()+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+1);return x.toISOString().slice(0,10)})()
+for(const [u,nombre] of [[JUAN,'Juan Pérez'],[JUAN2,'Juan Gómez']])
+  await admin`insert into auth.users(id,raw_user_meta_data) values(${u},${admin.json({nombre})})`
+/** Juan Pérez (y, si hace falta, Juan Gómez) en la cuenta A, sólo para estas pruebas. */
+async function conJuanes(dos:boolean,fn:()=>Promise<void>){
+  await admin`delete from campo_tarea`
+  await admin`insert into miembro_empresa(user_id,empresa_id,rol,niveles,acceso) values(${JUAN},${E1},'encargado',${admin.json({campos:'ve',hacienda:'no',plata:'no'})},'whatsapp')`
+  if(dos)await admin`insert into miembro_empresa(user_id,empresa_id,rol,niveles,acceso) values(${JUAN2},${E1},'encargado',${admin.json({campos:'ve',hacienda:'no',plata:'no'})},'whatsapp')`
+  try{await fn()}finally{
+    await admin`delete from campo_tarea`
+    await admin`delete from miembro_empresa where user_id in (${JUAN},${JUAN2})`
+  }
+}
+/** Una tarea ya cargada por `quien` (el disparador de auditoría anota a la persona). */
+async function tareaDe(quien:string,t:{descripcion:string;responsable:string;potrero?:string;estado?:string;completada?:string}){
+  return await admin.begin(async tx=>{
+    await tx`select set_config('request.jwt.claims',${JSON.stringify({sub:quien,role:'authenticated'})},true)`
+    const [r]=await tx<{id:string}[]>`insert into campo_tarea(empresa_id,campo_id,potrero_id,descripcion,responsable_id,vence,created_by,estado,completada_at,version)
+      values(${E1},${C1},${t.potrero??null},${t.descripcion},${t.responsable},${hoyAR()}::date,${quien},${t.estado??'pendiente'},${t.completada??null}::timestamptz,${t.estado==='completa'?2:1}) returning id`
+    return r
+  }) as {id:string}
+}
+/** El modelo hace estas rondas de herramientas, una por vuelta, y cierra. */
+async function rondasDelModelo(v:db.Vinculo,texto:string,rondas:{nombre:string;entrada:Record<string,unknown>}[][],cierre='Dale.'){
+  let ronda=0
+  responderModelo=()=>{const r=rondas[ronda++];return r?pedirHerramientas(...r):finalizar(cierre)}
+  return enviarTexto(v,texto)
+}
+await test('Tareas: «recordale a Juan … el jueves» arma la tarjeta, Guardar la crea como la persona y Deshacer la anula sin borrarla',async()=>{
+  await limpiarCargas()
+  await conJuanes(false,async()=>{
+    const texto='recordale a Juan que el jueves vacune la recría del 9B'
+    const {salida}=await cargarPorModelo(v1,texto,[{tipo:'tarea',responsable:'Juan',vencimiento:'el jueves',potrero:'9B',descripcion:'Vacunar la recría'}])
+    const t=textoSalida(salida)
+    assert(t.includes(`Tarea · Vacunar la recría · para Juan · vence `)&&t.includes(`${jueves.slice(8,10)}/${jueves.slice(5,7)}`)&&t.includes('9B de La Porteña'),t)
+    const g=await pulsar(v1,botonesSalida(salida).find(b=>b.startsWith('waas|si|'))!)
+    const [tarea]=await admin`select * from campo_tarea where empresa_id=${E1}`
+    assert(tarea&&tarea.responsable_id===JUAN&&tarea.created_by===U1&&tarea.estado==='pendiente'&&tarea.potrero_id===P9&&tarea.campo_id===C1,JSON.stringify(tarea))
+    assert(tarea.vence.toISOString().slice(0,10)===jueves,'Vence '+tarea.vence)
+    const tg=textoSalida(g)
+    assert(/Guardado/.test(tg)&&/no le aviso a Juan/.test(tg)&&!/Lo ves en la app/.test(tg),tg)
+    const d=await pulsar(v1,botonesSalida(g).find(b=>b.startsWith('waas|deshacer|'))!)
+    assert(/Deshice/.test(textoSalida(d)),textoSalida(d))
+    const [x]=await admin`select estado,version from campo_tarea where id=${tarea.id}`
+    assert(x.estado==='anulada'&&x.version===2,JSON.stringify(x))
+    assert((await admin`select 1 from wa_piloto_evento where objeto_id=${tarea.id}`).length===2,'Sin la historia de la tarea')
+  })
+})
+await test('Tareas: «mañana tengo que…» es para quien escribe, en el único campo; un vencimiento pasado no se acepta',async()=>{
+  await limpiarCargas()
+  await conJuanes(false,async()=>{
+    const {salida}=await cargarPorModelo(v1,'mañana tengo que arreglar la tranquera',[{tipo:'tarea',responsable:'yo',vencimiento:'mañana',descripcion:'Arreglar la tranquera'}])
+    const t=textoSalida(salida)
+    assert(/Tarea · Arreglar la tranquera · para vos · vence /.test(t)&&t.includes('La Porteña'),t)
+    const g=await pulsar(v1,botonesSalida(salida).find(b=>b.startsWith('waas|si|'))!)
+    const [tarea]=await admin`select responsable_id,vence::text,potrero_id from campo_tarea where empresa_id=${E1}`
+    assert(tarea&&tarea.responsable_id===U1&&tarea.vence===mananaISO&&tarea.potrero_id===null,JSON.stringify(tarea))
+    assert(!/no le aviso/.test(textoSalida(g)),textoSalida(g))
+    const d=await directo(v1,'el 01/01/2020 revisar el molino')
+    const r=await d.t.ejecutar('proponer_registro',{tipo:'tarea',fuente:'revisar el molino',responsable:'yo',vencimiento:'2020-01-01',descripcion:'Revisar el molino'}) as {estado:string}
+    assert(r.estado==='vencimiento_invalido',JSON.stringify(r))
+  })
+})
+await test('Tareas: con dos Juan y sin fecha pregunta para quién y para cuándo con opciones, sin elegir solo',async()=>{
+  await limpiarCargas()
+  await conJuanes(true,async()=>{
+    const {salida}=await cargarPorModelo(v1,'que Juan revise el eléctrico del 8B',[{tipo:'tarea',responsable:'Juan',potrero:'8B',descripcion:'Revisar el eléctrico'}])
+    assert(/Para quién es/.test(textoSalida(salida)),textoSalida(salida))
+    const opciones=botonesSalida(salida)
+    assert(opciones.length===2&&opciones.some(b=>b.endsWith('|'+JUAN))&&opciones.some(b=>b.endsWith('|'+JUAN2)),JSON.stringify(opciones))
+    const cuando=await pulsar(v1,opciones.find(b=>b.endsWith('|'+JUAN2))!)
+    assert(/Para cuándo es/.test(textoSalida(cuando)),textoSalida(cuando))
+    const hoy=botonesSalida(cuando).find(b=>b.endsWith('|fecha|'+hoyAR()))
+    assert(hoy,'Sin «Hoy»: '+JSON.stringify(botonesSalida(cuando)))
+    const lista=await pulsar(v1,hoy!)
+    assert(/para Juan Gómez · vence /.test(textoSalida(lista)),textoSalida(lista))
+    await pulsar(v1,botonesSalida(lista).find(b=>b.startsWith('waas|si|'))!)
+    const [tarea]=await admin`select responsable_id,vence::text,potrero_id from campo_tarea where empresa_id=${E1}`
+    assert(tarea&&tarea.responsable_id===JUAN2&&tarea.vence===hoyAR()&&tarea.potrero_id===P8,JSON.stringify(tarea))
+  })
+})
+await test('Tareas: «ya lo hice» busca las tareas abiertas, propone cerrarla y Deshacer la vuelve a abrir',async()=>{
+  await limpiarCargas()
+  await conJuanes(false,async()=>{
+    const t=await tareaDe(U1,{descripcion:'Vacunar la recría',responsable:U1,potrero:P9})
+    await tareaDe(JUAN,{descripcion:'Tarea de otro',responsable:JUAN})
+    const texto='ya vacuné la recría del 9B'
+    const salida=await rondasDelModelo(v1,texto,[[{nombre:'consultar_registros',entrada:{tipo:'tareas'}}],[{nombre:'proponer_registro',entrada:{tipo:'tarea_hecha',tarea:'tarea:1',fuente:texto}}]])
+    const llamadas=peticiones.at(-1)!
+    assert(!JSON.stringify(llamadas).includes('Tarea de otro'),'Mostró una tarea ajena')
+    assert(/Tarea hecha · Vacunar la recría/.test(textoSalida(salida)),textoSalida(salida))
+    const g=await pulsar(v1,botonesSalida(salida).find(b=>b.startsWith('waas|si|'))!)
+    const [x]=await admin`select estado,completada_at,version from campo_tarea where id=${t.id}`
+    assert(x.estado==='completa'&&x.completada_at&&x.version===2,JSON.stringify(x))
+    await pulsar(v1,botonesSalida(g).find(b=>b.startsWith('waas|deshacer|'))!)
+    const [y]=await admin`select estado,completada_at,version from campo_tarea where id=${t.id}`
+    assert(y.estado==='pendiente'&&y.completada_at===null&&y.version===3,JSON.stringify(y))
+  })
+})
+await test('Tareas: el botón «Ya está hecha» la cierra como la persona, con Deshacer; otra cuenta o un segundo toque no cierran nada',async()=>{
+  await limpiarCargas()
+  await conJuanes(false,async()=>{
+    const t=await tareaDe(JUAN,{descripcion:'Revisar el eléctrico',responsable:U1})
+    const ajena=await pulsar(v2,'watarea|hecha|'+t.id)
+    assert(/no la encuentro/.test(textoSalida(ajena)),textoSalida(ajena))
+    assert((await admin`select estado from campo_tarea where id=${t.id}`)[0].estado==='pendiente','Otra cuenta la cerró')
+    const a=await pulsar(v1,'watarea|hecha|'+t.id)
+    assert(/Guardado/.test(textoSalida(a))&&/Tarea hecha · Revisar el eléctrico/.test(textoSalida(a)),textoSalida(a))
+    const [x]=await admin`select estado from campo_tarea where id=${t.id}`
+    assert(x.estado==='completa',JSON.stringify(x))
+    const [ev]=await admin`select actor_id from wa_piloto_evento where objeto_id=${t.id} and tipo='tarea_estado'`
+    assert(ev?.actor_id===U1,'No quedó a nombre de la persona: '+JSON.stringify(ev))
+    const otra=await pulsar(v1,'watarea|hecha|'+t.id)
+    assert(/ya está cerrada/.test(textoSalida(otra)),textoSalida(otra))
+    await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('waas|deshacer|'))!)
+    assert((await admin`select estado from campo_tarea where id=${t.id}`)[0].estado==='pendiente','No se reabrió')
+  })
+})
+await test('Tareas: quien sólo avisa no crea tareas; sólo quien la creó la anula, y una anulada o vieja no cambia',async()=>{
+  await limpiarCargas()
+  await conJuanes(false,async()=>{
+    const d=await directo(v3,'recordale a Juan revisar el molino mañana')
+    const r=await d.t.ejecutar('proponer_registro',{tipo:'tarea',fuente:'revisar el molino',responsable:'Juan',vencimiento:'mañana',descripcion:'Revisar el molino'}) as {estado:string}
+    assert(r.estado==='sin_permiso',JSON.stringify(r))
+    const t=await tareaDe(U1,{descripcion:'Revisar el molino',responsable:JUAN})
+    // La responsable no la anula (no la creó); quien la creó, sí; una anulada no se completa.
+    await denegado(()=>db.comoUsuario(JUAN,tx=>tx`update campo_tarea set estado='anulada',version=version+1 where id=${t.id}`))
+    await db.comoUsuario(v1,tx=>tx`update campo_tarea set estado='anulada',version=version+1 where id=${t.id}`)
+    await denegado(()=>db.comoUsuario(JUAN,tx=>tx`update campo_tarea set estado='completa',completada_at=now(),version=version+1 where id=${t.id}`))
+    // Completada hace más de 24 h: el Deshacer ya no la reabre.
+    const vieja=await tareaDe(U1,{descripcion:'Vieja',responsable:U1,estado:'completa',completada:new Date(Date.now()-2*86_400_000).toISOString()})
+    await denegado(()=>db.comoUsuario(v1,tx=>tx`update campo_tarea set estado='pendiente',completada_at=null,version=version+1 where id=${vieja.id}`))
+  })
+})
+await test('Avisos diarios: «Ya está» marca el pago como la persona con Deshacer; «Recordámelo mañana» corre la tarea un día',async()=>{
+  await limpiarCargas()
+  const hoy=hoyAR(),manana=new Date(Date.parse(hoy+'T12:00:00Z')+86_400_000).toISOString().slice(0,10)
+  const [m]=await admin<{id:string}[]>`insert into movimiento_financiero(id,empresa_id,campo_id,categoria_id,tipo,monto,fecha_devengo,estado,fecha_vencimiento,contraparte,created_by)
+    values(gen_random_uuid(),${E1},${C1},${CAT},'gasto',50000,${hoy},'pendiente',${manana},'Veterinaria',${U1}) returning id`
+  // Otra cuenta no lo encuentra (los permisos por nivel de Plata se prueban en tests/wa/avisos, con las políticas de producción).
+  assert(/No lo encuentro/.test(textoSalida(await pulsar(v2,'wavence|ya|'+m.id))))
+  const a=await pulsar(v1,'wavence|ya|'+m.id)
+  assert(/Listo, lo marqué como pagado/.test(textoSalida(a)),textoSalida(a))
+  const [x]=await admin`select estado,fecha_cobro_pago::text as f from movimiento_financiero where id=${m.id}`
+  assert(x.estado==='liquidado'&&x.f===hoy,JSON.stringify(x))
+  // El mismo toque reenviado por Meta (mismo wamid) no contesta dos veces; otro toque dice que ya estaba.
+  assert(/Ya estaba marcado/.test(textoSalida(await pulsar(v1,'wavence|ya|'+m.id))))
+  const d=await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('wavence|deshacer|'))!)
+  assert(/volví a pendiente/.test(textoSalida(d)),textoSalida(d))
+  assert((await admin`select estado from movimiento_financiero where id=${m.id}`)[0].estado==='pendiente')
+  // El botón de la plantilla llega como `button.payload`.
+  const t=await firmado(v1,{type:'button',button:{payload:'wavence|ver|'+m.id,text:'Ver detalle'}})
+  assert(/Detalle del pago/.test(textoSalida(t))&&/Sanidad/.test(textoSalida(t)),textoSalida(t))
+  await conJuanes(false,async()=>{
+    const tarea=await tareaDe(U1,{descripcion:'Revisar el eléctrico',responsable:U1})
+    const p=await pulsar(v1,'watarea|manana|'+tarea.id)
+    assert(/para mañana/.test(textoSalida(p)),textoSalida(p))
+    const [y]=await admin`select vence::text as v,estado from campo_tarea where id=${tarea.id}`
+    assert(y.v===manana&&y.estado==='pendiente',JSON.stringify(y))
+    assert(/Ya la había pasado/.test(textoSalida(await pulsar(v1,'watarea|manana|'+tarea.id))))
+  })
+})
 type MedicionTurno={productor:string;ms:number;rondas:number;entrada:number;salida:number;cacheLeida:number;cacheEscrita:number;rehechas:number;largo:number;markdown:boolean;herramientas:string[];estado:string}
 const mediciones:{caso:string;repeticion:number;ms:number;ok:boolean;objetivo:boolean;error?:string;turnos:MedicionTurno[];conversacion:unknown[];llamadas:unknown[]}[]=[]
 // Métricas por turno (TASK-077): lo que se compara entre corridas.
@@ -1393,7 +1558,7 @@ if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
   }
   const sembrarHacienda=async()=>{
     // Cada caso arranca de la misma cuenta (ronda 7): sin la hacienda, las recorridas ni la plata del caso anterior.
-    for(const t of ['salida_candidato','salida_pendiente','evento','caravana','operacion_campo'])
+    for(const t of ['salida_candidato','salida_pendiente','evento','caravana','operacion_campo','campo_tarea'])
       await admin.unsafe(`delete from ${t} where empresa_id=$1`,[E1]).catch(()=>{})
     await admin`delete from animal where empresa_id=${E1}`
     await admin`delete from observacion_potrero where empresa_id=${E1}`

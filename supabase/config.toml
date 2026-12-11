@@ -451,3 +451,11 @@ static_files = ["./functions/wa-webhook/mapa-assets/*"]
 # Los avisos anónimos de la landing (troppero.com): la llama el navegador sin sesión.
 [functions.landing-evento]
 verify_jwt = false
+
+# El resumen semanal: lo llama pg_cron con su token propio (WA_WEEKLY_JOB_TOKEN), no el navegador.
+[functions.wa-resumen-semanal]
+verify_jwt = false
+
+# Los avisos diarios (pagos, cobros, tareas): lo llama pg_cron con su token propio (WA_AVISOS_JOB_TOKEN).
+[functions.wa-avisos-diarios]
+verify_jwt = false

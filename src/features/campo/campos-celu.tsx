@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { MapErrorBoundary } from '@/components/map-error-boundary'
@@ -54,7 +54,12 @@ export function CamposCelu() {
   const scroll = useRef<HTMLDivElement>(null)
   const detalle = useRef<HTMLDivElement>(null)
   // El potrero tocado es de un campo: al cambiar de campo se suelta solo.
-  const [tocado, setTocado] = useState<{ campo: string; potrero: string } | null>(null)
+  // «?potrero=» abre ese potrero de entrada (desde «Lo nuevo» del Hoy, 07/12).
+  const [params] = useSearchParams()
+  const [tocado, setTocado] = useState<{ campo: string; potrero: string } | null>(() => {
+    const pid = params.get('potrero')
+    return pid && id ? { campo: id, potrero: pid } : null
+  })
   const elegido = tocado && tocado.campo === id ? tocado.potrero : null
   // El último campo abierto: al volver a todos, el mapa se aleja desde ahí.
   const [ultimo, setUltimo] = useState<string | null>(id)

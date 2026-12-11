@@ -87,4 +87,11 @@ describe('la historia con una salida corregida', () => {
     ])
     expect(h[1]!.titulo).toBe('Se anotó como vendida')
   })
+
+  it('sin evento de alta (carga inicial del campo), la historia empieza igual con «Entró al rodeo»', () => {
+    const h = historiaDelAnimal([ev('baja', '2026-12-09', { estado: 'vendido' })], '2026-08-06T12:00:00Z')
+    expect(h.map((x) => x.titulo)).toEqual(['Se vendió', 'Entró al rodeo'])
+    expect(h.at(-1)!.detalle).toBe('Ya estaba cuando se cargó el campo')
+    expect(historiaDelAnimal([ev('alta', '2026-08-01', { carga: 'masiva' })], '2026-08-01T12:00:00Z')).toHaveLength(1)
+  })
 })

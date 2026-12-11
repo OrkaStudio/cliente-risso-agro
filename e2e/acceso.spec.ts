@@ -86,9 +86,8 @@ test('A4: el invitado entra por el link con su código y queda en la empresa, si
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/invitacion/${token}`)
   await expect(page.getByRole('heading', { name: 'Prueba te sumó a E2E Pruebas.' })).toBeVisible()
-  await expect(page.getByText('Veterinario · Dra. Paula Ríos')).toBeVisible()
-  // Lo que le habilitó el dueño, no lo que se supone del rol.
-  await expect(page.getByText('Hacienda', { exact: true })).toBeVisible()
+  // Lo que le habilitó el dueño, en palabras (invitación del 05/12), no lo que se supone del rol.
+  await expect(page.getByRole('region', { name: 'Lo que vas a poder hacer' }).getByText('Ver y cargar la hacienda', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Entrar con mi celular' }).click()
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(800)

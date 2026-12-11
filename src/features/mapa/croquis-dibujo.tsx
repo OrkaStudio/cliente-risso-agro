@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { CampoMapa, LatLng } from './reglas'
+import { partesDe, type CampoMapa, type LatLng } from './reglas'
 
 // El croquis del campo dibujado, sin satélite: los potreros reales (sus
 // polígonos) en verde pasto, con el nombre adentro y el elegido en terracota.
@@ -79,7 +79,7 @@ function Dibujo({
   className?: string
 }) {
   const dibujados = campo.potreros.filter((p): p is Potrero & { poligono: LatLng[] } => !!p.poligono && p.poligono.length >= 3)
-  const puntos = [...dibujados.flatMap((p) => p.poligono), ...(campo.contorno ?? [])]
+  const puntos = [...dibujados.flatMap((p) => p.poligono), ...partesDe(campo).flat()]
   if (!puntos.length) return null
 
   // Proyección plana: alcanza para un campo (unos km), corrigiendo la longitud por la latitud.
@@ -127,7 +127,7 @@ function Dibujo({
 
   return (
     <svg viewBox={`0 0 ${ANCHO} ${alto.toFixed(0)}`} className={cn('block h-auto w-full rounded-[16px] bg-pasto-oscuro', className)} preserveAspectRatio="xMidYMid meet" role="group" aria-label={`Croquis de ${campo.nombre}`}>
-      {campo.contorno && campo.contorno.length >= 3 && <path d={camino(campo.contorno)} fill="var(--color-pasto)" fillOpacity={0.45} stroke="var(--color-superficie)" strokeWidth={2} strokeDasharray="7 6" />}
+      {partesDe(campo).filter((p) => p.length >= 3).map((parte, i) => <path key={i} d={camino(parte)} fill="var(--color-pasto)" fillOpacity={0.45} stroke="var(--color-superficie)" strokeWidth={2} strokeDasharray="7 6" />)}
       {/* El elegido al final: su borde no queda tapado por los vecinos. */}
       {ordenados.map((p) => {
         const si = p.id === elegido

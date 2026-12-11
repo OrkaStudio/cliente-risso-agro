@@ -46,11 +46,18 @@ const ring = (l: L.Polygon): LatLng[] => (l.getLatLngs()[0] as L.LatLng[]).map((
  * campo, los potreros ya ubicados con su nombre, y el dibujo en curso.
  * Se dibuja tocando cada esquina; para cerrar, se toca el primer punto.
  */
+/** Estable: un `[]` nuevo en cada render volvería a dibujar todo. */
+const SIN_PARTES: LatLng[][] = []
+
 export const MapaTutorial = forwardRef<
   MapaTutorialApi,
   {
     centro: { lat: number; lon: number; zoom: number }
     contorno: LatLng[] | null
+    /** Las partes separadas del mismo campo (varias partidas, 07/12): se ven igual que el borde. */
+    otrasPartes?: LatLng[][]
+    /** Con varias partes: el nombre de cada una sobre el mapa («Parte 1 · 120 ha»), en orden. */
+    nombresPartes?: string[] | null
     potreros: PotreroMapa[]
     /** El que se está asignando: va lleno en terracota. */
     borrador?: LatLng[] | null
@@ -69,7 +76,9 @@ export const MapaTutorial = forwardRef<
     /** Modo «tocar»: el punto donde tocó (para buscar la parcela). */
     onToque?: (lat: number, lng: number) => void
     /** Una parcela propuesta (catastro), en trigo, esperando confirmación. */
-    candidato?: LatLng[] | null
+    candidato?: LatLng[] | LatLng[][] | null
+    /** Las partidas que forman el candidato, con su línea fina (varias partidas, 07/12). */
+    partes?: LatLng[][] | null
     guia?: Guia | null
     /** Modo «ajustar»: el dibujo que se corrige (sin esto, el borde del campo). */
     editable?: LatLng[] | null
@@ -93,6 +102,8 @@ export const MapaTutorial = forwardRef<
   {
     centro,
     contorno,
+    otrasPartes = SIN_PARTES,
+    nombresPartes,
     potreros,
     borrador,
     borradorNombre,
@@ -106,6 +117,7 @@ export const MapaTutorial = forwardRef<
     onAjuste,
     onToque,
     candidato,
+    partes,
     guia,
     editable,
     ocultos,
@@ -150,7 +162,7 @@ export const MapaTutorial = forwardRef<
     })
     mapa.current = map
     // Algunos pasos montan el mapa de nuevo: si ya hay borde, arranca encuadrado en él.
-    if (contorno) map.fitBounds(L.latLngBounds(contorno), margen())
+    if (contorno) map.fitBounds(L.latLngBounds([...contorno, ...otrasPartes.flat()]), margen())
     const quitarSatelite = ponerSatelite(map)
     // Con una tarjeta a la derecha, el zoom va a la izquierda: abajo a la derecha quedaba tapado.
     L.control.zoom({ position: relleno?.derecha ? 'bottomleft' : 'bottomright' }).addTo(map)
@@ -246,16 +258,32 @@ export const MapaTutorial = forwardRef<
         [89, 179],
         [89, -179],
       ]
-      L.polygon([mundo, contorno], { stroke: false, fillColor: TINTA, fillOpacity: 0.62, interactive: false, snapIgnore: true, pmIgnore: true } as L.PolylineOptions).addTo(g)
+      L.polygon([mundo, contorno, ...otrasPartes], { stroke: false, fillColor: TINTA, fillOpacity: 0.62, interactive: false, snapIgnore: true, pmIgnore: true } as L.PolylineOptions).addTo(g)
     }
+    // Con varias partes, cada una lleva su nombre: así se sabe cuál es cuál en la tarjeta.
+    const nombrar = (l: L.Polygon, i: number) =>
+      nombresPartes?.[i] &&
+      l.bindTooltip(nombresPartes[i]!, { permanent: true, direction: 'center', className: 'tropero-etiqueta' })
     if (contorno && (modo !== 'ajustar' || editable)) {
-      L.polygon(contorno, {
+      const l = L.polygon(contorno, {
         color: TERRACOTA,
         weight: 3,
         fillColor: TERRACOTA,
         fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
         interactive: false,
       }).addTo(g)
+      nombrar(l, 0)
+    }
+    // Las otras partes no se ajustan con los puntos (salen del catastro o se dibujaron aparte): se ven siempre.
+    for (const [i, parte] of (contorno ? otrasPartes : []).entries()) {
+      const l = L.polygon(parte, {
+        color: TERRACOTA,
+        weight: 3,
+        fillColor: TERRACOTA,
+        fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
+        interactive: false,
+      }).addTo(g)
+      nombrar(l, i + 1)
     }
     for (const p of potreros) {
       // El que se está mostrando como borrador va una sola vez, con su etiqueta.
@@ -283,8 +311,13 @@ export const MapaTutorial = forwardRef<
         pmIgnore: true,
       } as L.MarkerOptions).addTo(g)
     }
-    if (candidato) {
-      L.polygon(candidato, { color: TRIGO, weight: 4, dashArray: '10 8', fillColor: TRIGO, fillOpacity: 0.28, interactive: false }).addTo(g)
+    // Una parcela, o las partes que forman varias partidas.
+    const candidatas = !candidato?.length ? [] : Array.isArray(candidato[0]![0]) ? (candidato as LatLng[][]) : [candidato as LatLng[]]
+    for (const c of candidatas) {
+      L.polygon(c, { color: TRIGO, weight: 4, dashArray: '10 8', fillColor: TRIGO, fillOpacity: 0.28, interactive: false }).addTo(g)
+    }
+    for (const parte of partes ?? []) {
+      L.polygon(parte, { color: TRIGO, weight: 1.5, opacity: 0.9, fill: !candidato, fillColor: TRIGO, fillOpacity: 0.2, interactive: false }).addTo(g)
     }
     if (guia?.en) {
       L.marker(guia.en, {
@@ -312,7 +345,7 @@ export const MapaTutorial = forwardRef<
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
     }
-  }, [contorno, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, guia, editable, ocultos, piezas, elegido])
+  }, [contorno, otrasPartes, nombresPartes, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
 
   // El modo: dibujar el borde o un potrero, o ajustar el borde arrastrando puntos.
   useEffect(() => {

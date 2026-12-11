@@ -14,6 +14,13 @@ const PARA_QUE: Duda = {
   respuesta: 'Para ver cada potrero con su hacienda, qué tiene y cuándo se recorrió. Con el mapa armado se abre el resto de la app.',
 }
 
+/** Vale en cualquier provincia (La Cubana, Misiones, 10/12): no sólo con partidas de ARBA. */
+const VARIAS_PARTES: Duda = {
+  pregunta: 'Mi campo tiene varias partidas',
+  respuesta:
+    'Quedan en el mismo campo aunque estén separadas. Marcá el borde de una y tocá «Sumar otra parte» para dibujar las demás. En Buenos Aires también podés traerlas del catastro con «Sumar partida». Si el campo ya tiene borde, los dos botones están en el campo.',
+}
+
 export function dudasDe(e: string, movil: boolean): Duda[] {
   const toca = movil ? 'Tocá' : 'Hacé clic en'
   const acercate = movil ? 'Acercate con dos dedos' : 'Acercate con la rueda del mouse'
@@ -40,10 +47,11 @@ export function dudasDe(e: string, movil: boolean): Duda[] {
     case 'boleta':
       return [
         { pregunta: '¿Dónde está el número de partida?', respuesta: 'Arriba en la boleta del Inmobiliario Rural de ARBA, donde dice «Partida»: primero el partido (3 números) y después la partida. También está en la web de ARBA.' },
-        { pregunta: 'Mi campo tiene varias partidas', respuesta: 'Poné la principal. Después ajustás el borde moviendo los puntos hasta tu alambrado.' },
+        VARIAS_PARTES,
         { pregunta: 'No tengo la boleta', respuesta: 'Tocá «Volver» y elegí «No»: lo buscás en el mapa y lo tocás.' },
       ]
     case 'marcar':
+    case 'otra-parte':
     case 'dibujar':
       return [
         { pregunta: 'Me equivoqué un punto', respuesta: `${toca} «Deshacer» y se borra el último. Para arrancar de cero, «Empezar de nuevo».` },
@@ -51,6 +59,11 @@ export function dudasDe(e: string, movil: boolean): Duda[] {
         { pregunta: 'No veo el alambrado', respuesta: `${acercate}: con más zoom se ven los alambrados y las calles internas.` },
       ]
     case 'borde-listo':
+      return [
+        { pregunta: 'No cuadran las hectáreas', respuesta: 'Puede estar mal el alta o el borde. Si el dibujo sigue el alambrado, quedate con lo medido; si no, mové los puntos hasta el alambrado. Si al campo le falta una parte separada, sumala.' },
+        VARIAS_PARTES,
+        { pregunta: '¿Cómo muevo un punto?', respuesta: `${movil ? 'Tocalo y arrastralo' : 'Agarralo con el mouse y arrastralo'} hasta el alambrado.` },
+      ]
     case 'borde':
       return [
         { pregunta: 'No cuadran las hectáreas', respuesta: 'Puede estar mal el alta o el borde. Si el dibujo sigue el alambrado, quedate con lo medido; si no, mové los puntos hasta el alambrado.' },
@@ -58,6 +71,7 @@ export function dudasDe(e: string, movil: boolean): Duda[] {
         SE_GUARDA,
       ]
     case 'sin-potreros':
+    case 'parte-sin-potreros':
       return [
         { pregunta: '¿Y si no lo divido?', respuesta: 'Queda como un solo potrero con todo el campo. Lo podés dividir cuando quieras, con una línea por donde va el alambrado.' },
         { pregunta: 'No sé dónde están', respuesta: `${toca} «No sé bien dónde están» y te ayuda una persona de Troppero por WhatsApp a ubicarlos.` },

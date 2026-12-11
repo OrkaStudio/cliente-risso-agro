@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { supabase } from '@/lib/supabase/client'
 import { crearPotrero, setCampoContorno, setPotreroPoligono } from '@/features/campos/api'
-import type { CampoMapa, LatLng, PotreroMapa } from './reglas'
+import { hectareasDe, partesDe, type CampoMapa, type LatLng, type PotreroMapa } from './reglas'
 import { errorDeBase } from '@/lib/error-de-base'
 
 /** Lo que se ve de cada potrero para reconocerlo: «60 cabezas», «Trigo», «En descanso». */
@@ -29,7 +29,7 @@ export async function leerMapa(empresaId: string, veHacienda = true): Promise<Ca
   const [{ data: campos, error }, { data: stock, error: e2 }] = await Promise.all([
     supabase
       .from('campo')
-      .select('id, nombre, provincia, localidad, lat, lon, hectareas, contorno, color_idx, potrero(id, nombre, hectareas, poligono, estado_ciclo, cultivo, created_at)')
+      .select('id, nombre, provincia, localidad, lat, lon, hectareas, contorno, otras_partes, partidas, color_idx, potrero(id, nombre, hectareas, poligono, estado_ciclo, cultivo, created_at)')
       .eq('empresa_id', empresaId)
       .order('color_idx'),
     supabase.from('v_stock_potrero').select('potrero_id, cabezas'),
@@ -47,6 +47,8 @@ export async function leerMapa(empresaId: string, veHacienda = true): Promise<Ca
     lon: c.lon,
     hectareas: c.hectareas === null ? null : Number(c.hectareas),
     contorno: (c.contorno as LatLng[] | null) ?? null,
+    otrasPartes: c.contorno ? ((c.otras_partes as LatLng[][] | null) ?? []) : [],
+    partidas: (c.partidas as { partida: string; ha: number }[] | null) ?? null,
     potreros: [...(c.potrero ?? [])]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((p) => {
@@ -118,16 +120,29 @@ export async function crearPotreroDibujado(input: {
   return id
 }
 
-/** «No, es un solo potrero»: el borde del campo es su único potrero. */
-export async function campoDeUnSoloPotrero(empresaId: string, campo: CampoMapa, hectareas: number): Promise<void> {
-  await crearPotreroDibujado({
-    empresaId,
-    campoId: campo.id,
-    numero: '1',
-    uso: 'hacienda',
-    poligono: campo.contorno!,
-    hectareas,
-  })
+/**
+ * «No, es un solo potrero»: el borde del campo es su único potrero. Con partes
+ * separadas, cada parte es un potrero (1, 2…): un potrero no puede estar en dos lados.
+ */
+export async function campoDeUnSoloPotrero(empresaId: string, campo: CampoMapa): Promise<void> {
+  const partes = partesDe(campo)
+  for (const [i, poligono] of partes.entries())
+    await crearPotreroDibujado({
+      empresaId,
+      campoId: campo.id,
+      numero: String(i + 1),
+      uso: 'hacienda',
+      poligono,
+      hectareas: hectareasDe(poligono),
+    })
+}
+
+/**
+ * «Es un solo potrero» para una parte sumada después (10/12): esa parte entera es un
+ * potrero nuevo. Lo mismo que campoDeUnSoloPotrero, sólo para ella.
+ */
+export async function parteDeUnSoloPotrero(empresaId: string, campoId: string, parte: LatLng[], nombre: string): Promise<string> {
+  return crearPotreroDibujado({ empresaId, campoId, numero: nombre, uso: 'hacienda', poligono: parte, hectareas: hectareasDe(parte) })
 }
 
 /** Todos los campos en el mapa: se abre la app. La base vuelve a verificarlo. */

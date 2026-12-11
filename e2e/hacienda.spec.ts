@@ -42,7 +42,7 @@ test('golden path Hacienda: login → alta → stock → ficha', async ({ page }
   await expect(page.getByRole('heading', { name: 'Vaca', level: 1 })).toBeVisible()
   await expect(page.getByText(caravana, { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Su historia/ })).toBeVisible()
-  await expect(page.getByText('Alta', { exact: true })).toBeVisible()
+  await expect(page.getByText('Entró al rodeo', { exact: true })).toBeVisible()
 })
 
 test('acciones del animal: registrar evento → corregir datos → dar de baja', async ({
@@ -129,7 +129,9 @@ async function venderUnaVaca(page: Page) {
 async function abrirUltimaSalida(page: Page) {
   await page.getByRole('tab', { name: /Sin identificar/ }).click()
   // La de hoy (la lista puede tardar un instante en traerla: sin esto se abría una vieja).
-  const hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })
+  // Con ceros, como la app (dd/mm): en Node «es-AR» no los pone y fallaba del 1 al 9 de cada mes.
+  const iso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  const hoy = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
   await page.getByRole('row', { name: /vendida|murió/ }).filter({ hasText: `el ${hoy}` }).last().click()
   await expect(page.getByRole('dialog')).toBeVisible()
 }

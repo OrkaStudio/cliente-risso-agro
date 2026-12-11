@@ -24,7 +24,7 @@ try:
         if subprocess.run(['docker','exec',name,'pg_isready','-U','postgres'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:break
         time.sleep(1)
     else:raise RuntimeError('Postgres local no arrancó')
-    for f in [here.parent/'esquema.sql',here.parent/'piloto/esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql',here/'esquema-extra.sql',root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']:sql(f.read_text())
+    for f in [here.parent/'esquema.sql',here.parent/'piloto/esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql',root/'supabase/migrations/20261209120000_tareas_del_asistente.sql',here/'esquema-extra.sql',root/'supabase/migrations/20261123120000_whatsapp_asistente.sql']:sql(f.read_text())
     for nombre,archivo in [('dar_baja_animal','20260607214019_hacienda_rpcs.sql'),('mover_animales','20260712190000_mover_animales.sql'),('animal_por_caravana','20261012130000_caravanas_visibles_e_identificar.sql'),('asignar_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql'),('deshacer_caravanas','20261019130000_caravanas_planilla_chips_y_altas.sql')]:
         fuente=(root/'supabase/migrations'/archivo).read_text()
         funcion=re.search(r'create or replace function '+nombre+r'\([\s\S]*?\$\$;',fuente)
@@ -34,6 +34,12 @@ try:
     sql((root/'supabase/migrations/20261014120000_salidas_sin_identificar.sql').read_text()+"\ngrant select,insert,update on salida_pendiente,salida_candidato to authenticated;\ngrant select on v_composicion_potrero,v_stock_potrero,v_salidas_sin_identificar,v_posibles_salida to authenticated;\nalter table salida_pendiente add column if not exists canal text not null default 'app', add column if not exists created_by uuid default auth.uid();")
     # Canal por sesión (ronda 7): lo que el bot carga en Hacienda queda «whatsapp».
     sql((root/'supabase/migrations/20261204120000_canal_por_sesion.sql').read_text())
+    # El resumen semanal (sólo sus tablas) y los avisos diarios (10/12): preferencias, turnos y «Recordámelo mañana».
+    sql((root/'supabase/migrations/20261013010000_whatsapp_resumen_semanal.sql').read_text()+'''
+alter table interno.wa_resumen_config add column empresa_id uuid;
+alter table interno.wa_resumen_config drop constraint wa_resumen_config_pkey;
+alter table interno.wa_resumen_config add primary key (vinculo_id, empresa_id);''')
+    sql((root/'supabase/migrations/20261210120000_avisos_diarios.sql').read_text())
     # crear_animales_masivo v2 (la de producción: con fecha, contexto e idempotencia; plan del 03/12).
     v2=(root/'supabase/migrations/20260729182135_operacion_campo_idempotencia_y_alta_con_fecha.sql').read_text()
     sql(re.search(r'create table if not exists public\.operacion_campo[\s\S]*?\);',v2).group(0))

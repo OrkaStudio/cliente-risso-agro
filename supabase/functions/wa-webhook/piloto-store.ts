@@ -79,7 +79,7 @@ export async function aplicar(v: Vinculo, operacionId: string, a: Accion): Promi
       }
       case 'tarea_estado': {
         const [row] = await tx<Datos[]>`select * from campo_tarea where id=${a.id} and empresa_id=${v.empresa_id} for update`
-        if (!row || row.version !== a.version || row.estado === 'completa') throw new Error('La tarea cambió')
+        if (!row || row.version !== a.version || !['pendiente', 'aceptada'].includes(String(row.estado))) throw new Error('La tarea cambió')
         if (a.estado === 'aceptada' && row.responsable_id !== v.user_id) throw new Error('Sólo el responsable puede aceptar')
         objetoId = a.id; antes = row
         const [updated] = await tx<Datos[]>`update campo_tarea set estado=${a.estado},completada_at=${a.estado === 'completa' ? new Date() : null},version=version+1 where id=${a.id} and empresa_id=${v.empresa_id} returning *`
@@ -149,7 +149,7 @@ export async function ultimaCarga(v: Vinculo): Promise<{ tabla: 'lluvia' | 'movi
 export type Incidencia = { id: string; descripcion: string; campo_id: string; potrero_id: string; estado: string; version: number }
 export type Tarea = { id: string; descripcion: string; responsable_id: string; vence: string; estado: string; version: number }
 export const incidencias = (v: Vinculo, pagina=1) => comoUsuario(v, tx => tx<Incidencia[]>`select id,descripcion,campo_id,potrero_id,estado,version from campo_incidencia where empresa_id=${v.empresa_id} and estado='abierta' order by created_at,id limit 11 offset ${(Math.max(1,pagina)-1)*10}`)
-export const tareas = (v: Vinculo, pagina=1) => comoUsuario(v, tx => tx<Tarea[]>`select id,descripcion,responsable_id,vence::text,estado,version from campo_tarea where empresa_id=${v.empresa_id} and estado<>'completa' order by vence,id limit 11 offset ${(Math.max(1,pagina)-1)*10}`)
+export const tareas = (v: Vinculo, pagina=1) => comoUsuario(v, tx => tx<Tarea[]>`select id,descripcion,responsable_id,vence::text,estado,version from campo_tarea where empresa_id=${v.empresa_id} and estado in ('pendiente','aceptada') order by vence,id limit 11 offset ${(Math.max(1,pagina)-1)*10}`)
 export const potrerosConProblemas = (v: Vinculo, campoId: string) => comoUsuario(v, async tx => (await tx<{potrero_id:string}[]>`select distinct potrero_id from campo_incidencia where empresa_id=${v.empresa_id} and campo_id=${campoId} and estado='abierta'`).map(r=>r.potrero_id))
 export const equiposConProblemas = (v: Vinculo,campoId:string) => comoUsuario(v,tx=>tx<{id:string;lat:number;lng:number}[]>`select distinct i.id,i.lat,i.lng from infraestructura i join campo_incidencia c on c.infraestructura_id=i.id where i.empresa_id=${v.empresa_id} and i.campo_id=${campoId} and c.empresa_id=${v.empresa_id} and c.estado='abierta'`)
 export async function equipoParaProblema(v:Vinculo,campoId:string,potreroId:string,descripcion:string):Promise<string|undefined>{
@@ -164,7 +164,7 @@ export const incidenciasEnPotrero=(v:Vinculo,potreroId:string)=>comoUsuario(v,tx
 export const cierrePrevio=(v:Vinculo,sesionId:string)=>comoUsuario(v,async tx=>(await tx<{id:string;estado:string}[]>`select id,estado from captura where empresa_id=${v.empresa_id} and user_id=${v.user_id}
  and propuesta->>'sesionId'=${sesionId} and propuesta->>'cerrarSesion'='true' and estado in ('confirmada','error') and escrito_tabla='observacion_potrero' order by created_at desc limit 1`)[0]??null)
 export const buscarIncidencia = (v: Vinculo, codigo: string) => comoUsuario(v, tx => tx<Incidencia[]>`select id,descripcion,campo_id,potrero_id,estado,version from campo_incidencia where empresa_id=${v.empresa_id} and estado='abierta' and id::text like ${codigo + '%'} limit 2`)
-export const buscarTarea = (v: Vinculo, codigo: string) => comoUsuario(v, tx => tx<Tarea[]>`select id,descripcion,responsable_id,vence::text,estado,version from campo_tarea where empresa_id=${v.empresa_id} and estado<>'completa' and id::text like ${codigo + '%'} limit 2`)
+export const buscarTarea = (v: Vinculo, codigo: string) => comoUsuario(v, tx => tx<Tarea[]>`select id,descripcion,responsable_id,vence::text,estado,version from campo_tarea where empresa_id=${v.empresa_id} and estado in ('pendiente','aceptada') and id::text like ${codigo + '%'} limit 2`)
 export async function miembros(v: Vinculo): Promise<{ id: string; nombre: string }[]> {
   return sql<{ id: string; nombre: string }[]>`select m.user_id as id,coalesce(nullif(trim(u.raw_user_meta_data->>'nombre'),''),left(m.user_id::text,8)) as nombre
     from miembro_empresa m join auth.users u on u.id=m.user_id where m.empresa_id=${v.empresa_id}

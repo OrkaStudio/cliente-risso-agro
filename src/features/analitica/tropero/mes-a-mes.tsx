@@ -17,7 +17,7 @@ const conSigno = (n: number) => `${n >= 0 ? '+' : '−'}${fmtCompact(Math.abs(n)
  * gráfico dice (el mes que se viene apretado, o que viene a favor) y tres datos
  * del año; al pasar por un mes, sus números en ese mismo lugar, sin tapar nada.
  */
-export function MesAMes({ meses, apretado: aprieta }: { meses: Mes[]; apretado: Apretado | null }) {
+export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: { meses: Mes[]; apretado: Apretado | null; onTocar?: (ym: string) => void; marcado?: string | null }) {
   const apretado = aprieta?.mes ?? null
   const caja = useRef<HTMLDivElement>(null)
   const [ancho, setAncho] = useState(0)
@@ -43,7 +43,8 @@ export function MesAMes({ meses, apretado: aprieta }: { meses: Mes[]; apretado: 
   const barra = Math.min(34, banda * 0.62)
   const x = (i: number) => banda * i + banda / 2
   const primerFuturo = meses.findIndex((m) => m.futuro)
-  const elegido = foco
+  const fijo = marcado ? meses.findIndex((x) => x.mes === marcado) : -1
+  const elegido = foco ?? (fijo >= 0 ? fijo : null)
   const m = elegido != null ? meses[elegido] : null
   const neto = elegido != null ? netos[elegido]! : 0
 
@@ -178,6 +179,8 @@ export function MesAMes({ meses, apretado: aprieta }: { meses: Mes[]; apretado: 
                     aria-label={`${mayuscula(nombreMes(mes.mes))} ${mes.mes.slice(0, 4)}: ${mes.futuro ? 'queda' : 'quedó'} ${conSigno(n)}`}
                     onMouseEnter={() => setFoco(i)}
                     onFocus={() => setFoco(i)}
+                    onClick={() => !mes.futuro && onTocar?.(mes.mes)}
+                    onKeyDown={(e) => e.key === 'Enter' && !mes.futuro && onTocar?.(mes.mes)}
                     className="cursor-pointer outline-none"
                   />
                 </g>

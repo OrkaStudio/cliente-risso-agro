@@ -12,7 +12,7 @@ import { SumarCampo } from './sumar-campo'
 import { Segmentos } from '@/components/tropero/segmentos'
 import { MapErrorBoundary } from '@/components/map-error-boundary'
 import type { CampoConPotreros } from '@/features/campos/api'
-import { elegirCampo as elegirEnBarra, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
+import { elegirCampo as elegirEnBarra, useAlElegirCampo, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura } from '@/features/campos/hooks'
 import { tipoCampoLabel } from '@/features/campos/labels'
@@ -77,6 +77,8 @@ export function CamposPage() {
   // El que se está armando se recuerda en esta visita: al dibujar el último potrero se ve su cierre.
   const [armando, setArmando] = useState<string | null>(null)
   if (aTerminar && armando !== aTerminar.id) setArmando(aTerminar.id)
+  // Elegir otro campo en la barra (o desde un link) manda: se deja el que se estaba armando
+  // (Lau, 07/12: «puse confirmar los potreros y como que me volvió para atrás»).
   // «Todos tus campos» es la vista general; sin el mapa, se arma el primero (el tutorial).
   const todos = !pedido && !identidad.elegido && campos.length > 1 && !pendienteMapa && !armando
   const campoId = todos ? '' : (aTerminar?.id ?? armando ?? (pedido && campos.some((c) => c.id === pedido) ? pedido : identidad.elegido?.id) ?? campos[0]?.id ?? '')
@@ -110,6 +112,15 @@ export function CamposPage() {
   // Llegó desde una sección que todavía no se abrió: se dice por qué, hasta el primer paso.
   const bloqueada = (useLocation().state as { bloqueada?: string } | null)?.bloqueada
   const [panel, setPanel] = useState<'campo' | 'potrero' | null>(null)
+  // Elegir otro campo en la barra (o desde un link): se deja el que se estaba armando (Lau, 07/12) y no queda
+  // nada seleccionado del campo anterior (Lau, 10/12: el potrero elegido pintaba todo el campo nuevo).
+  useAlElegirCampo(() => {
+    setArmando(null)
+    // Si el campo lo eligió un link a un potrero (desde el Inicio, `?potrero=`), ese potrero queda abierto.
+    if (new URLSearchParams(window.location.search).has('potrero')) return
+    setPotreroId(null)
+    setPanel(null)
+  })
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && !panel && setPotreroId(null)
@@ -225,7 +236,7 @@ export function CamposPage() {
                   empresaId={empresaId}
                   pendiente={pendiente}
                   nota={bloqueada ? `${bloqueada} se abre cuando tu campo esté en el mapa.` : undefined}
-                  onEmpezo={() => setDibujar(true)}
+                  onEmpezo={() => (setDibujar(true), setArmando(campoId))}
                   onSalir={listo ? () => setDibujar(false) : null}
                   onSeguirCon={elegirCampo}
                 />
@@ -681,7 +692,7 @@ function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { cam
         </div>
         <div className="flex flex-col gap-2 rounded-[16px] border border-borde bg-superficie p-4">
           <span className="text-[15px] font-bold text-texto">El dibujo</span>
-          <span className="text-[14px] text-texto-suave">Para corregir el borde de un potrero, dibujar uno que falta o sumar uno nuevo, sobre el satélite.</span>
+          <span className="text-[14px] text-texto-suave">Para corregir el borde del campo o de un potrero, sumar otra partida del campo, o dibujar un potrero que falta, sobre el satélite.</span>
           <button type="button" onClick={onDibujar} className={cn(BOTON, 'self-start')}>
             <Icono nombre="Editar" tamano={16} /> Dibujar en el satélite
           </button>
