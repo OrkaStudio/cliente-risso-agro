@@ -101,9 +101,16 @@ export function mailValido(mail: string): boolean {
   return m === '' || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)
 }
 
-/** «Daniel Risso» → nombre «Daniel», apellido «Risso» (el celular pide uno solo). */
+const PARTICULAS = new Set(['de', 'del', 'di', 'da', 'dos', 'das', 'la', 'las', 'los', 'van', 'von', 'y'])
+
+/**
+ * «Daniel Risso» → «Daniel» y «Risso» (el celular pide uno solo). El apellido se queda con las partículas que lo
+ * preceden (Lau, 11/12: «Marianela Di Salvo» quedaba «Marianela Di» y «Salvo»): «Juan De la Torre» → «Juan» y «De la Torre».
+ */
 export function separarNombre(completo: string): { nombre: string; apellido: string } {
   const partes = completo.trim().split(/\s+/).filter(Boolean)
   if (partes.length <= 1) return { nombre: partes[0] ?? '', apellido: '' }
-  return { nombre: partes.slice(0, -1).join(' '), apellido: partes.at(-1)! }
+  let i = partes.length - 1
+  while (i > 1 && PARTICULAS.has(partes[i - 1]!.toLowerCase())) i--
+  return { nombre: partes.slice(0, i).join(' '), apellido: partes.slice(i).join(' ') }
 }

@@ -137,6 +137,14 @@ export async function campoDeUnSoloPotrero(empresaId: string, campo: CampoMapa):
     })
 }
 
+/**
+ * «Es un solo potrero» para una parte sumada después (10/12): esa parte entera es un
+ * potrero nuevo. Lo mismo que campoDeUnSoloPotrero, sólo para ella.
+ */
+export async function parteDeUnSoloPotrero(empresaId: string, campoId: string, parte: LatLng[], nombre: string): Promise<string> {
+  return crearPotreroDibujado({ empresaId, campoId, numero: nombre, uso: 'hacienda', poligono: parte, hectareas: hectareasDe(parte) })
+}
+
 /** Todos los campos en el mapa: se abre la app. La base vuelve a verificarlo. */
 export async function terminarMapa(): Promise<void> {
   const { error } = await supabase.rpc('terminar_mapa')

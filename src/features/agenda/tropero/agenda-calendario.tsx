@@ -6,7 +6,10 @@ import type { Vencimiento } from '@/features/agenda/api'
 import { fmtCompact } from '@/features/analitica/compute'
 import { AnotarPlata } from '@/features/analitica/tropero/anotar-plata'
 import { cn } from '@/lib/utils'
-import { fechaDe, mesVecino, nombreMes, pendiente, porDia, semanasDelMes, tituloDe } from './agenda'
+import { fechaDe, keyDe, mesVecino, nombreMes, pendiente, porDia, semanasDelMes, tituloDe } from './agenda'
+import type { Tarea } from '@/features/tareas/tareas'
+import { ChipTarea } from './chip-tarea'
+import { FilaTareaAgenda } from '@/features/tareas/fila-tarea'
 import { type Clase, PILDORA, claseDe, estadoTexto } from './agenda'
 import { Cosa, Detalle } from './agenda-cosa'
 
@@ -31,12 +34,12 @@ const verboDe = (v: Vencimiento, c: Clase) => (c === 'hecho' ? (v.tipo === 'ingr
  * con el monto y el nombre; al pasar el mouse muestra su detalle y al tocarla
  * abre «¿Lo pagaste?». Tocar el número del día abre ese día entero.
  */
-export function AgendaCalendario({ items, hoy, empresaId, campoId, onAbrir, mesInicial }: { items: Vencimiento[]; hoy: string; empresaId: string; campoId?: string; onAbrir: (v: Vencimiento) => void; mesInicial?: string }) {
+export function AgendaCalendario({ items, tareas = [], hoy, empresaId, campoId, onAbrir, mesInicial }: { items: Vencimiento[]; tareas?: Tarea[]; hoy: string; empresaId: string; campoId?: string; onAbrir: (v: Vencimiento) => void; mesInicial?: string }) {
   const [mes, setMes] = useState(mesInicial ?? hoy.slice(0, 7))
   const [dia, setDia] = useState<string | null>(null)
   const [ultimoDia, setUltimoDia] = useState<string | null>(null)
   if (dia && dia !== ultimoDia) setUltimoDia(dia)
-  const dias = useMemo(() => porDia(items, hoy), [items, hoy])
+  const dias = useMemo(() => porDia(items, hoy, tareas), [items, hoy, tareas])
   const delMes = [...dias.values()].filter((d) => d.fecha.startsWith(mes)).flatMap((d) => d.items)
   const pagos = delMes.filter((v) => pendiente(v) && v.tipo === 'gasto')
   const cobros = delMes.filter((v) => pendiente(v) && v.tipo === 'ingreso')
@@ -48,7 +51,7 @@ export function AgendaCalendario({ items, hoy, empresaId, campoId, onAbrir, mesI
   const antesSinResolver = items.filter((v) => pendiente(v) && v.fechaVencimiento! < `${mes}-01`).length
   const siguiente = mesVecino(mes, 1)
   const anterior = mesVecino(mes, -1)
-  const verDia = ultimoDia ? (dias.get(ultimoDia)?.items ?? []) : []
+  const verDia = ultimoDia ? (dias.get(ultimoDia)?.cosas ?? []) : []
   const semanas = semanasDelMes(mes)
 
   return (
@@ -107,7 +110,7 @@ export function AgendaCalendario({ items, hoy, empresaId, campoId, onAbrir, mesI
             const ultimaFila = i >= (semanas.length - 1) * 7
             const borde = cn(!ultimaFila && 'border-b', i % 7 !== 0 && 'border-l', 'border-borde/70')
             if (f.slice(0, 7) !== mes) return <div key={f} aria-hidden className={cn('min-h-[104px]', borde)} />
-            const vs = dias.get(f)?.items ?? []
+            const vs = dias.get(f)?.cosas ?? []
             const esHoy = f === hoy
             return (
               <div key={f} className={cn('flex min-h-[104px] min-w-0 flex-col gap-1 p-1.5', borde, esHoy && 'bg-trigo-50')}>
@@ -118,9 +121,9 @@ export function AgendaCalendario({ items, hoy, empresaId, campoId, onAbrir, mesI
                   </span>
                   {esHoy && <span className="text-[11.5px] font-bold tracking-[0.06em] text-principal uppercase">Hoy</span>}
                 </button>
-                {vs.slice(0, vs.length > POR_DIA ? POR_DIA - 1 : POR_DIA).map((v) => (
-                  <Chip key={v.id} v={v} hoy={hoy} onAbrir={onAbrir} />
-                ))}
+                {vs.slice(0, vs.length > POR_DIA ? POR_DIA - 1 : POR_DIA).map((x) =>
+                  x.tipo === 'plata' ? <Chip key={keyDe(x)} v={x.v} hoy={hoy} onAbrir={onAbrir} /> : <ChipTarea key={keyDe(x)} t={x.t} hoy={hoy} onAbrir={() => setDia(f)} />,
+                )}
                 {vs.length > POR_DIA && (
                   <button type="button" onClick={() => setDia(f)} aria-label={`Ver las ${vs.length} del ${diaLargo(f)}`} className="self-start rounded-[8px] px-1.5 text-[13px] font-bold text-principal hover:bg-principal-suave">
                     +{vs.length - (POR_DIA - 1)} más
@@ -157,18 +160,22 @@ export function AgendaCalendario({ items, hoy, empresaId, campoId, onAbrir, mesI
         }
       >
         <ul className="flex flex-col divide-y divide-borde/70">
-          {verDia.map((v) => (
-            <Cosa
-              key={v.id}
-              v={v}
-              hoy={hoy}
-              onAbrir={(x) => {
-                setDia(null)
-                onAbrir(x)
-              }}
-              compacto
-            />
-          ))}
+          {verDia.map((c) =>
+            c.tipo === 'tarea' ? (
+              <FilaTareaAgenda key={keyDe(c)} t={c.t} hoy={hoy} compacto />
+            ) : (
+              <Cosa
+                key={keyDe(c)}
+                v={c.v}
+                hoy={hoy}
+                onAbrir={(x) => {
+                  setDia(null)
+                  onAbrir(x)
+                }}
+                compacto
+              />
+            ),
+          )}
         </ul>
       </PanelLateral>
     </section>
