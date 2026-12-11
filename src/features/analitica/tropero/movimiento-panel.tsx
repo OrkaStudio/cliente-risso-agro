@@ -17,6 +17,7 @@ import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numer
 import { comprobanteTexto, medioTexto } from './plata'
 import { useDarPorBueno } from './dar-por-bueno'
 import { rastroDeAnulado } from './anulados'
+import { apertura, ofreceAnular, pieDelPanel } from './movimiento-panel-estado'
 import { Autor } from './revisar-movimientos'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { useQuery } from '@tanstack/react-query'
@@ -50,9 +51,14 @@ export function MovimientoPanel({ m, onCerrar, editar = false }: { m: Movimiento
   // El último abierto queda mientras el panel sale: no se corta en seco.
   const [ultimo, setUltimo] = useState(m)
   if (m && m !== ultimo) setUltimo(m)
+  // Cada apertura arranca de cero, en el detalle salvo que pidan «Corregir» (PLA-07): antes,
+  // después de corregir, el próximo que se abría seguía en «Corregir» hasta recargar.
+  const [ap, setAp] = useState(() => apertura({ abierto: null, vez: 0 }, m?.id ?? null))
+  const sig = apertura(ap, m?.id ?? null)
+  if (sig !== ap) setAp(sig)
   const v = m ?? ultimo
   if (!v) return null
-  return <Detalle key={`${v.id}${editar}`} m={v} abierto={!!m} onCerrar={onCerrar} editar={editar} />
+  return <Detalle key={`${v.id}-${sig.vez}`} m={v} abierto={!!m} onCerrar={onCerrar} editar={editar} />
 }
 
 function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; abierto: boolean; onCerrar: () => void; editar: boolean }) {
@@ -117,6 +123,14 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   // es que el movimiento ya no está (sin «Listo»). Si algo no sale, el motivo lo dice el botón.
   const corregirAccion = useAccion(guardar, { alTerminar: onCerrar })
   const anularAccion = useAccion(anularlo, { sinListo: true, alTerminar: onCerrar })
+  // Abajo: Anular a la vista en el detalle y también corrigiendo (PLA-06).
+  const pie = pieDelPanel({ carga, anulado, editando, seguro })
+  const botonAnular = ofreceAnular(pie) && (
+    <button type="button" onClick={() => setSeguro(true)} className="flex h-12 w-full items-center justify-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie text-[15.5px] font-bold text-estado-problema-texto hover:border-estado-problema">
+      <Icono nombre="Borrar" tamano={16} />
+      Anular este movimiento
+    </button>
+  )
 
   return (
     <PanelLateral
@@ -126,11 +140,14 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
       titulo={editando ? 'Corregir el movimiento' : titulo}
       bajada={editando ? 'Cambiá lo que esté mal. Plata y la Agenda se actualizan solas.' : fechaLarga.replace(/^\w/, (c) => c.toUpperCase())}
       pie={
-        !carga || anulado ? undefined : editando ? (
-          <BotonPrincipal icono="Siguiente" accion={corregirAccion}>
-            Guardar
-          </BotonPrincipal>
-        ) : seguro ? (
+        pie === 'nada' ? undefined : pie === 'guardar' ? (
+          <div className="flex flex-col gap-2">
+            <BotonPrincipal icono="Siguiente" accion={corregirAccion}>
+              Guardar
+            </BotonPrincipal>
+            {botonAnular}
+          </div>
+        ) : pie === 'confirmar' ? (
           <div className="flex flex-col gap-2 rounded-[16px] bg-estado-problema-suave p-4">
             <p className="text-[14.5px] font-semibold text-estado-problema-texto">¿Lo anulás? Deja de contar en Plata y en la Agenda. Queda en Movimientos, en «Anulados», con quién y cuándo lo anuló.</p>
             <div className="flex gap-2">
@@ -160,9 +177,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
                 Corregir
               </button>
             </div>
-            <button type="button" onClick={() => setSeguro(true)} className="h-9 self-center rounded-full px-3 text-[14px] font-semibold text-estado-problema-texto hover:bg-estado-problema-suave">
-              Anular este movimiento
-            </button>
+            {botonAnular}
           </div>
         )
       }
