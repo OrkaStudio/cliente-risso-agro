@@ -15,6 +15,7 @@ import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { SECCIONES_CON_PERMISO, accesoDeNiveles, nombreRol, type Nivel, type Niveles, type SeccionConPermiso } from '@/features/empresa/secciones'
 import { cn } from '@/lib/utils'
 import { useCambiarNiveles, useQuitarPersona, type Persona } from './api'
+import { desdeCorto, desdeNumero } from './fecha-alta'
 
 /** Los niveles como columnas: el nombre corto, su ícono y qué pasa (lo que hacen la base y el bot). */
 const COLS: { id: Nivel; titulo: string; explica: string }[] = [
@@ -188,17 +189,6 @@ function Avatar({ p, grande = false }: { p: Persona; grande?: boolean }) {
   )
 }
 
-const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-const desdeCorto = (iso: string) => {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : `desde el ${d.getDate()} de ${MES_CORTO[d.getMonth()]}`
-}
-
-/** «14/11»: la fecha corta, para que en el celular entre en el renglón. */
-const desdeNumero = (iso: string) => {
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? null : `${d.getDate()}/${d.getMonth() + 1}`
-}
 
 /** Cómo entra: por la app (el celular) o sólo por WhatsApp, con su ícono. */
 function ComoEntra({ p }: { p: Persona }) {
