@@ -24,7 +24,7 @@ test('agenda: algo que vence aparece en su semana, se marca pagado y se deshace'
   await panel.getByRole('group', { name: 'Cuándo vence' }).getByRole('button', { name: 'En 7 días' }).click()
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await panel.getByRole('textbox', { name: 'Qué fue' }).fill(que)
-  await panel.getByRole('button', { name: /^Anotar: pagás/ }).click()
+  await panel.getByRole('button', { name: /^Anotar:\s*pagás/ }).click()
   await expect(panel).toBeHidden()
 
   // En el calendario, su día tiene el monto y el nombre; tocarlo abre «¿Lo pagaste?».

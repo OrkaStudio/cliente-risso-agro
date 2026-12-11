@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nombrePropio, primeraMayuscula } from './texto'
+import { minusculaInicial, nombrePropio, primeraMayuscula } from './texto'
 
 describe('nombres mientras se escriben', () => {
   it('mayúscula al principio de cada palabra', () => {
@@ -21,5 +21,22 @@ describe('nombres mientras se escriben', () => {
   })
   it('un puesto: sólo la primera letra', () => {
     expect(primeraMayuscula('contador de la empresa')).toBe('Contador de la empresa')
+  })
+})
+
+describe('un título en medio de una frase (PLA-11)', () => {
+  it('baja sólo la primera letra', () => {
+    expect(minusculaInicial('Alquiler La Esperanza')).toBe('alquiler La Esperanza')
+    expect(minusculaInicial('Gasoil')).toBe('gasoil')
+    expect(minusculaInicial('A cuenta')).toBe('a cuenta')
+  })
+  it('respeta las siglas y lo que va todo en mayúscula', () => {
+    expect(minusculaInicial('QA futuro')).toBe('QA futuro')
+    expect(minusculaInicial('GASOIL - 1 unidad')).toBe('GASOIL - 1 unidad')
+    expect(minusculaInicial('YPF')).toBe('YPF')
+  })
+  it('no toca lo que ya empieza en minúscula', () => {
+    expect(minusculaInicial('eCheq Banco Nación')).toBe('eCheq Banco Nación')
+    expect(minusculaInicial('')).toBe('')
   })
 })

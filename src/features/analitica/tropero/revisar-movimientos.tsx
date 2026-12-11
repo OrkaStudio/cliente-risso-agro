@@ -14,7 +14,7 @@ import { useAccion } from '@/components/tropero/use-accion'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { fmtCompact, formatARS } from '@/features/analitica/compute'
 import { fechaDe, useDarPorBueno } from './dar-por-bueno'
-import { soloNombre } from './plata'
+import { dondeCoincide, soloNombre } from './plata'
 import { cn } from '@/lib/utils'
 
 const monto = (m: MovimientoConDetalle) => `${m.tipo === 'ingreso' ? '+' : '−'}${formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}`
@@ -36,6 +36,7 @@ export function FilaMovimiento({
   fecha = false,
   sinCampo = false,
   sinMarca = false,
+  busqueda = '',
   onAbrir,
   onBien,
 }: {
@@ -47,12 +48,17 @@ export function FilaMovimiento({
   sinCampo?: boolean
   /** En «Para revisar» todos son nuevos: la marca sobra. */
   sinMarca?: boolean
+  /** Lo que se está buscando: si coincide sólo en el proveedor o el CUIT, la fila lo muestra. */
+  busqueda?: string
   onAbrir: (m: MovimientoConDetalle, editar?: boolean) => void
   onBien: (m: MovimientoConDetalle) => void
 }) {
   const f = fechaDe(m)
   const ingreso = m.tipo === 'ingreso'
-  const meta = [fecha ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : null, m.categoria?.nombre ?? 'Sin categoría', sinCampo ? null : (m.campo?.nombre ?? 'Sin campo')].filter(Boolean).join(' · ')
+  // PLA-11: si la búsqueda la trajo por algo que la fila no dice, se ve por qué.
+  const por = busqueda.trim() ? dondeCoincide(m, busqueda) : null
+  const porQue = por === 'proveedor' ? m.contraparte : por === 'cuit' ? `CUIT ${m.cuit_contraparte}` : null
+  const meta = [fecha ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : null, m.categoria?.nombre ?? 'Sin categoría', sinCampo ? null : (m.campo?.nombre ?? 'Sin campo'), porQue].filter(Boolean).join(' · ')
   return (
     <motion.li layout initial={false} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2 }} className="group relative flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-superficie-hundida/40">
       {/* Lo nuevo, con una raya a la izquierda: se ve sin gritar. */}
