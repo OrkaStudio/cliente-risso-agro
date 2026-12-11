@@ -22,7 +22,7 @@ import { categoriaNombre } from '@/features/hacienda/labels'
 import type { CategoriaConteo, Vencimiento } from '@/features/inicio/api'
 import { usePanoramaInicio } from '@/features/inicio/hooks'
 import { useParaAtender } from '@/features/inicio/para-atender-api'
-import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
+import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, vencidosDe, type Cosa } from '@/features/inicio/tropero/dia'
 import { botonFila } from '@/features/inicio/tropero/boton-fila'
 import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
 import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
@@ -136,6 +136,8 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const vencimientos = v && ve.plata ? v.vencimientos : []
   const hoy = hoyLocal()
   const tareas = tareasParaAtender(tareasQ.data ?? [], hoy, user?.id ?? null, dueno)
+  // Los potreros salen de `potrerosParaMirar` (dentro de cosasParaHoy): los mismos que cuenta la compu (MOV-04).
+  // Las tareas no son potreros: van en la lista pero no en esa cuenta.
   const cosas = v ? cosasParaHoy(ve.campos ? v.potreros : [], vencimientos, ve.campos ? v.sinRecorrer : [], 60, tareas, hoy) : []
   // Lo que cargó cada uno, junto: «Revisar lo que cargó Vera» (sus gastos de una).
   const porPersona = new Map<string, CargaDeOtro[]>()
@@ -152,7 +154,8 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const cargasNuevas = cargado.filas.filter((x) => x.cuando > desdeNuevas && x.createdBy && x.createdBy !== user?.id)
   const camposDeLaFrase = campo ? [campo] : inicio.campos
   const renglones = frasesDelDia({ cosas, cargas: cargasNuevas, campos: camposDeLaFrase, nombreDe })
-  const vencidos = vencimientos.filter((x) => (x.diasParaVencer ?? 0) < 0 && x.tipo !== 'ingreso')
+  // La misma cuenta que la compu (MOV-04): pagos vencidos y cobros atrasados aparte, cada uno con su monto.
+  const vencidos = vencidosDe(vencimientos)
   const t = tiempo.data
   const manana = t?.dias[1]
   const lluviaMes = t ? t.pasado.slice(-30).reduce((s, d) => s + d.mm, 0) : null
@@ -277,7 +280,12 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
             )}
             {ve.plata && (
               <Dato icono="Plata" clase="bg-estado-problema-suave text-estado-problema-texto" titulo="30 días" valor={plataCorta(proximos30(v.vencimientos), true)} tono={proximos30(v.vencimientos) < 0 ? 'text-estado-problema-texto' : 'text-estado-bien-texto'}>
-                {vencidos.length > 0 ? <span className="rounded-full bg-estado-problema-suave px-2.5 py-1 text-[13px] font-bold text-estado-problema-texto">{plural(vencidos.length, 'vencido', 'vencidos')}</span> : <span className={BAJADA}>Nada vencido</span>}
+                {vencidos.pagos.cantidad > 0 || vencidos.cobros.cantidad > 0 ? (
+                  <span className="flex min-w-0 flex-wrap gap-1.5">
+                    {vencidos.pagos.cantidad > 0 && <span className="rounded-full bg-estado-problema-suave px-2.5 py-1 text-[13px] leading-tight font-bold text-estado-problema-texto">{plural(vencidos.pagos.cantidad, 'pago vencido', 'pagos vencidos')}</span>}
+                    {vencidos.cobros.cantidad > 0 && <span className="rounded-full bg-estado-problema-suave px-2.5 py-1 text-[13px] leading-tight font-bold text-estado-problema-texto">{plural(vencidos.cobros.cantidad, 'cobro atrasado', 'cobros atrasados')}</span>}
+                  </span>
+                ) : <span className={BAJADA}>Nada vencido</span>}
               </Dato>
             )}
             {gordo && (

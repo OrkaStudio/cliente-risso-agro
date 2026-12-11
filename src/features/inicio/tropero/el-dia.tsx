@@ -39,7 +39,7 @@ import type { CategoriaConteo, Vencimiento } from '../api'
 import { usePanoramaInicio } from '../hooks'
 import { invalidarAvisos, useDeshacerMarca, useMarcarSenal } from '../marcar-senal'
 import { useParaAtender } from '../para-atender-api'
-import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, proximos30, saludo, type Cosa, type PuntoPlata } from './dia'
+import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, potrerosParaMirar, proximos30, saludo, textoPotrerosParaMirar, textosVencidos, vencidosDe, type Cosa, type PuntoPlata } from './dia'
 import { useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useCamposConPotreros } from '@/features/campos/hooks'
@@ -179,7 +179,8 @@ export function ElDia() {
         {/* La plata sólo para quien el dueño se la habilitó (Configuración → Personas). */}
         {plata && <PulsoPlata vencimientos={v.vencimientos} ganado={ganado.data ?? null} />}
         <PulsoLluvia lugar={lugar?.nombre ?? null} mm={lluvia.data ?? null} estado={lluvia.isError ? 'error' : lluvia.data === undefined ? 'cargando' : 'listo'} manana={manana ?? null} cargada={cargada.data ?? null} />
-        {veCampos && <PulsoRecorrida ultima={v.ultimaRecorridaHace} potreros={v.potreros.length} sinRecorrer={v.sinRecorrer} carga={cargaCampos} />}
+        {/* Los mismos potreros que nombra la frase y lista «Para atender» (MOV-04): antes contaba también las novedades sueltas. */}
+        {veCampos && <PulsoRecorrida ultima={v.ultimaRecorridaHace} potreros={potrerosParaMirar(v.potreros)} sinRecorrer={v.sinRecorrer} carga={cargaCampos} />}
       </motion.div>
 
       {/* Quien sólo manda: cómo mandar y lo último que mandó (permisos, 14/11). */}
@@ -399,20 +400,22 @@ function PulsoSembrado({ hectareas, sembrado }: { hectareas: number; sembrado: {
 
 function PulsoPlata({ vencimientos, ganado }: { vencimientos: Vencimiento[]; ganado: number | null }) {
   const p30 = proximos30(vencimientos)
-  const vencidos = vencimientos.filter((v) => (v.diasParaVencer ?? 0) < 0)
-  const deuda = vencidos.reduce((s, v) => s + (v.tipo === 'gasto' ? v.monto ?? 0 : 0), 0)
+  // Pagos y cobros aparte, con la misma cuenta que el celular (MOV-04 y PLA-04): antes decía
+  // «16 vencidos · $71M» con los cobros en la cantidad y sólo los pagos en el monto.
+  const vencidos = textosVencidos(vencidosDe(vencimientos))
+  const hayVencidos = vencidos.pagos !== null || vencidos.cobros !== null
   return (
     <Pulso
       titulo="Próximos 30 días"
       icono="Plata"
       tinte={p30 < 0 ? 'bg-estado-problema-suave text-estado-problema-texto' : 'bg-estado-bien-suave text-estado-bien-texto'}
       destino="/agenda"
-      pieTono={vencidos.length > 0 ? 'problema' : null}
+      pieTono={hayVencidos ? 'problema' : null}
       pie={
-        vencidos.length > 0 ? (
+        hayVencidos ? (
           <>
-            {vencidos.length === 1 ? '1 vencido' : `${vencidos.length} vencidos`}
-            {deuda > 0 ? ` · ${plataCorta(deuda)}` : ''}
+            {vencidos.pagos && <span className="block">{vencidos.pagos}</span>}
+            {vencidos.cobros && <span className="block">{vencidos.cobros}</span>}
           </>
         ) : ganado !== null && ganado !== 0 ? (
           `Desde julio: ${plataCorta(ganado, true)}`
@@ -460,7 +463,7 @@ function PulsoLluvia({ lugar, mm, estado, manana, cargada }: {
   )
 }
 
-function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: number | null; potreros: number; sinRecorrer: { campo: string }[]; carga: boolean }) {
+function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: number | null; potreros: { nivel: string }[]; sinRecorrer: { campo: string }[]; carga: boolean }) {
   // Todavía no hubo ninguna: no es una alarma (un campo recién empezado) ni «todo en orden».
   if (ultima === null)
     return (
@@ -470,22 +473,18 @@ function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: numb
     )
   // Más de dos semanas sin recorrer: el número en color de atención.
   const vieja = ultima > 14
+  // No «Dejó N potreros»: no son todos de la última recorrida, cada potrero cuenta con su última observación (MOV-04).
+  const pie = textoPotrerosParaMirar(potreros.length) ?? (sinRecorrer.length > 0 ? `${sinRecorrer[0]!.campo} sin recorrer` : 'Todo en orden')
+  // Rojo si alguno es para atender ya; si todos son para prevenir, en atención (como en la frase del día).
+  const tono = potreros.some((p) => p.nivel === 'atender') ? 'problema' : potreros.length > 0 || sinRecorrer.length > 0 ? 'atencion' : 'bien'
   return (
     <Pulso
       titulo="Última recorrida"
       icono="Recorrida"
       tinte={vieja ? 'bg-estado-atencion-suave text-estado-atencion-texto' : 'bg-estado-bien-suave text-estado-bien-texto'}
       destino="#para-atender"
-      pieTono={potreros > 0 ? 'problema' : sinRecorrer.length > 0 ? 'atencion' : 'bien'}
-      pie={
-        potreros > 0 ? (
-          `Dejó ${potreros} ${potreros === 1 ? 'potrero' : 'potreros'} para mirar`
-        ) : sinRecorrer.length > 0 ? (
-          `${sinRecorrer[0]!.campo} sin recorrer`
-        ) : (
-          'Todo en orden'
-        )
-      }
+      pieTono={tono}
+      pie={pie}
     >
       {ultima <= 1 ? (
         <span className={cn(NUMERO, vieja && 'text-estado-atencion-texto')}>{ultima === 0 ? 'Hoy' : 'Ayer'}</span>
