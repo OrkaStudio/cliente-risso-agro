@@ -48,7 +48,7 @@ export type Conocida = { caravana: string; visual: string | null; rfid: string |
 type Modo = 'despues' | 'lista' | 'planilla'
 type PuedeElegir = (caravana: string, elegidas: string[]) => boolean
 
-export function caravanasDePlanilla(hojas: Hoja[], posibles: Conocida[]): string[] {
+function caravanasDePlanilla(hojas: Hoja[], posibles: Conocida[]): string[] {
   const porNumero = new Map<string, Set<string>>()
   for (const posible of posibles) {
     for (const valor of [posible.visual, posible.rfid]) {
@@ -143,7 +143,7 @@ export function CaravanasQueSalieron({
               try {
                 const halladas = caravanasDePlanilla(await leerArchivo(f), posibles)
                 const nuevas = halladas.filter((c) => !elegidas.includes(c))
-                let seleccion = [...elegidas]
+                const seleccion = [...elegidas]
                 if (seleccion.length + nuevas.length <= cuantas) {
                   for (const caravana of nuevas) {
                     if (puedeElegir && !puedeElegir(caravana, seleccion)) break
