@@ -14,9 +14,9 @@ import { MapErrorBoundary } from '@/components/map-error-boundary'
 import type { CampoConPotreros } from '@/features/campos/api'
 import { elegirCampo as elegirEnBarra, useAlElegirCampo, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
-import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura } from '@/features/campos/hooks'
+import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura, useUsoVisible } from '@/features/campos/hooks'
 import { tipoCampoLabel } from '@/features/campos/labels'
-import { usoDeEstado, usoToEstadoCiclo, usoVisible, type Uso } from '@/features/campos/use-campo-mapa'
+import { usoDeEstado, usoToEstadoCiclo, type Uso } from '@/features/campos/use-campo-mapa'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useAnimales } from '@/features/hacienda/hooks'
@@ -64,6 +64,7 @@ export function CamposPage() {
   const { data: membresia } = useEmpresa()
   const empresaId = membresia?.empresa_id ?? ''
   const camposQ = useCamposConPotreros()
+  const verUso = useUsoVisible()
   const mapaQ = useMapa(empresaId || undefined)
   const identidad = useCampoElegido()
   const qc = useQueryClient()
@@ -177,7 +178,7 @@ export function CamposPage() {
   const potrero = campo.potreros.find((p) => p.id === potreroId) ?? null
   const usoDe = (id: string): Uso => {
     const p = campo.potreros.find((x) => x.id === id)
-    return p ? usoVisible(p) : 'vacio'
+    return p ? verUso(p) : 'vacio'
   }
   const dibujados = new Set(mapa.potreros.filter((p) => p.poligono).map((p) => p.id))
   const avisos = avisosDelCampo(
@@ -344,8 +345,9 @@ function ResumenCampo({
 }) {
   const hacienda = usePermiso('hacienda')
   const quien = useQuienMira()
+  const verUso = useUsoVisible()
   const usos = (['ganadero', 'agricola', 'vacio'] as Uso[])
-    .map((u) => [u, campo.potreros.filter((p) => usoVisible(p) === u)] as const)
+    .map((u) => [u, campo.potreros.filter((p) => verUso(p) === u)] as const)
     .map(([u, ps]) => ({ u, ha: ps.reduce((t, p) => t + (p.hectareas ?? 0), 0), n: ps.length }))
     .filter((x) => x.n > 0)
   return (
@@ -427,12 +429,13 @@ function DetallePotrero({
 }) {
   const hacienda = usePermiso('hacienda')
   const campos = usePermiso('campos')
+  const verUso = useUsoVisible()
   const { autor } = useNombres()
   const navigate = useNavigate()
   const [verHistoria, setVerHistoria] = useState(false)
   const [labor, setLabor] = useState(false)
   const hoy = hoyLocal()
-  const uso = usoVisible(p)
+  const uso = verUso(p)
   const adentro = dias && 'adentro' in dias ? dias.adentro : null
   const entrada = adentro != null ? antes(hoy, adentro) : null
   const descanso = entrada ? descansoPrevio(p.id, entrada, movimientos) : null

@@ -48,6 +48,7 @@ export function avisosDelCampo(potreros: { id: string; nombre: string; dibujado:
 /** «10 días adentro» / «Descansa hace 12 días». */
 export function textoDias(d: Dias): string | null {
   if (!d) return null
-  if ('adentro' in d) return d.adentro === 1 ? '1 día adentro' : `${d.adentro} días adentro`
-  return d.descansa === 1 ? 'Descansa hace 1 día' : `Descansa hace ${d.descansa} días`
+  // El mismo día, en palabras (CAM-02: el celular decía «Descansa hace 0 días»).
+  if ('adentro' in d) return d.adentro === 0 ? 'Entraron hoy' : d.adentro === 1 ? '1 día adentro' : `${d.adentro} días adentro`
+  return d.descansa === 0 ? 'Descansa desde hoy' : d.descansa === 1 ? 'Descansa hace 1 día' : `Descansa hace ${d.descansa} días`
 }
