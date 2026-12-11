@@ -35,6 +35,7 @@ import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels
 import { cn } from '@/lib/utils'
 import { useVencimientos } from '@/features/agenda/hooks'
 import { PagarPanel } from '@/features/agenda/tropero/pagar-panel'
+import { queConNota } from '@/features/agenda/tropero/tarea-campo'
 import type { CategoriaConteo, Vencimiento } from '../api'
 import { usePanoramaInicio } from '../hooks'
 import { invalidarAvisos, useDeshacerMarca, useMarcarSenal } from '../marcar-senal'
@@ -350,7 +351,7 @@ function PulsoHacienda({ total, campos, cats, nacimientos }: { total: number; ca
     >
       <span className="flex items-baseline gap-2">
         <span className={NUMERO}>{total.toLocaleString('es-AR')}</span>
-        <span className="text-[14px] font-semibold text-texto-suave">cabezas</span>
+        <span className="text-[14px] font-semibold text-texto-suave">{total === 1 ? 'cabeza' : 'cabezas'}</span>
       </span>
       {franjas.length > 0 && (
         <span className="mt-3 flex h-1.5 gap-1">
@@ -544,7 +545,8 @@ function FilaCosa({ c, empresaId }: { c: Cosa; empresaId: string }) {
       <FilaPlegable
         icono={<Icono nombre={c.icono} />}
         iconoClase={t.icono}
-        titulo={c.plata ? mayuscula(c.que) : <><b className="font-heading font-extrabold">{c.lugar}</b> · {c.que}</>}
+        titulo={c.plata ? mayuscula(c.que) : <><b className="font-heading font-extrabold">{c.lugar}</b> · {queConNota(c.que, c.nota)}</>}
+        largo={c.nota ? `${c.lugar} · ${queConNota(c.que, c.nota)}` : undefined}
         meta={mayuscula(c.datos.join(' · '))}
         metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined}
         monto={c.plata?.monto ? `${cobro ? '+' : ''}${plataCorta(cobro ? c.plata.monto : -c.plata.monto)}` : null}
@@ -1019,11 +1021,11 @@ function EstructuraDelRodeo({ cats, total, campo }: { cats: CategoriaConteo[]; t
           {/* La leyenda: el total y de qué color es cada lado. */}
           <p className="flex items-center justify-center gap-6 text-[15px] text-texto-suave">
             <span className="flex items-center gap-2">
-              <span className={cn('size-3.5 rounded-[4px]', HEMBRA)} /> {hembras} hembras
+              <span className={cn('size-3.5 rounded-[4px]', HEMBRA)} /> {hembras} {hembras === 1 ? 'hembra' : 'hembras'}
             </span>
-            <span className="t-numero text-texto">{hembras + machos} cabezas</span>
+            <span className="t-numero text-texto">{hembras + machos} {hembras + machos === 1 ? 'cabeza' : 'cabezas'}</span>
             <span className="flex items-center gap-2">
-              <span className={cn('size-3.5 rounded-[4px]', MACHO)} /> {machos} machos
+              <span className={cn('size-3.5 rounded-[4px]', MACHO)} /> {machos} {machos === 1 ? 'macho' : 'machos'}
             </span>
           </p>
           {otras.length > 0 && (

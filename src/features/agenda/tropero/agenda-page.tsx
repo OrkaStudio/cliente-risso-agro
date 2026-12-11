@@ -12,7 +12,8 @@ import { AnotarPlata } from '@/features/analitica/tropero/anotar-plata'
 import { useCampoElegido } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useEmpresa } from '@/features/empresa/use-empresa'
-import { haceLabel, useParaAtender, type Nivel } from '@/features/inicio/para-atender-api'
+import { useParaAtender, type Nivel } from '@/features/inicio/para-atender-api'
+import { textoTarea } from './tarea-campo'
 import { SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
@@ -400,20 +401,24 @@ function FranjaSemana({ s, hoy, tareas, empresaId, onAbrir }: { s: Semana; hoy: 
             En el campo
           </li>
         )}
-        {tareas.map((t) => (
-          <li key={`${t.p.key}-${t.a.key}`} className="flex items-center gap-3.5 px-5 py-3.5">
-            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-superficie-hundida">
-              <span className={cn('size-2.5 rounded-full', COLOR_NIVEL[t.a.nivel])} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-texto">
-                {t.a.titulo} en el {t.p.potrero}
-              </p>
-              <p className="mt-0.5 truncate text-[13px] text-texto-suave">{[t.p.campo, t.p.cabezas > 0 ? `${t.p.cabezas} animales adentro` : null, `lo vio la recorrida ${haceLabel(t.p.hace)}`].filter(Boolean).join(' · ')}</p>
-            </div>
-            <SeSoluciono senal={{ potreroId: t.p.key, observacionId: t.p.observacionId, tipo: t.a.tipo }} empresaId={empresaId} />
-          </li>
-        ))}
+        {tareas.map((t) => {
+          const txt = textoTarea(t.p, t.a)
+          return (
+            <li key={`${t.p.key}-${t.a.key}`} className="flex items-center gap-3.5 px-5 py-3.5">
+              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-superficie-hundida">
+                <span className={cn('size-2.5 rounded-full', COLOR_NIVEL[t.a.nivel])} />
+              </span>
+              <div className="min-w-0 flex-1">
+                {/* La novedad la escribe a mano el que recorre: puede ser larga, tiene dos renglones. */}
+                <p title={txt.titulo} className="line-clamp-2 text-[15px] font-semibold break-words text-texto">
+                  {txt.titulo}
+                </p>
+                <p className="mt-0.5 truncate text-[13px] text-texto-suave">{txt.detalle}</p>
+              </div>
+              <SeSoluciono senal={{ potreroId: t.p.key, observacionId: t.p.observacionId, tipo: t.a.tipo }} empresaId={empresaId} />
+            </li>
+          )
+        })}
       </ul>
     </div>
   )
