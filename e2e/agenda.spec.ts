@@ -64,22 +64,26 @@ test('agenda: lo vencido sin marcar se pregunta y se resuelve de una vez', async
   await page.getByRole('radio', { name: 'Cheques' }).click()
   await expect(page.getByText(/Cheques: tenés/)).toBeVisible()
   await page.getByRole('radio', { name: 'Todo', exact: true }).click()
-  const revisar = page.getByRole('button', { name: /vencidas? sin marcar/ })
+  // Pagos y cobros vencidos van cada uno a su panel (AGE-04).
+  const revisar = page.getByRole('button', { name: /(pagos?|cobros?) vencidos? sin marcar/ }).first()
   if (await revisar.count()) {
+    const esCobro = /cobro/.test((await revisar.textContent()) ?? '')
+    const titulo = esCobro ? '¿Ya cobraste esto?' : '¿Ya pagaste esto?'
     await revisar.click()
-    const pregunta = page.getByRole('region', { name: 'Vencido sin marcar' })
+    await expect(page.getByRole('dialog', { name: titulo })).toBeVisible()
+    const pregunta = page.getByRole('region', { name: esCobro ? 'Cobros vencidos sin marcar' : 'Pagos vencidos sin marcar' })
     // Nada viene tildado: el botón espera; se tilda uno y cuenta; «Tildar todas» los marca a todos.
     const tildes = pregunta.getByRole('checkbox')
     const n = await tildes.count()
-    await expect(pregunta.getByRole('button', { name: 'Tildá lo que ya está' })).toBeDisabled()
+    await expect(pregunta.getByRole('button', { name: esCobro ? 'Tildá lo que ya cobraste' : 'Tildá lo que ya pagaste' })).toBeDisabled()
     await tildes.first().click()
     await expect(pregunta.getByRole('button', { name: /marcar 1$/ })).toBeVisible()
     await pregunta.getByRole('button', { name: 'Tildar todas' }).click()
     await expect(pregunta.getByRole('button', { name: new RegExp(`marcar ${n}$`) })).toBeVisible()
     // Toda la fila abre el detalle, y desde ahí se vuelve a la lista.
-    await pregunta.getByRole('button', { name: /^\d+ \w+ (Pagar|Cobrar):/ }).first().click()
+    await pregunta.getByRole('button', { name: /^\d+ \w+ / }).first().click()
     await page.getByRole('button', { name: 'Volver a la lista' }).click()
-    await expect(page.getByRole('dialog', { name: '¿Ya pagaste esto?' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: titulo })).toBeVisible()
     await page.getByRole('button', { name: 'Cerrar' }).first().click()
   }
   // Un día del calendario abre todo lo de ese día en el panel.

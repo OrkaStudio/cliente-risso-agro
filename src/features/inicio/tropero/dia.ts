@@ -260,9 +260,9 @@ export function chipsDelDia({
   // Pagos y cobros aparte, con la cuenta de `vencidosDe` (MOV-04): antes los cobros se contaban como «pagos vencidos».
   const { pagos, cobros } = vencidosDe(vencimientos)
   const textos = textosVencidos({ pagos, cobros })
-  // Lleva directo a «¿Ya pagaste esto?», donde se marcan de una vez (pagos y cobros).
-  if (textos.pagos) chips.push({ key: 'vencidos', texto: textos.pagos, accion: 'Marcar', tono: 'problema', destino: '/agenda?revisar=1' })
-  if (textos.cobros) chips.push({ key: 'cobros', texto: textos.cobros, accion: 'Marcar', tono: 'problema', destino: '/agenda?revisar=1' })
+  // Cada uno lleva a su panel de la Agenda (AGE-04): los pagos a «¿Ya pagaste esto?», los cobros a «¿Ya cobraste esto?».
+  if (textos.pagos) chips.push({ key: 'vencidos', texto: textos.pagos, accion: 'Marcar', tono: 'problema', destino: '/agenda?revisar=pagos' })
+  if (textos.cobros) chips.push({ key: 'cobros', texto: textos.cobros, accion: 'Marcar', tono: 'problema', destino: '/agenda?revisar=cobros' })
   if (!textos.pagos && !textos.cobros) {
     const semana = vencimientos.filter((v) => v.diasParaVencer !== null && v.diasParaVencer >= 0 && v.diasParaVencer <= 7).length
     if (semana > 0) chips.push({ key: 'semana', texto: `${semana} ${semana === 1 ? 'pago vence' : 'pagos vencen'} esta semana`, accion: 'Ver', tono: 'atencion', destino: '/agenda' })

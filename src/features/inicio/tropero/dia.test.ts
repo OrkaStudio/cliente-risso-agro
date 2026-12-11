@@ -99,11 +99,13 @@ describe('los chips de la cabecera', () => {
     const cs = chipsDelDia({ cosas: [cosa('p-1'), cosa('p-2'), cosa('v-1')], vencimientos: [venc('a', -2)], lluviaManana: 82 })
     expect(cs.map((c) => c.texto)).toEqual(['2 avisos de la recorrida', '1 pago vencido · $350.000', '82 % de lluvia mañana'])
     expect(cs.map((c) => c.accion)).toEqual(['Ver', 'Marcar', 'Pronóstico'])
-    expect(cs[1]!.destino).toBe('/agenda?revisar=1')
+    expect(cs[1]!.destino).toBe('/agenda?revisar=pagos')
   })
   it('un cobro atrasado no se cuenta como pago vencido (MOV-04)', () => {
     const cs = chipsDelDia({ cosas: [], vencimientos: [venc('a', -2), venc('b', -5, 'ingreso', 26_500_000)], lluviaManana: null })
     expect(cs.map((c) => c.texto)).toEqual(['1 pago vencido · $350.000', '1 cobro atrasado · $26,5M'])
+    // Cada uno abre su panel de la Agenda (AGE-04).
+    expect(cs.map((c) => c.destino)).toEqual(['/agenda?revisar=pagos', '/agenda?revisar=cobros'])
   })
   it('sin vencidos lleva a lo de la semana; sin nada, no hay chips', () => {
     expect(chipsDelDia({ cosas: [], vencimientos: [venc('a', 4)], lluviaManana: 10 }).map((c) => c.texto)).toEqual(['1 pago vence esta semana'])

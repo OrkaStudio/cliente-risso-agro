@@ -24,6 +24,7 @@ import { Cabecera } from '@/components/tropero/cabecera'
 import { Cosa } from './agenda-cosa'
 import { PagarPanel } from './pagar-panel'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
+import { avisoDelOtro, avisoVencidos, queRevisarDe, textosRevisar, vencidosSinMarcar, type QueRevisar } from './ya-pagaste'
 
 type Filtro = 'todo' | 'pagos' | 'cobros' | 'cheques'
 type Forma = 'calendario' | 'lista'
@@ -75,8 +76,14 @@ export function AgendaPage() {
       /* sin storage: queda en esta visita */
     }
   }
-  // Desde el Inicio («Marcar los pagos vencidos»): ?revisar=1 abre «¿Ya pagaste esto?».
-  const [revisar, setRevisar] = useState(() => new URLSearchParams(window.location.search).get('revisar') === '1')
+  // Desde el Inicio: ?revisar=pagos abre «¿Ya pagaste esto?» y ?revisar=cobros «¿Ya cobraste esto?» (AGE-04).
+  // El viejo ?revisar=1 abre el que tenga cosas, primero los pagos.
+  const [revisar, setRevisar] = useState(() => {
+    const pedido = new URLSearchParams(window.location.search).get('revisar')
+    return { abierto: pedido !== null, pedido: pedido ?? 'pagos' }
+  })
+  const abrirRevisar = (que: QueRevisar) => setRevisar({ abierto: true, pedido: que })
+  const cerrarRevisar = () => setRevisar((r) => ({ ...r, abierto: false }))
   // Si el detalle se abrió desde «¿Ya pagaste esto?», tiene «Volver a la lista».
   const [desdeRevisar, setDesdeRevisar] = useState(false)
 
@@ -90,6 +97,11 @@ export function AgendaPage() {
   const cuatro = semanasQueVienen(todos, hoy, 4)
   const sale4 = cuatro.reduce((s, x) => s + x.sale, 0)
   const entra4 = cuatro.reduce((s, x) => s + x.entra, 0)
+  // Lo vencido sin marcar, pagos por un lado y cobros por el otro (AGE-04): cada uno con su panel.
+  const sinMarcar = useMemo(() => vencidosSinMarcar(todos, hoy), [todos, hoy])
+  const que = queRevisarDe(revisar.pedido, { pagos: sinMarcar.pagos.length, cobros: sinMarcar.cobros.length }) ?? 'pagos'
+  const otro: QueRevisar = que === 'pagos' ? 'cobros' : 'pagos'
+  const textos = textosRevisar(que)
   const tareas = useMemo(
     () =>
       (arreglarQ.data?.potreros ?? [])
@@ -134,14 +146,21 @@ export function AgendaPage() {
             )}
           </p>
           {vencidos.length > 0 && (
-            <button type="button" onClick={() => setRevisar(true)} className="group mt-3 inline-flex h-10 items-center gap-2.5 rounded-full bg-estado-problema-suave pr-3 pl-4 text-[14.5px] font-bold text-estado-problema-texto transition-colors hover:bg-[#f0cfc9]">
-              <span className="size-2 rounded-full bg-estado-problema" />
-              {vencidos.length === 1 ? 'Una vencida sin marcar' : `${vencidos.length} vencidas sin marcar`}
-              <span className="font-semibold text-estado-problema-texto/75">· Revisarlas</span>
-              <span className="grid size-6 place-items-center rounded-full bg-estado-problema text-superficie transition-transform group-hover:translate-x-0.5">
-                <Icono nombre="Siguiente" tamano={16} />
-              </span>
-            </button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(['pagos', 'cobros'] as const).map(
+                (q) =>
+                  sinMarcar[q].length > 0 && (
+                    <button key={q} type="button" onClick={() => abrirRevisar(q)} className="group inline-flex h-10 items-center gap-2.5 rounded-full bg-estado-problema-suave pr-3 pl-4 text-[14.5px] font-bold text-estado-problema-texto transition-colors hover:bg-[#f0cfc9]">
+                      <span className="size-2 rounded-full bg-estado-problema" />
+                      {avisoVencidos(q, sinMarcar[q].length)}
+                      <span className="font-semibold text-estado-problema-texto/75">· Revisarlos</span>
+                      <span className="grid size-6 place-items-center rounded-full bg-estado-problema text-superficie transition-transform group-hover:translate-x-0.5">
+                        <Icono nombre="Siguiente" tamano={16} />
+                      </span>
+                    </button>
+                  ),
+              )}
+            </div>
           )}
         </Cabecera>
       </motion.div>
@@ -201,8 +220,21 @@ export function AgendaPage() {
         </p>
       )}
 
-      <PanelLateral chico abierto={revisar} onCerrar={() => setRevisar(false)} titulo="¿Ya pagaste esto?" bajada="Vencieron y no los marcaste. Lo que ya está, queda en Plata con la fecha en que vencía. Tildá lo que ya pagaste o cobraste." ancho>
-        {vencidos.length > 0 ? <YaPagaste key={vencidos.map((v) => v.id).join()} vencidos={vencidos} hoy={hoy} onAbrir={(v) => (setRevisar(false), setDesdeRevisar(true), setAbierto(v))} /> : <p className="text-[15.5px] text-texto">Listo: no queda nada vencido sin marcar.</p>}
+      <PanelLateral chico abierto={revisar.abierto} onCerrar={cerrarRevisar} titulo={textos.titulo} bajada={textos.bajada} ancho>
+        {venc.isLoading ? (
+          <div className="h-40 animate-pulse rounded-[16px] bg-superficie-hundida" aria-busy />
+        ) : sinMarcar[que].length > 0 ? (
+          <YaPagaste key={`${que}-${sinMarcar[que].map((v) => v.id).join()}`} que={que} vencidos={sinMarcar[que]} hoy={hoy} onAbrir={(v) => (setRevisar({ abierto: false, pedido: que }), setDesdeRevisar(true), setAbierto(v))} />
+        ) : (
+          <p className="text-[15.5px] text-texto">{textos.vacio}</p>
+        )}
+        {/* El otro panel, si también tiene cosas: se pasa sin cerrar. */}
+        {!venc.isLoading && sinMarcar[otro].length > 0 && (
+          <button type="button" onClick={() => abrirRevisar(otro)} className="group mt-4 flex w-full items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-borde bg-superficie px-4 py-3 text-left text-[15px] font-bold text-texto hover:border-principal hover:text-principal">
+            {avisoDelOtro(que, sinMarcar[otro].length)}
+            <span className="shrink-0 font-semibold text-principal">Verlos</span>
+          </button>
+        )}
       </PanelLateral>
 
       {forma === 'calendario' ? (
@@ -235,13 +267,14 @@ export function AgendaPage() {
         </>
       )}
 
-      {empresaId && <PagarPanel item={abierto} empresaId={empresaId} onCerrar={() => (setAbierto(null), setDesdeRevisar(false))} onVolver={desdeRevisar ? () => (setAbierto(null), setDesdeRevisar(false), setRevisar(true)) : undefined} />}
+      {empresaId && <PagarPanel item={abierto} empresaId={empresaId} onCerrar={() => (setAbierto(null), setDesdeRevisar(false))} onVolver={desdeRevisar ? () => (setAbierto(null), setDesdeRevisar(false), setRevisar((r) => ({ ...r, abierto: true }))) : undefined} />}
     </div>
   )
 }
 
-/** «¿Ya pagaste esto?»: lo vencido sin marcar, tildado, para resolverlo de una vez. */
-function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: string; onAbrir: (v: Vencimiento) => void }) {
+/** «¿Ya pagaste esto?» o «¿Ya cobraste esto?»: lo vencido sin marcar de un tipo, tildado, para resolverlo de una vez. */
+function YaPagaste({ que, vencidos, hoy, onAbrir }: { que: QueRevisar; vencidos: Vencimiento[]; hoy: string; onAbrir: (v: Vencimiento) => void }) {
+  const textos = textosRevisar(que)
   const liquidar = useLiquidar()
   const revertir = useRevertirLiquidacion()
   const [tildados, setTildados] = useState<Set<string>>(() => new Set())
@@ -251,7 +284,7 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
     {
       // El día que vencía: es cuando casi seguro se pagó.
       for (const v of elegidos) await liquidar.mutateAsync({ id: v.id, fecha: v.fechaVencimiento! })
-      return () => toast.success(`Listo: ${elegidos.length === 1 ? 'marcaste 1 cosa vencida' : `marcaste ${elegidos.length} cosas vencidas`}`, {
+      return () => toast.success(`Listo: ${textos.listo(elegidos.length)}`, {
         description: elegidos.length === 1 ? 'Pasó a Plata con la fecha en que vencía.' : 'Pasaron a Plata con la fecha en que vencían.',
         action: { label: 'Deshacer', onClick: () => elegidos.forEach((v) => revertir.mutate({ id: v.id, fechaVencimiento: v.fechaVencimiento, fechaCobroPago: v.fechaVencimiento })) },
       })
@@ -261,9 +294,9 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
   const marcarAccion = useAccion(marcar)
 
   return (
-    <section aria-label="Vencido sin marcar">
+    <section aria-label={que === 'pagos' ? 'Pagos vencidos sin marcar' : 'Cobros vencidos sin marcar'}>
       <Boton accion={marcarAccion} disabled={marcarAccion.estado === 'reposo' && !elegidos.length} className="mb-2 h-12 w-full rounded-full px-6 text-[15.5px] font-bold disabled:opacity-40">
-        {elegidos.length ? `Sí, ya ${elegidos.length === 1 ? 'está' : 'están'}: marcar ${elegidos.length}` : 'Tildá lo que ya está'}
+        {elegidos.length ? textos.marcar(elegidos.length) : textos.tildar}
       </Boton>
       <button type="button" onClick={() => setTildados(elegidos.length === vencidos.length ? new Set() : new Set(vencidos.map((v) => v.id)))} className="mb-1 h-10 rounded-full border-[1.5px] border-borde bg-superficie px-4 text-[14.5px] font-bold text-texto hover:border-principal hover:text-principal">
         {elegidos.length === vencidos.length ? 'Destildar todas' : 'Tildar todas'}
@@ -297,11 +330,10 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
                 <span className="w-12 shrink-0 text-[14px] font-semibold text-texto-suave">
                   {Number(v.fechaVencimiento!.slice(8))} {mesCorto(v.fechaVencimiento!)}
                 </span>
+                {/* El concepto entero, en los renglones que haga falta (AGE-04: se cortaba). El panel ya dice si es pago o cobro. */}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-semibold text-texto group-hover:text-principal">
-                    {cobro ? 'Cobrar' : 'Pagar'}: {tituloDe(v)}
-                  </span>
-                  <span className="block truncate text-[14px] text-texto-suave">{[v.contraparte, v.campo, `venció hace ${dias} ${dias === 1 ? 'día' : 'días'}`].filter(Boolean).join(' · ')}</span>
+                  <span className="block text-[16px] leading-snug font-semibold [overflow-wrap:anywhere] text-texto group-hover:text-principal">{tituloDe(v)}</span>
+                  <span className="mt-0.5 block text-[14px] leading-snug [overflow-wrap:anywhere] text-texto-suave">{[v.contraparte, v.campo, `venció hace ${dias} ${dias === 1 ? 'día' : 'días'}`].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className={cn('t-cifra shrink-0', cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
                   {cobro ? '+' : '−'}
