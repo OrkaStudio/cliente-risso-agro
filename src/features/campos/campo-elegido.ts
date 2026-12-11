@@ -38,18 +38,36 @@ export function useCampoElegidoId(): string | null {
   return v && v !== TODOS ? v : null
 }
 
-/** Elegir un campo (o null para todos) desde cualquier lado. */
+/**
+ * Elegir un campo (o null para todos) desde cualquier lado. Volver a tocar el que
+ * ya estaba también avisa: en Campos limpia lo seleccionado, como siempre.
+ */
 export function elegirCampo(id: string | null) {
-  guardar(id ?? TODOS)
+  guardar(id ?? TODOS, true, true)
 }
 
-function guardar(v: string, eligio = true) {
+function guardar(v: string, eligio = true, aunqueSeaElMismo = false) {
   const clave = claveDeCuenta(CLAVE)
-  // Elegir el que ya estaba no es elegir otro: no se avisa (lo repite la dirección, ver `useCampoEnLaUrl`).
-  if (elegidos.get(clave) === v) return
-  elegidos.set(clave, v)
-  oyentes.forEach((f) => f())
+  const igual = elegidos.get(clave) === v
+  // Lo que repite la dirección (ver `useCampoEnLaUrl`) no es elegir: si no cambia, no se avisa.
+  if (igual && !aunqueSeaElMismo) return
+  if (!igual) {
+    elegidos.set(clave, v)
+    oyentes.forEach((f) => f())
+  }
   if (eligio) alElegir.forEach((f) => f())
+}
+
+/** Escucha cada vez que se elige un campo (la base de `useAlElegirCampo`). Devuelve cómo dejar de escuchar. */
+export function escucharElecciones(f: (id: string | null) => void): () => void {
+  const avisar = () => {
+    const v = leer()
+    f(v && v !== TODOS ? v : null)
+  }
+  alElegir.add(avisar)
+  return () => {
+    alElegir.delete(avisar)
+  }
 }
 function suscribir(f: () => void) {
   oyentes.add(f)
@@ -66,16 +84,7 @@ export function useAlElegirCampo(f: (id: string | null) => void) {
   useEffect(() => {
     ultimo.current = f
   })
-  useEffect(() => {
-    const avisar = () => {
-      const v = leer()
-      ultimo.current(v && v !== TODOS ? v : null)
-    }
-    alElegir.add(avisar)
-    return () => {
-      alElegir.delete(avisar)
-    }
-  }, [])
+  useEffect(() => escucharElecciones((id) => ultimo.current(id)), [])
 }
 
 export type CampoElegible = { id: string; nombre: string; letra: string; color: string }
@@ -109,7 +118,8 @@ export function useCampoDesdeUrl() {
   const [params] = useSearchParams()
   const pedido = params.get('campo')
   useEffect(() => {
-    if (pedido) elegirCampo(pedido)
+    // Si ya es el elegido (la barra lo acaba de poner en la dirección) no se vuelve a avisar.
+    if (pedido) guardar(pedido)
   }, [pedido])
   return pedido
 }
