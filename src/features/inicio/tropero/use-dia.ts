@@ -8,7 +8,11 @@ import { usePanoramaInicio } from '../hooks'
 import { useParaAtender } from '../para-atender-api'
 import { cosasParaHoy, delCampo, inicioDeCampania, lluviaDelMes } from './dia'
 import { useEmpresa } from '@/features/empresa/use-empresa'
-import { puedeVer, veePlata } from '@/features/empresa/secciones'
+import { esDueno, puedeVer, veePlata } from '@/features/empresa/secciones'
+import { useAuth } from '@/features/auth/auth-context'
+import { useTareas } from '@/features/tareas/hooks'
+import { tareasParaAtender } from '@/features/tareas/tareas'
+import { hoyLocal } from '@/lib/fecha'
 import { errorDeBase } from '@/lib/error-de-base'
 
 /**
@@ -60,10 +64,14 @@ export function useCuantasHoy(): number {
   // Mientras falta el mapa, el Inicio pide una sola cosa: terminarlo (lo demás es adelanto).
   const pendiente = useMapaPendiente()
   const { data: membresia } = useEmpresa()
+  const { user } = useAuth()
+  const tareasQ = useTareas()
   if (pendiente) return 1
   if (!panorama.data || !atender.data) return 0
   const v = delCampo(campoId, panorama.data, atender.data)
   const campos = puedeVer(membresia, 'campos')
-  return cosasParaHoy(campos ? v.potreros : [], veePlata(membresia) ? v.vencimientos : [], campos ? v.sinRecorrer : []).length
+  const hoy = hoyLocal()
+  const tareas = tareasParaAtender(tareasQ.data ?? [], hoy, user?.id ?? null, esDueno(membresia))
+  return cosasParaHoy(campos ? v.potreros : [], veePlata(membresia) ? v.vencimientos : [], campos ? v.sinRecorrer : [], undefined, tareas, hoy).length
 }
 

@@ -57,6 +57,8 @@ export const MapaTutorial = forwardRef<
     contorno: LatLng[] | null
     /** Las partes separadas del mismo campo (varias partidas, 07/12): se ven igual que el borde. */
     otrasPartes?: LatLng[][]
+    /** Con varias partes: el nombre de cada una sobre el mapa («Parte 1 · 120 ha»), en orden. */
+    nombresPartes?: string[] | null
     potreros: PotreroMapa[]
     /**
      * El relleno de cada potrero con los colores de la vista del campo (CAM-06). Sin esto, el
@@ -107,6 +109,7 @@ export const MapaTutorial = forwardRef<
     centro,
     contorno,
     otrasPartes = SIN_PARTES,
+    nombresPartes,
     potreros,
     colorDe,
     borrador,
@@ -264,27 +267,36 @@ export const MapaTutorial = forwardRef<
       ]
       L.polygon([mundo, contorno, ...otrasPartes], { stroke: false, fillColor: TINTA, fillOpacity: 0.62, interactive: false, snapIgnore: true, pmIgnore: true } as L.PolylineOptions).addTo(g)
     }
-    if (contorno && (modo !== 'ajustar' || editable)) {
-      L.polygon(contorno, {
-        color: TERRACOTA,
-        weight: 3,
-        fillColor: TERRACOTA,
-        fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
-        interactive: false,
-      }).addTo(g)
-    }
-    // Las otras partes no se ajustan con los puntos (salen del catastro): se ven siempre.
-    for (const parte of contorno ? otrasPartes : []) {
-      L.polygon(parte, {
-        color: TERRACOTA,
-        weight: 3,
-        fillColor: TERRACOTA,
-        fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
-        interactive: false,
-      }).addTo(g)
-    }
     // Las etiquetas de potreros vecinos se pisan (CAM-06): se acomodan después de ubicarse.
     const etiquetas: Etiqueta[] = []
+    // Con varias partes, cada una lleva su nombre: así se sabe cuál es cuál en la tarjeta.
+    // Es de lo que se habla: se ve siempre, y la de un potrero que la pisa se esconde (CAM-06).
+    const nombrar = (l: L.Polygon, i: number) => {
+      if (!nombresPartes?.[i]) return
+      l.bindTooltip(esc(nombresPartes[i]!), { permanent: true, direction: 'center', className: 'tropero-etiqueta' })
+      etiquetas.push({ el: () => l.getTooltip()?.getElement(), area: 0, fija: true })
+    }
+    if (contorno && (modo !== 'ajustar' || editable)) {
+      const l = L.polygon(contorno, {
+        color: TERRACOTA,
+        weight: 3,
+        fillColor: TERRACOTA,
+        fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
+        interactive: false,
+      }).addTo(g)
+      nombrar(l, 0)
+    }
+    // Las otras partes no se ajustan con los puntos (salen del catastro o se dibujaron aparte): se ven siempre.
+    for (const [i, parte] of (contorno ? otrasPartes : []).entries()) {
+      const l = L.polygon(parte, {
+        color: TERRACOTA,
+        weight: 3,
+        fillColor: TERRACOTA,
+        fillOpacity: potreros.some((p) => p.poligono) || foco ? 0 : 0.14,
+        interactive: false,
+      }).addTo(g)
+      nombrar(l, i + 1)
+    }
     for (const p of potreros) {
       // El que se está mostrando como borrador va una sola vez, con su etiqueta.
       if (!p.poligono || p.poligono === borrador || ocultos?.includes(p.id)) continue
@@ -369,7 +381,7 @@ export const MapaTutorial = forwardRef<
       cancelAnimationFrame(cuadro)
       map?.off('zoomend moveend', programar)
     }
-  }, [contorno, otrasPartes, potreros, colorDe, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
+  }, [contorno, otrasPartes, nombresPartes, potreros, colorDe, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
 
   // El modo: dibujar el borde o un potrero, o ajustar el borde arrastrando puntos.
   useEffect(() => {
