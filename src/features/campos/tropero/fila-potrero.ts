@@ -1,6 +1,7 @@
 // Campos en el celular · lo que dice cada fila de potrero, siempre con el mismo formato (MOV-10, auditoría del 7/12).
 // Antes, la última recorrida se marcaba con un punto verde sin explicación que sólo tenían algunas filas, y la fila
-// parecía distinta de las otras. Ahora va en palabras, en el mismo renglón que las hectáreas y los días. Puro.
+// parecía distinta de las otras. Ahora va en palabras, en su propio renglón debajo de las hectáreas y los días
+// (en el mismo renglón, a 390 px se cortaba la fecha). Puro.
 
 const DIA = 86_400_000
 

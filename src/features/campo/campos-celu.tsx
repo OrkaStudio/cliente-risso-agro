@@ -340,9 +340,11 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
             const u = usoVisible(p)
             const d = dias.get(p.id) ?? null
             const que = u === 'ganadero' ? (veHacienda && p.cabezas ? `${p.cabezas} ${p.cabezas === 1 ? 'cabeza' : 'cabezas'}` : 'Con hacienda') : u === 'agricola' ? (p.cultivo ?? 'Sembrado') : 'Descansa'
-            // Mismo formato en todas las filas (MOV-10): hectáreas · días · última recorrida, en palabras.
+            // Mismo formato en todas las filas (MOV-10): hectáreas · días, y la última recorrida en palabras en su propio
+            // renglón (a 390 px, «100 ha · 123 días adentro · Recorrida…» cortaba la fecha).
             const vista = ultima.get(p.id)
-            const meta = metaFila([p.hectareas ? `${ha(p.hectareas)} ha` : null, d ? textoDias(d) : null, vista ? textoRecorrida(vista.fecha, hoy) : null])
+            const meta = metaFila([p.hectareas ? `${ha(p.hectareas)} ha` : null, d ? textoDias(d) : null])
+            const recorrida = vista ? textoRecorrida(vista.fecha, hoy) : null
             return (
               <li key={p.id}>
                 <button type="button" onClick={() => elegir(p.id)} className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-[14px] px-2 py-3 text-left">
@@ -352,6 +354,7 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-semibold text-texto">{que}</span>
                     {meta && <span className={cn(BAJADA, 'block truncate')}>{meta}</span>}
+                    {recorrida && <span className={cn(BAJADA, 'block truncate')}>{recorrida}</span>}
                   </span>
                   <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-texto-suave" />
                 </button>
