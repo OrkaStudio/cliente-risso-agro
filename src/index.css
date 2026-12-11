@@ -1097,3 +1097,13 @@
 .cinta-que-pasa > div { animation: cinta-pasa 30s linear infinite; }
 .cinta-que-pasa:hover > div, .cinta-que-pasa:active > div { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .cinta-que-pasa > div { animation: none; } }
+
+/* La fecha queda fuera de la pista. Las dos copias permiten repetirla sin salto. */
+.precios-cinta-ventana { container-type: inline-size; }
+.precios-cinta[data-animada="true"] .precios-cinta-pista { animation: cinta-pasa 30s linear infinite; }
+.precios-cinta[data-pausada="true"] .precios-cinta-pista,
+.precios-cinta:focus-within .precios-cinta-pista,
+.precios-cinta:active .precios-cinta-pista { animation-play-state: paused; }
+@media (hover: hover) {
+  .precios-cinta:hover .precios-cinta-pista { animation-play-state: paused; }
+}
