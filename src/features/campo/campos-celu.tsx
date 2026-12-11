@@ -7,12 +7,12 @@ import { useCampoElegido } from '@/features/campos/campo-elegido'
 import { MapaCampo } from '@/features/campos/tropero/mapa-campo'
 import { MapaCampos } from '@/features/campos/tropero/mapa-campos'
 import type { CampoConPotreros } from '@/features/campos/api'
-import { useCamposConPotreros } from '@/features/campos/hooks'
+import { useCamposConPotreros, useUsoVisible } from '@/features/campos/hooks'
 import { useDatosDelCampo } from '@/features/campos/tropero/datos-del-campo'
 import { diasPorPotrero, type Dias } from '@/features/campos/tropero/dias'
 import { descansoPrevio, historiaDelPotrero, LABOR, type Hecho, type Labor, type MovimientoPotrero } from '@/features/campos/tropero/historia'
 import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Lluvia, type Observacion } from '@/features/campos/tropero/panorama'
-import { usoVisible, type Uso } from '@/features/campos/use-campo-mapa'
+import type { Uso } from '@/features/campos/use-campo-mapa'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { useAnimales } from '@/features/hacienda/hooks'
 import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
@@ -49,6 +49,7 @@ export function CamposCelu() {
   const { data: membresia } = useEmpresa()
   const mapa = useMapa(membresia?.empresa_id)
   const camposQ = useCamposConPotreros()
+  const verUso = useUsoVisible()
   const identidad = useCampoElegido()
   const veHacienda = puedeVer(membresia, 'hacienda')
   const scroll = useRef<HTMLDivElement>(null)
@@ -72,7 +73,7 @@ export function CamposCelu() {
   const marca = (cid: string) => identidad.campos.find((c) => c.id === cid)
   const usoDe = (pid: string): Uso => {
     const x = campo?.potreros.find((y) => y.id === pid)
-    return x ? usoVisible(x) : 'vacio'
+    return x ? verUso(x) : 'vacio'
   }
   // Un solo mapa (Lau, 17/11): tocar un campo no cambia de pantalla; el mapa viaja hasta él y
   // cambia lo de abajo. Si se lo tocó en la lista, primero se sube para ver el viaje.
@@ -214,6 +215,7 @@ function ListaCampos({ campos, marca, veHacienda, onAbrir }: { campos: CampoMapa
 }
 
 function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, detalle }: { campo: CampoConPotreros; campoMapa: CampoMapa; marca: Marca; veHacienda: boolean; elegido: string | null; elegir: (pid: string | null) => void; detalle: React.RefObject<HTMLDivElement | null> }) {
+  const verUso = useUsoVisible()
   const { data: membresia } = useEmpresa()
   const animales = useAnimales()
   const datos = useDatosDelCampo(membresia?.empresa_id ?? '', campo.id, campo.potreros.map((p) => p.id))
@@ -229,7 +231,7 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
   const avisos = avisosDelCampo(campo.potreros.map((p) => ({ id: p.id, nombre: p.nombre, dibujado: dibujados.has(p.id) })), ultima)
   const lluvia30 = lluviaDesde(datos.data?.lluvias ?? [], new Date(Date.parse(hoy) - 30 * 86_400_000).toISOString().slice(0, 10))
   const usos = (['ganadero', 'agricola', 'vacio'] as Uso[])
-    .map((u) => ({ u, ps: campo.potreros.filter((p) => usoVisible(p) === u) }))
+    .map((u) => ({ u, ps: campo.potreros.filter((p) => verUso(p) === u) }))
     .map(({ u, ps }) => ({ u, ha: ps.reduce((t, p) => t + (p.hectareas ?? 0), 0), n: ps.length }))
     .filter((x) => x.n > 0)
   const potreros = [...campo.potreros].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
@@ -265,10 +267,10 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
                     onClick={() => elegir(x.id)}
                     className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-superficie py-1 pr-3.5 pl-1 text-[14px] font-semibold text-texto shadow-[inset_0_0_0_1px_var(--borde)]"
                   >
-                    <span className="grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[12px] font-extrabold text-white" style={{ background: COLOR_USO[usoVisible(x)] }}>
+                    <span className="grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-[12px] font-extrabold text-white" style={{ background: COLOR_USO[verUso(x)] }}>
                       {x.nombre}
                     </span>
-                    {usoVisible(x) === 'ganadero' ? (veHacienda && x.cabezas ? `${x.cabezas} cab` : 'Hacienda') : usoVisible(x) === 'agricola' ? (x.cultivo ?? 'Sembrado') : 'Descansa'}
+                    {verUso(x) === 'ganadero' ? (veHacienda && x.cabezas ? `${x.cabezas} cab` : 'Hacienda') : verUso(x) === 'agricola' ? (x.cultivo ?? 'Sembrado') : 'Descansa'}
                   </button>
                 ))}
             </div>
@@ -336,7 +338,7 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
         </p>
         <ul className="mt-1 divide-y divide-borde">
           {potreros.map((p) => {
-            const u = usoVisible(p)
+            const u = verUso(p)
             const d = dias.get(p.id) ?? null
             const que = u === 'ganadero' ? (veHacienda && p.cabezas ? `${p.cabezas} ${p.cabezas === 1 ? 'cabeza' : 'cabezas'}` : 'Con hacienda') : u === 'agricola' ? (p.cultivo ?? 'Sembrado') : 'Descansa'
             const meta = [p.hectareas ? `${ha(p.hectareas)} ha` : null, d ? textoDias(d) : null].filter(Boolean).join(' · ')
@@ -378,11 +380,12 @@ const ICONO_CAT = (c: PotreroC['porCategoria'][number]['categoria']): NombreIcon
 
 /** Lo de un potrero, como en la compu: qué hay, desde cuándo, lo que se vio y su historia. */
 function DetallePotrero({ p, dias, obs, lluvias, movimientos, historia, labores, veHacienda, onCerrar }: { p: PotreroC; dias: Dias; obs: Observacion | null; lluvias: Lluvia[]; movimientos: MovimientoPotrero[]; historia: Hecho[]; labores: Labor[]; veHacienda: boolean; onCerrar: () => void }) {
+  const verUso = useUsoVisible()
   const navigate = useNavigate()
   const { autor } = useNombres()
   const [verHistoria, setVerHistoria] = useState(false)
   const hoy = hoyLocal()
-  const uso = usoVisible(p)
+  const uso = verUso(p)
   const adentro = dias && 'adentro' in dias ? dias.adentro : null
   const entrada = adentro != null ? new Date(Date.parse(hoy) - adentro * 86_400_000).toISOString().slice(0, 10) : null
   const descanso = entrada ? descansoPrevio(p.id, entrada, movimientos) : null
