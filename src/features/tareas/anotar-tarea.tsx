@@ -8,10 +8,10 @@ import { Grupo, PanelLateral } from '@/components/tropero/panel-lateral'
 import { useAccion } from '@/components/tropero/use-accion'
 import { CampoFecha } from '@/components/ui/campo-fecha'
 import { useNombres } from '@/features/empresa/use-nombres'
-import { nombreRol } from '@/features/empresa/secciones'
 import { useMapa } from '@/features/mapa/api'
 import { hoyLocal } from '@/lib/fecha'
 import { NoSalioTarea, crearTarea } from './hooks'
+import { opcionesResponsable } from './quien-la-hace'
 import { filaDeTarea, MAX_DESCRIPCION_TAREA } from './tareas'
 
 const SEL = 'h-12 w-full rounded-2xl border-[1.5px] border-borde bg-superficie px-[18px] text-[16px] text-texto outline-none focus:border-principal'
@@ -38,7 +38,7 @@ export function AnotarTarea({
 }) {
   const qc = useQueryClient()
   const mapa = useMapa(empresaId || undefined)
-  const { personas, yo } = useNombres()
+  const { personas, yo, miNombre } = useNombres()
   const campos = mapa.data ?? []
 
   const [descripcion, setDescripcion] = useState('')
@@ -64,8 +64,8 @@ export function AnotarTarea({
   // Con un solo campo no hay nada que elegir (el mapa puede llegar después de abrir).
   const campo = campos.find((c) => c.id === (campoId ?? (campos.length === 1 ? campos[0]!.id : null))) ?? null
   const potreros = campo?.potreros ?? []
-  // Quien la anota primero; después el resto por nombre.
-  const gente = [...personas].sort((a, b) => (a.id === yo ? -1 : b.id === yo ? 1 : a.nombre.localeCompare(b.nombre)))
+  // Vos primero; después el resto por nombre. Quien no tiene nombre dice su rol, nunca «Alguien».
+  const gente = opcionesResponsable(personas, yo, miNombre)
 
   async function guardar() {
     setError(null)
@@ -85,7 +85,7 @@ export function AnotarTarea({
     void qc.invalidateQueries({ queryKey: ['tareas'] })
     const quien = gente.find((p) => p.id === responsableId)
     const donde = potreros.find((p) => p.id === potreroId)?.nombre ?? campo?.nombre
-    return () => toast.success('Listo: tarea anotada', { description: [r.fila.descripcion, quien && quien.id !== yo ? quien.nombre : null, donde].filter(Boolean).join(' · ') })
+    return () => toast.success('Listo: tarea anotada', { description: [r.fila.descripcion, quien && quien.id !== yo ? quien.etiqueta : null, donde].filter(Boolean).join(' · ') })
   }
   const accion = useAccion(guardar, { alTerminar: onCerrar })
 
@@ -156,7 +156,7 @@ export function AnotarTarea({
           {!responsableId && <option value="">Elegí a alguien</option>}
           {gente.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.id === yo ? `${p.nombre} (vos)` : p.rol === 'dueno' ? p.nombre : `${p.nombre} (${nombreRol(p.rol).toLowerCase()})`}
+              {p.etiqueta}
             </option>
           ))}
         </select>

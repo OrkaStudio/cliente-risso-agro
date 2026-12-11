@@ -23,7 +23,8 @@ export function useNombres() {
   const nombres = q.data
   // Mientras no llega la lista de la empresa, el nombre propio sale de la cuenta.
   const meta = (user?.user_metadata ?? {}) as { nombre?: string; apellido?: string }
-  const propio = [meta.nombre, meta.apellido].filter(Boolean).join(' ').trim() || 'Vos'
+  const miNombre = [meta.nombre, meta.apellido].filter(Boolean).join(' ').trim() || null
+  const propio = miNombre ?? 'Vos'
   /** «Cargó Juan Pérez · por WhatsApp», o null si lo cargó uno mismo o no se sabe quién. */
   const quienCargo = (createdBy: string | null | undefined, canal?: string | null): string | null => {
     if (!createdBy || createdBy === user?.id) return canal === 'whatsapp' ? 'Por WhatsApp' : null
@@ -56,5 +57,5 @@ export function useNombres() {
   const nombreDe = (createdBy: string): string => nombres?.get(createdBy)?.nombre ?? (createdBy === user?.id ? propio : 'Alguien')
   /** Las personas de la cuenta, para elegir a quién le toca algo (AGE-01). Vacía mientras carga. */
   const personas = nombres ? [...nombres].map(([id, p]) => ({ id, nombre: p.nombre, rol: p.rol })) : []
-  return { quienCargo, autoria, autor, nombreDe, personas, cargandoPersonas: q.isLoading, yo: user?.id ?? null }
+  return { quienCargo, autoria, autor, nombreDe, personas, cargandoPersonas: q.isLoading, yo: user?.id ?? null, miNombre }
 }
