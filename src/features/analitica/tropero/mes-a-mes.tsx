@@ -3,9 +3,9 @@ import { fmtCompact } from '@/features/analitica/compute'
 import { cn } from '@/lib/utils'
 import { nombreMes, type Apretado, type Mes } from './plata'
 
-const ALTO = 216
+const ALTO = 228
 const ARRIBA = 26
-const ABAJO = 46
+const ABAJO = 58
 
 const mayuscula = (s: string) => s.replace(/^\w/, (c) => c.toUpperCase())
 const conSigno = (n: number) => `${n >= 0 ? '+' : '−'}${fmtCompact(Math.abs(n))}`
@@ -165,9 +165,16 @@ export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: {
                       {conSigno(n)}
                     </text>
                   )}
-                  <text x={x(i)} y={ALTO - 8} textAnchor="middle" className={cn('text-[12px]', elegido === i ? 'fill-texto font-bold' : 'fill-texto-suave', enero && 'font-bold')}>
-                    {enero ? mes.mes.slice(0, 4) : nombreMes(mes.mes).slice(0, 3)}
+                  {/* Todos los meses con su nombre, enero también; el año va abajo, cuando cambia
+                      (PLA-12: en la compu enero mostraba sólo el año y faltaba «ene»). */}
+                  <text x={x(i)} y={ALTO - 20} textAnchor="middle" className={cn('text-[12px]', elegido === i ? 'fill-texto font-bold' : 'fill-texto-suave')}>
+                    {nombreMes(mes.mes).slice(0, 3)}
                   </text>
+                  {enero && (
+                    <text x={x(i)} y={ALTO - 5} textAnchor="middle" className="fill-texto-suave text-[11px] font-bold">
+                      {mes.mes.slice(0, 4)}
+                    </text>
+                  )}
                   {/* Toda la columna responde, no sólo la barra. */}
                   <rect
                     x={banda * i}
