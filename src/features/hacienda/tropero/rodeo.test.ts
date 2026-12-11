@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resumirEventos } from '../senales'
-import { bajadaDelRodeo, edadTexto, faltaDe, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, queCuenta, resumirRodeo, type AnimalRodeo } from './rodeo'
+import { bajadaDelRodeo, edadTexto, faltaDe, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, queCuenta, resumirRodeo, resumirSalidos, type AnimalRodeo } from './rodeo'
 
 const hoy = new Date('2026-10-12T12:00:00')
 const HOY = '2026-10-12'
@@ -173,5 +173,30 @@ describe('los sin caravana se distinguen (HAC-06)', () => {
     expect(queCuenta(209, { sinCaravana: 208, sinElectronica: 1 }, 0)).toBe(
       'Todos (209): todas las cabezas que hay hoy en lo que mirás. Sin caravana (208): no tienen ninguna caravana, ni visible ni electrónica. Sin electrónica (1): tienen la visible pero les falta la electrónica.',
     )
+  })
+})
+
+describe('el resumen de «Salieron» (HAC-10)', () => {
+  it('una ternera que murió: 1 salida, «1 ternera, murió»', () => {
+    const r = resumirSalidos([{ categoria: 'ternera', estado: 'muerto' }])
+    expect(r).toEqual({ total: 1, porCategoria: [{ categoria: 'ternera', cabezas: 1 }], frase: '1 ternera, murió' })
+  })
+  it('una categoría vendida, con su género', () => {
+    expect(resumirSalidos([{ categoria: 'novillo', estado: 'vendido' }, { categoria: 'novillo', estado: 'vendido' }]).frase).toBe('2 novillos, vendidos')
+    expect(resumirSalidos([{ categoria: 'vaca', estado: 'vendido' }]).frase).toBe('1 vaca, vendida')
+  })
+  it('mezclado: cuántos se vendieron y cuántos murieron', () => {
+    const r = resumirSalidos([
+      { categoria: 'novillo', estado: 'vendido' },
+      { categoria: 'vaca', estado: 'vendido' },
+      { categoria: 'vaca', estado: 'vendido' },
+      { categoria: 'ternera', estado: 'muerto' },
+    ])
+    expect(r.total).toBe(4)
+    expect(r.porCategoria[0]).toEqual({ categoria: 'vaca', cabezas: 2 })
+    expect(r.frase).toBe('Se vendieron 3 y murió 1')
+  })
+  it('sin salidas, nada', () => {
+    expect(resumirSalidos([])).toEqual({ total: 0, porCategoria: [], frase: '' })
   })
 })

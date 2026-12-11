@@ -20,7 +20,7 @@ import { IdentificarSalidas } from './caravanas-paneles'
 import { CargarCaravanas } from './caravanas-carga'
 import { EntradasSalidas } from './entradas-salidas-panel'
 import { AnimalNuevo } from './paneles'
-import { ESTADO_TEXTO, faltaDe, QUE_CUENTA, queCuenta, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, resumirRodeo, type Estado, type FilaRodeo, type FilaSalida, type GrupoPotrero, type GrupoSinCaravana } from './rodeo'
+import { ESTADO_TEXTO, faltaDe, QUE_CUENTA, queCuenta, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, resumirRodeo, resumirSalidos, type Estado, type FilaRodeo, type FilaSalida, type GrupoPotrero, type GrupoSinCaravana } from './rodeo'
 import { usePermiso } from '@/features/empresa/use-permiso'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
@@ -206,6 +206,8 @@ export function RodeoPage() {
     .filter((a) => !q || (a.caravana_visual ?? '').replace(/\s+/g, '').includes(q) || (a.caravana_rfid ?? '').replace(/\s+/g, '').includes(q))
     .map((a) => ({ a, b: bajaDe.get(a.id!) }))
     .sort((x, y) => (y.b?.fecha ?? '').localeCompare(x.b?.fecha ?? ''))
+  // En «Salieron», el resumen de arriba es el de los que se ven abajo (HAC-10).
+  const resumenSalidos = resumirSalidos(salidos.map(({ a }) => ({ categoria: a.categoria!, estado: a.estado })))
   const nSalieron = (animales.data ?? []).filter((a) => a.estado !== 'activo' && a.estado !== 'corregido' && a.categoria && (vistaEspecie === 'todas' || especiePorCategoria[a.categoria] === vistaEspecie) && (!campoId || (a.potrero_id && potCampo.get(a.potrero_id) === campoId))).length
   // Sin buscar ni filtrar: cada potrero con lo que tiene. Si no, de a uno los de
   // caravana y juntos los que no tienen (Lau, 16/11).
@@ -295,16 +297,27 @@ export function RodeoPage() {
           <>
         <div className="flex flex-col gap-5 px-6 py-5">
         <div>
-          <p className="flex items-baseline gap-3">
-            <span className="t-numero-hero text-texto">{r.total.toLocaleString('es-AR')}</span>
-            <span className="t-tarjeta text-texto">{nombreVista}</span>
-          </p>
+          {verSalieron ? (
+            <>
+              <p className="flex items-baseline gap-3">
+                <span className="t-numero-hero text-texto">{resumenSalidos.total.toLocaleString('es-AR')}</span>
+                <span className="t-tarjeta text-texto">{resumenSalidos.total === 1 ? 'salida' : 'salidas'}</span>
+              </p>
+              {resumenSalidos.frase && <p className="mt-1 text-[15px] text-texto-suave">{resumenSalidos.frase}</p>}
+            </>
+          ) : (
+            <p className="flex items-baseline gap-3">
+              <span className="t-numero-hero text-texto">{r.total.toLocaleString('es-AR')}</span>
+              <span className="t-tarjeta text-texto">{nombreVista}</span>
+            </p>
+          )}
           {/* De qué campo: la letra y el color de cada uno, como en la barra (Lau, 05/11). */}
           {campoId && elegido.elegido ? (
             <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
               <PastillaCampo campo={elegido.elegido} />
             </ul>
           ) : (
+            !verSalieron &&
             r.porCampo.length > 1 && (
               <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
                 {r.porCampo.map((c) => {
@@ -341,7 +354,11 @@ export function RodeoPage() {
         )}
         </div>
         <div className="flex items-center border-borde px-6 py-5 max-lg:border-t lg:border-l">
-          <StockPorCategoria cats={r.porCategoria} total={r.total} />
+          {verSalieron ? (
+            <StockPorCategoria cats={resumenSalidos.porCategoria} total={resumenSalidos.total} vacio="Ninguna salida coincide con lo que elegiste." />
+          ) : (
+            <StockPorCategoria cats={r.porCategoria} total={r.total} vacio={nSalieron > 0 ? 'No queda hacienda en esta vista. Los que estaban están en «Salieron».' : undefined} />
+          )}
         </div>
           </>
         )}
@@ -623,8 +640,8 @@ export function RodeoPage() {
 }
 
 /** La composición del rodeo: una barra (el ancho es la cantidad) y debajo cada categoría con su número. */
-function StockPorCategoria({ cats, total }: { cats: { categoria: string; cabezas: number }[]; total: number }) {
-  if (total === 0) return <p className="text-[14.5px] text-texto-suave">Todavía no hay hacienda en esta vista.</p>
+function StockPorCategoria({ cats, total, vacio = 'Todavía no hay hacienda en esta vista.' }: { cats: { categoria: string; cabezas: number }[]; total: number; vacio?: string }) {
+  if (total === 0) return <p className="text-[14.5px] text-texto-suave">{vacio}</p>
   return (
     <section aria-label="Por categoría" className="w-full min-w-0">
       <p className="mb-3 text-[14px] font-semibold text-texto-suave">Por categoría</p>
