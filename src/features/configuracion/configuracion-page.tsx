@@ -24,6 +24,7 @@ import { nombrePropio } from '@/lib/texto'
 import { Baja } from './baja'
 import { textosCierre } from './cerrar-cuenta'
 import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
+import { NUMERO_POR_EL_EQUIPO, textoTuAcceso } from './tu-cuenta'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
 import { PESTANAS, type Pestana } from './pestanas'
@@ -213,6 +214,7 @@ export function Personas({ empresa }: { empresa: string }) {
  */
 export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSalir }: { empresa: string; rol: string; celular?: boolean; antesDeSalir?: React.ReactNode }) {
   const { user, signOut } = useAuth()
+  const [, setParams] = useSearchParams()
   const cambiar = useCambiarNombre()
   const actual = nombreDe(user?.user_metadata) ?? ''
   const [nombre, setNombre] = useState(actual)
@@ -269,7 +271,8 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             </Boton>
           </div>
         </Ajuste>
-        <Ajuste icono="Celular" titulo="¿Cambiaste de número?" bajada="Escribinos y lo cambiamos.">
+        {/* Lo que no se edita acá dice por qué y dónde se cambia (CFG-04). El número lo cambia el equipo (Lau, 25/11). */}
+        <Ajuste icono="Celular" titulo="¿Cambiaste de número?" bajada={NUMERO_POR_EL_EQUIPO}>
           {cambioDeNumero && (
             <a href={cambioDeNumero} target="_blank" rel="noreferrer" className={BOTON_CHICO}>
               <LogoWhatsapp className="size-4 text-[#1fae55]" />
@@ -277,17 +280,27 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             </a>
           )}
         </Ajuste>
-        {antesDeSalir}
-        <Ajuste icono="Salir" titulo={enCelular ? 'Salir en este celular' : 'Salir en esta compu'} bajada="Para volver a entrar te pedimos un código nuevo.">
-          <button type="button" onClick={() => void signOut()} className={BOTON_CHICO}>
-            <Icono nombre="Salir" tamano={16} />
-            Salir de Troppero
-          </button>
+        <Ajuste icono="Ver" titulo="Qué ves y anotás" bajada={textoTuAcceso({ dueno: rol === 'dueno', empresa })}>
+          {rol === 'dueno' && (
+            <button type="button" onClick={() => setParams({ tab: 'personas' }, { replace: true })} className={BOTON_CHICO}>
+              Ir a Personas
+            </button>
+          )}
         </Ajuste>
+        {antesDeSalir}
       </section>
 
       {/* Qué te llega por WhatsApp (Lau, 10/12: dentro de Tu cuenta; por ahora, sólo el piloto). */}
       {!enCelular && <Avisos />}
+
+      {/* Salir es secundario (CFG-04): fuera de tus datos, al final y sin peso de botón. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2">
+        <p className="text-[14px] text-texto-suave">Para volver a entrar te pedimos un código nuevo.</p>
+        <button type="button" onClick={() => void signOut()} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[14.5px] font-semibold text-texto-suave transition-colors hover:text-principal hover:underline hover:underline-offset-4">
+          <Icono nombre="Salir" tamano={16} />
+          {enCelular ? 'Salir en este celular' : 'Salir en esta compu'}
+        </button>
+      </div>
     </div>
   )
 }
