@@ -31,7 +31,6 @@ import { useFilasCargadas, useVisitaAnterior } from '../use-lo-cargado'
 import { bajadaCargado, type Destino } from '../lo-cargado'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { WmoIcon } from '@/features/cotizaciones/wmo-icon'
-import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
 import { cn } from '@/lib/utils'
 import { useVencimientos } from '@/features/agenda/hooks'
 import { PagarPanel } from '@/features/agenda/tropero/pagar-panel'
@@ -39,6 +38,7 @@ import type { CategoriaConteo, Vencimiento } from '../api'
 import { usePanoramaInicio } from '../hooks'
 import { invalidarAvisos, useDeshacerMarca, useMarcarSenal } from '../marcar-senal'
 import { useParaAtender } from '../para-atender-api'
+import { lineaDeOtrasEspecies, rotuloDeLaPiramide, totalesDelRodeo } from './rodeo-totales'
 import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, potrerosParaMirar, proximos30, saludo, textoPotrerosParaMirar, textosVencidos, vencidosDe, type Cosa, type PuntoPlata } from './dia'
 import { useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
@@ -981,8 +981,10 @@ function EstructuraDelRodeo({ cats, total, campo }: { cats: CategoriaConteo[]; t
   ] as const
   const hembras = filas.reduce((s, f) => s + f.h[1], 0)
   const machos = filas.reduce((s, f) => s + f.m[1], 0)
-  // El rodeo es la hacienda vacuna; los caballos y ovejas se nombran aparte.
-  const otras = cats.filter((c) => especiePorCategoria[c.categoria] !== 'bovino' && c.cabezas > 0)
+  // El rodeo es la hacienda vacuna; los caballos y ovejas se nombran aparte y la
+  // línea cierra con el total de la tarjeta Hacienda (INI-01).
+  const totales = totalesDelRodeo(cats)
+  const otras = lineaDeOtrasEspecies(totales)
   const max = Math.max(1, ...filas.flatMap((f) => [f.h[1], f.m[1]]))
   const vacas = n('vaca')
   const vientres = vacas + n('vaquillona')
@@ -1020,16 +1022,12 @@ function EstructuraDelRodeo({ cats, total, campo }: { cats: CategoriaConteo[]; t
             <span className="flex items-center gap-2">
               <span className={cn('size-3.5 rounded-[4px]', HEMBRA)} /> {hembras} hembras
             </span>
-            <span className="t-numero text-texto">{hembras + machos} cabezas</span>
+            <span className="t-numero text-texto">{rotuloDeLaPiramide(totales)}</span>
             <span className="flex items-center gap-2">
               <span className={cn('size-3.5 rounded-[4px]', MACHO)} /> {machos} machos
             </span>
           </p>
-          {otras.length > 0 && (
-            <p className="-mt-3 text-center text-[13.5px] text-texto-suave">
-              Además: {otras.map((c) => `${c.cabezas} ${categoriaNombre(c.categoria, c.cabezas).toLocaleLowerCase('es')}`).join(', ')}
-            </p>
-          )}
+          {otras && <p className="-mt-3 text-center text-[13.5px] text-texto-suave">{otras}</p>}
           {/* Espejo: nombres afuera, números adentro junto a la barra, la etapa al medio. */}
           <div className="flex flex-col gap-4">
             {filas.map((f) => (
