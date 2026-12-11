@@ -16,6 +16,7 @@ import { usePermiso } from '@/features/empresa/use-permiso'
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { comprobanteTexto, medioTexto } from './plata'
 import { useDarPorBueno } from './dar-por-bueno'
+import { rastroDeAnulado } from './anulados'
 import { Autor } from './revisar-movimientos'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { useQuery } from '@tanstack/react-query'
@@ -41,7 +42,8 @@ function useFotoComprobante(path: string | null): string | null {
 /**
  * Un movimiento abierto (permisos, entrega 4): qué es, quién lo cargó y por
  * dónde, y —para quien carga la plata— corregirlo o anularlo. Anular no borra:
- * deja de contar y queda el rastro.
+ * deja de contar y queda el rastro, en Movimientos › Anulados (PLA-05). Abierto desde
+ * ahí, dice quién y cuándo lo anuló y no ofrece corregir ni volver a anular.
  */
 /** `editar`: abre directo en «Corregir» (desde Revisar, donde ya se tocó «Corregir»). */
 export function MovimientoPanel({ m, onCerrar, editar = false }: { m: MovimientoConDetalle | null; onCerrar: () => void; editar?: boolean }) {
@@ -55,7 +57,7 @@ export function MovimientoPanel({ m, onCerrar, editar = false }: { m: Movimiento
 
 function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; abierto: boolean; onCerrar: () => void; editar: boolean }) {
   const { carga } = usePermiso('plata')
-  const { quienCargo } = useNombres()
+  const { quienCargo, nombreDe } = useNombres()
   const corregir = useCorregirMovimiento()
   const anular = useAnularMovimiento()
   const [editando, setEditando] = useState(editar)
@@ -74,7 +76,9 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   const ingreso = m.tipo === 'ingreso'
   const titulo = m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')
   const quien = quienCargo(m.created_by, m.canal)
-  const nuevo = carga && !m.revisado_at
+  const anulado = m.estado === 'anulado'
+  const rastro = anulado ? rastroDeAnulado(m, nombreDe) : null
+  const nuevo = carga && !m.revisado_at && !anulado
   const darPorBueno = useDarPorBueno()
   const fechaLarga = new Date(`${m.fecha_cobro_pago ?? m.fecha_devengo}T12:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   // Los datos, cada uno con su ícono: primero lo que arma los números (en qué, de qué campo).
@@ -107,7 +111,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   }
   async function anularlo() {
     await anular.mutateAsync(m.id)
-    return () => toast.success('Listo: lo anulaste', { description: 'Ya no cuenta en Plata ni en la Agenda.' })
+    return () => toast.success('Listo: lo anulaste', { description: 'Ya no cuenta en Plata ni en la Agenda. Queda en Movimientos, en «Anulados».' })
   }
   // Corregir dice «Listo». Anular no se puede deshacer: ya preguntó antes, y lo que confirma
   // es que el movimiento ya no está (sin «Listo»). Si algo no sale, el motivo lo dice el botón.
@@ -122,13 +126,13 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
       titulo={editando ? 'Corregir el movimiento' : titulo}
       bajada={editando ? 'Cambiá lo que esté mal. Plata y la Agenda se actualizan solas.' : fechaLarga.replace(/^\w/, (c) => c.toUpperCase())}
       pie={
-        !carga ? undefined : editando ? (
+        !carga || anulado ? undefined : editando ? (
           <BotonPrincipal icono="Siguiente" accion={corregirAccion}>
             Guardar
           </BotonPrincipal>
         ) : seguro ? (
           <div className="flex flex-col gap-2 rounded-[16px] bg-estado-problema-suave p-4">
-            <p className="text-[14.5px] font-semibold text-estado-problema-texto">¿Lo anulás? Deja de contar en Plata y en la Agenda; queda el rastro.</p>
+            <p className="text-[14.5px] font-semibold text-estado-problema-texto">¿Lo anulás? Deja de contar en Plata y en la Agenda. Queda en Movimientos, en «Anulados», con quién y cuándo lo anuló.</p>
             <div className="flex gap-2">
               <Boton accion={anularAccion} className="h-11 flex-1 rounded-full bg-estado-problema text-[15px] font-bold text-superficie hover:bg-estado-problema">
                 Sí, anularlo
@@ -200,6 +204,14 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
               <p className={cn('t-numero', ingreso ? 'text-estado-bien-texto' : 'text-texto')}>{formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}</p>
             </div>
           </div>
+          {rastro && (
+            <p className="flex items-start gap-2 rounded-[14px] bg-estado-problema-suave px-3.5 py-2.5 text-[13.5px] leading-snug text-estado-problema-texto">
+              <span className="mt-0.5 shrink-0 rounded-full bg-estado-problema px-1.5 py-px text-[11px] font-bold text-superficie">Anulado</span>
+              <span>
+                {rastro.quien || rastro.cuando ? `${rastro.texto}.` : 'Se anuló antes de que la app guardara quién y cuándo.'} No cuenta en Plata ni en la Agenda.
+              </span>
+            </p>
+          )}
           {nuevo && (
             <p className="flex items-start gap-2 rounded-[14px] bg-principal-suave/50 px-3.5 py-2.5 text-[13.5px] leading-snug text-texto">
               <span className="mt-0.5 shrink-0 rounded-full bg-principal px-1.5 py-px text-[11px] font-bold text-principal-texto">Nuevo</span>
