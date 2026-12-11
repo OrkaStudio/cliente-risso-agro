@@ -91,6 +91,7 @@ export function PlataPage() {
     gastosAntes: gastosUsdPorCategoria(delCampo, periodo.antesDesde, periodo.antesHasta, serie),
     campos: porCampo(doce, 'caja').map((c) => ({ campoId: c.campoId, nombre: c.nombre, resultado: c.resultado, gastos: c.gastos, ingresos: c.ingresos, hectareas: hectareas.get(c.campoId) ?? null })),
     periodo,
+    hoy,
   })
   const ctx = `${campoId}|${periodo.desde}|${periodo.hasta}|${vista}`
   const origen = tocado?.ctx === ctx ? tocado.o : null

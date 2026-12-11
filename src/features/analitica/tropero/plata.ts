@@ -200,6 +200,8 @@ export function avisosParaMejorar(x: {
   gastosAntes: Map<string, number>
   campos: { campoId: string; nombre: string; resultado: number; gastos: number; ingresos: number; hectareas: number | null }[]
   periodo: Periodo
+  /** Para saber si el mes apretado es el de hoy (TRO-5). */
+  hoy?: string
 }): Aviso[] {
   const avisos: Aviso[] = []
   const pesos = (n: number) => fmtPesos(n)
@@ -208,15 +210,16 @@ export function avisosParaMejorar(x: {
     const falta = x.apretado.sale - x.apretado.entra
     const mes = nombreMes(x.apretado.mes)
     const kg = x.gordo ? Math.round(falta / x.gordo / 10) * 10 : null
+    const t = textosApretado(x.apretado, x.hoy)
     avisos.push({
       id: 'apretado',
       tono: 'mal',
-      tema: `${mes.charAt(0).toUpperCase()}${mes.slice(1)} viene apretado`,
+      tema: t.titular,
       titulo: `Faltan ${pesos(falta)}`,
       detalle: kg ? `Son unos ${kg.toLocaleString('es-AR')} kg de gordo a precio de hoy. Adelantá una venta o corré un pago.` : 'Adelantá una venta o corré un pago.',
       barras: [
-        { texto: 'Entra', valor: x.apretado.entra, muestra: pesos(x.apretado.entra), tono: 'entra' },
-        { texto: 'Sale', valor: x.apretado.sale, muestra: pesos(x.apretado.sale), tono: 'sale' },
+        { texto: t.entra, valor: x.apretado.entra, muestra: pesos(x.apretado.entra), tono: 'entra' },
+        { texto: t.sale, valor: x.apretado.sale, muestra: pesos(x.apretado.sale), tono: 'sale' },
       ],
       // La Agenda abierta en ese mes: ahí se ve qué se puede correr.
       accion: { texto: `Ver ${mes} en la Agenda`, a: `/agenda?mes=${x.apretado.mes}` },
@@ -421,3 +424,35 @@ export function mesAMes(movs: MovimientoConDetalle[], pendientes: Pendiente[], h
 
 /** «Cargó Tito Manda (encargado) · por WhatsApp» → «Tito Manda». */
 export const soloNombre = (quien: string) => quien.replace(/^Cargó /, '').replace(/ · por WhatsApp$/, '').replace(/ \([^)]*\)$/, '')
+
+/**
+ * Los textos del mes apretado (TRO-5, opción 3 de Fran, 11/12). Su cifra es
+ * sólo lo anotado que falta cobrar y pagar (con lo vencido). Si es el mes de
+ * hoy, no es el mes entero de «Mes a mes» (que suma lo que ya pasó), así que
+ * se dice «de acá a fin de mes» para que no choque con su barra.
+ * `hoy` puede ser la fecha o sólo su mes (AAAA-MM).
+ */
+export function textosApretado(a: Apretado, hoy?: string): { titular: string; entra: string; sale: string; falta: string | null } {
+  const mes = nombreMes(a.mes)
+  if (hoy == null || a.mes !== hoy.slice(0, 7)) return { titular: `${mes.charAt(0).toUpperCase()}${mes.slice(1)} viene apretado`, entra: 'Entra', sale: 'Sale', falta: null }
+  return {
+    titular: `De acá a fin de ${mes}`,
+    entra: 'Falta cobrar',
+    sale: 'Falta pagar',
+    falta: a.entra > 0 ? `Falta cobrar ${fmtPesos(a.entra)} y pagar ${fmtPesos(a.sale)}` : `Falta pagar ${fmtPesos(a.sale)}`,
+  }
+}
+
+/** El mes de hoy en «Mes a mes»: el último que no es anotado. */
+export const mesEnCurso = (meses: Mes[]): string | null => meses.filter((m) => !m.futuro).at(-1)?.mes ?? null
+
+/**
+ * Cómo se nombra un mes de «Mes a mes» (TRO-5): los cerrados en pasado; el de
+ * hoy, en presente y «en curso», porque suma lo que ya pasó y lo que falta;
+ * los que vienen, en presente y «anotado».
+ */
+export function verbosDelMes(m: Pick<Mes, 'mes' | 'futuro'>, enCurso: string | null): { entra: string; sale: string; queda: string; marca: string | null; aclaracion: string | null } {
+  if (m.futuro) return { entra: 'Entra', sale: 'Sale', queda: 'Queda', marca: 'anotado', aclaracion: null }
+  if (m.mes === enCurso) return { entra: 'Entra', sale: 'Sale', queda: 'Queda', marca: 'en curso', aclaracion: 'Con lo que falta hasta fin de mes' }
+  return { entra: 'Entró', sale: 'Salió', queda: 'Quedó', marca: null, aclaracion: null }
+}
