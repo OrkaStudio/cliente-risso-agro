@@ -35,32 +35,32 @@ test('cada cambio del dueño le llega en vivo a la persona: mira, pierde una sec
   }
   await expect(fila).toContainText('En la app')
 
-  // 1) Sigue en la app y cambia una sección: Hacienda «Anota» → «Mira». Se le van los botones de cargar.
-  await cambiar('Hacienda', 'Anota', /^Mira/)
-  await expect(page.getByText(/ahora mira la Hacienda, sin cargar/)).toBeVisible()
+  // 1) Sigue en la app y cambia una sección: Hacienda «Mira y anota» → «Sólo mira». Se le van los botones de cargar.
+  await cambiar('Hacienda', 'Mira y anota', /^Sólo mira/)
+  await expect(page.getByText(/ahora sólo mira la Hacienda/)).toBeVisible()
   await expect(yo.getByText('Cambió lo que podés ver')).toBeVisible()
   await expect(yo.getByText(/En la Hacienda ahora sólo mirás/)).toBeVisible()
   await expect(yo.getByRole('button', { name: /^Entraron/ })).toHaveCount(0)
 
   // 4) Pierde la sección donde está parada: vuelve al Inicio y se le dice.
-  await cambiar('Hacienda', 'Mira', /^No ve/)
+  await cambiar('Hacienda', 'Sólo mira', /^No ve/)
   await expect(yo).toHaveURL(/\/$/)
   await expect(yo.getByText(/Ya no ves la Hacienda/)).toBeVisible()
   await expect(yo.getByRole('navigation', { name: 'Oficina' }).getByRole('link', { name: 'Hacienda' })).toHaveCount(0)
 
   // 5) La última sección que le queda no puede pasar a «No ve»: para eso se le saca el acceso.
-  await fila.getByRole('button', { name: 'Campos: Mira. Cambiar' }).click()
+  await fila.getByRole('button', { name: 'Campos: Sólo mira. Cambiar' }).click()
   await expect(page.getByRole('radio', { name: /^No ve/ })).toBeDisabled()
   await page.keyboard.press('Escape')
 
-  // 2) Pierde la app: Campos pasa a «Avisa» y ya no mira nada. Al dueño se le dice; a ella le cambia la pantalla.
-  await cambiar('Campos', 'Mira', /^Avisa/)
+  // 2) Pierde la app: Campos pasa a «Sólo manda» y ya no mira nada. Al dueño se le dice; a ella le cambia la pantalla.
+  await cambiar('Campos', 'Sólo mira', /^Sólo manda/)
   await expect(page.getByText('Ya no usa la app: lo suyo va por WhatsApp.')).toBeVisible()
   await expect(fila).toContainText('Por WhatsApp')
   await expect(yo.getByText('Tu acceso es por WhatsApp').filter({ visible: true })).toBeVisible()
 
-  // 3) Vuelve a la app: con «Mira» en Hacienda, la pantalla de WhatsApp se va sola y aparece la Hacienda.
-  await cambiar('Hacienda', 'No ve', /^Mira/)
+  // 3) Vuelve a la app: con «Sólo mira» en Hacienda, la pantalla de WhatsApp se va sola y aparece la Hacienda.
+  await cambiar('Hacienda', 'No ve', /^Sólo mira/)
   await expect(page.getByText('Ya puede entrar a la app con su número y un código por WhatsApp.')).toBeVisible()
   await expect(fila).toContainText('En la app')
   await expect(yo.getByText('Tu acceso es por WhatsApp').filter({ visible: true })).toHaveCount(0)
@@ -99,12 +99,12 @@ test('invitar: cómo entra sale de los niveles, sin paso aparte', async ({ page 
   const panel = page.getByRole('dialog', { name: 'Invitar a alguien' })
   await expect(panel.getByText('Cómo va a usar Troppero')).toHaveCount(0)
   const nivel = (n: string) => panel.getByRole('radio', { name: n, exact: true })
-  // Todo en «No ve» o «Avisa»: va por WhatsApp.
-  await nivel('Hacienda: Avisa').click()
+  // Todo en «No ve» o «Sólo manda»: va por WhatsApp.
+  await nivel('Hacienda: Sólo manda').click()
   await nivel('Campos: No ve').click()
-  await nivel('Plata y Agenda: Avisa').click()
+  await nivel('Plata y Agenda: Sólo manda').click()
   await expect(panel).toContainText('Va sólo por WhatsApp')
-  // Con «Mira» en algo: usa la app.
-  await nivel('Campos: Mira').click()
+  // Con «Sólo mira» en algo: usa la app.
+  await nivel('Campos: Sólo mira').click()
   await expect(panel).toContainText('Va a usar la app')
 })
