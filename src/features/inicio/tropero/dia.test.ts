@@ -268,17 +268,15 @@ describe('los potreros para mirar: el mismo número en la compu y en el celular 
     expect(cosas.filter((c) => c.tarea)).toHaveLength(3)
     expect(cosas.filter((c) => c.key.startsWith('p-'))).toHaveLength(compu(null))
   })
-  it('el corte de 60 no saca potreros aunque haya muchas tareas y pagos (se caen los de abajo)', () => {
+  it('el corte de 60 es el de Lau: con muchas tareas se caen primero los de abajo, también potreros para prevenir', () => {
     const v = delCampo(null, panorama, atender)
     const muchas = Array.from({ length: 50 }, (_, i) => tarea(`m${i}`, 'c1', '2026-12-01'))
     const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, muchas, HOY)
     expect(cosas).toHaveLength(60)
-    expect(cosas.filter((c) => c.key.startsWith('p-'))).toHaveLength(compu(null))
-    // El orden no cambia: el de atender primero, los de prevenir después de las tareas y los pagos que entraron.
     expect(cosas[0]!.key).toBe('p-3D')
-    expect(cosas.at(-1)!.key.startsWith('p-')).toBe(true)
-    // Con un tope menor que los potreros, se queda con los primeros potreros (y nada más).
-    expect(cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 2, muchas, HOY).map((c) => c.key)).toEqual(['p-3D', 'p-9B'])
+    // Lo de Lau no se cambia (Fran, 11/12): el corte es un slice del orden de siempre.
+    const sinTope = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 1000, muchas, HOY)
+    expect(cosas.map((c) => c.key)).toEqual(sinTope.slice(0, 60).map((c) => c.key))
   })
   it('sin sobrante, el orden y el largo son los de siempre', () => {
     const v = delCampo(null, panorama, atender)

@@ -157,13 +157,7 @@ export function cosasParaHoy(
   }))
   // Las tareas, antes que la plata vencida: son de una persona y para hoy, y lo vencido de la plata casi siempre ya
   // se pagó y nadie lo marcó (ver la Agenda). Las atrasadas, primero.
-  const todo = [...atender, ...tareasVencidas, ...tareasHoy, ...vencidos, ...prevenir, ...proximos, ...recorrer]
-  if (todo.length <= max) return todo
-  // Sobra: se cae primero lo de abajo que no es un potrero (tareas, plata, recorridas), sin cambiar el orden.
-  // Sólo si los potreros solos ya pasan `max` se corta alguno (los para prevenir, que van después).
-  let lugarPotreros = max
-  let otras = Math.max(0, max - atender.length - prevenir.length)
-  return todo.filter((c) => (c.key.startsWith('p-') ? lugarPotreros-- > 0 : otras-- > 0))
+  return [...atender, ...tareasVencidas, ...tareasHoy, ...vencidos, ...prevenir, ...proximos, ...recorrer].slice(0, max)
 }
 
 const NUMEROS = ['ninguna', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez']
