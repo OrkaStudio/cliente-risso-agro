@@ -106,3 +106,42 @@ describe('Agenda · por semana', () => {
     expect(cuotaDe(v({ descripcion: 'Camioneta (cuota 4/12)' }))).toBe('Cuota 4 de 12')
   })
 })
+
+describe('Agenda · los cheques que suma el resumen se ven en la lista (AGE-03)', () => {
+  it('el resumen no suma los vencidos: los cuenta aparte', () => {
+    const r = cheques(
+      [
+        v({ medio: 'cheque', monto: 400, fechaVencimiento: '2026-11-20' }),
+        v({ medio: 'cheque', monto: 7000, fechaVencimiento: '2026-10-01' }), // vencido sin marcar
+        v({ medio: 'cheque', tipo: 'ingreso', monto: 900, fechaVencimiento: '2026-11-05' }), // vence hoy: cuenta
+        v({ medio: 'cheque', tipo: 'ingreso', monto: 50, fechaVencimiento: '2026-11-04' }), // venció ayer
+      ],
+      HOY,
+    )
+    expect([r.enCartera, r.emitidos, r.vencidos]).toEqual([900, 400, 2])
+  })
+
+  it('con el filtro Cheques las semanas llegan hasta el último cheque y suman lo mismo que el resumen', async () => {
+    const { semanasQueVienen, semanasHastaElUltimo } = await import('./agenda')
+    const items = [
+      v({ medio: 'cheque', monto: 1_000_000, fechaVencimiento: '2026-11-07' }),
+      v({ medio: 'cheque', monto: 44_400_000, fechaVencimiento: '2027-03-15' }), // a 4 meses: antes no se veía
+      v({ medio: 'cheque', tipo: 'ingreso', monto: 2_000_000, fechaVencimiento: '2027-01-10' }),
+      v({ medio: 'cheque', monto: 9_999, fechaVencimiento: '2026-10-20' }), // vencido: ni en la lista ni en el resumen
+    ]
+    const n = semanasHastaElUltimo(items, HOY)
+    const s = semanasQueVienen(items, HOY, Math.max(5, n))
+    expect(s.at(-1)!.desde <= '2027-03-15' && '2027-03-15' <= s.at(-1)!.hasta).toBe(true)
+    const r = cheques(items, HOY)
+    expect(s.reduce((t, x) => t + x.sale, 0)).toBe(r.emitidos)
+    expect(s.reduce((t, x) => t + x.entra, 0)).toBe(r.enCartera)
+    expect(r.emitidos).toBe(45_400_000)
+  })
+
+  it('sin pendientes a futuro alcanza con la semana de hoy', async () => {
+    const { semanasHastaElUltimo } = await import('./agenda')
+    expect(semanasHastaElUltimo([], HOY)).toBe(1)
+    expect(semanasHastaElUltimo([v({ fechaVencimiento: '2026-11-09' })], HOY)).toBe(2)
+    expect(semanasHastaElUltimo([v({ fechaVencimiento: '2026-11-08' })], HOY)).toBe(1)
+  })
+})

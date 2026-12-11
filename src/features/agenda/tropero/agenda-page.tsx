@@ -16,7 +16,7 @@ import { haceLabel, useParaAtender, type Nivel } from '@/features/inicio/para-at
 import { SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
-import { cheques, fechaDe, pendiente, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
+import { cheques, fechaDe, pendiente, semanasHastaElUltimo, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
 import { Dia } from '@/features/analitica/tropero/revisar-movimientos'
 import { AgendaCalendario } from './agenda-calendario'
 import campoArriba from '@/assets/tropero/campo-de-arriba.webp'
@@ -86,7 +86,8 @@ export function AgendaPage() {
     [todos, filtro],
   )
   const vencidos = useMemo(() => todos.filter((v) => pendiente(v) && v.fechaVencimiento! < hoy).sort((a, b) => a.fechaVencimiento!.localeCompare(b.fechaVencimiento!)), [todos, hoy])
-  const semanas = useMemo(() => semanasQueVienen(items, hoy, cuantas), [items, hoy, cuantas])
+  // Con el filtro Cheques la lista llega hasta el último cheque pendiente: el resumen de arriba los suma a todos (AGE-03).
+  const semanas = useMemo(() => semanasQueVienen(items, hoy, filtro === 'cheques' ? Math.max(cuantas, semanasHastaElUltimo(items, hoy)) : cuantas), [items, hoy, cuantas, filtro])
   const cuatro = semanasQueVienen(todos, hoy, 4)
   const sale4 = cuatro.reduce((s, x) => s + x.sale, 0)
   const entra4 = cuatro.reduce((s, x) => s + x.entra, 0)
@@ -198,6 +199,7 @@ export function AgendaPage() {
       {enCartera && (
         <p className="-mt-2 text-[15px] text-texto-suave">
           Cheques: tenés <b className="t-cifra text-estado-bien-texto">{fmtCompact(enCartera.enCartera)}</b> para cobrar y diste <b className="t-cifra text-estado-problema-texto">{fmtCompact(enCartera.emitidos)}</b> que te van a debitar.
+          {enCartera.vencidos > 0 && ` Sin contar ${enCartera.vencidos === 1 ? '1 vencido' : `${enCartera.vencidos} vencidos`} sin marcar.`}
         </p>
       )}
 

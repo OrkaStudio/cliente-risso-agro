@@ -53,16 +53,33 @@ export function cuandoVence(f: string, hoy: string): { texto: string; tono: 'mal
 
 export type EstadoCheque = 'En cartera' | 'Por debitar' | 'Cobrado' | 'Debitado'
 
-/** Los cheques: los que tenés para cobrar (en cartera), los que diste (por debitar) y los ya cerrados, recientes. */
+/**
+ * Los cheques: los que tenés para cobrar (en cartera), los que diste (por debitar) y los ya cerrados, recientes.
+ *
+ * Los montos del resumen («tenés X para cobrar y diste Y que te van a debitar») suman sólo
+ * los pendientes de hoy en adelante: son los mismos que lista la Agenda por semana con el
+ * filtro Cheques (AGE-03: el resumen decía $45,4M y la lista salía vacía, porque sumaba
+ * cheques de más allá de las semanas a la vista y los ya vencidos). Los vencidos sin marcar
+ * se cuentan aparte, como en el resto de la Agenda: casi siempre ya se debitaron o se cobraron.
+ */
 export function cheques(items: Vencimiento[], hoy: string) {
   const desde = sumarDias(hoy, -60)
   const lista = items
     .filter((v) => v.medio === 'cheque' && (pendiente(v) || (pagado(v) && v.fechaCobroPago! >= desde)))
     .map((v) => ({ v, estado: (pendiente(v) ? (v.tipo === 'ingreso' ? 'En cartera' : 'Por debitar') : v.tipo === 'ingreso' ? 'Cobrado' : 'Debitado') as EstadoCheque }))
     .sort((a, b) => Number(pagado(a.v)) - Number(pagado(b.v)) || fechaDe(a.v).localeCompare(fechaDe(b.v)))
-  const enCartera = lista.filter((c) => c.estado === 'En cartera').reduce((s, c) => s + c.v.monto, 0)
-  const emitidos = lista.filter((c) => c.estado === 'Por debitar').reduce((s, c) => s + c.v.monto, 0)
-  return { lista, enCartera, emitidos }
+  const aVenir = lista.filter((c) => pendiente(c.v) && c.v.fechaVencimiento! >= hoy)
+  const enCartera = aVenir.filter((c) => c.estado === 'En cartera').reduce((s, c) => s + c.v.monto, 0)
+  const emitidos = aVenir.filter((c) => c.estado === 'Por debitar').reduce((s, c) => s + c.v.monto, 0)
+  const vencidos = lista.filter((c) => pendiente(c.v) && c.v.fechaVencimiento! < hoy).length
+  return { lista, enCartera, emitidos, vencidos }
+}
+
+/** Cuántas semanas, desde la de hoy, hacen falta para llegar al último pendiente (al menos una). */
+export function semanasHastaElUltimo(items: Vencimiento[], hoy: string): number {
+  const ultimo = items.reduce((m, v) => (pendiente(v) && v.fechaVencimiento! > m ? v.fechaVencimiento! : m), hoy)
+  const dow = (new Date(dia(hoy)).getUTCDay() + 6) % 7
+  return Math.floor(diasEntre(sumarDias(hoy, -dow), ultimo) / 7) + 1
 }
 
 /** Las semanas del mes para el calendario (de lunes a domingo), con los días de afuera para completar. */
