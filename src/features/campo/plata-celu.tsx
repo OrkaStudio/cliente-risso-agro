@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import trigal from '@/assets/tropero/trigal.webp'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
@@ -122,6 +123,16 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const comparacion = comparacionCorta(anio)
   const verbo = periodo.enCurso ? (ganando ? 'Van ganando' : 'Van perdiendo') : ganando ? 'Ganaron' : 'Perdieron'
 
+  // Desde /campo/agenda (MOV-03) se llega con #lo-que-viene: una vez cargado, baja a esa tarjeta.
+  const { hash } = useLocation()
+  const bajo = useRef(false)
+  const hayViene = !cargando && !vacio
+  useEffect(() => {
+    if (hash !== '#lo-que-viene' || !hayViene || bajo.current) return
+    bajo.current = true
+    requestAnimationFrame(() => document.getElementById('lo-que-viene')?.scrollIntoView({ block: 'start', behavior: reducir ? 'auto' : 'smooth' }))
+  }, [hash, hayViene, reducir])
+
   return (
     <>
     <div className="flex flex-col gap-8 px-4 pt-[calc(var(--enc,0px)+12px)] pb-[calc(var(--barra,0px)+24px)]">
@@ -209,7 +220,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
           )}
 
           {/* 4. Lo que viene. */}
-          <motion.section {...entra(3)} aria-labelledby="plata-viene" className={cn(TARJETA, 'p-4')}>
+          <motion.section {...entra(3)} id="lo-que-viene" aria-labelledby="plata-viene" className={cn(TARJETA, 'scroll-mt-[calc(var(--enc,0px)+12px)] p-4')}>
             <Encabezado id="plata-viene" titulo="Lo que viene" bajada="Los próximos pagos y cobros anotados" />
             {viene.length === 0 ? (
               <p className={cn(BAJADA, 'mt-3')}>No hay cobros ni pagos con fecha. Cuando anotes uno que vence, aparece acá.</p>
