@@ -121,3 +121,34 @@ test('plata: un sueldo que se repite queda con el mismo monto cada mes', async (
   await expect(repite).toBeHidden()
   await expect(page.getByText(/Listo: 6 pagos de \$2\.900\.000/)).toBeVisible()
 })
+
+test('movimientos: sacar el chip «Solo …» o cambiar las fechas lo saca de la dirección, y recargar no lo trae de vuelta (TRA-01)', async ({ page }) => {
+  await entrar(page)
+  // Como llega desde «Ver cada compra» de un aviso de Plata.
+  await page.goto('/analitica/movimientos?rango=fechas&desde=2026-01-01&hasta=2026-01-31&tipo=gasto&categoria=Combustible')
+  const chip = page.getByRole('button', { name: 'Sacar el filtro de Combustible' })
+  await expect(chip).toBeVisible()
+
+  // Sacar el chip lo borra de la dirección, sin otra entrada en el historial.
+  const largo = await page.evaluate(() => history.length)
+  await chip.click()
+  await expect(chip).toBeHidden()
+  await expect(page).not.toHaveURL(/categoria=/)
+  await expect(page).toHaveURL(/tipo=gasto/)
+  expect(await page.evaluate(() => history.length)).toBe(largo)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Sacar el filtro de Combustible' })).toHaveCount(0)
+
+  // Cambiar las fechas reescribe el período: no quedan las del aviso.
+  await page.getByRole('button', { name: /^Período:/ }).click()
+  await page.getByRole('button', { name: 'Este mes', exact: true }).click()
+  await page.getByRole('button', { name: /^Ver del / }).click()
+  await expect(page).toHaveURL(/rango=mes/)
+  await expect(page).not.toHaveURL(/desde=|hasta=/)
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Período: Del 1 / })).toBeVisible()
+
+  // «Todo» en salió o entró también se va de la dirección.
+  await page.getByRole('radio', { name: 'Todo' }).click()
+  await expect(page).not.toHaveURL(/tipo=/)
+})

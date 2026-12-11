@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 
 import { Icono } from '@/components/tropero/icono'
@@ -17,12 +17,11 @@ import { AnotarPlata } from './anotar-plata'
 import { ElegirPeriodo } from './elegir-periodo'
 import { MovimientoPanel } from './movimiento-panel'
 import { aCsv, coincide, DESDE_EL_PRINCIPIO, enRango, nombreMes, periodoEntre, periodos, type Periodo } from './plata'
+import { conFiltros, filtrosDeLaUrl, type FiltrosMovimientos, type Tipo } from './filtros-url'
 import { fechaDe, useDarPorBueno } from './dar-por-bueno'
 import { Dia, FilaMovimiento, Grupo, RevisarMovimientos } from './revisar-movimientos'
 
 type Pestana = 'todos' | 'revisar'
-type Tipo = 'todo' | 'gasto' | 'ingreso'
-const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * Plata · Movimientos (Lau, 24/11: unificado con «Revisar», con su visual). Una sola página:
@@ -37,7 +36,8 @@ export function MovimientosPage() {
   const identidad = useCampoElegido()
   const campoId = identidad.elegido?.id ?? null
   const hoy = hoyLocal()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
   const { quienCargo, nombreDe, yo } = useNombres()
   const { carga } = usePermiso('plata')
   const darPorBueno = useDarPorBueno()
@@ -45,25 +45,23 @@ export function MovimientosPage() {
 
   // El período: el que trae el link (desde Plata, el que se estaba mirando). Sin link, este mes;
   // si este mes todavía no tiene nada, los 12 meses (no abrir en «$0»).
-  const [elegido, setElegido] = useState<Periodo | null>(() => {
-    const r = params.get('rango')
-    if (r === 'fechas' && ES_FECHA.test(params.get('desde') ?? '') && ES_FECHA.test(params.get('hasta') ?? '')) return periodoEntre(params.get('desde')!, params.get('hasta')!, hoy)
-    if (r === '12m') return todos[0]!
-    if (r === 'campana') return todos[1]!
-    if (r === 'pasada') return todos[2]!
-    if (r === 'todo') return periodoEntre(DESDE_EL_PRINCIPIO, hoy, hoy)
-    if (r === 'anio') return periodoEntre(`${hoy.slice(0, 4)}-01-01`, hoy, hoy)
-    if (r === 'mes') return periodoEntre(`${hoy.slice(0, 7)}-01`, hoy, hoy)
-    return null
-  })
+  // Los filtros arrancan con lo que trae la dirección (TRA-01: «Ver cada compra» trae salió y la
+  // categoría del aviso) y la dirección los sigue: cambiar o sacar uno la reescribe, sin otra
+  // entrada en el historial, así recargar no trae de vuelta un filtro que ya no está.
+  const [inicial] = useState(() => filtrosDeLaUrl(params, hoy))
+  const [elegido, setElegidoEstado] = useState<Periodo | null>(inicial.periodo)
   const hayEsteMes = (movs.data ?? []).some((m) => (!campoId || m.campo_id === campoId) && enRango(m, 'mes', hoy))
   const periodo = elegido ?? (movs.data && !hayEsteMes ? todos[0]! : periodoEntre(`${hoy.slice(0, 7)}-01`, hoy, hoy))
 
   const [pestana, setPestana] = useState<Pestana>(() => (params.get('nuevos') === '1' ? 'revisar' : 'todos'))
-  const [q, setQ] = useState(() => params.get('q') ?? '')
-  // Desde «Ver cada compra» de Plata llegan salió y la categoría del aviso (TRA-01): la lista suma lo mismo.
-  const [tipo, setTipo] = useState<Tipo>(() => (params.get('tipo') === 'gasto' ? 'gasto' : params.get('tipo') === 'ingreso' ? 'ingreso' : 'todo'))
-  const [categoria, setCategoria] = useState<string | null>(() => params.get('categoria'))
+  const [q, setQEstado] = useState(inicial.q)
+  const [tipo, setTipoEstado] = useState<Tipo>(inicial.tipo)
+  const [categoria, setCategoriaEstado] = useState<string | null>(inicial.categoria)
+  const aLaUrl = (cambio: Partial<FiltrosMovimientos>) => setParams((p) => conFiltros(p, cambio, hoy), { replace: true, state: location.state })
+  const setElegido = (p: Periodo) => (setElegidoEstado(p), aLaUrl({ periodo: p }))
+  const setQ = (x: string) => (setQEstado(x), aLaUrl({ q: x }))
+  const setTipo = (t: Tipo) => (setTipoEstado(t), aLaUrl({ tipo: t }))
+  const setCategoria = (c: string | null) => (setCategoriaEstado(c), aLaUrl({ categoria: c }))
   const [quien, setQuien] = useState<string | null>(null)
   const [abierto, setAbierto] = useState<MovimientoConDetalle | null>(null)
   const [editar, setEditar] = useState(false)
@@ -246,7 +244,7 @@ export function MovimientosPage() {
             <div className="flex flex-col items-center gap-3 rounded-[24px] bg-superficie px-6 py-10 text-center shadow-[inset_0_0_0_1px_var(--borde)]">
               <p className="text-[15.5px] text-texto-suave">{filtrando ? 'Nada con esos filtros en estas fechas.' : 'No hay movimientos en estas fechas.'}</p>
               {filtrando ? (
-                <button type="button" onClick={() => (setTipo('todo'), setQuien(null), setQ(''), setCategoria(null))} className="text-[14.5px] font-bold text-principal underline underline-offset-2">
+                <button type="button" onClick={() => (setTipoEstado('todo'), setQuien(null), setQEstado(''), setCategoriaEstado(null), aLaUrl({ tipo: 'todo', q: '', categoria: null }))} className="text-[14.5px] font-bold text-principal underline underline-offset-2">
                   Sacar los filtros
                 </button>
               ) : (
