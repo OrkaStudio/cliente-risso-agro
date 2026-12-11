@@ -61,3 +61,14 @@ describe('dos personas con el mismo nombre', () => {
     expect(r[0]!.partes.map((p) => p.texto)).toEqual(['Tito cargó 2 cosas'])
   })
 })
+
+describe('las tareas en la frase', () => {
+  it('«2 tareas para hoy» en el renglón de su campo, y la vencida es urgente', () => {
+    const t = (id: string, tono: Cosa['tono'], campoId: string) => cosa({ key: `t-${id}`, tono, campoId, tarea: { id } as never })
+    const r = frasesDelDia({ cosas: [t('1', 'atencion', 'B'), t('2', 'atencion', 'B'), t('3', 'problema', 'A')], cargas: [], campos, nombreDe })
+    expect(r.map((x) => [x.titulo, x.partes.map((p) => [p.texto, p.tono])])).toEqual([
+      ['Los Pampas', [['una tarea vencida', 'urgente']]],
+      ['La Porteña', [['2 tareas para hoy', 'aviso']]],
+    ])
+  })
+})
