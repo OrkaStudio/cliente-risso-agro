@@ -16,6 +16,7 @@ export function FilaPlegable({
   monto,
   montoClase,
   celu = false,
+  largo,
   children,
 }: {
   icono: ReactNode
@@ -26,6 +27,9 @@ export function FilaPlegable({
   monto?: string | null
   montoClase?: string
   celu?: boolean
+  /** El título entero, cuando puede ser largo (una novedad escrita a mano, AGE-05): va en dos renglones, sin
+   *  salirse del ancho, y entero al pasar el mouse. Sin esto, en la compu es un renglón y en el celular los que hagan falta. */
+  largo?: string
   /** Lo que se hace, adentro. Sin nada que hacer, la fila no se abre. */
   children?: ReactNode
 }) {
@@ -35,7 +39,9 @@ export function FilaPlegable({
     <>
       <span className={cn('grid shrink-0 place-items-center', celu ? 'size-9 rounded-full' : 'size-10 rounded-[12px]', iconoClase)}>{icono}</span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block text-[15px] leading-snug font-semibold text-texto', !celu && 'truncate')}>{titulo}</span>
+        <span title={largo} className={cn('block text-[15px] leading-snug font-semibold text-texto', largo ? 'line-clamp-2 break-words' : !celu && 'truncate')}>
+          {titulo}
+        </span>
         {meta && <span className={cn('block text-[13.5px] text-texto-suave', metaClase)}>{meta}</span>}
       </span>
       {monto && <span className={cn('t-cifra shrink-0 text-[18px] font-bold', montoClase ?? 'text-texto')}>{monto}</span>}

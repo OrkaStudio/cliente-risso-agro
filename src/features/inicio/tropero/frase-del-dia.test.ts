@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conectores, frasesDelDia, partirRenglones } from './frase-del-dia'
+import { conectores, corta, frasesDelDia, partirRenglones } from './frase-del-dia'
 import type { Cosa } from './dia'
 import type { Cargado } from '../lo-cargado'
 
@@ -59,5 +59,20 @@ describe('dos personas con el mismo nombre', () => {
     const carga = (id: string, por: string) => ({ key: id, cuando: '2026-12-10T12:00:00Z', createdBy: por, campoId: null, tono: 'plata' }) as never
     const r = frasesDelDia({ cosas: [], cargas: [carga('1', 'a'), carga('2', 'b')], campos: [], nombreDe: () => 'Tito Manda' })
     expect(r[0]!.partes.map((p) => p.texto)).toEqual(['Tito cargó 2 cosas'])
+  })
+})
+
+describe('la novedad en la frase (AGE-05)', () => {
+  it('dice qué anotó la recorrida, entre comillas', () => {
+    const r = frasesDelDia({ cosas: [cosa({ key: 'p-1', campoId: 'B', que: 'Novedad', lugar: '8B', nota: 'eléctrico cortado' })], cargas: [], campos, nombreDe })
+    expect(r[0]!.partes[0]!.texto).toBe('novedad en el 8B («eléctrico cortado»)')
+  })
+
+  it('una nota larga se acorta entre palabras; la entera está en la fila de abajo', () => {
+    const larga = 'se cayó el alambrado del fondo cerca del molino y hay que avisarle al vecino antes del viernes'
+    const t = corta(larga)
+    expect(t.length).toBeLessThanOrEqual(61)
+    expect(t).toBe('se cayó el alambrado del fondo cerca del molino y hay que…')
+    expect(corta('  corta   ')).toBe('corta')
   })
 })

@@ -19,6 +19,15 @@ const cuantas = (n: number) => (n === 1 ? 'una cosa' : `${n} cosas`)
 const pesos = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString('es-AR', { maximumFractionDigits: 1 })} millones` : `$${Math.round(n).toLocaleString('es-AR')}`)
 const primerNombre = (s: string) => s.trim().split(/\s+/)[0] ?? s
 
+/** La nota de una novedad, como mucho `max` letras y cortada entre palabras (AGE-05): la frase es un resumen; la nota
+ *  entera está en la fila de «Para atender» / «Para hacer», que va en dos renglones. */
+export function corta(nota: string, max = 60): string {
+  const t = nota.trim().replace(/\s+/g, ' ')
+  if (t.length <= max) return t
+  const hasta = t.lastIndexOf(' ', max)
+  return `${t.slice(0, hasta > max / 2 ? hasta : max).replace(/[\s,.;:]+$/, '')}…`
+}
+
 /** Las cargas de otros desde la visita anterior, de a una persona: «Fran cargó 3 cosas». */
 function partesDeCargas(cargas: Cargado[], prefijo: string, nombreDe: (id: string) => string): Parte[] {
   // Por cómo se lee el nombre: dos personas que se llaman igual no se repiten en la frase («Tito cargó… y Tito cargó…»).
@@ -31,7 +40,7 @@ function partesDeCargas(cargas: Cargado[], prefijo: string, nombreDe: (id: strin
 function partesDeCampo(campoId: string, cosas: Cosa[], cargas: Cargado[], nombreDe: (id: string) => string): Parte[] {
   const partes: Parte[] = []
   for (const c of cosas) {
-    if (c.key.startsWith('p-')) partes.push({ key: c.key, texto: `${c.que.charAt(0).toLowerCase()}${c.que.slice(1)} en el ${c.lugar}`, tono: c.tono === 'problema' ? 'urgente' : 'aviso', cosas: [c], cargas: [] })
+    if (c.key.startsWith('p-')) partes.push({ key: c.key, texto: `${c.que.charAt(0).toLowerCase()}${c.que.slice(1)} en el ${c.lugar}${c.nota ? ` («${corta(c.nota)}»)` : ''}`, tono: c.tono === 'problema' ? 'urgente' : 'aviso', cosas: [c], cargas: [] })
     else if (c.key.startsWith('r-')) partes.push({ key: c.key, texto: c.que === 'Nunca se recorrió' ? 'todavía no se recorrió' : `no se recorre ${c.datos[0] ?? 'hace días'}`, tono: 'aviso', cosas: [c], cargas: [] })
   }
   return [...partes, ...partesDeCargas(cargas, campoId, nombreDe)]

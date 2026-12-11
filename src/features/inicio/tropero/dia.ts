@@ -2,6 +2,7 @@ import type { NombreIcono } from '@/components/tropero/icono'
 import type { CampoSinRecorrer, ParaAtenderData, PotreroAtencion, TipoSenal } from '../para-atender-api'
 import type { CategoriaConteo, PanoramaInicio, Vencimiento } from '../api'
 import { estadoDe, type CampoMapa } from '@/features/mapa/reglas'
+import { cuantosAnimales, notaDeNovedad, textoTarea } from '@/features/agenda/tropero/tarea-campo'
 
 // El Inicio de Troppero (página 35, «Inicio · El día»): qué se dice arriba, qué
 // hay para atender hoy y los números del rodeo. Puro, para probarlo sin base.
@@ -20,6 +21,8 @@ export type Cosa = {
   icono: NombreIcono
   lugar: string
   que: string
+  /** Lo que anotó la recorrida, si es una novedad («eléctrico cortado»): se muestra junto a `que` (AGE-05). */
+  nota?: string
   datos: string[]
   /** Si es una señal de la recorrida, lo que hace falta para marcarla resuelta. */
   senal?: { potreroId: string; observacionId: string; tipo: TipoSenal }
@@ -57,17 +60,18 @@ export function cosasParaHoy(
   const dePotrero = (p: PotreroAtencion): Cosa => {
     const a = p.avisos[0]!
     const cuando = p.hace <= 0 ? 'Desde hoy' : p.hace === 1 ? 'Desde ayer' : `Desde hace ${dias(p.hace)}`
-    const adentro = p.cabezas > 0 ? ` Hay ${p.cabezas} ${p.cabezas === 1 ? 'animal' : 'animales'} adentro.` : ''
+    const adentro = p.cabezas > 0 ? ` Hay ${cuantosAnimales(p.cabezas)} adentro.` : ''
     return {
       key: `p-${p.key}`,
       tono: p.nivel === 'atender' ? 'problema' : 'atencion',
-      titulo: `${a.titulo} en el ${p.potrero}`,
+      titulo: textoTarea(p, a).titulo,
       detalle: `${cuando}.${adentro}`,
       accion: { texto: 'Ver el potrero', to: p.to },
       icono: ICONO_SENAL[a.tipo],
       lugar: p.potrero,
       que: a.titulo,
-      datos: [p.hace <= 0 ? 'hoy' : p.hace === 1 ? 'ayer' : `hace ${p.hace} días`, ...(p.cabezas > 0 ? [`${p.cabezas} animales`] : []), ...(p.avisos.length > 1 ? [`+${p.avisos.length - 1} más`] : [])],
+      nota: notaDeNovedad(a),
+      datos: [p.hace <= 0 ? 'hoy' : p.hace === 1 ? 'ayer' : `hace ${p.hace} días`, ...(p.cabezas > 0 ? [cuantosAnimales(p.cabezas)] : []), ...(p.avisos.length > 1 ? [`+${p.avisos.length - 1} más`] : [])],
       senal: { potreroId: p.key, observacionId: p.observacionId, tipo: a.tipo },
       campoId: p.campoId,
       campo: p.campo,
@@ -106,7 +110,7 @@ export function cosasParaHoy(
     icono: 'Recorrida',
     lugar: c.campo,
     que: c.hace === null ? 'Nunca se recorrió' : 'Sin recorrer',
-    datos: [...(c.hace === null ? [] : [`hace ${c.hace} días`]), ...(c.cabezas > 0 ? [`${c.cabezas} cabezas adentro`] : [])],
+    datos: [...(c.hace === null ? [] : [`hace ${c.hace} días`]), ...(c.cabezas > 0 ? [`${c.cabezas} ${c.cabezas === 1 ? 'cabeza' : 'cabezas'} adentro`] : [])],
     campoId: c.campoId,
     campo: c.campo,
   }))

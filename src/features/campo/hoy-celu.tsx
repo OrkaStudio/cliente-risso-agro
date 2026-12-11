@@ -23,6 +23,7 @@ import type { CategoriaConteo, Vencimiento } from '@/features/inicio/api'
 import { usePanoramaInicio } from '@/features/inicio/hooks'
 import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
+import { queConNota } from '@/features/agenda/tropero/tarea-campo'
 import { botonFila } from '@/features/inicio/tropero/boton-fila'
 import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
 import { FraseDeBienvenida } from '@/features/inicio/tropero/frase-de-bienvenida'
@@ -319,7 +320,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
             <Encabezado
               id="hoy-rodeo"
               titulo="Tu rodeo"
-              bajada={`${v.totalCabezas.toLocaleString('es-AR')} cabezas${campo ? ` en ${campo.nombre}` : inicio.campos.length > 1 ? ` en tus ${inicio.campos.length} campos` : ''}, por categoría`}
+              bajada={`${v.totalCabezas.toLocaleString('es-AR')} ${v.totalCabezas === 1 ? 'cabeza' : 'cabezas'}${campo ? ` en ${campo.nombre}` : inicio.campos.length > 1 ? ` en tus ${inicio.campos.length} campos` : ''}, por categoría`}
             />
             <Franja cats={v.porCategoria} alto="mt-3 h-2.5" />
             <ul className="mt-3 flex flex-wrap gap-2">
@@ -414,11 +415,11 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
       : esWhatsapp && cargaCampos
         ? { texto: c.accion.texto, hacer: () => window.open(`https://wa.me/${WHATSAPP_TROPERO}?text=${encodeURIComponent(c.accion.to.slice(9))}`, '_blank', 'noopener') }
         : null
-  const titulo = vencimiento ? mayuscula(vencimiento.descripcion ?? '') : `${c.lugar} · ${c.que}`
+  const titulo = vencimiento ? mayuscula(vencimiento.descripcion ?? '') : `${c.lugar} · ${queConNota(c.que, c.nota)}`
   const meta = c.datos.join(' · ').replace(/^./, (x) => x.toUpperCase())
   return (
     <li>
-      <Renglon icono={<Icono nombre={c.icono} tamano={16} />} iconoClase={ICONO_TONO[c.tono]} titulo={titulo} meta={meta} metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined} monto={vencimiento?.monto ? (cobro ? '+' : '') + plataCorta(vencimiento.monto) : null}>
+      <Renglon icono={<Icono nombre={c.icono} tamano={16} />} iconoClase={ICONO_TONO[c.tono]} titulo={titulo} largo={c.nota && !vencimiento ? titulo : undefined} meta={meta} metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined} monto={vencimiento?.monto ? (cobro ? '+' : '') + plataCorta(vencimiento.monto) : null}>
         {/* Al tocar «Ya lo pagué», el mismo renglón pregunta cuándo: hoy o el día que vencía. */}
         {confirmar && vencimiento ? (
           <div className="mt-2 flex flex-col gap-2">
@@ -461,10 +462,10 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
 }
 
 /** Un renglón de lista: ícono, qué es y su dato, el monto a la derecha y, abajo, lo que se hace. */
-function Renglon({ icono, iconoClase, titulo, meta, metaClase, monto, montoClase, children }: { icono: React.ReactNode; iconoClase: string; titulo: string; meta: string; metaClase?: string; monto?: string | null; montoClase?: string; children?: React.ReactNode }) {
+function Renglon({ icono, iconoClase, titulo, largo, meta, metaClase, monto, montoClase, children }: { icono: React.ReactNode; iconoClase: string; titulo: string; largo?: string; meta: string; metaClase?: string; monto?: string | null; montoClase?: string; children?: React.ReactNode }) {
   // La misma fila que la compu (opción B, 10/12): se toca y abre lo que se hace; sin nada que hacer, no se abre.
   return (
-    <FilaPlegable celu icono={icono} iconoClase={iconoClase} titulo={titulo} meta={meta} metaClase={metaClase} monto={monto} montoClase={cn(MONTO, montoClase)}>
+    <FilaPlegable celu icono={icono} iconoClase={iconoClase} titulo={titulo} largo={largo} meta={meta} metaClase={metaClase} monto={monto} montoClase={cn(MONTO, montoClase)}>
       {children || null}
     </FilaPlegable>
   )

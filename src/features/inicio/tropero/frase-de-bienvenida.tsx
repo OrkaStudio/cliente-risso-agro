@@ -32,7 +32,7 @@ export function FraseDeBienvenida({ renglones, campos, celu = false }: { renglon
                 <Icono nombre="Plata" tamano={16} className="size-3" />
               </span>
             )}
-            <span>
+            <span className="min-w-0 break-words">
               <b className="font-bold">{r.titulo}:</b> {r.partes.map((p, j) => sep[j] + p.texto).join('')}.
             </span>
           </li>

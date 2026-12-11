@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { textoTarea } from './tarea-campo'
+import { cuantosAnimales, notaDeNovedad, queConNota, textoTarea } from './tarea-campo'
 
 const p = { potrero: '8B', campo: 'La Porteña', cabezas: 1, hace: 0 }
 
@@ -30,5 +30,25 @@ describe('textoTarea (AGE-05)', () => {
 
   it('una novedad vacía no deja los dos puntos colgando', () => {
     expect(textoTarea(p, { tipo: 'novedad', titulo: 'Novedad', detalle: '   ' }).titulo).toBe('Novedad en el 8B')
+  })
+})
+
+describe('las piezas que comparten la Agenda, el Inicio y el Hoy (AGE-05)', () => {
+  it('cuantosAnimales: uno en singular, los demás en plural', () => {
+    expect(cuantosAnimales(1)).toBe('1 animal')
+    expect(cuantosAnimales(2)).toBe('2 animales')
+    expect(cuantosAnimales(60)).toBe('60 animales')
+  })
+
+  it('notaDeNovedad: sólo las novedades con texto', () => {
+    expect(notaDeNovedad({ tipo: 'novedad', detalle: '  eléctrico cortado ' })).toBe('eléctrico cortado')
+    expect(notaDeNovedad({ tipo: 'novedad', detalle: '   ' })).toBeUndefined()
+    expect(notaDeNovedad({ tipo: 'novedad' })).toBeUndefined()
+    expect(notaDeNovedad({ tipo: 'conteo', detalle: 'contó 57 de 60' })).toBeUndefined()
+  })
+
+  it('queConNota: suma la nota sólo si la hay', () => {
+    expect(queConNota('Novedad', 'eléctrico cortado')).toBe('Novedad: eléctrico cortado')
+    expect(queConNota('Agua baja')).toBe('Agua baja')
   })
 })
