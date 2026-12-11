@@ -1,14 +1,18 @@
 import { textoInvitacion } from '@/features/acceso/invitacion-textos'
+import { useAuth } from '@/features/auth/auth-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Niveles, Rol } from '@/features/empresa/secciones'
 import { supabase } from '@/lib/supabase/client'
 import { formatearCelularAR } from '@/lib/telefono'
+import { nombrePersona } from './nombre-persona'
 
 /** Alguien de la empresa: ya entra (userId) o está invitado y no aceptó (invitacionId). */
 export type Persona = {
   userId: string | null
   invitacionId: string | null
   nombre: string
+  /** Ni la base ni tu cuenta tienen un nombre: se muestra «Sin nombre cargado» (CFG-06). */
+  sinNombre: boolean
   /** E.164 sin «+» (549…). */
   /** Null si su cuenta no tiene celular (una cuenta vieja que entraba por mail). */
   celular: string | null
@@ -26,6 +30,7 @@ export type Persona = {
 }
 
 export function usePersonas(activo: boolean) {
+  const { user } = useAuth()
   return useQuery({
     queryKey: ['personas'],
     enabled: activo,
@@ -35,7 +40,8 @@ export function usePersonas(activo: boolean) {
       return (data ?? []).map((p) => ({
         userId: p.user_id,
         invitacionId: p.invitacion_id,
-        nombre: p.nombre ?? 'Sin nombre',
+        // Tu fila, si la base no tiene tu nombre: el de tu cuenta o tu mail (CFG-06).
+        ...nombrePersona(p.nombre, p.soy_yo ? user : null),
         celular: p.celular?.replace(/\D/g, '') || null,
         rol: p.rol,
         niveles: (p.niveles as Niveles | null) ?? null,
@@ -86,11 +92,14 @@ export function useQuitarPersona() {
 
 /** El nombre de quien usa la cuenta (lo usa el asistente para saludar). */
 export function useCambiarNombre() {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: async (nombre: string) => {
       const { error } = await supabase.auth.updateUser({ data: { nombre: nombre.trim() } })
       if (error) throw error
     },
+    // Tu nombre también se ve en Personas.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['personas'] }),
   })
 }
 
