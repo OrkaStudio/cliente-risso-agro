@@ -93,17 +93,23 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   await expect(page.getByRole('region', { name: 'Quién ve qué' }).getByRole('listitem').filter({ hasText: nombre })).toHaveCount(0)
 })
 
-test('Plan: el dueño se da de baja, ve el trámite y la deshace', async ({ page }) => {
+test('Plan: el dueño cierra la cuenta escribiendo su nombre, ve el trámite y lo deshace (CFG-01)', async ({ page }) => {
   await entrar(page)
   await page.goto('/configuracion?tab=plan')
-  await page.getByRole('button', { name: 'Dar de baja' }).click()
+  // No usa «Dar de baja», el verbo de la ficha del animal.
+  await expect(page.getByRole('button', { name: 'Dar de baja' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Cerrar la cuenta', exact: true }).click()
   await expect(page.getByText('Esto va a pasar')).toBeVisible()
-  await page.getByRole('button', { name: 'Sí, dar de baja' }).click()
-  await expect(page.getByRole('heading', { name: /Pediste la baja el/ })).toBeVisible()
+  // Sin escribir el nombre de la cuenta no se cierra.
+  await page.getByRole('button', { name: 'Sí, cerrar la cuenta' }).click()
+  await expect(page.getByText(/Escribí «E2E Pruebas» tal cual/)).toBeVisible()
+  await page.getByLabel(/escribí el nombre de la cuenta/).fill('e2e pruebas')
+  await page.getByRole('button', { name: 'Sí, cerrar la cuenta' }).click()
+  await expect(page.getByRole('heading', { name: /Pediste cerrar la cuenta el/ })).toBeVisible()
   await expect(page.getByText(/Número de trámite: \d+/)).toBeVisible()
-  // Deshacerla deja todo como estaba.
-  await page.getByRole('button', { name: 'Deshacer la baja' }).click()
-  await expect(page.getByRole('button', { name: 'Dar de baja' })).toBeVisible()
+  // Deshacerlo deja todo como estaba.
+  await page.getByRole('button', { name: 'No cerrar la cuenta' }).click()
+  await expect(page.getByRole('button', { name: 'Cerrar la cuenta', exact: true })).toBeVisible()
 })
 
 test('con «Ve» se mira sin cargar, y sin Campos no se cuentan cabezas ni se recorre (permisos, 13/11)', async ({ page }) => {

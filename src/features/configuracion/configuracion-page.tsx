@@ -21,6 +21,7 @@ import { celularLindo, useBaja, useCambiarNombre, useMiAlta, usePersonas, whatsa
 import { fechaLarga } from './fecha-alta'
 import { nombrePropio } from '@/lib/texto'
 import { Baja } from './baja'
+import { textosCierre } from './cerrar-cuenta'
 import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
@@ -341,7 +342,7 @@ export function Plan({ celular = false }: { celular?: boolean } = {}) {
           {baja.data ? (
             <span className="inline-flex items-center gap-2 rounded-full bg-superficie px-3 py-1 text-[13.5px] font-bold text-estado-problema-texto">
               <span className="size-2 rounded-full bg-estado-problema" />
-              Baja pedida
+              {textosCierre.chip}
             </span>
           ) : (
             <span className="inline-flex items-center gap-2 rounded-full bg-superficie px-3 py-1 text-[13.5px] font-bold text-estado-bien-texto">
