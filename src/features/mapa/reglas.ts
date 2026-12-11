@@ -93,6 +93,20 @@ export function pisaA(dibujo: LatLng[], otros: PotreroMapa[]): PotreroMapa | nul
   return null
 }
 
+/**
+ * La parte del campo que pisa un dibujo nuevo (más del 10 % del más chico), o -1.
+ * Una parte dibujada a mano va separada de las otras: si cae encima, es la misma.
+ */
+export function pisaParte(dibujo: LatLng[], partes: LatLng[][]): number {
+  const ha = hectareasDe(dibujo)
+  return partes.findIndex((p) => compartidas(dibujo, p) > Math.min(ha, hectareasDe(p)) * 0.1)
+}
+
+/** Las partes sin la de la posición `i`: la que queda primera pasa a ser la principal. */
+export function sinParte(partes: LatLng[][], i: number): LatLng[][] {
+  return partes.filter((_, k) => k !== i)
+}
+
 /** Parte del dibujo que queda afuera del borde del campo (0 a 1), con todas sus partes. */
 export function fueraDelBorde(dibujo: LatLng[], partes: LatLng[][]): number {
   const ha = hectareasDe(dibujo)
