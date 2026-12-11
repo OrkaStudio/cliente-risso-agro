@@ -33,7 +33,7 @@ export type Cosa = {
   tarea?: Tarea
 }
 
-const ICONO_SENAL: Record<TipoSenal, NombreIcono> = {
+export const ICONO_SENAL: Record<TipoSenal, NombreIcono> = {
   agua: 'Agua',
   pasto: 'Campos',
   electrico: 'Eléctrico',
@@ -95,7 +95,7 @@ export function cosasParaHoy(
       icono: ICONO_SENAL[a.tipo],
       lugar: p.potrero,
       que: a.titulo,
-      datos: [p.hace <= 0 ? 'hoy' : p.hace === 1 ? 'ayer' : `hace ${p.hace} días`, ...(p.cabezas > 0 ? [`${p.cabezas} animales`] : []), ...(p.avisos.length > 1 ? [`+${p.avisos.length - 1} más`] : [])],
+      datos: [p.hace <= 0 ? 'hoy' : p.hace === 1 ? 'ayer' : `hace ${p.hace} días`, ...(p.cabezas > 0 ? [p.cabezas === 1 ? '1 animal' : `${p.cabezas} animales`] : []), ...(p.avisos.length > 1 ? [`+${p.avisos.length - 1} más`] : [])],
       senal: { potreroId: p.key, observacionId: p.observacionId, tipo: a.tipo },
       campoId: p.campoId,
       campo: p.campo,
@@ -151,7 +151,8 @@ export function cosasParaHoy(
     icono: 'Recorrida',
     lugar: c.campo,
     que: c.hace === null ? 'Nunca se recorrió' : 'Sin recorrer',
-    datos: [...(c.hace === null ? [] : [`hace ${c.hace} días`]), ...(c.cabezas > 0 ? [`${c.cabezas} cabezas adentro`] : [])],
+    // «1 animales» y «hace 1 días» (auditoría del 7/12): el singular, como en el resto del Inicio.
+    datos: [...(c.hace === null ? [] : [c.hace === 1 ? 'hace un día' : `hace ${c.hace} días`]), ...(c.cabezas > 0 ? [c.cabezas === 1 ? '1 cabeza adentro' : `${c.cabezas} cabezas adentro`] : [])],
     campoId: c.campoId,
     campo: c.campo,
   }))

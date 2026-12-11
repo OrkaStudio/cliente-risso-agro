@@ -46,6 +46,7 @@ import { useCamposConPotreros } from '@/features/campos/hooks'
 import { caraSinHacienda, type CaraSinHacienda } from '@/features/hacienda/tropero/sin-hacienda'
 import { EscenaClima } from './escena-clima'
 import { useGanadoCampania, useLluviaDelMes, useUltimaLluviaCargada } from './use-dia'
+import { RecorridaPanel } from './recorrida-panel'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
 import { usePermiso } from '@/features/empresa/use-permiso'
 
@@ -95,7 +96,7 @@ export function ElDia() {
   const inicio = useCampoElegido()
   const campoId = inicio.elegido?.id ?? null
   // El clima del campo elegido; con todos, el que se eligió para el clima.
-  const { actual, opciones } = useCampoClima()
+  const { actual, opciones, cargando: cargandoCampos } = useCampoClima()
   const lugar = (campoId ? opciones.find((o) => o.id === campoId) : null) ?? actual
   const pronostico = usePronostico(lugar?.ubicacion ?? null)
   const lluvia = useLluviaDelMes(lugar?.ubicacion ?? null)
@@ -114,6 +115,8 @@ export function ElDia() {
   // si se buscara ahí, el panel se cerraría antes de mostrar el «Listo».
   const vencAgenda = useVencimientos()
   const [itemPago, setItemPago] = useState<NonNullable<typeof vencAgenda.data>[number] | null>(null)
+  // La última recorrida, abierta sobre el Inicio (INI-03): antes la tarjeta sólo bajaba la página.
+  const [verRecorrida, setVerRecorrida] = useState(false)
   const abrirPago = (id: string) => {
     const v = vencAgenda.data?.find((x) => x.id === id)
     if (!v) return false
@@ -178,9 +181,17 @@ export function ElDia() {
         {veHacienda && (agricola ? <PulsoSembrado {...agricola} /> : <PulsoHacienda total={v.totalCabezas} campos={campoId ? 1 : inicio.campos.length} cats={v.porCategoria} nacimientos={v.nacimientos} />)}
         {/* La plata sólo para quien el dueño se la habilitó (Configuración → Personas). */}
         {plata && <PulsoPlata vencimientos={v.vencimientos} ganado={ganado.data ?? null} />}
-        <PulsoLluvia lugar={lugar?.nombre ?? null} mm={lluvia.data ?? null} estado={lluvia.isError ? 'error' : lluvia.data === undefined ? 'cargando' : 'listo'} manana={manana ?? null} cargada={cargada.data ?? null} />
-        {/* Los mismos potreros que nombra la frase y lista «Para atender» (MOV-04): antes contaba también las novedades sueltas. */}
-        {veCampos && <PulsoRecorrida ultima={v.ultimaRecorridaHace} potreros={potrerosParaMirar(v.potreros)} sinRecorrer={v.sinRecorrer} carga={cargaCampos} />}
+        <PulsoLluvia
+          lugar={lugar?.nombre ?? null}
+          mm={lluvia.data ?? null}
+          // Sin un campo con ubicación no hay a quién preguntarle el clima: antes quedaba en «…» para siempre.
+          estado={lluvia.isError ? 'error' : lluvia.data !== undefined ? 'listo' : lugar || cargandoCampos ? 'cargando' : 'sin-lugar'}
+          manana={manana ?? null}
+          cargada={cargada.data ?? null}
+        />
+        {/* Los mismos potreros que nombra la frase y lista «Para atender» (MOV-04): antes contaba también las novedades sueltas.
+            La tarjeta abre la recorrida (INI-03). */}
+        {veCampos && <PulsoRecorrida ultima={v.ultimaRecorridaHace} potreros={potrerosParaMirar(v.potreros)} sinRecorrer={v.sinRecorrer} carga={cargaCampos} onAbrir={() => setVerRecorrida(true)} />}
       </motion.div>
 
       {/* Quien sólo manda: cómo mandar y lo último que mandó (permisos, 14/11). */}
@@ -225,6 +236,8 @@ export function ElDia() {
       )}
     </div>
     {membresia?.empresa_id && <PagarPanel item={itemPago} empresaId={membresia.empresa_id} onCerrar={() => setItemPago(null)} />}
+    {/* «Para mirar» con la misma lista que cuenta la tarjeta (MOV-04). */}
+    {veCampos && <RecorridaPanel abierto={verRecorrida} onCerrar={() => setVerRecorrida(false)} campoId={campoId} potreros={potrerosParaMirar(v.potreros)} />}
     </AbrirPago.Provider>
   )
 }
@@ -295,6 +308,7 @@ function Pulso({
   icono,
   tinte,
   destino,
+  onAbrir,
   pie,
   pieTono = null,
   children,
@@ -304,6 +318,8 @@ function Pulso({
   /** El círculo del ícono: el color del tema de la tarjeta. */
   tinte: string
   destino: string
+  /** Si está, la tarjeta abre algo sobre el Inicio en vez de ir a `destino`. */
+  onAbrir?: () => void
   pie: React.ReactNode
   /** Si el pie pide atención, va en una etiqueta de ese color. */
   pieTono?: 'problema' | 'atencion' | 'bien' | null
@@ -311,7 +327,7 @@ function Pulso({
 }) {
   const ir = useIr()
   return (
-    <button type="button" onClick={() => ir(destino)} className="group flex min-h-[136px] flex-col px-5 py-4 text-left transition-colors hover:bg-superficie-hundida/50">
+    <button type="button" onClick={() => (onAbrir ? onAbrir() : ir(destino))} className="group flex min-h-[136px] flex-col px-5 py-4 text-left transition-colors hover:bg-superficie-hundida/50">
       <span className="flex items-center gap-2.5 text-[13.5px] font-semibold text-texto-suave">
         <span className={cn('grid size-7 shrink-0 place-items-center rounded-full', tinte)}>
           <Icono nombre={icono} tamano={16} />
@@ -433,14 +449,26 @@ function PulsoPlata({ vencimientos, ganado }: { vencimientos: Vencimiento[]; gan
 }
 
 /**
+ * Mientras llega un dato: el lugar que va a ocupar, sin texto (INI-04, auditoría del 7/12: durante unos
+ * segundos se leían «…mm», «Calculando la lluvia…» y «—», que parecían datos rotos).
+ */
+function Hueso({ className }: { className?: string }) {
+  return <span aria-hidden className={cn('block animate-pulse rounded-[8px] bg-superficie-hundida', className)} />
+}
+
+type EstadoClima = 'cargando' | 'error' | 'listo' | 'sin-lugar'
+
+/**
  * La lluvia del campo: el pronóstico es el dato principal; lo cargado (el pluviómetro) va abajo, si hay (Lau, 01/12).
- * «Cargando» y «sin datos» se dicen distinto (ronda 4, E2: un «—» no decía si faltaba el dato o todavía no llegaba).
+ * «Cargando» y «sin datos» se dicen distinto (ronda 4, E2: un «—» no decía si faltaba el dato o todavía no llegaba):
+ * cargando es el esqueleto; «—» sólo cuando el clima no respondió o el campo no tiene ubicación.
  */
 function PulsoLluvia({ lugar, mm, estado, manana, cargada }: {
-  lugar: string | null; mm: number | null; estado: 'cargando' | 'error' | 'listo'
+  lugar: string | null; mm: number | null; estado: EstadoClima
   manana: DiaPronostico | null; cargada: { mm: number; fecha: string } | null
 }) {
   const pluviometro = cargada ? `Tu pluviómetro: ${cargada.mm.toLocaleString('es-AR')} mm el ${cargada.fecha.slice(8, 10)}/${cargada.fecha.slice(5, 7)}` : null
+  const cargando = estado === 'cargando' && mm === null
   return (
     <Pulso
       titulo={lugar ? `Lluvia en ${lugar}` : 'Lluvia'}
@@ -448,22 +476,43 @@ function PulsoLluvia({ lugar, mm, estado, manana, cargada }: {
       tinte="bg-sky-soft text-sky"
       destino="#clima"
       pieTono={!pluviometro && manana && manana.lluviaProb >= 40 ? 'atencion' : null}
-      pie={pluviometro ?? (manana ? (manana.lluviaProb >= 40 ? `Mañana ${manana.lluviaProb} % de lluvia` : `Mañana ${manana.max}°, sin lluvia`) : estado === 'error' ? 'El clima no respondió' : 'Pronóstico abajo')}
+      pie={
+        pluviometro ??
+        (manana ? (
+          manana.lluviaProb >= 40 ? `Mañana ${manana.lluviaProb} % de lluvia` : `Mañana ${manana.max}°, sin lluvia`
+        ) : estado === 'error' ? (
+          'El clima no respondió'
+        ) : estado === 'sin-lugar' ? (
+          'Falta la ubicación del campo'
+        ) : cargando ? (
+          <Hueso className="h-3.5 w-28" />
+        ) : (
+          'Pronóstico abajo'
+        ))
+      }
     >
-      <span className="flex items-baseline gap-2">
-        <span className={NUMERO}>
-          {mm !== null ? `≈${mm}` : estado === 'cargando' ? '…' : '—'}
+      {cargando ? (
+        <span aria-busy className="flex flex-col gap-2">
+          <span className="sr-only">Cargando la lluvia</span>
+          <Hueso className="h-[34px] w-24" />
+          <Hueso className="h-3 w-36" />
         </span>
-        <span className="text-[14px] font-semibold text-texto-suave">mm</span>
-      </span>
-      <span className="mt-1 block truncate text-[12.5px] text-texto-suave">
-        {estado === 'error' && mm === null ? 'sin datos del clima ahora' : 'en 30 días, según el pronóstico'}
-      </span>
+      ) : (
+        <>
+          <span className="flex items-baseline gap-2">
+            <span className={NUMERO}>{mm !== null ? `≈${mm}` : '—'}</span>
+            <span className="text-[14px] font-semibold text-texto-suave">mm</span>
+          </span>
+          <span className="mt-1 block truncate text-[12.5px] text-texto-suave">
+            {mm !== null ? 'en 30 días, según el pronóstico' : estado === 'sin-lugar' ? 'sin campo con ubicación' : 'sin datos del clima ahora'}
+          </span>
+        </>
+      )}
     </Pulso>
   )
 }
 
-function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: number | null; potreros: { nivel: string }[]; sinRecorrer: { campo: string }[]; carga: boolean }) {
+function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga, onAbrir }: { ultima: number | null; potreros: { nivel: string }[]; sinRecorrer: { campo: string }[]; carga: boolean; onAbrir: () => void }) {
   // Todavía no hubo ninguna: no es una alarma (un campo recién empezado) ni «todo en orden».
   if (ultima === null)
     return (
@@ -483,6 +532,8 @@ function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: numb
       icono="Recorrida"
       tinte={vieja ? 'bg-estado-atencion-suave text-estado-atencion-texto' : 'bg-estado-bien-suave text-estado-bien-texto'}
       destino="#para-atender"
+      // Abre la recorrida: qué se vio y cuáles quedaron para mirar (INI-03).
+      onAbrir={onAbrir}
       pieTono={tono}
       pie={pie}
     >
@@ -880,12 +931,23 @@ function Clima({ lugar: actual }: { lugar: OpcionClima | null }) {
   const dias = (pronostico.data ?? []).slice(1, 6)
   const escena = clima.data ? escenaDelClima(clima.data.code, clima.data.viento, clima.data.dia) : { cielo: 'sol' as const, ventoso: false }
   const ahora = new Date().getHours()
+  // Todavía no llegó (INI-04): esqueletos en el lugar de cada dato; «—» sólo si el clima no respondió.
+  const cargando = !clima.data && !clima.isError
   return (
     <section id="clima" aria-label={`El clima en ${actual.nombre}`} className="flex h-full scroll-mt-6 flex-col">
       {/* El día de hoy se ve en la escena: cambia con el cielo, la lluvia y el viento. */}
       <EscenaClima cielo={escena.cielo} ventoso={escena.ventoso}>
         <p className="text-[15px] font-semibold">{actual.nombre}</p>
-        <p className="cifra mt-1 text-[52px] leading-none font-semibold">{clima.data ? `${clima.data.temp}°` : '—'}</p>
+        {cargando ? (
+          <span aria-busy className="mt-2 flex flex-col gap-2.5">
+            <span className="sr-only">Cargando el clima</span>
+            <span aria-hidden className="block h-[46px] w-24 animate-pulse rounded-[10px] bg-white/35" />
+            <span aria-hidden className="block h-4 w-32 animate-pulse rounded-[8px] bg-white/30" />
+          </span>
+        ) : (
+          <p className="cifra mt-1 text-[52px] leading-none font-semibold">{clima.data ? `${clima.data.temp}°` : '—'}</p>
+        )}
+        {clima.isError && !clima.data && <p className="mt-2 text-[15px] font-semibold">El clima no respondió</p>}
         {clima.data && (
           <p className="mt-2 text-[15px] font-semibold">
             {clima.data.descripcion}
@@ -900,19 +962,27 @@ function Clima({ lugar: actual }: { lugar: OpcionClima | null }) {
       </EscenaClima>
 
       {/* Los próximos 5 días, en una franja */}
-      <ul className="grid grid-cols-5 px-4 py-5">
-        {dias.map((d) => (
-          <DiaCorto key={d.fecha} d={d} />
-        ))}
+      <ul className="grid grid-cols-5 px-4 py-5" aria-busy={!pronostico.data && !pronostico.isError ? true : undefined}>
+        {!pronostico.data && !pronostico.isError
+          ? [0, 1, 2, 3, 4].map((i) => (
+              <li key={i} className="flex flex-col items-center gap-2" aria-hidden>
+                <Hueso className="h-5 w-9" />
+                <Hueso className="size-8 rounded-full" />
+                <Hueso className="h-5 w-8" />
+                <Hueso className="h-4 w-7" />
+                <span className="h-5" />
+              </li>
+            ))
+          : dias.map((d) => <DiaCorto key={d.fecha} d={d} />)}
       </ul>
 
-      <LluviaDelCampo mm={lluvia.data} />
+      <LluviaDelCampo mm={lluvia.data} error={lluvia.isError} />
     </section>
   )
 }
 
 /** Lo que llovió en el último mes, según el pronóstico (no se carga a mano). */
-function LluviaDelCampo({ mm }: { mm: number | undefined }) {
+function LluviaDelCampo({ mm, error }: { mm: number | undefined; error: boolean }) {
   return (
     <div className="mt-auto flex items-center gap-3 border-t border-borde px-6 py-4">
       <span className="text-[#2779c4]">
@@ -920,7 +990,15 @@ function LluviaDelCampo({ mm }: { mm: number | undefined }) {
       </span>
       <p className="text-[14px] text-texto-suave">
         {mm === undefined ? (
-          'Calculando la lluvia…'
+          error ? (
+            'La lluvia del mes no llegó: el clima no respondió.'
+          ) : (
+            <span aria-busy className="flex flex-col gap-1.5">
+              <span className="sr-only">Cargando la lluvia</span>
+              <Hueso className="h-[18px] w-28" />
+              <Hueso className="h-3 w-44" />
+            </span>
+          )
         ) : (
           <>
             <b className={cn(T.numeroChico, 'text-texto')}>≈ {mm} mm</b> en 30 días

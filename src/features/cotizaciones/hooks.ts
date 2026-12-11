@@ -5,6 +5,7 @@ import {
   getGordoActual,
   getNovilloCanuelas,
   getTiempoDelCampo,
+  hoyEnArgentina,
   type Clima,
   type TiempoDelCampo,
   type UbicacionClima,
@@ -25,6 +26,39 @@ export const useDolarBlue = () =>
   })
 
 /**
+ * La última respuesta de Open-Meteo de cada ubicación, guardada en el equipo (INI-04, auditoría del 7/12: el
+ * Inicio mostraba unos 4 s de relleno esperando el clima). Al volver a abrir la app se ve enseguida y se
+ * actualiza por detrás como siempre (`staleTime`). Sólo si es de hoy y de las últimas 3 horas: nunca el clima
+ * de ayer. Si el equipo no deja guardar (modo privado, sin lugar), sigue como antes.
+ */
+const GUARDADO = 'troppero:tiempo:'
+const GUARDADO_VALE_MS = 3 * 60 * 60 * 1000
+type TiempoGuardado = { hoy: string; en: number; t: TiempoDelCampo }
+const claveTiempo = (u: { lat: number; lon: number }) => `${GUARDADO}${u.lat.toFixed(3)},${u.lon.toFixed(3)}`
+
+export function leerTiempoGuardado(u: { lat: number; lon: number } | null, ahora = Date.now()): TiempoGuardado | undefined {
+  if (!u || typeof localStorage === 'undefined') return undefined
+  try {
+    const raw = localStorage.getItem(claveTiempo(u))
+    if (!raw) return undefined
+    const g = JSON.parse(raw) as TiempoGuardado
+    if (g.hoy !== hoyEnArgentina(new Date(ahora)) || ahora - g.en > GUARDADO_VALE_MS || ahora < g.en || !g.t?.ahora) return undefined
+    return g
+  } catch {
+    return undefined
+  }
+}
+
+function guardarTiempo(u: { lat: number; lon: number }, t: TiempoDelCampo) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(claveTiempo(u), JSON.stringify({ hoy: hoyEnArgentina(), en: Date.now(), t } satisfies TiempoGuardado))
+  } catch {
+    // Sin lugar o sin permiso: no pasa nada, la próxima vez se pide de nuevo.
+  }
+}
+
+/**
  * El tiempo del campo (Open-Meteo): UNA consulta por ubicación que comparten el
  * clima de ahora, el pronóstico y la lluvia del mes. Cache 15 min. Sin ubicación
  * (ningún campo con centro) no consulta: `data` queda undefined y la UI pide
@@ -33,9 +67,16 @@ export const useDolarBlue = () =>
 export const useTiempo = <T,>(u: { lat: number; lon: number } | null, select: (t: TiempoDelCampo) => T) =>
   useQuery({
     queryKey: ['tiempo', u?.lat, u?.lon],
-    queryFn: () => getTiempoDelCampo(u!),
+    queryFn: async () => {
+      const t = await getTiempoDelCampo(u!)
+      guardarTiempo(u!, t)
+      return t
+    },
     enabled: u !== null,
     select,
+    // Lo último que se trajo para esta ubicación, si es de hoy y reciente: se ve ya y se refresca por detrás.
+    initialData: () => leerTiempoGuardado(u)?.t,
+    initialDataUpdatedAt: () => leerTiempoGuardado(u)?.en,
     staleTime: 15 * 60 * 1000,
     refetchInterval: 15 * 60 * 1000,
     // Un corte de red de un segundo (cambio de wifi, el 4G en el campo) no
