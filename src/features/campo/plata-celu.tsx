@@ -46,8 +46,10 @@ export function PlataCelu() {
   const [anotar, setAnotar] = useState<null | 'teclado' | 'foto'>(null)
   const ve = veePlata(membresia)
   const carga = puedeCargar(membresia, 'plata')
+  // El campo elegido arriba va al anotar; con «Todos tus campos», se elige ahí (MOV-06).
+  const campoElegido = useCampoElegido().elegido?.id ?? null
   // Carga pero no ve los números (un encargado): el teclado es toda su Plata.
-  if (!ve) return <PlataPage />
+  if (!ve) return <PlataPage campoInicial={campoElegido} />
   return (
     <>
       {/* El shell no scrollea: cada pantalla trae el suyo (como Hoy). */}
@@ -56,7 +58,7 @@ export function PlataCelu() {
       </div>
       {anotar && (
         <div role="dialog" aria-modal="true" aria-label="Anotar un movimiento" className="fixed inset-0 z-[60] flex flex-col bg-fondo">
-          <PlataPage onCerrar={() => setAnotar(null)} conFoto={anotar === 'foto'} />
+          <PlataPage onCerrar={() => setAnotar(null)} conFoto={anotar === 'foto'} campoInicial={campoElegido} />
         </div>
       )}
     </>
