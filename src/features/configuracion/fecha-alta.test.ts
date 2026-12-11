@@ -1,10 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { desdeCorto, desdeNumero, fechaLarga } from './fecha-alta'
 
 // CFG-02: la fecha de alta se ve en hora de Argentina, sea cual sea la zona del navegador.
-describe('fecha de alta en Configuración', () => {
-  // 15/7 a la 01:30 UTC es el 14/7 a las 22:30 en Argentina: el QA lo vio como «15 de julio».
+// La suite corre con TZ=America/Argentina/Buenos_Aires, y ahí el formato viejo (zona del
+// navegador) también daba bien: el error no se veía. Por eso estas pruebas simulan un
+// navegador en UTC, como el del QA que vio «15 de julio».
+describe('fecha de alta en Configuración, con el navegador en UTC', () => {
+  beforeAll(() => {
+    vi.stubEnv('TZ', 'UTC')
+  })
+  afterAll(() => {
+    vi.unstubAllEnvs()
+  })
+
+  // 15/7 a la 01:30 UTC es el 14/7 a las 22:30 en Argentina.
   const deNoche = '2026-07-15T01:30:00+00:00'
+
+  it('la prueba de verdad corre en UTC', () => {
+    expect(new Date(deNoche).getDate()).toBe(15)
+  })
 
   it('una alta de la noche queda en el día de Argentina', () => {
     expect(fechaLarga(deNoche)).toBe('14 de julio de 2026')
