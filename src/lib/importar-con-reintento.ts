@@ -68,10 +68,18 @@ const CLAVE_RECARGA = 'troppero:recarga-por-pedazo'
 /** Si ya se recargó por esto en el último minuto, no se recarga de nuevo (evita un bucle). */
 const VENTANA_MS = 60_000
 
+/** ¿La página se recargó sola por esto en el último minuto? */
+export function recargoHacePoco(ahora = Date.now()): boolean {
+  try {
+    return ahora - Number(sessionStorage.getItem(CLAVE_RECARGA) ?? 0) < VENTANA_MS
+  } catch {
+    return false
+  }
+}
+
 function recargarPaginaUnaVez(): boolean {
   try {
-    const antes = Number(sessionStorage.getItem(CLAVE_RECARGA) ?? 0)
-    if (Date.now() - antes < VENTANA_MS) return false
+    if (recargoHacePoco()) return false
     sessionStorage.setItem(CLAVE_RECARGA, String(Date.now()))
   } catch {
     return false // sin sessionStorage no hay cómo evitar un bucle: mejor no recargar
