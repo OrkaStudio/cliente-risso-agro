@@ -26,6 +26,7 @@ import { CargarLaborDialog } from '@/features/potrero/cargar-labor-dialog'
 import { primerPendiente, useMapaPendiente } from '@/features/mapa/bloqueo'
 import { estadoDe, type CampoMapa } from '@/features/mapa/reglas'
 import { hoyLocal } from '@/lib/fecha'
+import { importarConReintento } from '@/lib/importar-con-reintento'
 import { cn } from '@/lib/utils'
 import { diasPorPotrero, type Dias } from './dias'
 import { descansoPrevio, historiaDelPotrero, LABOR, type Hecho, type Labor, type MovimientoPotrero } from './historia'
@@ -40,7 +41,8 @@ import { Autor } from '@/components/tropero/autor'
 
 const TIPOS_MARCA: Marca['tipo'][] = ['molino', 'laguna', 'tranquera', 'manga']
 
-const EditorCampo = lazy(() => import('./editor-campo'))
+// Con reintentos: con señal floja el pedazo del editor puede cortarse una vez (CAM-07).
+const EditorCampo = lazy(() => importarConReintento(() => import('./editor-campo')))
 
 // Campos (rediseño, Figma «Mapa y potreros», nodo 1050:2). Arriba, el campo:
 // cuál es, sus números y lo que pide atención. En el medio, el mapa (satélite
