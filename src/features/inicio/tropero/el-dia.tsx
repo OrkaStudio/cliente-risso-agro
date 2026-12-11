@@ -189,12 +189,12 @@ export function ElDia() {
         </motion.div>
       )}
 
-      {/* Dos paneles (Lau, opción B del 10/12): lo que hay que atender y lo que cargó tu gente. Cada uno con su alto:
-          «Ver N más» abre ahí mismo y no deja al otro en blanco. */}
+      {/* Dos paneles (Lau, opción B del 10/12): lo que hay que atender y lo que cargó tu gente. Siempre a la par (11/12):
+          el mismo alto de fila y el «Ver N más» al pie de cada uno. */}
       {(veCampos || plata || veHacienda) && (
-        <motion.div {...entra(2)} className="grid items-start gap-5 lg:grid-cols-2">
+        <motion.div {...entra(2)} className="grid items-stretch gap-5 lg:grid-cols-2">
           {(veCampos || plata || tareas.length > 0) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} hoy={hoy} />}
-          <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('min-w-0 scroll-mt-6 overflow-hidden rounded-[20px] border border-borde bg-superficie', !(veCampos || plata) && 'lg:col-span-2')}>
+          <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie', !(veCampos || plata) && 'lg:col-span-2')}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
               <h2 id="lo-cargado-titulo" className={T.titulo}>Lo que se cargó</h2>
               <span className={T.bajada}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</span>
@@ -271,7 +271,7 @@ function Cabecera({
     <CabeceraSeccion imagen={tranquera} posicion="50% 42%" encima={<CampoVisto campos={campos} elegido={elegido} />}>
       <h1 className="t-pagina text-texto">{titulo}</h1>
       {veAlgo && (
-        <div className="mt-3 max-w-[540px]">
+        <div className="mt-4 max-w-[640px]">
           <FraseDeBienvenida renglones={renglones} campos={camposDeLaFrase} />
         </div>
       )}
@@ -509,7 +509,7 @@ const TONO = {
 
 function ParaAtenderHoy({ cosas, empresaId, hoy }: { cosas: Cosa[]; empresaId: string; hoy: string }) {
   return (
-    <section id="para-atender" aria-labelledby="atender-hoy" className="min-w-0 scroll-mt-6 overflow-hidden rounded-[20px] border border-borde bg-superficie">
+    <section id="para-atender" aria-labelledby="atender-hoy" className="flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
         <h2 id="atender-hoy" className={T.titulo}>
           Para atender

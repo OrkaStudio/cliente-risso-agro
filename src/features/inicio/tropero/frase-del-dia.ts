@@ -1,22 +1,26 @@
-// Inicio · «La frase del día» (Lau eligió la muestra A el 09/12, con algo de la C): lo de hoy contado como lo
-// contaría el encargado, un renglón por campo y uno para la plata. Cada parte resaltada se toca y abre lo suyo.
-// Con más de tres campos con novedades, los que sobran van como botones («Ver también»). Puro.
+// Inicio · «Lo de hoy» (Lau eligió la muestra A el 09/12; 11/12: «seccionarlo mejor, que no quede un texto gigante»):
+// un renglón por campo y uno para la plata, cada uno con ítems cortos (qué + dónde o cuánto), no una oración.
+// Los potreros con lo mismo van juntos («Aguada bajando · 11B, 7B y 5B»). Con más de tres campos con novedades, los que
+// sobran se nombran al final. Puro.
 
 import type { Cargado } from '../lo-cargado'
 import type { Cosa } from './dia'
 
 export type TonoParte = 'urgente' | 'aviso' | 'nuevo'
 
-/** Una parte resaltada de la frase: el texto, su color y lo que abre. */
-export type Parte = { key: string; texto: string; tono: TonoParte; cosas: Cosa[]; cargas: Cargado[] }
+/** Un ítem del renglón: qué pasa (`texto`), dónde o cuánto (`dato`, en suave), su color y lo que abre. */
+export type Parte = { key: string; texto: string; dato?: string; tono: TonoParte; cosas: Cosa[]; cargas: Cargado[] }
 
 /** Un renglón: un campo (con su letra y color) o la plata. */
 export type Renglon = { key: string; campoId: string | null; titulo: string; partes: Parte[]; urgente: boolean }
 
 export type CampoDeLaFrase = { id: string; nombre: string; letra: string; color: string }
 
-const cuantas = (n: number) => (n === 1 ? 'una cosa' : `${n} cosas`)
-const pesos = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString('es-AR', { maximumFractionDigits: 1 })} millones` : `$${Math.round(n).toLocaleString('es-AR')}`)
+const cuantas = (n: number) => (n === 1 ? '1 cosa' : `${n} cosas`)
+const pesos = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}M` : `$${Math.round(n).toLocaleString('es-AR')}`)
+const mayuscula = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
+/** «11B», «11B y 7B», «11B, 7B y 5B». */
+export const lista = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`)
 const primerNombre = (s: string) => s.trim().split(/\s+/)[0] ?? s
 
 /** Las cargas de otros desde la visita anterior, de a una persona: «Fran cargó 3 cosas». */
@@ -24,7 +28,7 @@ function partesDeCargas(cargas: Cargado[], prefijo: string, nombreDe: (id: strin
   // Por cómo se lee el nombre: dos personas que se llaman igual no se repiten en la frase («Tito cargó… y Tito cargó…»).
   const porNombre = new Map<string, Cargado[]>()
   for (const c of cargas) if (c.createdBy) { const n = primerNombre(nombreDe(c.createdBy)); porNombre.set(n, [...(porNombre.get(n) ?? []), c]) }
-  return [...porNombre].map(([quien, xs]) => ({ key: `${prefijo}-n-${quien}`, texto: `${quien} cargó ${cuantas(xs.length)}`, tono: 'nuevo' as const, cosas: [], cargas: xs }))
+  return [...porNombre].map(([quien, xs]) => ({ key: `${prefijo}-n-${quien}`, texto: `${quien} cargó`, dato: cuantas(xs.length), tono: 'nuevo' as const, cosas: [], cargas: xs }))
 }
 
 /** Las tareas del campo, contadas: «una tarea vencida», «2 tareas para hoy». */
@@ -33,30 +37,34 @@ function partesDeTareas(campoId: string, cosas: Cosa[]): Parte[] {
   const vencidas = tareas.filter((c) => c.tono === 'problema')
   const hoy = tareas.filter((c) => c.tono !== 'problema')
   return [
-    ...(vencidas.length ? [{ key: `${campoId}-tareas-vencidas`, texto: vencidas.length === 1 ? 'una tarea vencida' : `${vencidas.length} tareas vencidas`, tono: 'urgente' as const, cosas: vencidas, cargas: [] }] : []),
-    ...(hoy.length ? [{ key: `${campoId}-tareas-hoy`, texto: hoy.length === 1 ? 'una tarea para hoy' : `${hoy.length} tareas para hoy`, tono: 'aviso' as const, cosas: hoy, cargas: [] }] : []),
+    ...(vencidas.length ? [{ key: `${campoId}-tareas-vencidas`, texto: vencidas.length === 1 ? 'Tarea vencida' : `${vencidas.length} tareas vencidas`, tono: 'urgente' as const, cosas: vencidas, cargas: [] }] : []),
+    ...(hoy.length ? [{ key: `${campoId}-tareas-hoy`, texto: hoy.length === 1 ? 'Tarea para hoy' : `${hoy.length} tareas para hoy`, tono: 'aviso' as const, cosas: hoy, cargas: [] }] : []),
   ]
 }
 
 /** Lo de un campo: cada potrero que pide ir, si hace rato no se recorre, sus tareas y lo nuevo que cargó su gente. */
 function partesDeCampo(campoId: string, cosas: Cosa[], cargas: Cargado[], nombreDe: (id: string) => string): Parte[] {
   const partes: Parte[] = []
-  for (const c of cosas) {
-    if (c.key.startsWith('p-')) partes.push({ key: c.key, texto: `${c.que.charAt(0).toLowerCase()}${c.que.slice(1)} en el ${c.lugar}`, tono: c.tono === 'problema' ? 'urgente' : 'aviso', cosas: [c], cargas: [] })
-    else if (c.key.startsWith('r-')) partes.push({ key: c.key, texto: c.que === 'Nunca se recorrió' ? 'todavía no se recorrió' : `no se recorre ${c.datos[0] ?? 'hace días'}`, tono: 'aviso', cosas: [c], cargas: [] })
-  }
+  // Los potreros con el mismo problema, juntos: «Aguada bajando · 11B, 7B y 5B».
+  const porQue = new Map<string, Cosa[]>()
+  for (const c of cosas) if (c.key.startsWith('p-')) porQue.set(c.que, [...(porQue.get(c.que) ?? []), c])
+  for (const [que, xs] of porQue)
+    partes.push({ key: xs[0]!.key, texto: mayuscula(que), dato: lista(xs.map((c) => c.lugar)), tono: xs.some((c) => c.tono === 'problema') ? 'urgente' : 'aviso', cosas: xs, cargas: [] })
+  for (const c of cosas)
+    if (c.key.startsWith('r-'))
+      partes.push(c.que === 'Nunca se recorrió' ? { key: c.key, texto: 'Nunca se recorrió', tono: 'aviso', cosas: [c], cargas: [] } : { key: c.key, texto: 'Sin recorrer', dato: c.datos[0], tono: 'aviso', cosas: [c], cargas: [] })
   return [...partes, ...partesDeTareas(campoId, cosas), ...partesDeCargas(cargas, campoId, nombreDe)]
 }
 
 /** La plata: lo vencido (pagos y cobros aparte) y lo que vence en los próximos días. */
 function partesDePlata(cosas: Cosa[], cargas: Cargado[], nombreDe: (id: string) => string): Parte[] {
   const v = cosas.filter((c) => c.plata)
-  const grupo = (xs: Cosa[], key: string, texto: (n: number, total: number) => string, tono: TonoParte): Parte[] =>
-    xs.length ? [{ key, texto: texto(xs.length, xs.reduce((s, c) => s + (c.plata?.monto ?? 0), 0)), tono, cosas: xs, cargas: [] }] : []
+  const grupo = (xs: Cosa[], key: string, texto: (n: number) => string, tono: TonoParte, conMonto = true): Parte[] =>
+    xs.length ? [{ key, texto: texto(xs.length), dato: conMonto ? pesos(xs.reduce((s, c) => s + (c.plata?.monto ?? 0), 0)) : undefined, tono, cosas: xs, cargas: [] }] : []
   return [
-    ...grupo(v.filter((c) => c.plata!.vencido && !c.plata!.cobro), 'pagos-vencidos', (n, t) => `${n === 1 ? 'un pago vencido' : `${n} pagos vencidos`} por ${pesos(t)}`, 'urgente'),
-    ...grupo(v.filter((c) => c.plata!.vencido && c.plata!.cobro), 'cobros-vencidos', (n, t) => `${n === 1 ? 'un cobro atrasado' : `${n} cobros atrasados`} por ${pesos(t)}`, 'urgente'),
-    ...grupo(v.filter((c) => !c.plata!.vencido), 'por-vencer', (n) => (n === 1 ? 'uno que vence en estos días' : `${n} que vencen en estos días`), 'aviso'),
+    ...grupo(v.filter((c) => c.plata!.vencido && !c.plata!.cobro), 'pagos-vencidos', (n) => (n === 1 ? 'Pago vencido' : `${n} pagos vencidos`), 'urgente'),
+    ...grupo(v.filter((c) => c.plata!.vencido && c.plata!.cobro), 'cobros-vencidos', (n) => (n === 1 ? 'Cobro atrasado' : `${n} cobros atrasados`), 'urgente'),
+    ...grupo(v.filter((c) => !c.plata!.vencido), 'por-vencer', (n) => (n === 1 ? 'Vence en estos días' : `${n} vencen en estos días`), 'aviso', false),
     ...partesDeCargas(cargas, 'plata', nombreDe),
   ]
 }
@@ -75,12 +83,6 @@ export function frasesDelDia({ cosas, cargas, campos, nombreDe }: { cosas: Cosa[
   const plata = partesDePlata(cosas, cargas.filter((c) => c.tono === 'plata'), nombreDe)
   if (plata.length) renglones.push({ key: 'plata', campoId: null, titulo: 'La plata', partes: plata, urgente: plata.some((p) => p.tono === 'urgente') })
   return renglones
-}
-
-/** La oración de un renglón: «Eléctrico cortado en el 3D, agua baja en el 9B y Fran cargó 2 cosas.» (sin las partes). */
-export function conectores(n: number): string[] {
-  // Lo que va ANTES de cada parte: '', ', ', … ' y '.
-  return Array.from({ length: n }, (_, i) => (i === 0 ? '' : i === n - 1 ? ' y ' : ', '))
 }
 
 /** Renglones a la vista y el resto como botones («Ver también»), para cuando hay muchos campos. */

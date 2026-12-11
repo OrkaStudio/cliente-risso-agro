@@ -83,7 +83,7 @@ describe('en el Inicio', () => {
     const ts = [tarea({}), tarea({}), tarea({ vence: '2026-12-08' })]
     const cosas = cosasParaHoy([], [], [], 60, ts, HOY)
     const r = frasesDelDia({ cosas, cargas: [], campos: [{ id: 'c1', nombre: 'La Porteña', letra: 'A', color: '#000' }], nombreDe })
-    expect(r.map((x) => [x.titulo, x.partes.map((p) => p.texto)])).toEqual([['La Porteña', ['una tarea vencida', '2 tareas para hoy']]])
+    expect(r.map((x) => [x.titulo, x.partes.map((p) => p.texto)])).toEqual([['La Porteña', ['Tarea vencida', '2 tareas para hoy']]])
     expect(r[0]!.urgente).toBe(true)
   })
 })
