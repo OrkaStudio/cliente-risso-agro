@@ -48,10 +48,11 @@ export function metaTarea(t: Tarea, hoy: string, nombreDe: (id: string) => strin
 }
 
 /**
- * Quién puede marcarla, lo mismo que dice la base (RLS de UPDATE en campo_tarea, 20261114): quien carga en Campos
- * (el dueño, siempre) o la persona responsable. A quien no le toca, la fila sólo informa.
+ * Quién puede marcarla, lo mismo que dice la base (RLS de UPDATE en campo_tarea, 20261210170000): quien carga en
+ * Campos (el dueño, siempre), la persona responsable o quien la pidió (Lau, 10/12). A los demás, la fila sólo informa.
  */
-export const puedeMarcar = (t: Pick<Tarea, 'responsableId'>, yo: string | null, cargaCampos: boolean) => cargaCampos || (!!yo && t.responsableId === yo)
+export const puedeMarcar = (t: Pick<Tarea, 'responsableId' | 'createdBy'>, yo: string | null, cargaCampos: boolean) =>
+  cargaCampos || (!!yo && (t.responsableId === yo || t.createdBy === yo))
 
 /**
  * Las del Inicio («Para atender»): abiertas, que vencen hoy o ya vencieron, de quien mira; el dueño ve todas las de

@@ -45,6 +45,8 @@ describe('quién la ve y quién la marca', () => {
     expect(puedeMarcar(tarea({}), 'juan', false)).toBe(true)
     expect(puedeMarcar(tarea({}), 'otro', true)).toBe(true)
     expect(puedeMarcar(tarea({}), 'otro', false)).toBe(false)
+    // Quien la pidió también la cierra (Lau, 10/12).
+    expect(puedeMarcar(tarea({ createdBy: 'fran' }), 'fran', false)).toBe(true)
     expect(puedeMarcar(tarea({}), null, false)).toBe(false)
   })
 
