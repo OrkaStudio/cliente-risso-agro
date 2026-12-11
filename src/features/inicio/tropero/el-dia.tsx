@@ -35,7 +35,7 @@ import type { CategoriaConteo, Vencimiento } from '../api'
 import { usePanoramaInicio } from '../hooks'
 import { invalidarAvisos, useDeshacerMarca, useMarcarSenal } from '../marcar-senal'
 import { useParaAtender } from '../para-atender-api'
-import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, proximos30, saludo, type Cosa, type PuntoPlata } from './dia'
+import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, proximos30, saludo, textosVencidos, vencidosDe, type Cosa, type PuntoPlata } from './dia'
 import { useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useCamposConPotreros } from '@/features/campos/hooks'
@@ -390,20 +390,22 @@ function PulsoSembrado({ hectareas, sembrado }: { hectareas: number; sembrado: {
 
 function PulsoPlata({ vencimientos, ganado }: { vencimientos: Vencimiento[]; ganado: number | null }) {
   const p30 = proximos30(vencimientos)
-  const vencidos = vencimientos.filter((v) => (v.diasParaVencer ?? 0) < 0)
-  const deuda = vencidos.reduce((s, v) => s + (v.tipo === 'gasto' ? v.monto ?? 0 : 0), 0)
+  // Pagos y cobros aparte, con la misma cuenta que el celular (MOV-04 y PLA-04): antes decía
+  // «16 vencidos · $71M» con los cobros en la cantidad y sólo los pagos en el monto.
+  const vencidos = textosVencidos(vencidosDe(vencimientos))
+  const hayVencidos = vencidos.pagos !== null || vencidos.cobros !== null
   return (
     <Pulso
       titulo="Próximos 30 días"
       icono="Plata"
       tinte={p30 < 0 ? 'bg-estado-problema-suave text-estado-problema-texto' : 'bg-estado-bien-suave text-estado-bien-texto'}
       destino="/agenda"
-      pieTono={vencidos.length > 0 ? 'problema' : null}
+      pieTono={hayVencidos ? 'problema' : null}
       pie={
-        vencidos.length > 0 ? (
+        hayVencidos ? (
           <>
-            {vencidos.length === 1 ? '1 vencido' : `${vencidos.length} vencidos`}
-            {deuda > 0 ? ` · ${plataCorta(deuda)}` : ''}
+            {vencidos.pagos && <span className="block">{vencidos.pagos}</span>}
+            {vencidos.cobros && <span className="block">{vencidos.cobros}</span>}
           </>
         ) : ganado !== null && ganado !== 0 ? (
           `Desde julio: ${plataCorta(ganado, true)}`

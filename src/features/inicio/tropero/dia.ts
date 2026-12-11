@@ -148,6 +148,38 @@ export function inicioDeCampania(hoy: Date): string {
   return `${y}-07-01`
 }
 
+/** Cuántos son y cuánto suman: siempre del mismo conjunto. */
+export type Cuenta = { cantidad: number; monto: number }
+
+/**
+ * Lo vencido, con pagos y cobros aparte (MOV-04 y PLA-04, auditoría del 7/12):
+ * el celular y la compu cuentan con esto, así dicen el mismo número, y la
+ * cantidad y el monto hablan siempre de lo mismo. Un pago vencido es plata que
+ * se debe; un cobro atrasado, plata que no entró: no van juntos en un número
+ * (como la Agenda, que separa por cobrar y por pagar, y la frase del día).
+ * Sin tipo cuenta como pago, igual que en `cosasParaHoy`.
+ */
+export function vencidosDe(vencimientos: Vencimiento[]): { pagos: Cuenta; cobros: Cuenta } {
+  const pagos: Cuenta = { cantidad: 0, monto: 0 }
+  const cobros: Cuenta = { cantidad: 0, monto: 0 }
+  for (const v of vencimientos) {
+    if ((v.diasParaVencer ?? 0) >= 0) continue
+    const c = v.tipo === 'ingreso' ? cobros : pagos
+    c.cantidad += 1
+    c.monto += v.monto ?? 0
+  }
+  return { pagos, cobros }
+}
+
+/** «14 pagos vencidos · $71M» y «2 cobros atrasados · $47,9M» (null si no hay): lo que dicen las tarjetas de plata. */
+export function textosVencidos({ pagos, cobros }: { pagos: Cuenta; cobros: Cuenta }): { pagos: string | null; cobros: string | null } {
+  const conMonto = (t: string, m: number) => (m ? `${t} · ${plataCorta(m)}` : t)
+  return {
+    pagos: pagos.cantidad ? conMonto(pagos.cantidad === 1 ? '1 pago vencido' : `${pagos.cantidad} pagos vencidos`, pagos.monto) : null,
+    cobros: cobros.cantidad ? conMonto(cobros.cantidad === 1 ? '1 cobro atrasado' : `${cobros.cantidad} cobros atrasados`, cobros.monto) : null,
+  }
+}
+
 /** Lo que entra menos lo que sale en los próximos 30 días (sin lo ya vencido). */
 export function proximos30(vencimientos: Vencimiento[]): number {
   return vencimientos
@@ -225,12 +257,13 @@ export function chipsDelDia({
     const c = delCampo[0]!
     chips.push({ key: 'atender', texto: c.lugar && c.que ? `${c.lugar}: ${c.que.charAt(0).toLowerCase()}${c.que.slice(1)}` : 'Un aviso de la recorrida', accion: 'Ver', tono: 'problema', destino: '#para-atender' })
   } else if (delCampo.length > 1) chips.push({ key: 'atender', texto: `${delCampo.length} avisos de la recorrida`, accion: 'Ver', tono: 'problema', destino: '#para-atender' })
-  const vencidos = vencimientos.filter((v) => (v.diasParaVencer ?? 0) < 0)
-  if (vencidos.length > 0) {
-    const monto = vencidos.reduce((t, v) => t + (v.monto ?? 0), 0)
-    // Lleva directo a «¿Ya pagaste esto?», donde se marcan de una vez.
-    chips.push({ key: 'vencidos', texto: `${vencidos.length === 1 ? 'Un pago vencido' : `${vencidos.length} pagos vencidos`}${monto ? ` · ${plataCorta(monto)}` : ''}`, accion: 'Marcar', tono: 'problema', destino: '/agenda?revisar=1' })
-  } else {
+  // Pagos y cobros aparte, con la cuenta de `vencidosDe` (MOV-04): antes los cobros se contaban como «pagos vencidos».
+  const { pagos, cobros } = vencidosDe(vencimientos)
+  const textos = textosVencidos({ pagos, cobros })
+  // Lleva directo a «¿Ya pagaste esto?», donde se marcan de una vez (pagos y cobros).
+  if (textos.pagos) chips.push({ key: 'vencidos', texto: textos.pagos, accion: 'Marcar', tono: 'problema', destino: '/agenda?revisar=1' })
+  if (textos.cobros) chips.push({ key: 'cobros', texto: textos.cobros, accion: 'Marcar', tono: 'problema', destino: '/agenda?revisar=1' })
+  if (!textos.pagos && !textos.cobros) {
     const semana = vencimientos.filter((v) => v.diasParaVencer !== null && v.diasParaVencer >= 0 && v.diasParaVencer <= 7).length
     if (semana > 0) chips.push({ key: 'semana', texto: `${semana} ${semana === 1 ? 'pago vence' : 'pagos vencen'} esta semana`, accion: 'Ver', tono: 'atencion', destino: '/agenda' })
   }
