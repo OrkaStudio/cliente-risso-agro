@@ -20,7 +20,7 @@ import { IdentificarSalidas } from './caravanas-paneles'
 import { CargarCaravanas } from './caravanas-carga'
 import { EntradasSalidas } from './entradas-salidas-panel'
 import { AnimalNuevo } from './paneles'
-import { ESTADO_TEXTO, faltaDe, QUE_CUENTA, queCuenta, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, resumirRodeo, resumirSalidos, type Estado, type FilaRodeo, type FilaSalida, type GrupoPotrero, type GrupoSinCaravana } from './rodeo'
+import { ESTADO_TEXTO, faltaDe, QUE_CUENTA, queCuenta, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, resumirRodeo, resumirSalidos, contarPestanas, pestanasVisibles, type Estado, type FilaRodeo, type FilaSalida, type GrupoPotrero, type GrupoSinCaravana } from './rodeo'
 import { usePermiso } from '@/features/empresa/use-permiso'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
@@ -161,7 +161,8 @@ export function RodeoPage() {
     }, 250)
     return () => clearTimeout(t)
   }, [keyPedido, animales.isLoading, potreros.isLoading]) // eslint-disable-line react-hooks/exhaustive-deps
-  const base = useMemo(() => {
+  // Todo el rodeo (sin mirar el campo): para que un campo tenga las mismas pestañas que «Todos tus campos» (HAC-11).
+  const filasTodas = useMemo(() => {
     const activos = (animales.data ?? []).filter((a) => a.estado === 'activo' && a.id)
     const filas = filasDelRodeo(
       activos.map((a) => ({ id: a.id!, categoria: a.categoria, fecha_nacimiento: a.fecha_nacimiento, potrero_id: a.potrero_id, caravana_visual: a.caravana_visual, caravana_rfid: a.caravana_rfid, created_at: a.created_at, pelaje: a.pelaje, raza: a.raza })),
@@ -170,16 +171,16 @@ export function RodeoPage() {
       resumirEventos(eventos.data ?? []),
       hoyLocal(),
     )
-    return campoId ? filas.filter((f) => f.campoId === campoId) : filas
-  }, [animales.data, potreros.data, eventos.data, elegido.campos, campoId])
+    return filas
+  }, [animales.data, potreros.data, eventos.data, elegido.campos])
+  const base = useMemo(() => (campoId ? filasTodas.filter((f) => f.campoId === campoId) : filasTodas), [filasTodas, campoId])
 
   if (animales.isLoading || potreros.isLoading) return <div className="mx-auto h-[280px] w-full ancho-pagina animate-pulse rounded-[20px] bg-superficie-hundida" aria-busy />
   if (animales.error) return <p className="text-texto-suave">No pudimos cargar la hacienda. Revisá la conexión y probá de nuevo.</p>
 
   // Las salidas que restaron el número sin decir cuál fue (del campo que se mira).
-  const salidasTodas = filasDeSalidas(salidasQ.data ?? [], (potreros.data ?? []).map((p) => ({ id: p.id, nombre: p.nombre, campo_id: p.campo_id })), elegido.campos).filter(
-    (x) => !campoId || x.campoId === campoId,
-  )
+  const salidasEmpresa = filasDeSalidas(salidasQ.data ?? [], (potreros.data ?? []).map((p) => ({ id: p.id, nombre: p.nombre, campo_id: p.campo_id })), elegido.campos)
+  const salidasTodas = salidasEmpresa.filter((x) => !campoId || x.campoId === campoId)
   const resumen = resumirRodeo(base, elegido.campos, salidasTodas)
   const deEspecie = especie === 'todas' ? base : base.filter((f) => f.especie === especie)
   const vistaEspecie = especie
@@ -209,10 +210,18 @@ export function RodeoPage() {
   // En «Salieron», el resumen de arriba es el de los que se ven abajo (HAC-10).
   const resumenSalidos = resumirSalidos(salidos.map(({ a }) => ({ categoria: a.categoria!, estado: a.estado })))
   const nSalieron = (animales.data ?? []).filter((a) => a.estado !== 'activo' && a.estado !== 'corregido' && a.categoria && (vistaEspecie === 'todas' || especiePorCategoria[a.categoria] === vistaEspecie) && (!campoId || (a.potrero_id && potCampo.get(a.potrero_id) === campoId))).length
-  // Sin buscar ni filtrar: cada potrero con lo que tiene. Si no, de a uno los de
-  // caravana y juntos los que no tienen (Lau, 16/11).
-  const hayConCaravana = lista.some((f) => f.visual || f.rfid)
-  const porPotrero = !q && !filtroActivoDe(verSalieron, verSinIdentificar, estado) && !(porAnimal && hayConCaravana)
+  // Las pestañas: las mismas con un campo elegido que con todos (HAC-11), cada una con su número en lo que se mira.
+  const deEspecieTodas = especie === 'todas' ? filasTodas : filasTodas.filter((f) => f.especie === especie)
+  const salidasDeEspecie = (xs: typeof salidasEmpresa) => (especie === 'todas' ? xs : xs.filter((x) => x.especie === especie))
+  const rTodos = resumirRodeo(deEspecieTodas, elegido.campos, salidasDeEspecie(salidasEmpresa))
+  const sinIdentificarTodos = salidasDeEspecie(salidasEmpresa).filter((x) => !categoria || x.categoria === categoria).reduce((t, x) => t + x.pendientes, 0)
+  const nSalieronTodos = (animales.data ?? []).filter((a) => a.estado !== 'activo' && a.estado !== 'corregido' && a.categoria && (vistaEspecie === 'todas' || especiePorCategoria[a.categoria] === vistaEspecie)).length
+  const cuenta = contarPestanas(r, sinIdentificar, nSalieron)
+  const pestanas = pestanasVisibles(cuenta, contarPestanas(rTodos, sinIdentificarTodos, nSalieronTodos))
+  // Sin buscar ni filtrar: cada potrero con lo que tiene, o la lista (de a uno los
+  // de caravana y juntos los que no tienen, Lau, 16/11). El selector está siempre,
+  // aunque no haya ninguno con caravana (HAC-11).
+  const porPotrero = !q && !filtroActivoDe(verSalieron, verSinIdentificar, estado) && !porAnimal
   const grupos = porPotrero ? potrerosDelRodeo(lista) : []
   const items = porPotrero ? [] : juntarSinCaravana(lista)
   const visibles = todas ? items : items.slice(0, PRIMERAS)
@@ -421,31 +430,31 @@ export function RodeoPage() {
       {!vacio && (
       <motion.section {...entra(3)} className="overflow-hidden rounded-[20px] border border-borde bg-superficie">
         {/* Filtrar: agrupado por intención (para atender, datos que faltan, los que ya no están). */}
-        {(FILTROS.some((f) => (esDato(f.estado) ? r.faltan[f.estado] : r.porEstado[f.estado])) || sinIdentificar > 0 || nSalieron > 0) && (
+        {pestanas.size > 0 && (
           <div className="border-b border-borde px-5 pt-4 pb-3.5">
             <div role="tablist" aria-label="Mostrar" className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
               <Pildora activo={!verSinIdentificar && !verSalieron && !estado} onClick={() => elegirEstado(null)} texto="Todos" n={r.total} title={`${r.total}: ${QUE_CUENTA.todos}`} />
-              {(GRUPO_ATENDER.some((e) => (e === 'sinIdentificar' ? sinIdentificar : r.porEstado[e])) ) && (
+              {GRUPO_ATENDER.some((e) => pestanas.has(e)) && (
                 <>
                   <span aria-hidden className="mx-1 h-6 w-px bg-borde" />
                   {GRUPO_ATENDER.map((e) => {
-                    const n = e === 'sinIdentificar' ? sinIdentificar : (r.porEstado[e] ?? 0)
-                    if (!n) return null
+                    const n = cuenta[e]
+                    if (!pestanas.has(e)) return null
                     const activo = e === 'sinIdentificar' ? verSinIdentificar : !verSinIdentificar && !verSalieron && estado === e
                     return <Pildora key={e} activo={activo} onClick={() => elegirEstado(activo ? null : e)} texto={TEXTO_FILTRO[e]} n={n} />
                   })}
                 </>
               )}
-              {GRUPO_DATOS.some((e) => r.faltan[e]) && (
+              {GRUPO_DATOS.some((e) => pestanas.has(e)) && (
                 <>
                   <span aria-hidden className="mx-1 h-6 w-px bg-borde" />
-                  {GRUPO_DATOS.filter((e) => r.faltan[e]).map((e) => {
+                  {GRUPO_DATOS.filter((e) => pestanas.has(e)).map((e) => {
                     const activo = !verSinIdentificar && !verSalieron && estado === e
                     return <Pildora key={e} activo={activo} onClick={() => elegirEstado(activo ? null : e)} texto={TEXTO_FILTRO[e]} n={r.faltan[e]} title={`${r.faltan[e]} ${QUE_CUENTA[e]}`} />
                   })}
                 </>
               )}
-              {nSalieron > 0 && (
+              {pestanas.has('salieron') && (
                 <button
                   type="button"
                   role="tab"
@@ -461,7 +470,7 @@ export function RodeoPage() {
             {filtroActivo ? (
               <p className="mt-3 text-[14px] text-texto-suave">{EXPLICA[filtroActivo]}</p>
             ) : (
-              GRUPO_DATOS.some((e) => r.faltan[e]) && (
+              GRUPO_DATOS.some((e) => pestanas.has(e)) && (
                 // Sin pestaña elegida, qué cuenta cada número (HAC-06: «Todos 209 · Sin caravana 208» no se entendía).
                 <p className="mt-3 text-[14px] text-texto-suave">{queCuenta(r.total, r.faltan, nSalieron)}</p>
               )
@@ -509,7 +518,7 @@ export function RodeoPage() {
             <Icono nombre="Comprobante" tamano={16} /> Caravanas desde una planilla
           </button>
           )}
-          {!q && !filtroActivo && hayConCaravana && (
+          {!q && !filtroActivo && (
             <div role="radiogroup" aria-label="Cómo ver la lista" className="inline-flex h-10 rounded-full bg-superficie-hundida p-1">
               {[
                 { valor: false, texto: 'Por potrero' },
