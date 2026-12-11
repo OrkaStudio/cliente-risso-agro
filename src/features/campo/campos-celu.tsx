@@ -11,7 +11,7 @@ import { useCamposConPotreros, useUsoVisible } from '@/features/campos/hooks'
 import { useDatosDelCampo } from '@/features/campos/tropero/datos-del-campo'
 import { diasPorPotrero, type Dias } from '@/features/campos/tropero/dias'
 import { descansoPrevio, historiaDelPotrero, LABOR, type Hecho, type Labor, type MovimientoPotrero } from '@/features/campos/tropero/historia'
-import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Lluvia, type Observacion } from '@/features/campos/tropero/panorama'
+import { AGUA, avisosDelCampo, enDias, lluviaDesde, PASTO, ROTULO_CARGA, rotuloEnElPotrero, textoDias, ultimaPorPotrero, type Lluvia, type Observacion } from '@/features/campos/tropero/panorama'
 import type { Uso } from '@/features/campos/use-campo-mapa'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { useAnimales } from '@/features/hacienda/hooks'
@@ -303,8 +303,9 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
       {usos.length > 0 && campo.totalHa > 0 && (
         <div>
           <div className="flex h-2.5 gap-1 overflow-hidden rounded-full">
+            {/* Cada tramo con un mínimo, para que 1 ha entre 26 se vea (CAM-09: era una astilla casi invisible). */}
             {usos.map((x) => (
-              <span key={x.u} className="h-full rounded-full" style={{ flexGrow: x.ha || x.n, background: COLOR_USO[x.u] }} />
+              <span key={x.u} className="h-full min-w-3 basis-0 rounded-full" style={{ flexGrow: x.ha || x.n, background: COLOR_USO[x.u] }} />
             ))}
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px] text-texto-suave">
@@ -411,18 +412,18 @@ function DetallePotrero({ p, dias, obs, lluvias, movimientos, historia, labores,
         <>
           <dl className="grid grid-cols-3 gap-2 border-y border-borde py-3">
             <Num n={String(p.cabezas)} t="cabezas" />
-            <Num n={adentro != null ? `${adentro} d` : '—'} t="adentro" />
-            <Num n={carga} t="cab/ha" />
+            <Num n={adentro != null ? String(adentro) : '—'} t={rotuloEnElPotrero(adentro)} />
+            <Num n={carga} t={ROTULO_CARGA} />
           </dl>
           {adentro != null && descanso != null && (
             <div>
               <div className="flex h-2 gap-1 overflow-hidden rounded-full">
-                <span className="h-full rounded-full" style={{ flexGrow: descanso || 1, background: COLOR_USO.vacio }} />
-                <span className="h-full rounded-full bg-principal" style={{ flexGrow: adentro || 1 }} />
+                <span className="h-full min-w-3 basis-0 rounded-full" style={{ flexGrow: descanso || 1, background: COLOR_USO.vacio }} />
+                <span className="h-full min-w-3 basis-0 rounded-full bg-principal" style={{ flexGrow: adentro || 1 }} />
               </div>
               <div className="mt-1.5 flex justify-between text-[13.5px]">
-                <span className="text-texto-suave">Descansó {descanso} días</span>
-                <span className="text-principal">{adentro} días adentro</span>
+                <span className="text-texto-suave">Descansó {enDias(descanso)}</span>
+                <span className="text-principal">{enDias(adentro)} en el potrero</span>
               </div>
             </div>
           )}

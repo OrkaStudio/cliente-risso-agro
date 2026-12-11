@@ -45,6 +45,16 @@ export function avisosDelCampo(potreros: { id: string; nombre: string; dibujado:
   return r.sort((a, b) => (a.tono === b.tono ? 0 : a.tono === 'problema' ? -1 : 1))
 }
 
+/** «1 día» / «12 días». */
+export const enDias = (n: number): string => (n === 1 ? '1 día' : `${n} días`)
+
+/**
+ * Lo que va abajo de cada número en el detalle del potrero, sin abreviar (CAM-08: decía
+ * «123 d adentro · 0,9 cab/ha»; ahora «123 días en el potrero · 0,9 cabezas por ha»).
+ */
+export const rotuloEnElPotrero = (dias: number | null): string => (dias === 1 ? 'día en el potrero' : 'días en el potrero')
+export const ROTULO_CARGA = 'cabezas por ha'
+
 /** «10 días adentro» / «Descansa hace 12 días». */
 export function textoDias(d: Dias): string | null {
   if (!d) return null

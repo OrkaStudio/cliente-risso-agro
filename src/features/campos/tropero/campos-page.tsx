@@ -33,7 +33,7 @@ import { MapaCampo, type Marca } from './mapa-campo'
 import { antes, ddmm, useDatosDelCampo } from './datos-del-campo'
 import { MapaCampos } from './mapa-campos'
 import { ProgresoMapa } from './progreso-mapa'
-import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Aviso, type Lluvia, type Observacion } from './panorama'
+import { AGUA, avisosDelCampo, enDias, lluviaDesde, PASTO, ROTULO_CARGA, rotuloEnElPotrero, textoDias, ultimaPorPotrero, type Aviso, type Lluvia, type Observacion } from './panorama'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { Autor } from '@/components/tropero/autor'
@@ -367,8 +367,9 @@ function ResumenCampo({
         <div>
           <p className="text-[14px] font-semibold text-texto">En qué están las {ha(campo.totalHa)} hectáreas</p>
           <div className="mt-2 flex h-2.5 gap-1 overflow-hidden rounded-full">
+            {/* Cada tramo con un mínimo, para que 1 ha entre 26 se vea (CAM-09: era una astilla casi invisible). */}
             {usos.map((x) => (
-              <span key={x.u} className="h-full rounded-full" style={{ flexGrow: x.ha || x.n, background: COLOR[x.u] }} />
+              <span key={x.u} className="h-full min-w-3 basis-0 rounded-full" style={{ flexGrow: x.ha || x.n, background: COLOR[x.u] }} />
             ))}
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px] text-texto-suave">
@@ -511,18 +512,18 @@ function DetallePotrero({
         <>
           <dl className="flex gap-6">
             <Numero n={String(p.cabezas)} texto="cabezas" />
-            <Numero n={adentro != null ? `${adentro} d` : '—'} texto="adentro" />
-            <Numero n={carga} texto="cab/ha" />
+            <Numero n={adentro != null ? String(adentro) : '—'} texto={rotuloEnElPotrero(adentro)} />
+            <Numero n={carga} texto={ROTULO_CARGA} />
           </dl>
           {adentro != null && descanso != null && (
             <div>
               <div className="flex h-2 gap-1 overflow-hidden rounded-full">
-                <span className="h-full rounded-full" style={{ flexGrow: descanso || 1, background: COLOR.vacio }} />
-                <span className="h-full rounded-full bg-principal" style={{ flexGrow: adentro || 1 }} />
+                <span className="h-full min-w-3 basis-0 rounded-full" style={{ flexGrow: descanso || 1, background: COLOR.vacio }} />
+                <span className="h-full min-w-3 basis-0 rounded-full bg-principal" style={{ flexGrow: adentro || 1 }} />
               </div>
               <div className="mt-1.5 flex justify-between text-[13.5px]">
-                <span className="text-texto-suave">Descansó {descanso} días</span>
-                <span className="text-principal">{adentro} días adentro</span>
+                <span className="text-texto-suave">Descansó {enDias(descanso)}</span>
+                <span className="text-principal">{enDias(adentro)} en el potrero</span>
               </div>
             </div>
           )}

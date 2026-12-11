@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avisosDelCampo, lluviaDesde, textoDias, ultimaPorPotrero, type Observacion } from './panorama'
+import { avisosDelCampo, enDias, lluviaDesde, ROTULO_CARGA, rotuloEnElPotrero, textoDias, ultimaPorPotrero, type Observacion } from './panorama'
 
 const o = (potreroId: string, fecha: string, x: Partial<Observacion> = {}): Observacion => ({ potreroId, fecha, pasto: null, agua: null, electrico: null, novedad: null, ...x })
 
@@ -26,5 +26,20 @@ describe('lo que importa de cada potrero', () => {
   it('el mismo día no dice «hace 0 días» (CAM-02)', () => {
     expect(textoDias({ descansa: 0 })).toBe('Descansa desde hoy')
     expect(textoDias({ adentro: 0 })).toBe('Entraron hoy')
+  })
+})
+
+// CAM-08 (auditoría del 7/12): el detalle del potrero decía «123 d adentro · 0,9 cab/ha».
+describe('los números del potrero, sin abreviar', () => {
+  it('dice días en el potrero y cabezas por ha', () => {
+    expect(rotuloEnElPotrero(123)).toBe('días en el potrero')
+    expect(rotuloEnElPotrero(1)).toBe('día en el potrero')
+    expect(rotuloEnElPotrero(null)).toBe('días en el potrero')
+    expect(ROTULO_CARGA).toBe('cabezas por ha')
+  })
+  it('cuenta los días en singular y en plural', () => {
+    expect(enDias(1)).toBe('1 día')
+    expect(enDias(0)).toBe('0 días')
+    expect(enDias(123)).toBe('123 días')
   })
 })
