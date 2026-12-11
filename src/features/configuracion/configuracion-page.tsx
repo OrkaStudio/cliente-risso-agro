@@ -17,7 +17,8 @@ import { useMapa } from '@/features/mapa/api'
 import { useCamposConPotreros } from '@/features/campos/hooks'
 import { useMapaPendiente } from '@/features/mapa/bloqueo'
 import { cn } from '@/lib/utils'
-import { celularLindo, useBaja, useCambiarNombre, usePersonas, whatsappInvitacion, type Persona } from './api'
+import { celularLindo, useBaja, useCambiarNombre, useMiAlta, usePersonas, whatsappInvitacion, type Persona } from './api'
+import { fechaLarga } from './fecha-alta'
 import { nombrePropio } from '@/lib/texto'
 import { Baja } from './baja'
 import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
@@ -27,7 +28,6 @@ import { PESTANAS, type Pestana } from './pestanas'
 import { Avisos } from './avisos'
 import { EditarPanel, InvitarPanel } from './personas-paneles'
 
-const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
 const meta = (partes: (string | null | false | undefined)[]) => partes.filter(Boolean).join(' · ')
 const BOTON_CHICO = 'inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie px-4 text-[14.5px] font-bold text-texto transition-colors hover:border-principal hover:text-principal'
 
@@ -166,7 +166,7 @@ export function Personas({ empresa }: { empresa: string }) {
                       {nombreRol(p.rol)}{p.acceso === 'whatsapp' ? ' · por WhatsApp' : ''} · {resumenNiveles(p.niveles ?? {})}
                     </p>
                     <p className={cn('text-[12.5px] font-semibold sm:text-[14px]', vencida ? 'text-estado-problema-texto' : 'text-estado-atencion-texto')}>
-                      {p.rechazada ? 'No aceptó la invitación' : vencida ? 'El link venció: cancelala e invitalo de nuevo' : `Invitado, todavía no entró${p.venceAt ? ` · el link vence el ${fecha(p.venceAt)}` : ''}`}
+                      {p.rechazada ? 'No aceptó la invitación' : vencida ? 'El link venció: cancelala e invitalo de nuevo' : `Invitado, todavía no entró${p.venceAt && fechaLarga(p.venceAt) ? ` · el link vence el ${fechaLarga(p.venceAt)}` : ''}`}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2 max-sm:w-full max-sm:pl-11">
@@ -230,7 +230,10 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
   }
   const guardarNombre = useAccion(guardar)
 
-  const desde = user?.created_at ? fecha(user.created_at) : null
+  // Desde cuándo está en esta cuenta, como en Personas (CFG-02), no el alta del usuario.
+  const { data: membresia } = useEmpresa()
+  const alta = useMiAlta(user?.id, membresia?.empresa_id)
+  const desde = alta.data ? fechaLarga(alta.data) : null
   const inicial = (guardado || empresa || 'T').charAt(0).toUpperCase()
 
   return (
@@ -319,7 +322,7 @@ export function Plan({ celular = false }: { celular?: boolean } = {}) {
   const personas = usePersonas(true)
   const baja = useBaja(membresia?.empresa_id)
   const cabezas = (animales.data ?? []).filter((a) => a.estado === 'activo').length
-  const desde = membresia?.empresa?.created_at
+  const desde = membresia?.empresa?.created_at ? fechaLarga(membresia.empresa.created_at) : null
   const whatsapp = linkWhatsapp({ nombre: nombreDe(user?.user_metadata), empresa: membresia?.empresa?.nombre ?? null, seccion: 'Configuración, el plan', consulta: 'Quiero saber sobre mi plan.' })
   // Cada número con lo que lo explica (Lau, 25/11: más detalle), sólo con datos que hay.
   const campos = useCamposConPotreros()
@@ -352,7 +355,7 @@ export function Plan({ celular = false }: { celular?: boolean } = {}) {
           )}
           <p className={cn('text-principal-texto/80', celular ? 'mt-3 text-[13.5px]' : 'mt-4 text-[15px]')}>Tu plan</p>
           <p className={celular ? 't-seccion' : 't-pagina'}>Piloto, sin cargo</p>
-          {desde && <p className={cn('text-principal-texto/85', celular ? 'mt-1.5 text-[13.5px]' : 'mt-3 text-[15.5px]')}>Usás Troppero desde el {fecha(desde)}.</p>}
+          {desde && <p className={cn('text-principal-texto/85', celular ? 'mt-1.5 text-[13.5px]' : 'mt-3 text-[15.5px]')}>Usás Troppero desde el {desde}.</p>}
         </div>
         {whatsapp && (
           <a href={whatsapp} target="_blank" rel="noreferrer" className={cn('relative inline-flex items-center gap-2 rounded-full bg-acento font-bold text-acento-texto hover:bg-trigo-300', celular ? 'h-10 px-4 text-[14px]' : 'h-12 px-5 text-[15.5px]')}>
