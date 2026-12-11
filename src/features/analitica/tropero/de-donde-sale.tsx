@@ -11,18 +11,22 @@ import { conSigno, esIngreso, firmado, totalDe, type Origen } from './origen'
 const fechaCorta = (ymd: string) => new Date(`${ymd}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '')
 const mayus = (s: string) => s.replace(/^./, (c) => c.toLocaleUpperCase('es-AR'))
 
-/** Las filas: qué fue, cuándo, en qué y de qué campo, quién lo cargó y por dónde, y el monto. */
-function ListaMovimientos({ movs }: { movs: MovimientoConDetalle[] }) {
+/**
+ * Las filas: qué fue, cuándo, en qué y de qué campo, quién lo cargó y por dónde, y el monto.
+ * Con `onAbrir`, cada fila es un botón que abre el movimiento (la lista de Plata del celular, MOV-05).
+ */
+export function ListaMovimientos({ movs, onAbrir }: { movs: MovimientoConDetalle[]; onAbrir?: (m: MovimientoConDetalle) => void }) {
   const { autor } = useNombres()
   return (
     <ul className="divide-y divide-borde/70">
       {movs.map((m) => {
         const a = autor(m.created_by, m.canal, m.created_at)
-        return (
-          <li key={m.id} className="flex items-center gap-3 py-2.5">
+        const que = mayus(m.descripcion || m.categoria?.nombre || (esIngreso(m) ? 'Ingreso' : 'Gasto'))
+        const fila = (
+          <>
             <span aria-hidden className={cn('w-1 shrink-0 self-stretch rounded-full', esIngreso(m) ? 'bg-plata-entra' : 'bg-plata-sale')} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-texto">{mayus(m.descripcion || m.categoria?.nombre || (esIngreso(m) ? 'Ingreso' : 'Gasto'))}</p>
+              <p className="truncate text-[15px] font-semibold text-texto">{que}</p>
               <p className="flex min-w-0 items-center gap-x-2 text-[13px] text-texto-suave">
                 <span className="shrink-0">{fechaCorta(m.fecha_cobro_pago ?? m.fecha_devengo)}</span>
                 {m.categoria && m.descripcion && <span className="truncate">· {m.categoria.nombre}</span>}
@@ -32,6 +36,18 @@ function ListaMovimientos({ movs }: { movs: MovimientoConDetalle[] }) {
               {a && <Autor {...a} cuando={null} className="mt-1 text-[12.5px] text-texto-suave" />}
             </div>
             <span className={cn('shrink-0 text-[15px] font-bold tabular-nums', esIngreso(m) ? 'text-estado-bien-texto' : 'text-texto')}>{conSigno(firmado(m))}</span>
+          </>
+        )
+        return (
+          <li key={m.id}>
+            {onAbrir ? (
+              <button type="button" onClick={() => onAbrir(m)} aria-label={`${que}, ${conSigno(firmado(m))}: abrir`} className="-mx-2.5 flex min-h-11 w-[calc(100%+20px)] items-center gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition-colors hover:bg-superficie-hundida">
+                {fila}
+                <ChevronRight size={18} strokeWidth={2.2} aria-hidden className="-mr-1 shrink-0 text-texto-suave" />
+              </button>
+            ) : (
+              <div className="flex items-center gap-3 py-2.5">{fila}</div>
+            )}
           </li>
         )
       })}

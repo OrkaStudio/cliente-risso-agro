@@ -6,6 +6,7 @@ import {
   Banknote,
   Camera,
   ChevronDown,
+  CircleCheck,
   CloudOff,
   Landmark,
   Mic,
@@ -15,8 +16,11 @@ import {
   Wifi,
   X,
 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
+import { anularMovimiento } from '@/features/analitica/api'
 import { usePlata } from './plata/use-plata'
+import { textoDeshecho, textoGuardado } from './plata/deshacer'
 import { platadb } from './plata/db'
 import { comoQuedo } from './como-quedo'
 import { useMovimiento } from '@/components/tropero/boton-movimiento'
@@ -40,8 +44,12 @@ const DETALLES = ['Gasoil', 'Repuestos', 'Veterinaria', 'Ferretería', 'Flete', 
  * chips-con-valor que abren hoja) y opcionales (foto · detalle · efectivo ·
  * transf · voz). "Otra vez lo mismo" repite la última carga en un toque.
  */
-/** `onCerrar`: abierto desde la Plata del celular, como una hoja con su ×. `conFoto`: arranca pidiendo la foto del comprobante. */
-export function PlataPage({ onCerrar, conFoto = false }: { onCerrar?: () => void; conFoto?: boolean } = {}) {
+/**
+ * `onCerrar`: abierto desde la Plata del celular, como una hoja con su ×; con `verLista`, se
+ * cerró para ver lo guardado en la lista de movimientos (MOV-05). `conFoto`: arranca pidiendo
+ * la foto del comprobante.
+ */
+export function PlataPage({ onCerrar, conFoto = false }: { onCerrar?: (verLista?: boolean) => void; conFoto?: boolean } = {}) {
   const p = usePlata()
 
   if (p.cargando) {
@@ -80,7 +88,7 @@ export function PlataPage({ onCerrar, conFoto = false }: { onCerrar?: () => void
       {/* ===== Barra: señal · hoy · cola ===== */}
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--c-line)] bg-[var(--c-panel)] px-4 py-2">
         {onCerrar && (
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="grid size-9 shrink-0 place-items-center rounded-full text-[var(--c-ink)]">
+          <button type="button" onClick={() => onCerrar()} aria-label="Cerrar" className="grid size-9 shrink-0 place-items-center rounded-full text-[var(--c-ink)]">
             <X className="size-5" />
           </button>
         )}
@@ -142,14 +150,15 @@ export function PlataPage({ onCerrar, conFoto = false }: { onCerrar?: () => void
         </div>
       )}
 
-      <PlataForm p={p} conFoto={conFoto} />
+      <PlataForm p={p} conFoto={conFoto} onVerLista={onCerrar ? () => onCerrar(true) : undefined} />
     </div>
   )
 }
 
 type Hoja = null | 'categoria' | 'campo'
 
-function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: boolean }) {
+function PlataForm({ p, conFoto, onVerLista }: { p: ReturnType<typeof usePlata>; conFoto: boolean; onVerLista?: () => void }) {
+  const qc = useQueryClient()
   const [tipo, setTipo] = useState<TipoMov>('gasto')
   const [monto, setMonto] = useState('')
   const [categoriaId, setCategoriaId] = useState('')
@@ -165,7 +174,38 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
   const [procesandoFoto, setProcesandoFoto] = useState(false)
   const [hoja, setHoja] = useState<Hoja>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  // Lo recién guardado (MOV-05): un aviso claro arriba con «Deshacer», hasta que se empieza otra carga.
+  const guardadoRef = useRef<string | null>(null)
+  const [hecho, setHecho] = useState<string | null>(null)
+  const [deshecho, setDeshecho] = useState<string | null>(null)
+  const [deshaciendo, setDeshaciendo] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const hechoItem = hecho && p.ultimo?.id === hecho ? p.ultimo : null
+  // Cuando lo guardado llega a la base, Plata (la lista y los números) lo muestra sin recargar.
+  const subio = hechoItem?.estado === 'sincronizada'
+  useEffect(() => {
+    if (!subio) return
+    for (const k of ['movimientos', 'panorama-inicio', 'plata-nuevos']) void qc.invalidateQueries({ queryKey: [k] })
+  }, [subio, qc])
+  /** Se empieza otra carga: el aviso de la anterior se va. */
+  const seguir = () => {
+    if (hecho) setHecho(null)
+    if (deshecho) setDeshecho(null)
+  }
+  const deshacerHecho = async () => {
+    if (!hechoItem || deshaciendo) return
+    setDeshaciendo(true)
+    try {
+      const como = await p.deshacerCarga(hechoItem.id, anularMovimiento)
+      setHecho(null)
+      setDeshecho(textoDeshecho(como))
+      if (como === 'anular') for (const k of ['movimientos', 'pendientes', 'panorama-inicio', 'plata-nuevos']) void qc.invalidateQueries({ queryKey: [k] })
+    } catch {
+      setDeshecho(navigator.onLine ? 'No se pudo deshacer. Probá de nuevo, o anulalo desde la lista de movimientos.' : 'Sin señal no se puede deshacer lo que ya subió. Con señal, anulalo desde la lista de movimientos.')
+    } finally {
+      setDeshaciendo(false)
+    }
+  }
   // Abierto con «Con la foto»: la cámara de una.
   useEffect(() => {
     if (conFoto) fileRef.current?.click()
@@ -180,6 +220,7 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
   const campo = p.campos.find((c) => c.id === campoId)
 
   const cambiarTipo = (t: TipoMov) => {
+    seguir()
     setTipo(t)
     const cat = p.categorias.find((c) => c.id === categoriaId)
     if (cat && cat.aplica_a !== null && cat.aplica_a !== t) setCategoriaId('')
@@ -205,6 +246,7 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
   const repetirUltima = () => {
     const u = p.ultimo
     if (!u) return
+    seguir()
     setTipo(u.tipo)
     setMonto(String(u.monto))
     setCategoriaId(u.categoria_id)
@@ -260,12 +302,15 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
       foto,
       audio,
     })
+    guardadoRef.current = id
     // Ya quedó en el teléfono. ¿Subió? Se mira el estado real (como-quedo.ts).
     return comoQuedo(async () => (await platadb.outbox.get(id))?.estado)
   }
   // Lista para la próxima: quedan tipo y campo (cargas seguidas). Se limpia después del
   // «Listo» (o del «Guardado en el teléfono»), así se ve qué se guardó.
   const limpiar = () => {
+    setHecho(guardadoRef.current)
+    setDeshecho(null)
     setMonto('')
     setCategoriaId('')
     setMedio(null)
@@ -287,8 +332,25 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
            visor nunca se comprime. "Guardar" queda fijo en el footer.
            Ver spec plata-v3-layout-responsive. */}
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-2.5">
+        {/* Lo recién guardado (auditoría del 7/12, MOV-05): qué fue, dónde quedó, «Deshacer»
+             y, desde la Plata del celular, ir a la lista. Antes sólo quedaba la tira de «otra vez». */}
+        {hechoItem ? (
+          <AvisoGuardado
+            texto={textoGuardado({ tipo: hechoItem.tipo, monto: hechoItem.monto, categoria: hechoItem.categoria_nombre, descripcion: hechoItem.descripcion, campo: p.campos.length > 1 ? (p.campos.find((c) => c.id === hechoItem.campo_id)?.nombre ?? null) : null, estado: hechoItem.estado })}
+            deshaciendo={deshaciendo}
+            onDeshacer={() => void deshacerHecho()}
+            // A la lista, cuando ya está en la base (en el teléfono todavía no aparece ahí).
+            onVerLista={hechoItem.estado === 'sincronizada' ? onVerLista : undefined}
+          />
+        ) : deshecho ? (
+          <p role="status" className="flex shrink-0 items-start gap-2 rounded-xl border border-[var(--c-line-strong)] bg-[var(--c-panel)] px-3 py-2.5 text-[13.5px] font-semibold leading-snug text-[var(--c-ink-soft)]">
+            <RotateCcw className="mt-0.5 size-4 shrink-0" />
+            {deshecho}
+          </p>
+        ) : null}
+
         {/* Otra vez lo mismo: la carga recurrente en un toque */}
-        {p.ultimo && p.ultimo.estado !== 'error' && (
+        {!hechoItem && !deshecho && p.ultimo && p.ultimo.estado !== 'error' && (
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
@@ -381,6 +443,7 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
               key={m}
               type="button"
               onClick={() => {
+                seguir()
                 setMonto(String(m))
                 if (aviso) setAviso(null)
               }}
@@ -395,6 +458,7 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
         <div className="shrink-0">
           <CNumpad
             onDigit={(d) => {
+              seguir()
               setMonto((m) => (m + d).replace(/^0+(?=\d)/, '').slice(0, 10))
               if (aviso) setAviso(null)
             }}
@@ -586,6 +650,56 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
           ))}
         </div>
       </CSheet>
+    </div>
+  )
+}
+
+/** Lo recién guardado: qué, cuánto y dónde quedó; «Deshacer» y, desde el celular, la lista. */
+function AvisoGuardado({
+  texto,
+  deshaciendo,
+  onDeshacer,
+  onVerLista,
+}: {
+  texto: ReturnType<typeof textoGuardado>
+  deshaciendo: boolean
+  onDeshacer: () => void
+  onVerLista?: () => void
+}) {
+  return (
+    <div role="status" className="shrink-0 rounded-xl border border-[var(--c-ok)]/45 bg-[var(--c-ok-soft)] p-3">
+      <div className="flex items-start gap-2.5">
+        <CircleCheck className="mt-0.5 size-5 shrink-0 text-[var(--c-ok-deep)]" strokeWidth={2.4} />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-baseline justify-between gap-2">
+            <span className="c-display text-[15px] text-[var(--c-ok-deep)]">{texto.titulo}</span>
+            <span className="c-mono shrink-0 text-[15px] font-bold text-[var(--c-ink)]">{texto.monto}</span>
+          </p>
+          {texto.detalle && <p className="truncate text-[13.5px] font-semibold text-[var(--c-ink-soft)]">{texto.detalle}</p>}
+          <p className="text-[12.5px] text-[var(--c-ink-soft)]">{texto.donde}</p>
+        </div>
+      </div>
+      <div className="mt-2.5 flex gap-2">
+        <button
+          type="button"
+          onClick={onDeshacer}
+          disabled={deshaciendo}
+          aria-busy={deshaciendo || undefined}
+          className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--c-line-strong)] bg-[var(--c-panel)] text-[14px] font-bold text-[var(--c-ink)] active:scale-[0.98] disabled:opacity-60"
+        >
+          {deshaciendo ? <Giro className="size-4" /> : <RotateCcw className="size-4" />}
+          Deshacer
+        </button>
+        {onVerLista && (
+          <button
+            type="button"
+            onClick={onVerLista}
+            className="flex h-11 flex-1 items-center justify-center rounded-lg bg-[var(--c-ok-deep)] text-[14px] font-bold text-white active:scale-[0.98]"
+          >
+            Ver en la lista
+          </button>
+        )}
+      </div>
     </div>
   )
 }

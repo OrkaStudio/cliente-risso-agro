@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { fmtCompact, gastosPorCategoria, porActividad, porCampo } from '@/features/analitica/compute'
 import { delPeriodo, mesAMes, resumenPeriodo, periodos } from './plata'
-import { firmado, origenes, totalDe } from './origen'
+import { firmado, origenes, recientes, totalDe } from './origen'
 
 const mov = (x: Partial<MovimientoConDetalle>): MovimientoConDetalle =>
   ({
@@ -63,5 +63,16 @@ describe('de dónde sale cada número de Plata (TASK-080)', () => {
     expect(origenes.resultado(doce).movs.map((m) => m.fecha_cobro_pago)).toEqual(['2026-12-02', '2026-12-01', '2026-11-14', '2026-11-05'])
     expect(totalDe(origenes.resultado(doce))).toBe(`+${fmtCompact(9000 - 1200 - 300 - 50)}`)
     expect(totalDe(origenes.entro(doce))).toBe(fmtCompact(9000))
+  })
+
+  it('la lista del celular (MOV-05): lo del período, lo más nuevo arriba y, el mismo día, lo último anotado primero', () => {
+    const a = mov({ monto: 10, fecha_cobro_pago: '2026-12-05', created_at: '2026-12-05T10:00:00Z' })
+    const b = mov({ monto: 999, fecha_cobro_pago: '2026-12-05', created_at: '2026-12-05T15:00:00Z' })
+    const lista = recientes([...doce, a, b])
+    expect(lista[0]).toBe(b)
+    expect(lista[1]).toBe(a)
+    expect(lista.map((m) => m.fecha_cobro_pago).slice(2)).toEqual(['2026-12-02', '2026-12-01', '2026-11-14', '2026-11-05'])
+    // Lo pendiente no está (vive en la Agenda), igual que en los números de arriba.
+    expect(recientes(doce).some((m) => m.estado === 'pendiente')).toBe(false)
   })
 })

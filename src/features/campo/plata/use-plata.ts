@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { platadb, type PlataItem } from './db'
+import { comoDeshacer } from './deshacer'
 import { sembrarPlata } from '@/features/campo/seed-offline'
 import {
   insertarMovimiento,
@@ -81,6 +82,8 @@ export async function drenarPlata(): Promise<void> {
           .equals('pendiente')
           .toArray()
         for (const item of pendientes) {
+          // Deshecho mientras esperaba su turno (MOV-05): ya no se sube.
+          if (!(await platadb.outbox.get(item.id))) continue
           try {
             if (item.foto && !item.foto_subida) {
               await subirFoto(item)
@@ -119,6 +122,11 @@ export async function drenarPlata(): Promise<void> {
   draining = true
   drainPromise = loop()
   await drainPromise
+}
+
+/** Espera a que termine la subida en curso, si hay una (para no deshacer a mitad de camino). */
+export async function esperarSubida(): Promise<void> {
+  if (drainPromise) await drainPromise
 }
 
 export function usePlata() {
@@ -209,6 +217,23 @@ export function usePlata() {
     if (item && item.estado === 'pendiente') await platadb.outbox.delete(id)
   }, [])
 
+  /**
+   * Deshace una carga de este teléfono, haya subido o no (MOV-05). `anular` es el de la
+   * compu (anularMovimiento): lo que ya está en la base no se borra, se anula.
+   * Devuelve qué hizo, para decirlo con palabras.
+   */
+  const deshacerCarga = useCallback(async (id: string, anular: (id: string) => Promise<void>) => {
+    await esperarSubida()
+    const item = await platadb.outbox.get(id)
+    const como = comoDeshacer(item?.estado)
+    if (como === 'borrar') await platadb.outbox.delete(id)
+    if (como === 'anular') {
+      await anular(id)
+      await platadb.outbox.delete(id)
+    }
+    return como
+  }, [])
+
   /** Reintenta los que fallaron (los vuelve a la cola). */
   const reintentarErrores = useCallback(async () => {
     const errs = await platadb.outbox.where('estado').equals('error').toArray()
@@ -270,6 +295,7 @@ export function usePlata() {
     montosFrecuentes,
     guardar,
     deshacer,
+    deshacerCarga,
     reintentarErrores,
     sincronizar,
     cargarRefs,
