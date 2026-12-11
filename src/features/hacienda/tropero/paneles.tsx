@@ -431,6 +431,7 @@ export function AnimalNuevo({ empresaId, especie, abierto, onCerrar, onVolver }:
   const { elegido } = useCampoElegido()
   const [rfid, setRfid] = useState('')
   const [visual, setVisual] = useState('')
+  const [especieElegida, setEspecieElegida] = useState<Especie>(especie)
   const [categoria, setCategoria] = useState<Categoria | null>(null)
   const [origen, setOrigen] = useState<(typeof ORIGEN)[number]['valor']>('compra')
   const [potrero, setPotrero] = useState<string | null>(null)
@@ -478,7 +479,8 @@ export function AnimalNuevo({ empresaId, especie, abierto, onCerrar, onVolver }:
         <CampoTexto etiqueta="Caravana visible (opcional)" inputMode="numeric" value={visual} onChange={(e) => setVisual(e.target.value)} />
       </div>
       <Grupo titulo="Qué es" className="mt-6">
-        <Opciones etiqueta="Qué es" opciones={categoriasPorEspecie[especie].map((c) => ({ valor: c, texto: categoriaLabel[c] }))} elegidas={categoria ? [categoria] : []} onTocar={(c) => setCategoria(c)} />
+        <Segmentos etiqueta="Especie" opciones={[{ valor: 'bovino', texto: 'Vacunos' }, { valor: 'ovino', texto: 'Ovinos' }, { valor: 'equino', texto: 'Equinos' }]} valor={especieElegida} onCambio={(valor) => { setEspecieElegida(valor); setCategoria(null) }} />
+        <Opciones etiqueta="Qué es" opciones={categoriasPorEspecie[especieElegida].map((c) => ({ valor: c, texto: categoriaLabel[c] }))} elegidas={categoria ? [categoria] : []} onTocar={(c) => setCategoria(c)} />
       </Grupo>
       <Grupo titulo="De dónde viene">
         <Opciones etiqueta="De dónde viene" opciones={[...ORIGEN]} elegidas={[origen]} onTocar={(o) => setOrigen(o)} />
@@ -495,7 +497,7 @@ export function AnimalNuevo({ empresaId, especie, abierto, onCerrar, onVolver }:
 }
 
 /** Elegir un potrero sobre el croquis: el campo arriba (con su letra) y el mapa compacto debajo. */
-function ElegirEnCroquis({ empresaId, valor, onElegir, campoInicial }: { empresaId: string; valor: string | null; onElegir: (id: string) => void; campoInicial: string | null }) {
+function ElegirEnCroquis({ empresaId, valor, onElegir, campoInicial }: { empresaId: string; valor: string | null; onElegir: (id: string | null) => void; campoInicial: string | null }) {
   const { data: mapa } = useMapa(empresaId)
   const { campos: identidad } = useCampoElegido()
   const campos = (mapa ?? []).filter((c) => c.potreros.length > 0)
@@ -514,7 +516,7 @@ function ElegirEnCroquis({ empresaId, valor, onElegir, campoInicial }: { empresa
                 key={c.id}
                 type="button"
                 aria-pressed={campo.id === c.id}
-                onClick={() => setCampoId(c.id)}
+                onClick={() => { if (c.id !== campo.id) onElegir(null); setCampoId(c.id) }}
                 className={cn(
                   'inline-flex h-9 items-center gap-2 rounded-full border-[1.5px] px-3 text-[14px] font-bold transition-colors',
                   campo.id === c.id ? 'border-tinta bg-tinta text-superficie' : 'border-borde bg-superficie text-texto hover:border-neutro-300',

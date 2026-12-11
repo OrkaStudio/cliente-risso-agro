@@ -55,6 +55,8 @@ describe('el rodeo', () => {
   })
   it('una salida sin identificar resta del número pero no saca a nadie de la lista', () => {
     const salidas = filasDeSalidas([{ salidaId: 's1', potreroId: 'p1', categoria: 'vaca', motivo: 'venta', fecha: '2026-10-14', pendientes: 1, posibles: 3 }], potreros, campos)
+    const grupo = potrerosDelRodeo(filas, salidas).find((p) => p.potreroId === 'p1')
+    expect(grupo?.total).toBe(filas.filter((f) => f.potreroId === 'p1').length - 1)
     expect(salidas[0]).toMatchObject({ donde: '11B, La Porteña', especie: 'bovino', campoId: 'c1' })
     const r = resumirRodeo(filas, campos, salidas)
     expect(r.total).toBe(filas.length - 1)

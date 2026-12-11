@@ -205,4 +205,23 @@ begin
   perform pg_temp.afirmar(coalesce((select cabezas from v_composicion_potrero where potrero_id = 'bbbbbbbb-0000-0000-0000-00000000000b' and categoria = 'vaca'), 0) = b_antes, 'B vuelve a como estaba');
 end $$;
 
+-- 11. Resolver una categoría de una salida mixta conserva la otra pendiente.
+do $$
+declare r jsonb; s uuid;
+begin
+  insert into animal (id, empresa_id, categoria, potrero_id) values
+    ('00000000-0000-0000-0000-000000000041', 'eeeeeeee-0000-0000-0000-000000000001', 'toro', 'aaaaaaaa-0000-0000-0000-00000000000a'),
+    ('00000000-0000-0000-0000-000000000042', 'eeeeeeee-0000-0000-0000-000000000001', 'vaca', 'aaaaaaaa-0000-0000-0000-00000000000a');
+  insert into caravana (empresa_id, animal_id, numero_rfid, numero_visual) values
+    ('eeeeeeee-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000041', '032000000000041', '9041'),
+    ('eeeeeeee-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000042', '032000000000042', '9042');
+  r := salida_por_cantidad('eeeeeeee-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-00000000000a', '[{"categoria":"vaca","cantidad":2},{"categoria":"toro","cantidad":1}]', 'venta', current_date, null, array['032000000000042']);
+  s := (r->>'salida_id')::uuid;
+
+  perform pg_temp.afirmar(resolver_sin_saber(s, array['00000000-0000-0000-0000-000000000041']::uuid[]) = 1, 'resolver el toro no resuelve vacas');
+  perform pg_temp.afirmar((select pendientes from v_salidas_sin_identificar where salida_id = s and categoria = 'vaca') = 1, 'sigue pendiente una vaca');
+  perform corregir_salida(s, 'vaca', 'bbbbbbbb-0000-0000-0000-00000000000b', 1);
+  perform pg_temp.afirmar((select estado from animal where id = '00000000-0000-0000-0000-000000000042') = 'vendido', 'corregir la pendiente no devuelve la vaca confirmada al rodeo');
+end $$;
+
 rollback;

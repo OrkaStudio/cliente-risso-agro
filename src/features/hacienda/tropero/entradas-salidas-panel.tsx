@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { Grupo, PanelLateral } from '@/components/tropero/panel-lateral'
 import { Segmentos } from '@/components/tropero/segmentos'
+import { CampoTexto } from '@/components/tropero/campo-texto'
 import { CampoFecha } from '@/components/ui/campo-fecha'
 import { elegirCampo, useCampoElegido } from '@/features/campos/campo-elegido'
 import { useAnimales, useCrearAnimalesMasivo, useMoverAnimales, useSalidaPorCantidad, useSalidasSinIdentificar } from '@/features/hacienda/hooks'
@@ -25,6 +26,7 @@ import {
   OPCIONES_ENTRADA,
   OPCIONES_SALIDA,
   pendientesDeIdentificar,
+  seleccionarTraslado,
   tituloListo,
   type Que,
 } from './entradas-salidas'
@@ -76,6 +78,8 @@ export function EntradasSalidas({
   const [potreroId, setPotreroId] = useState<string | null>(null)
   const [destCampoId, setDestCampoId] = useState<string | null>(null)
   const [destinoId, setDestinoId] = useState<string | null>(null)
+  const [tropaDestino, setTropaDestino] = useState('')
+  const reintentoTraslado = useRef<{ datos: string; id: string } | null>(null)
   const [cuantos, setCuantos] = useState<Partial<Record<Categoria, number>>>({})
   const [cuando, setCuando] = useState<'hoy' | 'otro'>('hoy')
   const [fecha, setFecha] = useState(hoyLocal())
@@ -121,21 +125,41 @@ export function EntradasSalidas({
         inicio: q.modo === 'entraron' && q.que !== 'deOtroCampo' ? { texto: q.que === 'compra' ? 'Comprados' : q.que === 'nacimiento' ? 'Nacieron' : 'Faltaban cargar', icono: q.que === 'compra' ? 'Plata' : q.que === 'nacimiento' ? 'Ternero' : 'Editar' } : undefined,
       }
     : null
-  // Las caravanas del potrero que pueden ser las que salieron (de las categorías que salen).
   const posibles = usePosibles((a) => a.estado === 'activo' && a.potrero_id === potreroId && !!a.categoria && !!cuantos[a.categoria])
-  const identificadasPor = (c: Categoria) => caravanas.filter((x) => posibles.find((p) => p.caravana === x)?.categoria === c).length
+    .map((a) => ({ ...a, caravana: a.id }))
+  const categoriaDe = new Map(posibles.map((a) => [a.id, a.categoria]))
+  const identificadasPor = (categoria: Categoria, ids = caravanas) =>
+    ids.filter((id) => categoriaDe.get(id) === categoria).length
+  const puedeElegir = (id: string, elegidas: string[]) => {
+    const categoria = categoriaDe.get(id)
+    return !!categoria && identificadasPor(categoria, elegidas) < (cuantos[categoria] ?? 0)
+  }
+  const puedeIdentificar = mueve || (q?.modo === 'salieron' && (q.que === 'venta' || q.que === 'muerte'))
+  const delOrigen = (animales.data ?? []).flatMap((a) =>
+    a.id && a.categoria && a.estado === 'activo' && a.potrero_id === potreroId
+      ? [{ id: a.id, categoria: a.categoria, caravana: !!(a.caravana_visual || a.caravana_rfid), lote: a.lote_id }]
+      : [])
+  const idsTraslado = mueve ? seleccionarTraslado(delOrigen, items, caravanas) : null
+  const requiereTropa = !!idsTraslado?.some((id) => delOrigen.some((a) => a.id === id && a.lote))
+
+  function limpiarDestino() {
+    setDestCampoId(null)
+    setDestinoId(null)
+    setTropaDestino('')
+  }
 
   function reiniciar() {
     setPaso('que')
     setQ(null)
     setPotreroId(null)
-    setDestinoId(null)
+    limpiarDestino()
     setCuantos({})
     setCuando('hoy')
     setFecha(hoyLocal())
     setError(null)
     setHecho(null)
     setCaravanas([])
+    reintentoTraslado.current = null
   }
   function cerrar() {
     reiniciar()
@@ -143,37 +167,45 @@ export function EntradasSalidas({
   }
   function elegirQue(nuevo: Que) {
     setQ(nuevo)
-    // De dónde salen: el campo que estás viendo; si viene de otro campo, otro que no sea ése.
-    // El campo que estás viendo; si mirás todos, se elige a la vista (no se adivina).
-    const visto = elegido?.id ?? null
-    const traer = nuevo.modo === 'entraron' && nuevo.que === 'deOtroCampo'
-    const llevar = nuevo.modo === 'salieron' && nuevo.que === 'otroCampo'
-    const conHacienda = campos.filter((c) => cabezasDe(c.id) > 0)
-    // Lo obvio, preelegido: salen del campo que mirás (o del único con hacienda); llegan a otro.
-    const origen = traer ? (conHacienda.find((c) => c.id !== visto)?.id ?? null) : visto && cabezasDe(visto) > 0 ? visto : (conHacienda[0]?.id ?? campos[0]?.id ?? null)
-    const otros = campos.filter((c) => c.id !== origen)
-    void otros
-    // Entre campos no se preelige nada: el productor elige de dónde y a dónde.
-    setCampoId(traer || llevar ? null : origen)
-    setDestCampoId(null)
+    const visto = campos.find((c) => c.id === elegido?.id)
+    const traslado = nuevo.que === 'deOtroCampo' || nuevo.que === 'otroCampo'
+    const elegibles = nuevo.modo === 'salieron' ? campos.filter((c) => cabezasDe(c.id) > 0) : campos
+    setCampoId(traslado ? null : (visto?.id ?? (elegibles.length === 1 ? elegibles[0]?.id ?? null : null)))
+    setPotreroId(null)
+    setCuantos({})
+    setCaravanas([])
+    limpiarDestino()
     setPaso('potrero')
   }
 
   async function confirmar() {
-    if (!q || !potreroId || total === 0) return 'falta'
+    if (!q || !campo || !potrero || !mov || total === 0) return 'falta'
+    if (sacan && items.some(({ categoria, cantidad }) => cantidad > (enPotrero?.get(categoria)?.total ?? 0))) {
+      setError('Cambió la cantidad del potrero. Volvé a revisar cuántos quedan.')
+      return 'falta'
+    }
     setError(null)
     const antes = [...(enPotrero?.values() ?? [])].reduce((s, h) => s + h.total, 0)
     {
       if (q.modo === 'salieron' && q.que !== 'otroCampo') {
-        const r = await salida.mutateAsync({ empresaId, potreroId, items, motivo: q.que === 'venta' ? 'venta' : q.que === 'muerte' ? 'muerte' : 'correccion', fecha: cuando === 'hoy' ? hoyLocal() : fecha, caravanas })
-        setHecho({ titulo: tituloListo(q, items), quedan: `En el ${potrero!.nombre} quedan ${antes - r.salieron}.`, sinIdentificar: r.sinIdentificar, mov: mov! })
+        const r = await salida.mutateAsync({ empresaId, potreroId: potrero.id, items, motivo: q.que === 'venta' ? 'venta' : q.que === 'muerte' ? 'muerte' : 'correccion', fecha: cuando === 'hoy' ? hoyLocal() : fecha, caravanas: posibles.filter((a) => caravanas.includes(a.id)).map((a) => a.rfid ?? a.visual!) })
+        setHecho({ titulo: tituloListo(q, items), quedan: `En el ${potrero.nombre} quedan ${antes - r.salieron}.`, sinIdentificar: r.sinIdentificar, mov })
       } else if (mueve) {
-        if (!destinoId) return 'falta'
-        await mover.mutateAsync({ empresaId, potreroOrigenId: potreroId, potreroDestinoId: destinoId, loteId: null, seleccion: { items } })
-        setHecho({ titulo: tituloListo(q, items), quedan: `Ahora están en el ${destino!.nombre} de ${destCampo!.nombre}.`, sinIdentificar: 0, mov: mov! })
+        if (!destCampo || !destino || campo.id === destCampo.id || !idsTraslado?.length || (requiereTropa && !tropaDestino.trim())) return 'falta'
+        const datos = JSON.stringify([potrero.id, destino.id, items, caravanas, tropaDestino.trim()])
+        if (reintentoTraslado.current?.datos !== datos) {
+          reintentoTraslado.current = { datos, id: crypto.randomUUID() }
+        }
+        await mover.mutateAsync({
+          empresaId, operacionId: reintentoTraslado.current.id,
+          potreroOrigenId: potrero.id, potreroDestinoId: destino.id, loteId: null,
+          seleccion: { animalIds: idsTraslado },
+          destino: requiereTropa ? { nuevoNombre: tropaDestino.trim() } : undefined,
+        })
+        setHecho({ titulo: tituloListo(q, items), quedan: `Ahora están en el ${destino.nombre} de ${destCampo.nombre}.`, sinIdentificar: 0, mov })
       } else {
-        await alta.mutateAsync({ empresaId, campoId, origen: q.que === 'compra' ? 'compra' : q.que === 'nacimiento' ? 'nacimiento' : 'correccion', bloques: [{ potreroId, items }] })
-        setHecho({ titulo: tituloListo(q, items), quedan: `En el ${potrero!.nombre} ahora hay ${antes + total}.`, sinIdentificar: 0, mov: mov! })
+        await alta.mutateAsync({ empresaId, campoId, origen: q.que === 'compra' ? 'compra' : q.que === 'nacimiento' ? 'nacimiento' : 'correccion', bloques: [{ potreroId: potrero.id, items }] })
+        setHecho({ titulo: tituloListo(q, items), quedan: `En el ${potrero.nombre} ahora hay ${antes + total}.`, sinIdentificar: 0, mov })
       }
     }
   }
@@ -220,11 +252,11 @@ export function EntradasSalidas({
         {total === 0 ? 'Contá cuántos' : `Revisar: ${cuantosTexto(items)}`}
       </BotonPrincipal>
     ) : paso === 'adonde' ? (
-      <BotonPrincipal icono="Siguiente" disabled={!destinoId} onClick={() => setPaso('revisa')}>
+      <BotonPrincipal icono="Siguiente" disabled={!destino || campo?.id === destCampo?.id} onClick={() => setPaso('revisa')}>
         {destino ? `Revisar: al ${destino.nombre}` : 'Tocá el potrero'}
       </BotonPrincipal>
     ) : paso === 'revisa' && q ? (
-      <BotonPrincipal icono="Siguiente" accion={confirmarAccion}>
+      <BotonPrincipal icono="Siguiente" accion={confirmarAccion} disabled={confirmarAccion.estado === 'reposo' && !!mueve && (!idsTraslado?.length || (requiereTropa && !tropaDestino.trim()))}>
         {botonConfirmar(q, items, destino?.nombre)}
       </BotonPrincipal>
     ) : paso === 'listo' ? (
@@ -297,12 +329,12 @@ export function EntradasSalidas({
               identidad={identidad}
               campos={campos}
               valor={campoId}
-              onCambio={(id) => (setCampoId(id), setPotreroId(null), setCuantos({}), id === destCampoId && setDestCampoId(null))}
+              onCambio={(id) => { setCampoId(id); setPotreroId(null); setCuantos({}); setCaravanas([]); limpiarDestino() }}
               apagado={(id) => cabezasDe(id) === 0}
               nota={(id) => (cabezasDe(id) === 0 ? 'sin hacienda' : `${cabezasDe(id)} cab`)}
             />
           ) : (
-            <ElegirCampo compacto titulo="Campo" identidad={identidad} campos={campos} valor={campoId} onCambio={(id) => (setCampoId(id), setPotreroId(null), setCuantos({}))} />
+            <ElegirCampo compacto titulo="Campo" identidad={identidad} campos={campos} valor={campoId} onCambio={(id) => { setCampoId(id); setPotreroId(null); setCuantos({}); setCaravanas([]) }} />
           )}
           {mueve && !campoId ? (
             <p className="rounded-[14px] border-[1.5px] border-dashed border-borde px-4 py-5 text-center text-[14.5px] text-texto-suave">Elegí de qué campo vienen.</p>
@@ -314,7 +346,9 @@ export function EntradasSalidas({
                 grande
                 // Tocar el potrero ya es la respuesta: pasa solo a contar.
                 onElegir={(id) => (setPotreroId(id), setCuantos({}), setCaravanas([]), setPaso('cuantos'))}
-                apagado={sacan ? (p) => !comp.get(p.id)?.size : undefined}
+                apagado={sacan ? (p) => q.que === 'correccion'
+                  ? ![...(comp.get(p.id)?.values() ?? [])].some((h) => h.total > 0 && h.sinCaravana > 0)
+                  : cabezasEn(p.id) === 0 : undefined}
                 dato={(p) => {
                   const n = [...(comp.get(p.id)?.values() ?? [])].reduce((s, h) => s + h.total, 0)
                   return n ? `${n} cab` : null
@@ -347,7 +381,7 @@ export function EntradasSalidas({
             </button>
           </div>
           {especies.length > 1 && <Segmentos etiqueta="Especie" opciones={especies.map((e) => ({ valor: e, texto: NOMBRE_ESPECIE[e] }))} valor={especie} onCambio={setEspecie} />}
-          <Contar filas={categoriasParaContar(q, enPotrero, especie)} cuantos={cuantos} setCuantos={setCuantos} potrero={potrero.nombre} sacan={!!sacan} />
+          <Contar filas={categoriasParaContar(q, enPotrero, especie)} cuantos={cuantos} setCuantos={(v) => { setCuantos(v); setCaravanas([]) }} potrero={potrero.nombre} sacan={!!sacan} />
         </div>
       )}
 
@@ -359,7 +393,7 @@ export function EntradasSalidas({
             </div>
           )}
           <div className="mb-4 rounded-[18px] bg-superficie p-4">
-            <ElegirCampo titulo="Llegan a" identidad={identidad} campos={campos} valor={destCampoId} onCambio={(id) => (setDestCampoId(id), setDestinoId(null))} excepto={campoId} />
+            <ElegirCampo titulo="Llegan a" identidad={identidad} campos={campos} valor={destCampoId} onCambio={(id) => { setDestCampoId(id); setDestinoId(null); setTropaDestino('') }} excepto={campoId} />
           </div>
           {destCampo && <Potreros campo={destCampo} elegido={destinoId} onElegir={setDestinoId} />}
         </>
@@ -375,8 +409,8 @@ export function EntradasSalidas({
           destino={destino ? `${destino.nombre} de ${destCampo?.nombre}` : null}
           pendientes={q.modo === 'salieron' && q.que !== 'otroCampo' ? pendientesDeIdentificar(items.map((it) => ({ ...it, cantidad: it.cantidad - identificadasPor(it.categoria) })), enPotrero) : 0}
           caravanas={
-            q.modo === 'salieron' && (q.que === 'venta' || q.que === 'muerte') && posibles.length > 0 ? (
-              <CaravanasQueSalieron posibles={posibles} elegidas={caravanas} onCambio={setCaravanas} cuantas={total} />
+            puedeIdentificar && posibles.length > 0 ? (
+              <CaravanasQueSalieron posibles={posibles} elegidas={caravanas} onCambio={setCaravanas} cuantas={total} puedeElegir={puedeElegir} traslado={!!mueve} conDespues={!mueve} />
             ) : null
           }
           cuando={cuando}
@@ -386,6 +420,14 @@ export function EntradasSalidas({
         />
       )}
 
+      {paso === 'revisa' && mueve && (
+        <>
+          <p className="mt-3 text-sm text-texto-suave">Las caravanas que elegís viajan con el movimiento. Si faltan animales, Troppero completa por categoría.</p>
+          {requiereTropa && (
+            <CampoTexto className="mt-3" etiqueta="Nombre de la nueva tropa en destino" value={tropaDestino} onChange={(e) => setTropaDestino(e.target.value)} />
+          )}
+        </>
+      )}
       {paso === 'listo' && hecho && q && (
         <div>
           <span className="grid size-12 place-items-center rounded-full bg-estado-bien text-superficie">
@@ -691,6 +733,7 @@ function Revisa({
           {cuando === 'otro' && (
             <div className="mt-3">
               <CampoFecha value={fecha} onChange={setFecha} ariaLabel="Qué día" max={hoyLocal()} />
+              <p className="mt-2 text-sm text-texto-suave">La fecha se guarda en el historial. Las caravanas disponibles corresponden al potrero de hoy.</p>
             </div>
           )}
         </Grupo>

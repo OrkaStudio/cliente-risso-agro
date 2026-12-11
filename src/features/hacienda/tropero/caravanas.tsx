@@ -3,7 +3,7 @@ import { Icono } from '@/components/tropero/icono'
 import { Segmentos } from '@/components/tropero/segmentos'
 import { cn } from '@/lib/utils'
 import { leerArchivo } from './leer-archivo'
-import { soloDigitos } from './planilla'
+import { soloDigitos, type Hoja } from './planilla'
 
 /** «Soltá acá el Excel»: se suelta o se toca para buscarlo. */
 export function ZonaArchivo({ titulo, bajada, onArchivo, cargando = false }: { titulo: string; bajada: string; onArchivo: (f: File) => void; cargando?: boolean }) {
@@ -46,6 +46,36 @@ export function ZonaArchivo({ titulo, bajada, onArchivo, cargando = false }: { t
 
 export type Conocida = { caravana: string; visual: string | null; rfid: string | null; etiqueta: string; detalle?: string; /** «Figura como vendida»: la que la cuenta ya dio de baja. */ marca?: string }
 type Modo = 'despues' | 'lista' | 'planilla'
+type PuedeElegir = (caravana: string, elegidas: string[]) => boolean
+
+export function caravanasDePlanilla(hojas: Hoja[], posibles: Conocida[]): string[] {
+  const porNumero = new Map<string, Set<string>>()
+  for (const posible of posibles) {
+    for (const valor of [posible.visual, posible.rfid]) {
+      const numero = soloDigitos(valor ?? '')
+      if (!numero) continue
+      const coincidencias = porNumero.get(numero) ?? new Set<string>()
+      coincidencias.add(posible.caravana)
+      porNumero.set(numero, coincidencias)
+    }
+  }
+
+  const encontradas = new Set<string>()
+  for (const hoja of hojas) {
+    for (const fila of hoja.filas) {
+      for (const celda of fila) {
+        if (typeof celda !== 'string' && typeof celda !== 'number') continue
+        const valor = String(celda).trim()
+        if (!/^\d[\d\s-]*$/.test(valor)) continue
+        const candidatas = porNumero.get(soloDigitos(valor))
+        if (candidatas?.size === 1) {
+          for (const caravana of candidatas) encontradas.add(caravana)
+        }
+      }
+    }
+  }
+  return [...encontradas]
+}
 
 /**
  * Las caravanas que salieron (página 35, «Revisá · Las caravanas»). En la compu
@@ -60,6 +90,8 @@ export function CaravanasQueSalieron({
   onCambio,
   cuantas,
   conDespues = true,
+  traslado = false,
+  puedeElegir,
 }: {
   posibles: Conocida[]
   elegidas: string[]
@@ -67,15 +99,16 @@ export function CaravanasQueSalieron({
   /** Cuántas salen en total (para decir «2 de 12»). */
   cuantas: number
   conDespues?: boolean
+  traslado?: boolean
+  puedeElegir?: PuedeElegir
 }) {
-  const [modo, setModo] = useState<Modo>(conDespues ? 'despues' : 'lista')
+  const [modo, setModo] = useState<Modo>('lista')
   const [aviso, setAviso] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
+  const [buscar, setBuscar] = useState('')
+  const numero = soloDigitos(buscar)
+  const visibles = posibles.filter((p) => !numero || [p.visual, p.rfid].some((valor) => soloDigitos(valor ?? '').includes(numero)) || elegidas.includes(p.caravana))
 
-  const buscar = (c: string) => {
-    const d = soloDigitos(c)
-    return posibles.find((p) => (p.visual && soloDigitos(p.visual) === d) || (p.rfid && soloDigitos(p.rfid) === d)) ?? null
-  }
   const opciones = [
     ...(conDespues ? [{ valor: 'despues' as Modo, texto: 'Después' }] : []),
     { valor: 'lista' as Modo, texto: 'De la lista' },
@@ -91,24 +124,38 @@ export function CaravanasQueSalieron({
       )}
       {modo === 'lista' && (
         <>
-          <p className="mt-3 mb-3 text-[14px] text-texto-suave">Tocá {cuantas === 1 ? 'la que salió' : 'las que salieron'}. Cada una dice qué es, para reconocerla sin acordarte del número.</p>
-          <ElegirDeLista posibles={posibles} elegidas={elegidas} cuantas={cuantas} onCambio={onCambio} />
+          <p className="mt-3 mb-3 text-[14px] text-texto-suave">{traslado ? 'Tocá las caravanas que querés trasladar.' : 'Tocá las caravanas que salieron.'} Cada una dice qué es, para reconocerla sin acordarte del número.</p>
+          <label className="mb-3 block text-sm font-semibold text-texto">
+            Buscar caravana
+            <input className="mt-1 block w-full rounded-xl border border-borde bg-superficie px-3 py-2" inputMode="numeric" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+          </label>
+          <ElegirDeLista posibles={visibles} elegidas={elegidas} cuantas={cuantas} onCambio={onCambio} puedeElegir={puedeElegir} />
         </>
       )}
       {modo === 'planilla' && (
         <div className="mt-3">
           <ZonaArchivo
-            titulo="Soltá acá la planilla de la venta"
+            titulo="Soltá acá la planilla de caravanas"
             bajada="La de la consignataria o la del veterinario. Excel o CSV: leemos los números de caravana."
             cargando={leyendo}
             onArchivo={async (f) => {
               setLeyendo(true)
               try {
-                const filas = await leerArchivo(f)
-                const halladas = [...new Set(filas.flat().map((c) => soloDigitos(String(c ?? ''))).filter((d) => d.length >= 3).flatMap((d) => (buscar(d) ? [buscar(d)!.caravana] : [])))]
+                const halladas = caravanasDePlanilla(await leerArchivo(f), posibles)
                 const nuevas = halladas.filter((c) => !elegidas.includes(c))
-                onCambio([...elegidas, ...nuevas].slice(0, cuantas))
-                setAviso(halladas.length ? (nuevas.length > cuantas - elegidas.length ? `Salieron ${cuantas}: sumamos las primeras.` : null) : 'En la planilla no encontramos caravanas de este potrero.')
+                let seleccion = [...elegidas]
+                if (seleccion.length + nuevas.length <= cuantas) {
+                  for (const caravana of nuevas) {
+                    if (puedeElegir && !puedeElegir(caravana, seleccion)) break
+                    seleccion.push(caravana)
+                  }
+                }
+                if (seleccion.length !== elegidas.length + nuevas.length) {
+                  setAviso('La planilla supera la cantidad elegida en alguna categoría. Revisala o usá la lista.')
+                  return
+                }
+                onCambio(seleccion)
+                setAviso(halladas.length ? null : 'En la planilla no encontramos caravanas que coincidan sin dudas.')
               } catch {
                 setAviso('No pudimos leer ese archivo. Probá con un Excel (.xlsx) o un CSV.')
               } finally {
@@ -120,7 +167,7 @@ export function CaravanasQueSalieron({
       )}
       {modo === 'planilla' && elegidas.length > 0 && (
         <p className="mt-3 text-[14px] font-semibold text-texto">
-          Encontramos {elegidas.length} de {cuantas}.{elegidas.length < cuantas ? ' Las que falten quedan sin identificar hasta que digas cuáles fueron.' : ''}
+          Encontramos {elegidas.length} de {cuantas}.{elegidas.length < cuantas ? (traslado ? ' Troppero completa las que falten por cantidad.' : ' Las que falten pueden quedar sin identificar.') : ''}
         </p>
       )}
       {aviso && <p className="mt-2 text-[13.5px] font-semibold text-estado-atencion-texto">{aviso}</p>}
@@ -133,18 +180,18 @@ export function CaravanasQueSalieron({
  * una sola, tocar otra la reemplaza (como una opción); si salen varias, se
  * marcan hasta completar la cuenta.
  */
-export function ElegirDeLista({ posibles, elegidas, cuantas, onCambio }: { posibles: Conocida[]; elegidas: string[]; cuantas: number; onCambio: (cs: string[]) => void }) {
+export function ElegirDeLista({ posibles, elegidas, cuantas, onCambio, puedeElegir }: { posibles: Conocida[]; elegidas: string[]; cuantas: number; onCambio: (cs: string[]) => void; puedeElegir?: PuedeElegir }) {
   const tocar = (c: string) => {
     if (elegidas.includes(c)) return onCambio(elegidas.filter((x) => x !== c))
     if (cuantas === 1) return onCambio([c])
-    if (elegidas.length < cuantas) onCambio([...elegidas, c])
+    if (elegidas.length < cuantas && (!puedeElegir || puedeElegir(c, elegidas))) onCambio([...elegidas, c])
   }
   return (
     <div>
       <div role={cuantas === 1 ? 'radiogroup' : 'group'} className="grid grid-cols-2 gap-2">
         {posibles.map((p) => {
           const si = elegidas.includes(p.caravana)
-          const lleno = !si && cuantas > 1 && elegidas.length >= cuantas
+          const lleno = !si && cuantas > 1 && (elegidas.length >= cuantas || (puedeElegir ? !puedeElegir(p.caravana, elegidas) : false))
           return (
             <button
               key={p.caravana}

@@ -1,3 +1,4 @@
+import { claveSalida } from '@/features/hacienda/api'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -283,14 +284,14 @@ export function FichaPage() {
             const verbo = x.motivo === 'muerte' ? (x.pendientes === 1 ? 'murió' : 'murieron') : x.pendientes === 1 ? 'se vendió' : 'se vendieron'
             const fecha = `${x.fecha.slice(8, 10)}/${x.fecha.slice(5, 7)}`
             return (
-              <section key={x.salidaId} className="flex flex-wrap items-center gap-4 rounded-[20px] border border-estado-atencion/40 bg-estado-atencion-suave/40 px-6 py-4">
+              <section key={claveSalida(x)} className="flex flex-wrap items-center gap-4 rounded-[20px] border border-estado-atencion/40 bg-estado-atencion-suave/40 px-6 py-4">
                 <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-estado-atencion-suave text-estado-atencion-texto">
                   <Icono nombre="Caravana" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[15.5px] font-bold text-texto">¿Fue ésta?</p>
                   <p className="text-[14px] text-texto-suave">
-                    El {fecha} {verbo} {que} del {pot} sin decir {x.pendientes === 1 ? 'cuál' : 'cuáles'}. Ésta estaba ahí ese día: puede ser {x.pendientes === 1 ? 'la que salió' : 'una de las que salieron'} ({x.posibles} posibles).
+                    El {fecha} {verbo} {que} del {pot} sin decir {x.pendientes === 1 ? 'cuál' : 'cuáles'}. Ésta figura entre las posibles: puede ser {x.pendientes === 1 ? 'la que salió' : 'una de las que salieron'} ({x.posibles} posibles).
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
@@ -303,7 +304,7 @@ export function FichaPage() {
                   >
                     Sí, fue ésta
                   </BotonQueHace>
-                  <button type="button" onClick={() => navigate(`/hacienda?salida=${x.salidaId}`)} className={SECUNDARIO}>
+                  <button type="button" onClick={() => navigate(`/hacienda?salida=${encodeURIComponent(claveSalida(x))}`)} className={SECUNDARIO}>
                     Ver las {x.posibles} posibles
                   </button>
                 </div>

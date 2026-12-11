@@ -1,3 +1,4 @@
+import { claveSalida } from '@/features/hacienda/api'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -6,8 +7,8 @@ import { useAccion } from '@/components/tropero/use-accion'
 import { Icono } from '@/components/tropero/icono'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { Segmentos } from '@/components/tropero/segmentos'
-import { useAnimales, useCorregirSalida, useIdentificarAnimal, usePotreros, useResolverSinSaber, useSalidasSinIdentificar } from '@/features/hacienda/hooks'
-import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
+import { useAnimales, useCorregirSalida, useIdentificarSalida, usePotreros, useResolverSinSaber, useSalidasSinIdentificar } from '@/features/hacienda/hooks'
+import { categoriaNombre } from '@/features/hacienda/labels'
 import { cn } from '@/lib/utils'
 import { ElegirDeLista } from './caravanas'
 import { usePosibles } from './posibles'
@@ -28,7 +29,7 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
   const salidasQ = useSalidasSinIdentificar()
   const potreros = usePotreros()
   const animales = useAnimales()
-  const identificar = useIdentificarAnimal()
+  const identificar = useIdentificarSalida()
   const sinSaber = useResolverSinSaber()
   const corregir = useCorregirSalida()
   const navigate = useNavigate()
@@ -43,7 +44,8 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
 
   const todas = salidasQ.data ?? []
   // La que se abrió desde una fila o la ficha manda; si no, la que se eligió de la lista.
-  const x = todas.find((y) => y.salidaId === (salidaFoco ?? elegida ?? (todas.length === 1 ? todas[0]!.salidaId : '')))
+  const clave = salidaFoco ?? elegida
+  const x = clave ? (todas.find((y) => claveSalida(y) === clave) ?? (todas.filter((y) => y.salidaId === clave).length === 1 ? todas.find((y) => y.salidaId === clave) : undefined)) : (todas.length === 1 ? todas[0] : undefined)
   const nombrePotrero = (id: string | null) => potreros.data?.find((p) => p.id === id)?.nombre ?? ''
   const posiblesIds = new Set(x?.posiblesIds ?? [])
   const posibles = usePosibles((a) => posiblesIds.has(a.id ?? ''))
@@ -72,8 +74,7 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
   const nums = (xs: { visual: string | null; rfid: string | null }[]) => xs.map((p) => p.visual ?? p.rfid?.slice(-4) ?? 's/c').join(', ')
 
   // «Buscala en todo el rodeo»: los animales activos de la misma especie, por potrero.
-  const especie = x ? especiePorCategoria[x.categoria] : 'bovino'
-  const rodeo = (animales.data ?? []).filter((a) => a.estado === 'activo' && a.id && a.categoria && especiePorCategoria[a.categoria] === especie)
+  const rodeo = (animales.data ?? []).filter((a) => a.estado === 'activo' && a.id && a.categoria === x?.categoria)
   const elegidosInfo = ids.map((id) => rodeo.find((a) => a.id === id)).filter(Boolean) as typeof rodeo
 
   async function confirmar() {
@@ -82,7 +83,9 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
     let avisar: (() => void) | undefined
     {
       if (modo === 'sabe') {
-        for (const id of ids) await identificar.mutateAsync({ animalId: id, salidaId: x.salidaId })
+        const numeros = elegidosInfo.flatMap((a) => a.caravana_rfid ?? a.caravana_visual ?? [])
+        if (!numeros.length || numeros.length !== ids.length || ids.length !== x.pendientes) return 'falta'
+        await identificar.mutateAsync({ empresaId, caravanas: numeros, salidaId: x.salidaId })
         const fuera = elegidosInfo.filter((a) => a.potrero_id !== x.potreroId)
         avisar = () => toast.success(`Listo: ${ids.length === 1 ? 'fue' : 'fueron'} ${nums(elegidosInfo.map((a) => ({ visual: a.caravana_visual, rfid: a.caravana_rfid })))}`, {
           description: fuera.length ? `El ${nombrePotrero(x.potreroId)} recuperó su número y ${fuera.map((a) => `el ${nombrePotrero(a.potrero_id)}`).join(' y ')} perdió la que salió.` : 'La ves en Hacienda, pestaña «Salieron».',
@@ -127,8 +130,8 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
         {todas.length === 0 && <p className="text-[15px] text-texto-suave">No queda ninguna salida sin identificar.</p>}
         <ul className="flex flex-col gap-2.5">
           {todas.map((y) => (
-            <li key={y.salidaId}>
-              <button type="button" onClick={() => setElegida(y.salidaId)} className="flex w-full items-center gap-4 rounded-[16px] bg-superficie px-5 py-4 text-left hover:bg-superficie-hundida">
+            <li key={claveSalida(y)}>
+              <button type="button" onClick={() => setElegida(claveSalida(y))} className="flex w-full items-center gap-4 rounded-[16px] bg-superficie px-5 py-4 text-left hover:bg-superficie-hundida">
                 <span className="grid h-8 w-11 place-items-center rounded-[8px] border-[1.5px] border-dashed border-estado-atencion text-[15px] font-bold text-estado-atencion-texto">?</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15.5px] font-bold text-texto">
@@ -195,7 +198,7 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
           [
             { m: 'sabe', titulo: n === 1 ? 'Sé cuál fue' : 'Sé cuáles fueron', bajada: 'La tocás o la buscás por su caravana.' },
             { m: 'nosabe', titulo: 'No sé cuál fue', bajada: `Troppero marca una como ${como}; se puede corregir.` },
-            { m: 'error', titulo: 'Me equivoqué al cargarla', bajada: 'Corregís el potrero o la cantidad, o la anulás.' },
+            { m: 'error', titulo: 'Me equivoqué al cargarla', bajada: 'Corregís la parte pendiente. Las caravanas que ya identificaste siguen registradas.' },
           ] as const
         ).map((o) => (
           <button
@@ -227,13 +230,13 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
               <span className="sr-only">Buscá por número de caravana</span>
               <input
                 value={buscar}
-                onChange={(e) => (setBuscar(e.target.value), setIds([]))}
+                onChange={(e) => setBuscar(e.target.value)}
                 inputMode="numeric"
                 placeholder="Buscá por número de caravana"
                 className="h-full w-full rounded-full border-[1.5px] border-borde bg-superficie pr-10 pl-11 text-[15px] text-texto outline-none placeholder:text-texto-suave focus:border-principal"
               />
               {buscar && (
-                <button type="button" aria-label="Borrar la búsqueda" onClick={() => (setBuscar(''), setIds([]))} className="absolute right-3 grid size-7 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida">
+                <button type="button" aria-label="Borrar la búsqueda" onClick={() => setBuscar('')} className="absolute right-3 grid size-7 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida">
                   <Icono nombre="Cerrar" tamano={16} />
                 </button>
               )}
@@ -243,7 +246,7 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
                 ? `Caravanas con «${q}» en todo el rodeo.`
                 : x.posibles === n
                   ? `${n === 1 ? 'Sólo queda una posible' : `Quedan ${n} posibles`}: las demás se movieron o salieron.`
-                  : `Las ${posibles.length} que estaban en el ${pot} ese día. Si no es ninguna, buscala.`}
+                  : `Hay ${posibles.length} candidatas en el ${pot}. Si no es ninguna, buscala.`}
             </p>
             {q ? (
               (() => {
@@ -322,7 +325,7 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
               )}
               {mal === 'cantidad' && (
                 <>
-                  <p className="mb-3">¿Cuántas fueron? Anotaste {n}.</p>
+                  <p className="mb-3">¿Cuántas quedaron sin identificar? Anotaste {n}.</p>
                   <div className="flex items-center gap-3">
                     <button type="button" aria-label="Una menos" onClick={() => setCantCorrecta(Math.max(1, (cantCorrecta ?? n) - 1))} className="grid size-10 place-items-center rounded-full bg-superficie-hundida text-[20px] font-bold">
                       −
@@ -335,7 +338,7 @@ export function IdentificarSalidas({ empresaId, abierto, onCerrar, salidaFoco = 
                   <p className="mt-3 text-[13.5px] text-texto-suave">Se corrige con la misma fecha.</p>
                 </>
               )}
-              {mal === 'nosalio' && <p>Se borra la {x.motivo === 'muerte' ? 'muerte' : 'venta'} y el {pot} recupera lo que se había restado.</p>}
+              {mal === 'nosalio' && <p>Se cancela la parte sin identificar. El {pot} recupera esas cabezas.</p>}
             </div>
           </div>
         )}
