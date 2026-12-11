@@ -42,6 +42,12 @@ Variables de entorno (ver `.env.example`):
 | `pnpm test:e2e:offline` | E2E de manga y offline contra el build de producción (sin credenciales). |
 | `pnpm test:e2e:todo` | Las dos suites. |
 
+### Pruebas SQL de seguridad
+
+Ejecutá `bash scripts/test-seguridad-db.sh` desde la raíz del repo con Docker y Supabase CLI 3.1.0. En Windows se puede correr desde WSL. El script levanta Postgres con las migraciones en un proyecto local descartable y usa los datos ficticios de los SQL en `supabase/tests/`. Si el puerto 55442 está ocupado, se puede elegir otro con `TROPPERO_TEST_DB_PORT`.
+
+GitHub Actions ejecuta el mismo script en **Seguridad de datos** en cada PR y push a `main`. Para que un fallo impida integrar el PR, exigir ese check en la protección de `main`.
+
 ### Tests E2E
 
 Los tests con login usan una cuenta **exclusiva para tests** (`e2e@orkastudio.test`, empresa "E2E Pruebas"), porque escriben datos: nunca la de un productor. Las credenciales van en `.env.e2e.local` (ignorado por git), que `playwright.config.ts` carga solo:
