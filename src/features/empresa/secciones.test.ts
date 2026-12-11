@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accesoDeNiveles, nivelDe, primeraRuta, puedeCargar, puedeVer, resumenNiveles, seccionDeRuta, veePlata, type Niveles } from './secciones'
+import { SECCIONES, accesoDeNiveles, nivelDe, primeraRuta, puedeCargar, puedeVer, resumenNiveles, seccionDeRuta, veePlata, type Niveles } from './secciones'
 import type { Membresia } from './use-empresa'
 
 const m = (rol: string, niveles: Niveles | null): Membresia => ({ empresa_id: 'e', rol, niveles, empresa: null })
@@ -64,5 +64,13 @@ describe('accesoDeNiveles (un solo ingreso, 25/11): igual que public.acceso_de_n
   })
   it('el dueño (sin niveles) usa la app', () => {
     expect(accesoDeNiveles(null)).toBe('app')
+  })
+})
+
+describe('el Plan, «Qué incluye» (auditoría del 7/12, MOV-08)', () => {
+  it('la Agenda dice dónde está en el celular, que no tiene Agenda propia', () => {
+    const agenda = SECCIONES.find((s) => s.id === 'agenda')!
+    expect(agenda.queVe).toContain('Los pagos y cobros que vencen')
+    expect(agenda.queVe).toContain('En el celular, en Plata › Lo que viene')
   })
 })
