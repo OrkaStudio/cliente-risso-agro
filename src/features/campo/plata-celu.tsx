@@ -6,7 +6,7 @@ import { actividadLabel, fmtCompact, gastosPorCategoria, porActividad, porCampo 
 import { useMovimientos, usePendientes } from '@/features/analitica/hooks'
 import { useDolarHistorico } from '@/features/analitica/tropero/dolar'
 import { ElegirPeriodo } from '@/features/analitica/tropero/elegir-periodo'
-import { avisosParaMejorar, campanas as porCampana, comparacionCorta, contraDe, delPeriodo, delPeriodoTexto, gastosUsdPorCategoria, mesAMes, mesMasApretado, periodos, proximos, resumenPeriodo, type Aviso, type Mes, type Periodo } from '@/features/analitica/tropero/plata'
+import { avisosParaMejorar, campanas as porCampana, comparacionCorta, contraDe, delPeriodo, delPeriodoTexto, gastosUsdPorCategoria, mesAMes, mesEnCurso, mesMasApretado, periodos, proximos, resumenPeriodo, verbosDelMes, type Aviso, type Mes, type Periodo } from '@/features/analitica/tropero/plata'
 import { useCampoElegido } from '@/features/campos/campo-elegido'
 import { useCampos } from '@/features/campos/hooks'
 import { useGordoActual, useNovilloCanuelas } from '@/features/cotizaciones/hooks'
@@ -111,6 +111,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
     gastosAntes: gastosUsdPorCategoria(delCampo, periodo.antesDesde, periodo.antesHasta, serie),
     campos: porCampo(doce, 'caja').map((c) => ({ campoId: c.campoId, nombre: c.nombre, resultado: c.resultado, gastos: c.gastos, ingresos: c.ingresos, hectareas: hectareas.get(c.campoId) ?? null })),
     periodo,
+    hoy,
   })
   const ctx = `${campoId}|${periodo.desde}|${periodo.hasta}|${vista}`
   const origen = tocado?.ctx === ctx ? tocado.o : null
@@ -406,6 +407,7 @@ function MesesChico({ meses, onTocar, marcado = null }: { meses: Mes[]; onTocar?
   const paso = W / meses.length
   const ancho = paso - 4
   const primeroFuturo = meses.findIndex((m) => m.futuro)
+  const enCurso = mesEnCurso(meses)
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Lo que quedó cada mes, y lo anotado para los que vienen" className="mt-3">
       <defs>
@@ -427,7 +429,7 @@ function MesesChico({ meses, onTocar, marcado = null }: { meses: Mes[]; onTocar?
           <g key={m.mes} onClick={() => !m.futuro && onTocar?.(m.mes)} className={m.futuro ? undefined : 'cursor-pointer'}>
             {marcado === m.mes && <rect x={i * paso} y={0} width={paso} height={H - 12} rx="5" fill="var(--superficie-hundida)" />}
             <rect x={i * paso} y={0} width={paso} height={H} fill="transparent" />
-            <title>{`${nm} ${m.mes.slice(0, 4)}: ${m.futuro ? 'queda' : 'quedó'} ${conSigno(v)}`}</title>
+            <title>{`${nm} ${m.mes.slice(0, 4)}${m.mes === enCurso ? ', en curso con lo que falta' : ''}: ${verbosDelMes(m, enCurso).queda.toLowerCase()} ${conSigno(v)}`}</title>
             {h > 0 && <rect x={x} y={v >= 0 ? cero - h : cero} width={ancho} height={h} rx="3" fill={m.futuro ? `url(#raya-${v >= 0 ? 'bien' : 'mal'})` : color} stroke={m.futuro ? color : 'none'} />}
             {(i % 2 === 0 || i === primeroFuturo) && (
               <text x={x + ancho / 2} y={H - 2} fontSize="10" textAnchor="middle" fill="var(--texto-suave)" fontWeight={i === primeroFuturo ? 700 : 400}>

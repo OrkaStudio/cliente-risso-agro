@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { fmtCompact } from '@/features/analitica/compute'
 import { cn } from '@/lib/utils'
-import { nombreMes, type Apretado, type Mes } from './plata'
+import { mesEnCurso, nombreMes, textosApretado, verbosDelMes, type Apretado, type Mes } from './plata'
 
 const ALTO = 216
 const ARRIBA = 26
@@ -47,6 +47,9 @@ export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: {
   const elegido = foco ?? (fijo >= 0 ? fijo : null)
   const m = elegido != null ? meses[elegido] : null
   const neto = elegido != null ? netos[elegido]! : 0
+  // El mes de hoy suma lo que ya pasó y lo que falta: se nombra en presente (TRO-5).
+  const enCurso = mesEnCurso(meses)
+  const v = m ? verbosDelMes(m, enCurso) : null
 
   // Lo que dice el año que pasó.
   const pasados = meses.map((mes, i) => ({ mes, n: netos[i]! })).filter((p) => !p.mes.futuro && (p.mes.entro || p.mes.salio))
@@ -55,6 +58,7 @@ export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: {
   const peor = pasados.reduce<(typeof pasados)[number] | null>((a, p) => (!a || p.n < a.n ? p : a), null)
   const vieneAFavor = meses.filter((x) => x.futuro).reduce((s, x) => s + x.entro - x.salio, 0)
 
+  const textos = aprieta ? textosApretado(aprieta, enCurso ?? undefined) : null
   const vuelve = aprieta?.proximoIngreso && aprieta.proximoIngreso.slice(0, 7) > aprieta.mes ? nombreMes(aprieta.proximoIngreso.slice(0, 7)) : null
 
   return (
@@ -64,9 +68,10 @@ export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: {
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-2 text-[15px] font-bold text-estado-problema-texto">
             <span aria-hidden className="size-2 rounded-full bg-estado-problema" />
-            {mayuscula(nombreMes(aprieta.mes))} viene apretado
+            {textos!.titular}
             <span className="t-cifra">{conSigno(aprieta.entra - aprieta.sale)}</span>
           </span>
+          {textos!.falta && <span className="text-[14px] text-texto-suave">{textos!.falta}</span>}
           {vuelve && <span className="text-[14px] text-texto-suave">Vuelve a entrar plata en {vuelve}</span>}
         </p>
       ) : vieneAFavor > 0 ? (
@@ -93,19 +98,20 @@ export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: {
           <>
         <p className="text-[15px] font-bold text-texto">
           {mayuscula(nombreMes(m.mes))} {m.mes.slice(0, 4)}
-          {m.futuro && <span className="font-semibold text-texto-suave"> · anotado</span>}
+          {v!.marca && <span className="font-semibold text-texto-suave"> · {v!.marca}</span>}
           {m.mes === apretado && <span className="font-semibold text-estado-problema-texto"> · el más apretado</span>}
         </p>
         <p className="flex flex-wrap gap-x-6 text-[13.5px] text-texto-suave">
           <span>
-            {m.futuro ? 'Entra' : 'Entró'} <b className="t-cifra text-texto">{fmtCompact(m.entro)}</b>
+            {v!.entra} <b className="t-cifra text-texto">{fmtCompact(m.entro)}</b>
           </span>
           <span>
-            {m.futuro ? 'Sale' : 'Salió'} <b className="t-cifra text-texto">{fmtCompact(m.salio)}</b>
+            {v!.sale} <b className="t-cifra text-texto">{fmtCompact(m.salio)}</b>
           </span>
           <span>
-            {m.futuro ? 'Queda' : 'Quedó'} <b className={cn('t-cifra', neto >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(neto)}</b>
+            {v!.queda} <b className={cn('t-cifra', neto >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(neto)}</b>
           </span>
+          {v!.aclaracion && <span className="text-[12.5px]">{v!.aclaracion}</span>}
         </p>
           </>
         )}
@@ -176,7 +182,7 @@ export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: {
                     height={ALTO}
                     fill="transparent"
                     tabIndex={0}
-                    aria-label={`${mayuscula(nombreMes(mes.mes))} ${mes.mes.slice(0, 4)}: ${mes.futuro ? 'queda' : 'quedó'} ${conSigno(n)}`}
+                    aria-label={`${mayuscula(nombreMes(mes.mes))} ${mes.mes.slice(0, 4)}: ${verbosDelMes(mes, enCurso).queda.toLowerCase()} ${conSigno(n)}`}
                     onMouseEnter={() => setFoco(i)}
                     onFocus={() => setFoco(i)}
                     onClick={() => !mes.futuro && onTocar?.(mes.mes)}
