@@ -25,7 +25,7 @@ import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, vencidosDe, type Cosa } from '@/features/inicio/tropero/dia'
 import { botonFila } from '@/features/inicio/tropero/boton-fila'
 import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
-import { FraseDeBienvenida } from '@/features/inicio/tropero/frase-de-bienvenida'
+import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
 import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
 import { IconoDia, SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { LoQueSeCargo } from '@/features/inicio/tropero/lo-que-se-cargo'
@@ -34,6 +34,10 @@ import { useFilasCargadas, useVisitaAnterior } from '@/features/inicio/use-lo-ca
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { useGenteParaRevisar, useLluviasRegistradas, type CargaDeOtro } from './hoy-datos'
+import { FilaTareaInicio } from '@/features/tareas/fila-tarea'
+import { useTareas } from '@/features/tareas/hooks'
+import { tareasParaAtender } from '@/features/tareas/tareas'
+import { hoyLocal } from '@/lib/fecha'
 
 /**
  * Hoy en el celular (Lau, 16/11; maqueta elegida tras cuatro vueltas). Qué ve
@@ -94,6 +98,8 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const clima = useCampoClima()
   const panorama = usePanoramaInicio()
   const atender = useParaAtender()
+  // Las tareas del bot y del asistente (10/12): las de hoy o vencidas, de quien mira (el dueño, todas).
+  const tareasQ = useTareas()
   const campo = inicio.elegido
   const lugar = (campo ? clima.opciones.find((o) => o.id === campo.id) : null) ?? clima.actual
   const tiempo = useTiempo(lugar?.ubicacion ?? null, (t) => t)
@@ -128,14 +134,19 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
 
   const v = panorama.data ? delCampo(campo?.id ?? null, panorama.data, atender.data) : null
   const vencimientos = v && ve.plata ? v.vencimientos : []
+  const hoy = hoyLocal()
+  const tareas = tareasParaAtender(tareasQ.data ?? [], hoy, user?.id ?? null, dueno)
   // Los potreros salen de `potrerosParaMirar` (dentro de cosasParaHoy): los mismos que cuenta la compu (MOV-04).
-  const cosas = v ? cosasParaHoy(ve.campos ? v.potreros : [], vencimientos, ve.campos ? v.sinRecorrer : [], 60) : []
+  // Las tareas no son potreros: van en la lista pero no en esa cuenta.
+  const cosas = v ? cosasParaHoy(ve.campos ? v.potreros : [], vencimientos, ve.campos ? v.sinRecorrer : [], 60, tareas, hoy) : []
   // Lo que cargó cada uno, junto: «Revisar lo que cargó Vera» (sus gastos de una).
   const porPersona = new Map<string, CargaDeOtro[]>()
   for (const c of gente.data ?? []) porPersona.set(c.por, [...(porPersona.get(c.por) ?? []), c])
   const deGente: Fila[] = [...porPersona].map(([por, cargas]) => ({ tipo: 'gente', quien: nombreDe(por), por, cargas }))
-  // Lo más urgente primero; lo de su gente enseguida, que es lo que no sabe.
-  const filas: Fila[] = [...cosas.slice(0, 1).map((c): Fila => ({ tipo: 'cosa', cosa: c })), ...deGente, ...cosas.slice(1).map((c): Fila => ({ tipo: 'cosa', cosa: c }))]
+  // Lo más urgente primero (y las tareas de hoy, que son de una persona: 10/12); lo de su gente enseguida, que es lo
+  // que no sabe.
+  const primeras = Math.max(1, cosas.findLastIndex((c) => !!c.tarea) + 1)
+  const filas: Fila[] = [...cosas.slice(0, primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c })), ...deGente, ...cosas.slice(primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c }))]
   const visibles = todas ? filas : filas.slice(0, PRIMERAS)
 
   // La bienvenida (opción B, 10/12): lo que hay que saber de cada campo y de la plata, como en la compu.
@@ -202,19 +213,14 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
           </div>
         </motion.div>
 
+        {/* 2. Lo de hoy de cada campo y de la plata (Lau, 11/12, opción E): pastillas que pasan solas, sin tarjeta propia. */}
+        {v && <div className="-mt-4"><FraseEnPastillas renglones={renglones} campos={camposDeLaFrase} /></div>}
+
         {antes}
 
         {/* 2. Lo que hay que saber de cada campo y de la plata (opción B, 10/12). */}
-        {v && (
-          // En su tarjeta, con título (Lau, 10/12: suelta debajo de la portada quedaba como un texto perdido).
-          <motion.section {...entra(1)} aria-labelledby="hoy-en-tus-campos" className={cn(TARJETA, 'p-4')}>
-            <h2 id="hoy-en-tus-campos" className={cn(TITULO, 'mb-3')}>{campo ? `Hoy en ${campo.nombre}` : 'Hoy en tus campos'}</h2>
-            <FraseDeBienvenida renglones={renglones} campos={camposDeLaFrase} celu />
-          </motion.section>
-        )}
-
         {/* 4. Para hacer hoy: una sola tarjeta con un renglón por cosa (Lau, 17/11: sin tarjetas sueltas). */}
-        {v && (ve.campos || ve.plata) && (
+        {v && (ve.campos || ve.plata || tareas.length > 0) && (
           <motion.section {...entra(3)} aria-label="Para hacer hoy y lo nuevo" className={cn(TARJETA, "p-4")}>
             {/* Sin nada para hacer, abre en «Lo nuevo». */}
             <Pestanas
@@ -240,7 +246,9 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
             ) : (
               <ul className="mt-3 divide-y divide-borde">
                 {visibles.map((f) =>
-                  f.tipo === 'cosa' ? (
+                  f.tipo === 'cosa' && f.cosa.tarea ? (
+                    <FilaTareaInicio key={f.cosa.key} t={f.cosa.tarea} hoy={hoy} celu />
+                  ) : f.tipo === 'cosa' ? (
                     <FilaCosa key={f.cosa.key} c={f.cosa} vencimiento={vencimientos.find((x) => `v-${x.id}` === f.cosa.key)} cargaPlata={carga.plata} cargaCampos={carga.campos} empresaId={membresia?.empresa_id ?? ''} />
                   ) : (
                     <FilaGente key={f.por} quien={f.quien} cargas={f.cargas} />
@@ -663,3 +671,4 @@ function cuando(iso: string): string {
 
 /** «gasoil» → «Gasoil»: lo cargado por WhatsApp a veces llega en minúscula. */
 const mayuscula = (t: string) => t.charAt(0).toLocaleUpperCase('es-AR') + t.slice(1)
+

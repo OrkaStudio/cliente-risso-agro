@@ -2,6 +2,7 @@ import type { NombreIcono } from '@/components/tropero/icono'
 import type { CampoSinRecorrer, ParaAtenderData, PotreroAtencion, TipoSenal } from '../para-atender-api'
 import type { CategoriaConteo, PanoramaInicio, Vencimiento } from '../api'
 import { estadoDe, type CampoMapa } from '@/features/mapa/reglas'
+import { cuandoTarea, vencida, type Tarea } from '@/features/tareas/tareas'
 
 // El Inicio de Troppero (página 35, «Inicio · El día»): qué se dice arriba, qué
 // hay para atender hoy y los números del rodeo. Puro, para probarlo sin base.
@@ -28,6 +29,8 @@ export type Cosa = {
   campo?: string
   /** Vencimientos: si es un cobro, el monto y si ya venció. */
   plata?: { cobro: boolean; monto: number; vencido: boolean }
+  /** Una tarea del bot o del asistente que vence hoy o ya venció (10/12): la fila la arma FilaTareaInicio. */
+  tarea?: Tarea
 }
 
 const ICONO_SENAL: Record<TipoSenal, NombreIcono> = {
@@ -63,15 +66,21 @@ export function textoPotrerosParaMirar(n: number): string | null {
 }
 
 /**
- * Lo de hoy, de lo más urgente a lo menos: los potreros que piden ir, lo que
- * venció, lo que vence en tres días y los campos que hace rato no se recorren.
- * Como mucho `max`: más que eso ya no es «hoy».
+ * Lo de hoy, de lo más urgente a lo menos: los potreros que piden ir, las tareas
+ * (vencidas y de hoy), lo que venció, lo que vence en tres días y los
+ * campos que hace rato no se recorren. Como mucho `max`: más que eso ya no es «hoy».
+ * El corte no saca potreros para mirar mientras entren en `max` (MOV-04): se cae
+ * primero lo de abajo que no es un potrero, así la lista y la frase nombran los
+ * mismos que cuenta la tarjeta de la recorrida aunque haya muchas tareas o pagos.
+ * `tareas`: las que ya eligió `tareasParaAtender` (de quien mira, que vencen hoy o antes).
  */
 export function cosasParaHoy(
   potreros: PotreroAtencion[],
   vencimientos: Vencimiento[],
   sinRecorrer: CampoSinRecorrer[],
   max = 4,
+  tareas: Tarea[] = [],
+  hoy = '',
 ): Cosa[] {
   const dePotrero = (p: PotreroAtencion): Cosa => {
     const a = p.avisos[0]!
@@ -109,9 +118,25 @@ export function cosasParaHoy(
       plata: { cobro, monto: v.monto ?? 0, vencido: d < 0 },
     }
   }
+  const deTarea = (t: Tarea): Cosa => ({
+    key: `t-${t.id}`,
+    tono: vencida(t, hoy) ? 'problema' : 'atencion',
+    titulo: t.descripcion,
+    detalle: `${cuandoTarea(t, hoy)}.`,
+    accion: { texto: 'Listo', to: '/agenda' },
+    icono: 'Agenda',
+    lugar: t.potrero ?? t.campo ?? '',
+    que: t.descripcion,
+    datos: [cuandoTarea(t, hoy)],
+    campoId: t.campoId,
+    campo: t.campo ?? undefined,
+    tarea: t,
+  })
   const paraMirar = potrerosParaMirar(potreros)
   const atender = paraMirar.filter((p) => p.nivel === 'atender').map(dePotrero)
   const vencidos = vencimientos.filter((v) => (v.diasParaVencer ?? 0) < 0).map(deVencimiento)
+  const tareasVencidas = tareas.filter((t) => vencida(t, hoy)).map(deTarea)
+  const tareasHoy = tareas.filter((t) => !vencida(t, hoy)).map(deTarea)
   const prevenir = paraMirar.filter((p) => p.nivel === 'prevenir').map(dePotrero)
   const proximos = vencimientos
     .filter((v) => v.diasParaVencer !== null && v.diasParaVencer >= 0 && v.diasParaVencer <= 3)
@@ -130,7 +155,15 @@ export function cosasParaHoy(
     campoId: c.campoId,
     campo: c.campo,
   }))
-  return [...atender, ...vencidos, ...prevenir, ...proximos, ...recorrer].slice(0, max)
+  // Las tareas, antes que la plata vencida: son de una persona y para hoy, y lo vencido de la plata casi siempre ya
+  // se pagó y nadie lo marcó (ver la Agenda). Las atrasadas, primero.
+  const todo = [...atender, ...tareasVencidas, ...tareasHoy, ...vencidos, ...prevenir, ...proximos, ...recorrer]
+  if (todo.length <= max) return todo
+  // Sobra: se cae primero lo de abajo que no es un potrero (tareas, plata, recorridas), sin cambiar el orden.
+  // Sólo si los potreros solos ya pasan `max` se corta alguno (los para prevenir, que van después).
+  let lugarPotreros = max
+  let otras = Math.max(0, max - atender.length - prevenir.length)
+  return todo.filter((c) => (c.key.startsWith('p-') ? lugarPotreros-- > 0 : otras-- > 0))
 }
 
 const NUMEROS = ['ninguna', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez']
@@ -242,10 +275,12 @@ export function porDondeVaElMapa(campos: CampoMapa[]): string {
         ? 'falta dibujar los potreros'
         : e.tipo === 'faltan'
           ? `${e.faltan.length === 1 ? 'falta un potrero' : `faltan ${e.faltan.length} potreros`}`
-          : ''
+          : e.tipo === 'parte-sin-potreros'
+            ? 'faltan los potreros de una parte'
+            : ''
   const minutos = pendientes.reduce((s, c) => {
     const x = estadoDe(c)
-    return s + (x.tipo === 'sin-borde' ? 3 + c.potreros.length : x.tipo === 'faltan' ? x.faltan.length : 0)
+    return s + (x.tipo === 'sin-borde' ? 3 + c.potreros.length : x.tipo === 'faltan' ? x.faltan.length : x.tipo === 'parte-sin-potreros' ? 2 : 0)
   }, 0)
   const despues = resto.length ? ` Después, ${resto.map((c) => c.nombre).join(' y ')}.` : ''
   return `${actual!.nombre}: ${donde}.${despues} Unos ${Math.max(2, minutos)} minutos`
@@ -272,7 +307,7 @@ export function chipsDelDia({
 }): Chip[] {
   // Qué pasa, corto, y el verbo del botón que lo resuelve (Lau, 07/11: en un panel de avisos, no chips sueltos).
   const chips: Chip[] = []
-  const delCampo = cosas.filter((c) => !c.key.startsWith('v-'))
+  const delCampo = cosas.filter((c) => !c.key.startsWith('v-') && !c.tarea)
   if (delCampo.length === 1) {
     const c = delCampo[0]!
     chips.push({ key: 'atender', texto: c.lugar && c.que ? `${c.lugar}: ${c.que.charAt(0).toLowerCase()}${c.que.slice(1)}` : 'Un aviso de la recorrida', accion: 'Ver', tono: 'problema', destino: '#para-atender' })

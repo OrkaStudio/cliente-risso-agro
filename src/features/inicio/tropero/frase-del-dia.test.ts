@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conectores, frasesDelDia, partirRenglones } from './frase-del-dia'
+import { frasesDelDia, lista, partirRenglones } from './frase-del-dia'
 import type { Cosa } from './dia'
 import type { Cargado } from '../lo-cargado'
 
@@ -21,10 +21,10 @@ describe('frasesDelDia', () => {
       cargas: [carga({}), carga({}), carga({ campoId: null, tono: 'plata' })],
       campos, nombreDe,
     })
-    expect(r.map((x) => [x.titulo, x.partes.map((p) => p.texto)])).toEqual([
-      ['Los Pampas', ['eléctrico cortado en el 3D', 'Francisco cargó 2 cosas']],
-      ['La Porteña', ['agua baja en el 9B']],
-      ['La plata', ['2 pagos vencidos por $16,7 millones', 'uno que vence en estos días', 'Francisco cargó una cosa']],
+    expect(r.map((x) => [x.titulo, x.partes.map((p) => [p.texto, p.dato])])).toEqual([
+      ['Los Pampas', [['Eléctrico cortado', '3D'], ['Francisco cargó', '2 cosas']]],
+      ['La Porteña', [['Agua baja', '9B']]],
+      ['La plata', [['2 pagos vencidos', '$16,7M'], ['Vence en estos días', undefined], ['Francisco cargó', '1 cosa']]],
     ])
     expect(r[0]!.partes[0]!.tono).toBe('urgente')
     expect(r[1]!.partes[0]!.tono).toBe('aviso')
@@ -40,9 +40,14 @@ describe('frasesDelDia', () => {
     expect(r.map((x) => x.titulo)).toEqual(['La Porteña', 'Los Pampas'])
   })
 
-  it('los conectores arman la oración', () => {
-    expect(conectores(1)).toEqual([''])
-    expect(conectores(3)).toEqual(['', ', ', ' y '])
+  it('los potreros con lo mismo van juntos (Lau, 11/12: nada de «aguada bajando» tres veces)', () => {
+    const r = frasesDelDia({
+      cosas: ['11B', '7B', '5B'].map((lugar, i) => cosa({ key: `p-${i}`, campoId: 'B', tono: 'atencion', que: 'Aguada bajando', lugar })),
+      cargas: [], campos, nombreDe,
+    })
+    expect(r[0]!.partes.map((p) => [p.texto, p.dato, p.cosas.length])).toEqual([['Aguada bajando', '11B, 7B y 5B', 3]])
+    expect(lista(['A'])).toBe('A')
+    expect(lista(['A', 'B'])).toBe('A y B')
   })
 
   it('con más de tres campos, el resto va aparte y la plata siempre a la vista', () => {
@@ -58,6 +63,17 @@ describe('dos personas con el mismo nombre', () => {
     const { frasesDelDia } = await import('./frase-del-dia')
     const carga = (id: string, por: string) => ({ key: id, cuando: '2026-12-10T12:00:00Z', createdBy: por, campoId: null, tono: 'plata' }) as never
     const r = frasesDelDia({ cosas: [], cargas: [carga('1', 'a'), carga('2', 'b')], campos: [], nombreDe: () => 'Tito Manda' })
-    expect(r[0]!.partes.map((p) => p.texto)).toEqual(['Tito cargó 2 cosas'])
+    expect(r[0]!.partes.map((p) => [p.texto, p.dato])).toEqual([['Tito cargó', '2 cosas']])
+  })
+})
+
+describe('las tareas en la frase', () => {
+  it('«2 tareas para hoy» en el renglón de su campo, y la vencida es urgente', () => {
+    const t = (id: string, tono: Cosa['tono'], campoId: string) => cosa({ key: `t-${id}`, tono, campoId, tarea: { id } as never })
+    const r = frasesDelDia({ cosas: [t('1', 'atencion', 'B'), t('2', 'atencion', 'B'), t('3', 'problema', 'A')], cargas: [], campos, nombreDe })
+    expect(r.map((x) => [x.titulo, x.partes.map((p) => [p.texto, p.tono])])).toEqual([
+      ['Los Pampas', [['Tarea vencida', 'urgente']]],
+      ['La Porteña', [['2 tareas para hoy', 'aviso']]],
+    ])
   })
 })

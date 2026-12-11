@@ -3,6 +3,7 @@ import type { PotreroAtencion } from '../para-atender-api'
 import type { Vencimiento } from '../api'
 import { delCampo, enCarriles, lluviaDelMes, escenaDelClima, lineaDePlata, chipsDelDia, porDondeVaElMapa, cosasParaHoy, fraseDelDia, inicioDeCampania, plataCorta, potrerosParaMirar, proximos30, saludo, textoPotrerosParaMirar, textosVencidos, vencidosDe } from './dia'
 import { frasesDelDia } from './frase-del-dia'
+import type { Tarea } from '@/features/tareas/tareas'
 
 const potrero = (nombre: string, nivel: 'atender' | 'prevenir', extra: Partial<PotreroAtencion> = {}): PotreroAtencion => ({
   key: nombre,
@@ -224,12 +225,23 @@ describe('los potreros para mirar: el mismo número en la compu y en el celular 
   /** Lo que cuenta la tarjeta «Última recorrida» de la compu. */
   const compu = (campoId: string | null) => potrerosParaMirar(delCampo(campoId, panorama, atender).potreros).length
   /** Los potreros que nombra la frase del día (la del celular y la de la compu son la misma) y la lista «Para atender». */
+  // Las tareas del bot (main, 10/12) también entran en «lo de hoy», pero no son potreros: no cambian la cuenta.
+  const HOY = '2026-12-11'
+  const tarea = (id: string, campoId: string, vence = HOY): Tarea => ({
+    id, descripcion: 'Vacunar la recría', vence, estado: 'pendiente', campoId, campo: campoId, potreroId: '3D', potrero: '3D',
+    responsableId: 'juan', createdBy: 'dueno', completadaAt: null, version: 1,
+  })
+  const tareas = [tarea('t1', 'c1'), tarea('t2', 'c1', '2026-12-09'), tarea('t3', 'c2')]
+  /** Los potreros que nombra la frase del día (la del celular y la de la compu son la misma) y la lista «Para atender». */
   const celu = (campoId: string | null) => {
     const v = delCampo(campoId, panorama, atender)
-    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60)
+    const ts = tareas.filter((t) => !campoId || t.campoId === campoId)
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, ts, HOY)
+    // La frase junta los potreros con lo mismo en un ítem («Aguada bajando · 9B y 2A»): se cuentan los potreros de adentro.
     const enLaFrase = frasesDelDia({ cosas, cargas: [], campos: campos.filter((c) => !campoId || c.id === campoId), nombreDe: (x) => x })
       .flatMap((r) => r.partes)
-      .filter((p) => p.key.startsWith('p-')).length
+      .flatMap((p) => p.cosas)
+      .filter((c) => c.key.startsWith('p-')).length
     return { enLaFrase, enLaLista: cosas.filter((c) => c.key.startsWith('p-')).length }
   }
   it('con todos los campos, los dos dicen 4: las novedades sueltas no cuentan', () => {
@@ -249,6 +261,29 @@ describe('los potreros para mirar: el mismo número en la compu y en el celular 
     expect(textoPotrerosParaMirar(4)).toBe('4 potreros para mirar')
     expect(textoPotrerosParaMirar(1)).toBe('1 potrero para mirar')
     expect(textoPotrerosParaMirar(0)).toBeNull()
+  })
+  it('las tareas están en la lista pero no en la cuenta de potreros', () => {
+    const v = delCampo(null, panorama, atender)
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, tareas, HOY)
+    expect(cosas.filter((c) => c.tarea)).toHaveLength(3)
+    expect(cosas.filter((c) => c.key.startsWith('p-'))).toHaveLength(compu(null))
+  })
+  it('el corte de 60 no saca potreros aunque haya muchas tareas y pagos (se caen los de abajo)', () => {
+    const v = delCampo(null, panorama, atender)
+    const muchas = Array.from({ length: 50 }, (_, i) => tarea(`m${i}`, 'c1', '2026-12-01'))
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, muchas, HOY)
+    expect(cosas).toHaveLength(60)
+    expect(cosas.filter((c) => c.key.startsWith('p-'))).toHaveLength(compu(null))
+    // El orden no cambia: el de atender primero, los de prevenir después de las tareas y los pagos que entraron.
+    expect(cosas[0]!.key).toBe('p-3D')
+    expect(cosas.at(-1)!.key.startsWith('p-')).toBe(true)
+    // Con un tope menor que los potreros, se queda con los primeros potreros (y nada más).
+    expect(cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 2, muchas, HOY).map((c) => c.key)).toEqual(['p-3D', 'p-9B'])
+  })
+  it('sin sobrante, el orden y el largo son los de siempre', () => {
+    const v = delCampo(null, panorama, atender)
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, tareas, HOY)
+    expect(cosas.map((c) => c.key.charAt(0))).toEqual(['p', 't', 't', 't', ...Array(14).fill('v'), 'p', 'p', 'p', 'v', 'r'])
   })
 })
 
