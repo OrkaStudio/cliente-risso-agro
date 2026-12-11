@@ -41,7 +41,8 @@ export function FilaPlegable({
       {monto && <span className={cn('t-cifra shrink-0 text-[18px] font-bold', montoClase ?? 'text-texto')}>{monto}</span>}
     </>
   )
-  if (!children) return <div className={cn('flex min-h-11 items-center gap-3', celu ? 'py-3' : 'px-5 py-3')}>{cabeza}</div>
+  // En la compu, todas las filas con el mismo alto: las de «Para atender» quedan a la par de «Lo que se cargó» (Lau, 11/12).
+  if (!children) return <div className={cn('flex items-center gap-3', celu ? 'min-h-11 py-3' : 'min-h-[74px] px-5 py-3')}>{cabeza}</div>
   return (
     <div>
       <button
@@ -49,7 +50,7 @@ export function FilaPlegable({
         aria-expanded={abierta}
         aria-controls={id}
         onClick={() => setAbierta((x) => !x)}
-        className={cn('group flex min-h-11 w-full items-center gap-3 text-left transition-colors hover:bg-superficie-hundida/50', celu ? 'py-3' : 'px-5 py-3')}
+        className={cn('group flex w-full items-center gap-3 text-left transition-colors hover:bg-superficie-hundida/50', celu ? 'min-h-11 py-3' : 'min-h-[74px] px-5 py-3')}
       >
         {cabeza}
         <Flecha abierta={abierta} />
@@ -77,15 +78,15 @@ export function ConMas<T>({ items, primeras = 4, render, className }: { items: T
   const [todas, setTodas] = useState(false)
   const resto = items.length - primeras
   return (
-    <>
+    <div className="flex flex-1 flex-col">
       <ul className={cn('divide-y divide-borde', className)}>{(todas ? items : items.slice(0, primeras)).map(render)}</ul>
       {resto > 0 && (
-        <div className="flex justify-center border-t border-borde py-3">
+        <div className="mt-auto flex justify-center border-t border-borde py-3">
           <button type="button" aria-expanded={todas} onClick={() => setTodas((x) => !x)} className="inline-flex min-h-10 items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie px-4 text-[14px] font-bold text-texto hover:bg-superficie-hundida">
             {todas ? 'Ver menos' : `Ver ${resto} más`}
           </button>
         </div>
       )}
-    </>
+    </div>
   )
 }

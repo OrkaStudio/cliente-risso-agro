@@ -37,33 +37,33 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
         <p className="text-[14px] text-texto-suave">Lo que se mande por WhatsApp o se cargue en la app aparece acá, con quién lo cargó.</p>
       </div>
     )
+  // En la compu, sin títulos de día: la fecha ya va en el sello y así cada fila queda a la par de «Para atender» (Lau, 11/12).
+  const grupos = celu ? porDia(visibles, hoy) : [{ dia: 'todas', nombre: '', filas: visibles }]
   return (
-    <div>
-      {porDia(visibles, hoy).map((g) => (
+    <div className="flex flex-1 flex-col">
+      {grupos.map((g) => (
         <div key={g.dia}>
-          <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>
-          <ul className="divide-y divide-borde/70">
+          {celu && <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>}
+          <ul className="divide-y divide-borde">
             {g.filas.map((x) => {
               const nueva = !!anterior && x.cuando > anterior && x.createdBy !== yo
               const a = autor(x.createdBy, x.canal, x.cuando)
               return (
                 <li key={x.key}>
-                  <button type="button" onClick={() => onIr(x.destino)} className={cn('group flex min-h-11 w-full items-center gap-3.5 py-2.5 text-left transition-colors hover:bg-superficie-hundida/50', pad)}>
+                  <button type="button" onClick={() => onIr(x.destino)} className={cn('group flex w-full items-center gap-3 text-left transition-colors hover:bg-superficie-hundida/50', celu ? 'min-h-11 px-4 py-2.5' : 'min-h-[74px] px-5 py-3')}>
                     <span className={cn('relative grid size-10 shrink-0 place-items-center rounded-[12px]', TONO[x.tono])}>
                       <Icono nombre={x.icono} tamano={16} />
                       {nueva && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-principal ring-2 ring-superficie" aria-label="Nueva" />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline gap-2 text-[15px] font-semibold text-texto">
-                        <span className="min-w-0 truncate">{x.titulo}</span>
-                        {x.monto && <b className={cn('t-cifra shrink-0 text-[17px] font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
-                      </span>
+                      <span className="block truncate text-[15px] leading-snug font-semibold text-texto">{x.titulo}</span>
                       <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-texto-suave">
                         {a && <Autor {...a} className="shrink-0 font-semibold text-texto" />}
                         {x.detalle && <span className="truncate">{a ? '· ' : ''}{x.detalle}</span>}
                       </span>
                     </span>
-                    {/* La flecha › de siempre (opción B, 10/12): la fila lleva a su lugar. */}
+                    {/* El monto a la derecha, como en «Para atender». */}
+                    {x.monto && <b className={cn('t-cifra shrink-0 text-[18px] font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
                     <Flecha className="group-hover:text-principal" />
                   </button>
                 </li>
@@ -73,7 +73,7 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
         </div>
       ))}
       {filas.length > PRIMERAS && (
-        <div className="flex justify-center border-t border-borde py-3">
+        <div className="mt-auto flex justify-center border-t border-borde py-3">
           <button type="button" onClick={() => setTodas((t) => !t)} aria-expanded={todas} className="inline-flex min-h-10 items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie px-4 text-[14px] font-bold text-texto hover:bg-superficie-hundida">
             {todas ? 'Ver menos' : `Ver ${Math.min(filas.length, TODAS) - PRIMERAS} más`}
           </button>
