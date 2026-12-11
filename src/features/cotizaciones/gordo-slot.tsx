@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useReducedMotion } from 'framer-motion'
 import { Beef, Pause, Play } from 'lucide-react'
 import { toast } from 'sonner'
@@ -36,23 +36,13 @@ export function GordoSlot({ empresaId }: { empresaId: string }) {
   const remate = mercado.data?.remate
   const rotan = precios.filter((precio) => precio.rubro !== 'MEJ')
   const reducir = useReducedMotion()
-  const [indice, setIndice] = useState(0)
   const [pausaManual, setPausaManual] = useState<boolean | null>(null)
-  const [mouseEncima, setMouseEncima] = useState(false)
-  const [conFoco, setConFoco] = useState(false)
   const pausa = pausaManual ?? Boolean(reducir)
-  const activo = rotan.length ? rotan[indice % rotan.length] : undefined
   const cargar = useCargarGordo()
   const [open, setOpen] = useState(false)
   const [valor, setValor] = useState('')
   const [fecha, setFecha] = useState(hoy())
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (rotan.length < 2 || pausa || mouseEncima || conFoco || open) return
-    const id = window.setInterval(() => setIndice((i) => (i + 1) % rotan.length), 3000)
-    return () => window.clearInterval(id)
-  }, [rotan.length, pausa, mouseEncima, conFoco, open])
 
   function abrir() {
     setValor(gordo ? String(gordo.valor) : '')
@@ -76,34 +66,43 @@ export function GordoSlot({ empresaId }: { empresaId: string }) {
       <div
         role="group"
         aria-label="Precios de Hacienda"
-        className="flex shrink-0 items-center gap-1"
-        onPointerEnter={(e) => { if (e.pointerType === 'mouse') setMouseEncima(true) }}
-        onPointerLeave={() => setMouseEncima(false)}
-        onFocus={() => setConFoco(true)}
-        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setConFoco(false) }}
+        data-pausada={pausa || open}
+        data-animada={rotan.length > 1}
+        className="precios-cinta flex min-w-0 items-center gap-1"
       >
         <button
           type="button"
           onClick={abrir}
           disabled={!empresaId}
           aria-haspopup="dialog"
-          className={cn(PILDORA, 'shrink-0')}
+          aria-label={rotan.length ? 'Abrir precios de Hacienda' : 'Cargar el gordo'}
+          className={cn(PILDORA, 'min-w-0 shrink')}
         >
           <span className={cn(ICONO_PILDORA, 'bg-principal-suave text-principal')}><Beef /></span>
-          {activo ? (
-            <span className="grid min-w-[9.5rem] text-left leading-tight sm:min-w-[13.5rem]">
-              <span className="flex flex-wrap items-baseline gap-x-1.5">
-                <span className="text-[13px] text-texto-suave">{activo.nombre}</span>
-                <b className="t-cifra-chica font-bold tabular-nums text-texto">
-                  ${pesosKg.format(activo.valor)}<span className="ml-0.5 text-[12px] font-medium text-texto-suave">/kg</span>
-                </b>
-                {activo.variacion !== null && (
-                  <span className={cn('hidden whitespace-nowrap text-[12px] font-bold sm:inline', activo.variacion > 0 ? 'text-estado-bien-texto' : activo.variacion < 0 ? 'text-estado-problema-texto' : 'text-texto-suave')}>
-                    {cambioTexto(activo.variacion)}
-                  </span>
-                )}
+          {rotan.length ? (
+            <span className="flex w-[clamp(11rem,31vw,26rem)] min-w-0 flex-col overflow-hidden text-left leading-tight">
+              <span className="precios-cinta-ventana block overflow-hidden">
+                <span className="precios-cinta-pista flex w-max">
+                  {[false, ...(rotan.length > 1 ? [true] : [])].map((copia) => (
+                    <span key={String(copia)} aria-hidden={copia || undefined} className="flex min-w-[100cqi] shrink-0 items-center">
+                      {rotan.map((precio) => (
+                        <span key={precio.rubro} className="flex grow items-baseline gap-1.5 whitespace-nowrap border-r border-borde px-2.5 first:pl-0">
+                          <span className="text-[13px] text-texto-suave">{precio.nombre}</span>
+                          <b className="t-cifra-chica font-bold tabular-nums text-texto">
+                            {'$'}{pesosKg.format(precio.valor)}<span className="ml-0.5 text-[12px] font-medium text-texto-suave">/kg</span>
+                          </b>
+                          {precio.variacion !== null && (
+                            <span className={cn('text-[12px] font-bold', precio.variacion > 0 ? 'text-estado-bien-texto' : precio.variacion < 0 ? 'text-estado-problema-texto' : 'text-texto-suave')}>
+                              {cambioTexto(precio.variacion)}
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </span>
+                  ))}
+                </span>
               </span>
-              {remate && <span className="text-[11px] text-texto-suave">Remate Cañuelas · <time dateTime={remate.fecha}>{fmtFecha(remate.fecha)}</time></span>}
+              {remate && <span className="truncate text-[11px] text-texto-suave">Remate Cañuelas · <time dateTime={remate.fecha}>{fmtFecha(remate.fecha)}</time></span>}
             </span>
           ) : <span className="text-[13px] font-semibold text-principal">Cargar el gordo</span>}
         </button>
@@ -111,7 +110,7 @@ export function GordoSlot({ empresaId }: { empresaId: string }) {
           <button
             type="button"
             onClick={() => setPausaManual(!pausa)}
-            aria-label={pausa ? 'Reanudar rotación de precios' : 'Pausar rotación de precios'}
+            aria-label={pausa ? 'Reanudar cinta de precios' : 'Pausar cinta de precios'}
             className="grid size-8 shrink-0 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida"
           >
             {pausa ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
