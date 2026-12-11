@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { esErrorDeCarga, importarConReintento, urlDelError } from './importar-con-reintento'
+import { esErrorDeCarga, importarConReintento, recargoHacePoco, urlDelError } from './importar-con-reintento'
 
 const PEDAZO = 'https://app.troppero.com/assets/editor-campo-abc123.js'
 const fallaChrome = () => new TypeError(`Failed to fetch dynamically imported module: ${PEDAZO}`)
@@ -59,6 +59,18 @@ describe('importarConReintento', () => {
     await expect(importarConReintento(importar, { ...sinEsperas, importarUrl, recargarUnaVez })).rejects.toThrow('Importing a module script failed.')
     expect(importarUrl).not.toHaveBeenCalled()
     expect(recargarUnaVez).toHaveBeenCalledTimes(1)
+  })
+
+  it('cuando el pedazo baja bien, olvida la recarga automática (una recarga a mano no reabre nada)', async () => {
+    const datos = new Map<string, string>([['troppero:recarga-por-pedazo', String(Date.now())]])
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => void datos.set(k, v), removeItem: (k: string) => void datos.delete(k) })
+    try {
+      expect(recargoHacePoco()).toBe(true)
+      await importarConReintento(vi.fn().mockResolvedValue({ default: 'editor' }), sinEsperas)
+      expect(recargoHacePoco()).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('un error que no es de descarga no se reintenta ni recarga', async () => {

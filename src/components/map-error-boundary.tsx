@@ -49,7 +49,7 @@ export class MapErrorBoundary extends Component<Props, State> {
       // Mientras se vuelve a montar solo, el recuadro oscuro de siempre (sin aviso).
       if (!this.state.deCarga && this.state.reintentos < REINTENTOS_SOLOS) return <div className="size-full animate-pulse bg-tinta" aria-busy />
       return (
-        <div className="flex min-h-[360px] w-full flex-col items-center justify-center gap-3 rounded-[24px] border border-borde bg-superficie-hundida p-6 text-center">
+        <div className="flex size-full min-h-[240px] flex-col items-center justify-center gap-3 rounded-[24px] border border-borde bg-superficie-hundida p-6 text-center">
           <p className="text-[17px] font-bold text-texto">No se pudo cargar el mapa</p>
           <p className="max-w-xs text-[15px] leading-snug text-texto-suave">
             {this.state.deCarga ? 'Puede ser la señal. El resto de la app sigue andando: probá recargar la página.' : 'El resto de la app sigue andando. Probá de nuevo.'}

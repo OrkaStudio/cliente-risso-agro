@@ -31,7 +31,10 @@ export async function importarConReintento<T>(importar: () => Promise<T>, opcion
   let ultimo: unknown
   for (let intento = 0; ; intento++) {
     try {
-      return url ? ((await importarUrl(conMarca(url, intento))) as T) : await importar()
+      const modulo = url ? ((await importarUrl(conMarca(url, intento))) as T) : await importar()
+      // Bajó bien: la recarga automática (si hubo) ya cumplió y no tiene que pesar en una recarga a mano.
+      olvidarRecarga()
+      return modulo
     } catch (error) {
       // Un error que no es de descarga (el módulo se cayó al evaluarse) no se arregla reintentando.
       if (!esErrorDeCarga(error)) throw error
@@ -74,6 +77,14 @@ export function recargoHacePoco(ahora = Date.now()): boolean {
     return ahora - Number(sessionStorage.getItem(CLAVE_RECARGA) ?? 0) < VENTANA_MS
   } catch {
     return false
+  }
+}
+
+function olvidarRecarga() {
+  try {
+    sessionStorage.removeItem(CLAVE_RECARGA)
+  } catch {
+    /* sin storage: no hay nada que olvidar */
   }
 }
 
