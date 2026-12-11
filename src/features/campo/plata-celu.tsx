@@ -232,7 +232,8 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                       <Icono nombre="Plata" tamano={16} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-texto">{(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
+                      {/* Hasta dos renglones: cortado en uno no se sabía qué era cada pago (auditoría del 7/12, MOV-07). */}
+                      <span className="line-clamp-2 text-[15px] leading-snug font-semibold break-words text-texto">{(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
                       <span className={BAJADA}>{diaYmes(p.fechaVencimiento!)}</span>
                     </span>
                     <span className={cn(MONTO, p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{conSigno((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0))}</span>
