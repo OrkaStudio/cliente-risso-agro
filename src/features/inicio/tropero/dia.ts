@@ -214,10 +214,12 @@ export function porDondeVaElMapa(campos: CampoMapa[]): string {
         ? 'falta dibujar los potreros'
         : e.tipo === 'faltan'
           ? `${e.faltan.length === 1 ? 'falta un potrero' : `faltan ${e.faltan.length} potreros`}`
-          : ''
+          : e.tipo === 'parte-sin-potreros'
+            ? 'faltan los potreros de una parte'
+            : ''
   const minutos = pendientes.reduce((s, c) => {
     const x = estadoDe(c)
-    return s + (x.tipo === 'sin-borde' ? 3 + c.potreros.length : x.tipo === 'faltan' ? x.faltan.length : 0)
+    return s + (x.tipo === 'sin-borde' ? 3 + c.potreros.length : x.tipo === 'faltan' ? x.faltan.length : x.tipo === 'parte-sin-potreros' ? 2 : 0)
   }, 0)
   const despues = resto.length ? ` Después, ${resto.map((c) => c.nombre).join(' y ')}.` : ''
   return `${actual!.nombre}: ${donde}.${despues} Unos ${Math.max(2, minutos)} minutos`

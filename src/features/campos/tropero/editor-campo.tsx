@@ -12,7 +12,7 @@ import { elegirCampo } from '@/features/campos/campo-elegido'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
 import { enBuenosAires, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
-import { asignarDibujo, campoDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
+import { asignarDibujo, campoDeUnSoloPotrero, parteDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
 import { abrirSoporte } from '@/features/mapa/soporte'
@@ -95,11 +95,14 @@ type Paso =
    */
   | { e: 'otra-parte'; vuelta: PasoBordeListo; aviso?: string }
   | { e: 'sin-potreros' }
+  /** Una parte sumada después, sin potreros: el campo no está terminado hasta tenerlos (Lau, 10/12). */
+  | { e: 'parte-sin-potreros'; parte: LatLng[] }
   // ===== Los potreros =====
   | { e: 'inicio' }
   | { e: 'potrero'; id: string }
   /** `id`: el elegido de la lista; null: se dibuja y después se dice cuál es. */
-  | { e: 'dibujar'; id: string | null; aviso?: string }
+  /** `parte`: se dibuja adentro de esa parte del campo (la que se sumó sin potreros). */
+  | { e: 'dibujar'; id: string | null; aviso?: string; parte?: LatLng[] }
   | { e: 'cual'; dibujo: LatLng[] }
   | { e: 'confirmar'; id: string; dibujo: LatLng[] }
   | { e: 'nuevo'; dibujo: LatLng[] }
@@ -111,6 +114,9 @@ type Paso =
   // ===== El campo, listo =====
   | { e: 'cierre' }
 
+/** La misma parte, aunque venga de otra lectura de la base (los puntos, no el objeto). */
+const mismaParte = (a: LatLng[], b: LatLng[]) => a.length === b.length && a.every((p, i) => p[0] === b[i]![0] && p[1] === b[i]![1])
+
 const ESTADO: Record<Uso, 'ganadero' | 'cultivo' | 'descanso'> = { hacienda: 'ganadero', sembrado: 'cultivo', vacio: 'descanso' }
 const ordenar = (ps: PotreroM[]) => [...ps].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
 
@@ -118,6 +124,7 @@ function pasoDeEntrada(mapa: CampoMapa): Paso {
   const est = estadoDe(mapa)
   if (est.tipo === 'sin-borde') return { e: 'bienvenida' }
   if (est.tipo === 'sin-potreros') return { e: 'sin-potreros' }
+  if (est.tipo === 'parte-sin-potreros') return { e: 'parte-sin-potreros', parte: partesDe(mapa)[est.parte]! }
   return { e: 'inicio' }
 }
 
@@ -345,6 +352,7 @@ export default function EditorCampo({
     if (paso.e !== 'dibujar') return
     // Un dibujo rechazado no termina el paso: se avisa y el mapa ya está listo para el siguiente.
     const rechazar = (aviso: string) => (setPuntos(0), setPaso({ ...paso, aviso }))
+    if (paso.parte && fueraDelBorde(p, [paso.parte]) > 0.3) return rechazar('Ese dibujo se sale de la parte nueva. Dibujalo adentro.')
     if (mapa.contorno && fueraDelBorde(p, partesDe(mapa)) > 0.3) return rechazar('Ese dibujo se sale del borde del campo. Dibujalo adentro.')
     const pisado = pisaA(p, dibujados.filter((x) => x.id !== paso.id))
     if (pisado) return rechazar(`Se pisa con el ${pisado.nombre}. Dibujalo al lado.`)
@@ -489,10 +497,21 @@ export default function EditorCampo({
   const otrasPartes = bordeEnCurso ? bordeEnCurso.otras : (mapa.otrasPartes ?? [])
   // Con varias partes, cada una con su nombre en el mapa: la tarjeta las nombra igual. Mientras
   // se dibuja otra, no: las etiquetas tapan los alambrados y se meten entre los clics.
+  // La parte sin potreros se nombra sola: es de la que se habla.
   const nombresPartes = useMemo(
-    () => (paso.e === 'borde-listo' && paso.otras.length ? [paso.borde, ...paso.otras].map((x, i) => `Parte ${i + 1} · ${haTexto(haRedondo(hectareasDe(x)))} ha`) : null),
-    [paso],
+    () =>
+      paso.e === 'borde-listo' && paso.otras.length
+        ? [paso.borde, ...paso.otras].map((x, i) => `Parte ${i + 1} · ${haTexto(haRedondo(hectareasDe(x)))} ha`)
+        : paso.e === 'parte-sin-potreros'
+          ? partesDe(mapa).map((x) => (mismaParte(x, paso.parte) ? `Sin potreros · ${haTexto(haRedondo(hectareasDe(x)))} ha` : ''))
+          : null,
+    [paso, mapa],
   )
+  /** La primera parte sin potreros, si queda alguna (después de dibujar, se sigue por ella). */
+  const parteSola = useMemo(() => {
+    const est = estadoDe(mapa)
+    return est.tipo === 'parte-sin-potreros' ? partesDe(mapa)[est.parte]! : null
+  }, [mapa])
   /** Todo el campo, para encuadrar: todas sus partes. */
   const todoElCampo = partesDe(mapa).flat()
   const borrador = paso.e === 'confirmar' || paso.e === 'nuevo' || paso.e === 'cual' ? paso.dibujo : null
@@ -572,6 +591,8 @@ export default function EditorCampo({
         return movil ? arriba('Seguí el alambrado y cerrá en el primer punto.') : [{ tipo: 'tarjeta' }, null]
       case 'sin-potreros':
         return boton('dividido', '¿Tiene potreros adentro?')
+      case 'parte-sin-potreros':
+        return boton('parte-potreros', 'Faltan los potreros de esta parte.')
       case 'inicio':
         if (!faltan.length) return [{ tipo: 'tarjeta' }, null]
         return boton('dibujar', dibujados.length ? 'Dibujá el siguiente.' : 'Dibujá cualquiera: después te pregunto cuál es.')
@@ -872,7 +893,12 @@ export default function EditorCampo({
             onGuardar={() =>
               void intentar(
                 () => guardarBorde(campo.id, paso.borde, { otrasPartes: paso.otras, partidas: paso.partidas }),
-                () => ir(paso.corrigiendo || mapa.potreros.length ? { e: 'inicio' } : { e: 'sin-potreros' }),
+                () => {
+                  // Con potreros, la parte recién dibujada no tiene ninguno: se piden (Lau, 10/12).
+                  const nueva = paso.nuevas ? paso.otras[paso.otras.length - paso.nuevas] : undefined
+                  if (nueva && mapa.potreros.length) return (enfocar(nueva), ir({ e: 'parte-sin-potreros', parte: nueva }))
+                  ir(paso.corrigiendo || mapa.potreros.length ? { e: 'inicio' } : { e: 'sin-potreros' })
+                },
               )
             }
             onCancelar={paso.corrigiendo ? () => ir({ e: 'inicio' }) : null}
@@ -908,6 +934,35 @@ export default function EditorCampo({
             <BotonChico type="button" className="self-start" onClick={() => ir(paso.vuelta)}>
               Cancelar
             </BotonChico>
+          </Tarjeta>
+        )}
+
+        {paso.e === 'parte-sin-potreros' && (
+          <Tarjeta titulo="La parte nueva no tiene potreros" texto={`Mide ${haTexto(ha(paso.parte))} ha.`}>
+            {problema}
+            <div data-acompana="parte-potreros" className="flex flex-col gap-3">
+              <BotonPrincipal icono="Editar" onClick={() => (enfocar(paso.parte), ir({ e: 'dibujar', id: null, parte: paso.parte }))}>
+                Dibujar sus potreros
+              </BotonPrincipal>
+              <Boton
+                tipo="secundario"
+                tamano="grande"
+                className="w-full rounded-full"
+                disabled={ocupado}
+                onClick={() => {
+                  const nombre = `${nombreNuevo}${letra}`
+                  let id = ''
+                  void intentar(
+                    async () => {
+                      id = await parteDeUnSoloPotrero(empresaId, campo.id, paso.parte, nombre)
+                    },
+                    () => ir({ e: 'listo', id, nombre, piezas: [{ id, nombre, poligono: paso.parte }] }),
+                  )
+                }}
+              >
+                Es un solo potrero
+              </Boton>
+            </div>
           </Tarjeta>
         )}
 
@@ -982,7 +1037,12 @@ export default function EditorCampo({
                 Empezar de nuevo
               </BotonChico>
             </div>
-            <BotonChico type="button" className="self-start" disabled={ocupado} onClick={() => ir(sel?.poligono ? { e: 'potrero', id: sel.id } : { e: 'inicio' })}>
+            <BotonChico
+              type="button"
+              className="self-start"
+              disabled={ocupado}
+              onClick={() => ir(sel?.poligono ? { e: 'potrero', id: sel.id } : paso.parte ? { e: 'parte-sin-potreros', parte: paso.parte } : { e: 'inicio' })}
+            >
               Cancelar dibujo
             </BotonChico>
           </Tarjeta>
@@ -1057,6 +1117,10 @@ export default function EditorCampo({
               {faltan.length > 0 || sinAlta ? (
                 <BotonPrincipal icono="Agregar" onClick={() => (enfocar(todoElCampo), ir({ e: 'dibujar', id: null }))}>
                   {faltan.length > 0 ? 'Dibujar otro' : 'Dibujar otro potrero'}
+                </BotonPrincipal>
+              ) : parteSola ? (
+                <BotonPrincipal icono="Siguiente" onClick={() => (enfocar(parteSola), ir({ e: 'parte-sin-potreros', parte: parteSola }))}>
+                  Seguir
                 </BotonPrincipal>
               ) : pendiente ? (
                 <BotonPrincipal icono="Siguiente" onClick={() => ir({ e: 'cierre' })}>

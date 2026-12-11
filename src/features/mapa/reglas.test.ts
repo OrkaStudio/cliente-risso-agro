@@ -12,6 +12,7 @@ import {
   nadaUbicado,
   pisaA,
   pisaParte,
+  partesSinPotreros,
   sinParte,
   hectareasDelBorde,
   partesDe,
@@ -187,5 +188,23 @@ describe('partes dibujadas a mano (fuera de Buenos Aires, 10/12)', () => {
   it('sacar la principal deja a la siguiente como principal', () => {
     const quedan = sinParte([principal, lejos], 0)
     expect(partesDe({ contorno: quedan[0]!, otrasPartes: quedan.slice(1) })).toEqual([lejos])
+  })
+})
+
+describe('una parte sumada sin potreros (Lau, 10/12)', () => {
+  const principal = cuadrado(1, -26.568, -54.758)
+  const nueva = cuadrado(0.5, -26.6, -54.758)
+  const conUno = campo({ contorno: principal, otrasPartes: [nueva], potreros: [potrero('1E', 100, { poligono: principal })] })
+  it('el campo no queda terminado: dice qué parte falta', () => {
+    expect(partesSinPotreros(conUno)).toEqual([1])
+    expect(estadoDe(conUno)).toEqual({ tipo: 'parte-sin-potreros', parte: 1 })
+  })
+  it('con un potrero adentro de la parte nueva, queda listo', () => {
+    const listo = { ...conUno, potreros: [...conUno.potreros, potrero('2E', 25, { poligono: nueva })] }
+    expect(partesSinPotreros(listo)).toEqual([])
+    expect(estadoDe(listo).tipo).toBe('listo')
+  })
+  it('con una sola parte no cuenta', () => {
+    expect(partesSinPotreros(campo({ contorno: principal, potreros: [potrero('1E', 100, { poligono: principal })] }))).toEqual([])
   })
 })

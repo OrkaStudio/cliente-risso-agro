@@ -153,6 +153,8 @@ export type EstadoCampo =
   | { tipo: 'sin-borde' }
   | { tipo: 'sin-potreros' }
   | { tipo: 'faltan'; faltan: PotreroMapa[] }
+  /** Una parte separada sin ningún potrero adentro (se sumó después, 10/12): `parte` es su posición. */
+  | { tipo: 'parte-sin-potreros'; parte: number }
   | { tipo: 'listo' }
 
 /**
@@ -165,12 +167,29 @@ export function dibujadoEn(p: PotreroMapa, partes: LatLng[][]): boolean {
   return partes.length === 0 || fueraDelBorde(p.poligono, partes) <= 0.5
 }
 
-/** Primero el borde, después cada potrero dibujado adentro (Lau, 30/10). */
+/**
+ * Las partes separadas del campo que no tienen ningún potrero adentro (sus posiciones).
+ * Con una sola parte, o sin potreros dibujados, ninguna: eso ya lo dicen los otros estados.
+ */
+export function partesSinPotreros(c: { contorno: LatLng[] | null; otrasPartes?: LatLng[][]; potreros: PotreroMapa[] }): number[] {
+  const partes = partesDe(c)
+  if (partes.length < 2) return []
+  const dibujos = c.potreros.flatMap((p) => (p.poligono && p.poligono.length >= 3 ? [p.poligono] : []))
+  if (!dibujos.length) return []
+  return partes.flatMap((parte, i) => (dibujos.some((d) => compartidas(d, parte) > Math.min(hectareasDe(d), hectareasDe(parte)) * 0.1) ? [] : [i]))
+}
+
+/**
+ * Primero el borde, después cada potrero dibujado adentro (Lau, 30/10). Una parte que se
+ * sumó sin potreros tampoco deja el campo terminado (Lau, 10/12).
+ */
 export function estadoDe(c: CampoMapa): EstadoCampo {
   if (!c.contorno) return { tipo: 'sin-borde' }
   if (c.potreros.length === 0) return { tipo: 'sin-potreros' }
   const faltan = c.potreros.filter((p) => !dibujadoEn(p, partesDe(c)))
-  return faltan.length ? { tipo: 'faltan', faltan } : { tipo: 'listo' }
+  if (faltan.length) return { tipo: 'faltan', faltan }
+  const solas = partesSinPotreros(c)
+  return solas.length ? { tipo: 'parte-sin-potreros', parte: solas[0]! } : { tipo: 'listo' }
 }
 
 /**
