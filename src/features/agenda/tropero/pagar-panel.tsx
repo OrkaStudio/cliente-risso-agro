@@ -10,6 +10,7 @@ import type { Vencimiento } from '@/features/agenda/api'
 import { useAnularPendiente, useLiquidar, useRevertirLiquidacion } from '@/features/agenda/hooks'
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { hoyLocal } from '@/lib/fecha'
+import { minusculaInicial } from '@/lib/texto'
 import type { Database } from '@/lib/supabase/types'
 import { cn } from '@/lib/utils'
 import { PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
@@ -77,7 +78,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
     const dia = cuando === 'hoy' ? hoy : cuando === 'ayer' ? ayer() : fecha
     await liquidar.mutateAsync({ id: v.id, fecha: dia, monto: Math.round(montoReal) !== Math.round(v.monto) ? Math.round(montoReal) : undefined, extra: { medio: medio || undefined, empresaId, comprobanteImg: foto } })
     // El «plim»: después del «Listo», el aviso con su resumen y su Deshacer.
-    return () => toast.success(`Listo: ${cobro ? 'cobraste' : 'pagaste'} ${titulo.toLowerCase()}`, {
+    return () => toast.success(`Listo: ${cobro ? 'cobraste' : 'pagaste'} ${minusculaInicial(titulo)}`, {
       description: `Pasó a Plata${v.categoria ? `, como ${v.categoria}` : ''}${v.campo ? ` de ${v.campo}` : ''}.`,
       action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: v.id, fechaVencimiento: v.fechaVencimiento, fechaCobroPago: dia }) },
     })
@@ -85,7 +86,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
 
   async function volverAPendiente() {
     await revertir.mutateAsync(v)
-    return () => toast.success(`Listo: ${titulo.toLowerCase()} volvió a la Agenda`, { description: 'Sale de Plata hasta que lo marques de nuevo.' })
+    return () => toast.success(`Listo: ${minusculaInicial(titulo)} volvió a la Agenda`, { description: 'Sale de Plata hasta que lo marques de nuevo.' })
   }
 
   // Anular no tiene «Deshacer»: ya preguntó antes. Como en Plata, lo que confirma es que el
