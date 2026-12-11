@@ -6,6 +6,7 @@ import { formatearCelularAR, formatearMientrasEscribe, normalizarCelularAR, queF
 import { AccesoLayout, Legales, Preguntas, TarjetaWhatsApp } from './acceso-layout'
 import { CampoCelular } from './campo-celular'
 import { leerEnvio, marcarEnviado, pedirCodigo } from './envio'
+import { conVolver, volverDe } from './volver'
 
 type Estado = 'base' | 'mandando' | 'sin-cuenta' | 'sin-senal' | 'error'
 
@@ -19,8 +20,10 @@ export function EntrarPage() {
     inicial ? formatearMientrasEscribe(inicial) : '',
   )
   const [estado, setEstado] = useState<Estado>('base')
+  // El link que se pidió sin sesión (TRA-04): se vuelve ahí al entrar.
+  const volver = volverDe(location.search)
 
-  if (!loading && session) return <Navigate to="/" replace />
+  if (!loading && session) return <Navigate to={volver ?? '/'} replace />
 
   const e164 = normalizarCelularAR(celular)
 
@@ -33,7 +36,7 @@ export function EntrarPage() {
         alta: false,
         esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined,
       })
-      navigate('/login/codigo')
+      navigate(conVolver('/login/codigo', volver))
       return
     }
     setEstado(r.error.tipo === 'otro' ? 'error' : r.error.tipo)
