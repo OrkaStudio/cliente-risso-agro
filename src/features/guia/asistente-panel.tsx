@@ -672,7 +672,7 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
             // En el celular, arriba de la barra de abajo y a mano del pulgar.
             celular ? 'fixed right-4 bottom-[calc(100px+env(safe-area-inset-bottom))] w-14 justify-center' : 'fixed right-6 bottom-6',
             'flex h-14 items-center gap-3 rounded-full bg-terracota-900 p-2 text-white shadow-[0_12px_32px_rgba(58,26,13,0.38)] ring-1 ring-white/10 transition-[background-color,transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-terracota-800 hover:shadow-[0_16px_38px_rgba(58,26,13,0.45)] active:translate-y-0',
-            verTexto ? (celular ? 'pr-4' : 'md:pr-3') : '',
+            verTexto ? (celular ? 'pr-4' : globo ? 'md:pr-3' : 'lg:pr-3') : '',
             celular && 'gap-0',
             // En el celular el panel ocupa el ancho: abierto, la barra se esconde (el panel tiene su ×).
             celular && abierto && 'pointer-events-none opacity-0',
@@ -754,7 +754,7 @@ function TextoDeLaBarra({ texto, visible, estado, celular }: { texto: string; vi
   }, [texto])
   return (
     <motion.span
-      className={cn('relative grid h-10 items-center justify-items-start overflow-hidden whitespace-nowrap', !celular && 'max-md:hidden')}
+      className={cn('relative grid h-10 items-center justify-items-start overflow-hidden whitespace-nowrap', !celular && (estado ? 'max-md:hidden' : 'max-lg:hidden'))}
       initial={false}
       animate={{ width: visible ? ancho : 0, opacity: visible ? 1 : 0 }}
       transition={{ width: { type: 'spring', stiffness: 210, damping: 30, mass: 0.9 }, opacity: { duration: 0.2, ease: 'easeOut' } }}

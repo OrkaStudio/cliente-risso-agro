@@ -243,7 +243,8 @@ export function avisosParaMejorar(x: {
         { texto: 'Año anterior', valor: subio.antes, muestra: usd(subio.antes), tono: 'neutro' },
         { texto: 'Este año', valor: subio.ahora, muestra: usd(subio.ahora), tono: 'sale' },
       ],
-      accion: { texto: 'Ver cada compra', a: `/analitica/movimientos?rango=todo&q=${encodeURIComponent(subio.nombre)}` },
+      // Las compras de esa categoría, en el mismo período del aviso (TRA-01: antes abría «Desde el principio»).
+      accion: { texto: 'Ver cada compra', a: `/analitica/movimientos?rango=${rangoDePeriodo(x.periodo)}&tipo=gasto&categoria=${encodeURIComponent(subio.nombre)}` },
     })
   }
 
@@ -260,8 +261,8 @@ export function avisosParaMejorar(x: {
         { texto: 'Entró', valor: peor.ingresos, muestra: pesos(peor.ingresos), tono: 'entra' },
         { texto: 'Salió', valor: peor.gastos, muestra: pesos(peor.gastos), tono: 'sale' },
       ],
-      // Sus movimientos de verdad: se elige el campo en la barra (no una búsqueda por texto).
-      accion: { texto: `Ver la plata de ${peor.nombre}`, a: '/analitica/movimientos?rango=todo', campoId: peor.campoId },
+      // Sus movimientos de verdad, en el mismo período: se elige el campo en la barra, con aviso (TRA-01).
+      accion: { texto: `Ver la plata de ${peor.nombre}`, a: `/analitica/movimientos?rango=${rangoDePeriodo(x.periodo)}`, campoId: peor.campoId },
     })
   }
   return avisos.slice(0, 3)
