@@ -851,6 +851,17 @@
 .tropero-etiqueta--hacienda.leaflet-tooltip { background: #b85c2e; color: #fbfaf6; }
 .tropero-etiqueta--sembrado.leaflet-tooltip { background: #ecc46a; color: #7a3a1c; }
 .tropero-etiqueta--descanso.leaflet-tooltip { color: #3e6339; }
+/* En el editor, los colores de la vista del campo (CAM-06): la pastilla clara y el color en un punto. */
+.tropero-etiqueta--uso.leaflet-tooltip { color: #131b16; }
+.tropero-etiqueta--uso b { display: inline-flex; align-items: center; gap: 5px; }
+.tropero-etiqueta--uso i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(19 27 22 / 0.25);
+}
+/* Una etiqueta que se pisaría con otra (potreros chicos y vecinos): se esconde hasta acercarse. */
+.tropero-etiqueta.tropero-etiqueta--oculta { opacity: 0; }
 /* El que se acaba de ubicar: oscuro, para que se distinga del resto. */
 .tropero-etiqueta--activa.leaflet-tooltip {
   padding: 6px 12px 7px;

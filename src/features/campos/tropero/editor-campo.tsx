@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Aviso } from '@/components/tropero/aviso'
@@ -9,6 +9,8 @@ import { Icono } from '@/components/tropero/icono'
 import { Segmentos } from '@/components/tropero/segmentos'
 import { crearPotrero, eliminarCampo, eliminarPotrero, type CampoConPotreros } from '@/features/campos/api'
 import { elegirCampo } from '@/features/campos/campo-elegido'
+import { COLOR_USO, detalleDeUso } from '@/features/campos/colores-uso'
+import { useUsoVisible } from '@/features/campos/hooks'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
 import { enBuenosAires, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
@@ -32,6 +34,7 @@ import {
   hectareasDe,
   pisaA,
   preseleccion,
+  superficieDe,
   totalesDelMapa,
   type CampoMapa,
   type LatLng,
@@ -153,8 +156,20 @@ export default function EditorCampo({
   const [tamMapa, setTamMapa] = useState({ w: 0, h: 0 })
   const letra = colorDeCampo(mapa.colorIdx ?? 0).letra
 
+  // Lo que tiene cada potrero, como en la vista del campo (CAM-06): el mismo color y las mismas palabras.
+  const verUso = useUsoVisible()
+  const delCampo = useMemo(() => new Map(campo.potreros.map((p) => [p.id, p])), [campo.potreros])
+  const usoDe = useCallback((id: string) => {
+    const p = delCampo.get(id)
+    return p ? verUso(p) : 'vacio'
+  }, [delCampo, verUso])
+  const colorDe = useCallback((p: PotreroM) => COLOR_USO[usoDe(p.id)], [usoDe])
+  const detalle = (p: PotreroM) => {
+    const c = delCampo.get(p.id)
+    return c ? detalleDeUso(c, usoDe(p.id)) : p.que
+  }
   // Un dibujo que quedó afuera del borde no cuenta: se pide de nuevo y no se muestra en otro lado.
-  const vistos = mapa.potreros.map((p) => (dibujadoEn(p, partesDe(mapa)) ? p : { ...p, poligono: null }))
+  const vistos = mapa.potreros.map((p) => ({ ...p, poligono: dibujadoEn(p, partesDe(mapa)) ? p.poligono : null, que: detalle(p) }))
   const faltan = ordenar(vistos.filter((p) => !p.poligono))
   const dibujados = ordenar(vistos.filter((p) => p.poligono))
   const de = (id: string) => mapa.potreros.find((p) => p.id === id)
@@ -577,6 +592,7 @@ export default function EditorCampo({
       contorno={contorno}
       otrasPartes={otrasPartes}
       potreros={vistos}
+      colorDe={colorDe}
       foco={!etapaBorde && !!mapa.contorno}
       pueblo={(paso.e === 'bienvenida' || paso.e === 'encontrar' || paso.e === 'tocar') && mapa.lat != null && mapa.lon != null && mapa.localidad ? { lat: mapa.lat, lon: mapa.lon, nombre: mapa.localidad } : null}
       relleno={movil ? {} : { derecha: 400 }}
@@ -866,7 +882,7 @@ export default function EditorCampo({
         )}
 
         {paso.e === 'potrero' && sel && (
-          <Tarjeta titulo={`El ${sel.nombre}`} texto={`${sel.hectareas ? `${haTexto(sel.hectareas)} ha · ` : ''}${sel.que}`}>
+          <Tarjeta titulo={`El ${sel.nombre}`} texto={`${superficieDe(sel) ? `${haTexto(superficieDe(sel)!)} ha · ` : ''}${detalle(sel)}`}>
             <Accion icono="Editar" titulo="Corregir el borde" texto="Mover los puntos hasta el alambrado." onClick={() => ir({ e: 'borde', id: sel.id, pts: null })} />
             <Accion icono="Alambrado" titulo="Dividirlo con una línea" texto="Si le pusiste un alambrado en el medio: quedan dos potreros." onClick={() => ir({ e: 'dividir', id: sel.id, puntos: 0 })} />
             <Accion icono="Reintentar" titulo="Dibujarlo de nuevo" texto="Borra el dibujo y marcás las esquinas otra vez." onClick={() => ir({ e: 'dibujar', id: sel.id })} />
@@ -1147,7 +1163,7 @@ function FilaPotrero({ p, onClick }: { p: PotreroM; onClick: () => void }) {
     <button type="button" onClick={onClick} className="flex items-center gap-3 rounded-[14px] border-[1.5px] border-borde bg-superficie px-4 py-2.5 text-left transition-colors hover:border-principal">
       <span className="font-heading text-[17px] font-extrabold text-texto">{p.nombre}</span>
       <span className="min-w-0 flex-1 truncate text-[13.5px] text-texto-suave">
-        {p.hectareas ? `${haTexto(p.hectareas)} ha · ` : ''}
+        {superficieDe(p) ? `${haTexto(superficieDe(p)!)} ha · ` : ''}
         {p.que}
       </span>
       <Icono nombre="Siguiente" tamano={16} className="text-principal" />

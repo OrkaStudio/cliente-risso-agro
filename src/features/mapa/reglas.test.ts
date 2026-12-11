@@ -12,6 +12,7 @@ import {
   nadaUbicado,
   pisaA,
   preseleccion,
+  superficieDe,
   type CampoMapa,
   type LatLng,
   type PotreroMapa,
@@ -163,5 +164,17 @@ describe('lejos del alta: primero ajustar el dibujo', () => {
     expect(lejosDelAlta(150, 100)).toBe(false)
     expect(lejosDelAlta(70, 100)).toBe(false)
     expect(lejosDelAlta(500, null)).toBe(false)
+  })
+})
+
+describe('superficieDe (CAM-06)', () => {
+  it('con hectáreas del alta, ésas', () => {
+    expect(superficieDe({ hectareas: 15, poligono: cuadrado(1) })).toBe(15)
+  })
+  it('sin hectáreas cargadas, la del dibujo (un km² son 100 ha)', () => {
+    expect(superficieDe({ hectareas: null, poligono: cuadrado(1) })).toBeCloseTo(100, 0)
+  })
+  it('sin alta ni dibujo, nada', () => {
+    expect(superficieDe({ hectareas: null, poligono: null })).toBeNull()
   })
 })

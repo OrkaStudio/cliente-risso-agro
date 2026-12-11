@@ -69,6 +69,15 @@ export function haRedondo(n: number): number {
   return n >= 20 ? Math.round(n) : Math.round(n * 10) / 10
 }
 
+/**
+ * La superficie que se muestra de un potrero (CAM-06): la del alta y, si no se cargó, la de su dibujo.
+ * Sólo para mostrar: las comparaciones con el alta y las hectáreas del campo siguen usando `hectareas`.
+ */
+export function superficieDe(p: { hectareas: number | null; poligono: LatLng[] | null }): number | null {
+  if (p.hectareas) return p.hectareas
+  return p.poligono && p.poligono.length >= 3 ? haRedondo(hectareasDe(p.poligono)) : null
+}
+
 /** Como se lee: «8,5», «1.015». */
 export const haTexto = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 
