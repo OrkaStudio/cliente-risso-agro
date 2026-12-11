@@ -44,6 +44,25 @@ const plata = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('es-AR')
 const dias = (n: number) => (n === 1 ? 'un día' : n === 2 ? 'dos días' : `${n} días`)
 
 /**
+ * Los potreros que piden ir (MOV-04, auditoría del 7/12): los que tienen algo
+ * para atender o para prevenir. Son los que lista «Para atender», los que nombra
+ * la frase del día (compu y celular) y los que cuenta la tarjeta «Última
+ * recorrida» de la compu: una sola cuenta, así nunca dicen números distintos.
+ * Una novedad anotada sola (nivel 'nota') no pide ir: antes la tarjeta la
+ * contaba igual y decía más potreros de los que se veían en la lista. Cada
+ * potrero sale de SU última observación (de los últimos 30 días), no sólo de la
+ * última recorrida.
+ */
+export function potrerosParaMirar(potreros: PotreroAtencion[]): PotreroAtencion[] {
+  return potreros.filter((p) => p.nivel === 'atender' || p.nivel === 'prevenir')
+}
+
+/** «3 potreros para mirar» (null si no hay): el pie de la tarjeta de la recorrida. */
+export function textoPotrerosParaMirar(n: number): string | null {
+  return n > 0 ? `${n} ${n === 1 ? 'potrero' : 'potreros'} para mirar` : null
+}
+
+/**
  * Lo de hoy, de lo más urgente a lo menos: los potreros que piden ir, lo que
  * venció, lo que vence en tres días y los campos que hace rato no se recorren.
  * Como mucho `max`: más que eso ya no es «hoy».
@@ -90,9 +109,10 @@ export function cosasParaHoy(
       plata: { cobro, monto: v.monto ?? 0, vencido: d < 0 },
     }
   }
-  const atender = potreros.filter((p) => p.nivel === 'atender').map(dePotrero)
+  const paraMirar = potrerosParaMirar(potreros)
+  const atender = paraMirar.filter((p) => p.nivel === 'atender').map(dePotrero)
   const vencidos = vencimientos.filter((v) => (v.diasParaVencer ?? 0) < 0).map(deVencimiento)
-  const prevenir = potreros.filter((p) => p.nivel === 'prevenir').map(dePotrero)
+  const prevenir = paraMirar.filter((p) => p.nivel === 'prevenir').map(dePotrero)
   const proximos = vencimientos
     .filter((v) => v.diasParaVencer !== null && v.diasParaVencer >= 0 && v.diasParaVencer <= 3)
     .map(deVencimiento)

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PotreroAtencion } from '../para-atender-api'
 import type { Vencimiento } from '../api'
-import { delCampo, enCarriles, lluviaDelMes, escenaDelClima, lineaDePlata, chipsDelDia, porDondeVaElMapa, cosasParaHoy, fraseDelDia, inicioDeCampania, plataCorta, proximos30, saludo, textosVencidos, vencidosDe } from './dia'
+import { delCampo, enCarriles, lluviaDelMes, escenaDelClima, lineaDePlata, chipsDelDia, porDondeVaElMapa, cosasParaHoy, fraseDelDia, inicioDeCampania, plataCorta, potrerosParaMirar, proximos30, saludo, textoPotrerosParaMirar, textosVencidos, vencidosDe } from './dia'
+import { frasesDelDia } from './frase-del-dia'
 
 const potrero = (nombre: string, nivel: 'atender' | 'prevenir', extra: Partial<PotreroAtencion> = {}): PotreroAtencion => ({
   key: nombre,
@@ -187,6 +188,67 @@ describe('el Inicio de un campo', () => {
     expect(v.totalCabezas).toBe(30)
     expect(v.potreros).toHaveLength(2)
     expect(v.vencimientos).toHaveLength(2)
+  })
+})
+
+describe('los potreros para mirar: el mismo número en la compu y en el celular (MOV-04)', () => {
+  // Como en la auditoría del 7/12: un potrero para atender, varios para prevenir (uno de una recorrida vieja),
+  // y dos con sólo una novedad anotada (nivel 'nota'), que no piden ir. Y pagos vencidos, que no son potreros.
+  const nota = (nombre: string, campoId = 'c1'): PotreroAtencion => ({
+    ...potrero(nombre, 'prevenir', { campoId }),
+    avisos: [{ key: 'n', tipo: 'novedad', nivel: 'nota', urgencia: 9, icon: (() => null) as never, titulo: 'Novedad', detalle: 'Pasó el vecino' }],
+    nivel: 'nota',
+    urgencia: 9,
+  })
+  const atender = {
+    potreros: [
+      potrero('3D', 'atender'),
+      potrero('9B', 'prevenir', { urgencia: 4 }),
+      potrero('2A', 'prevenir', { urgencia: 5, hace: 20 }),
+      potrero('1B', 'prevenir', { campoId: 'c2', urgencia: 4 }),
+      nota('5C'),
+      nota('7B', 'c2'),
+    ],
+    sinRecorrer: [{ key: 'x', campo: 'La Porteña', campoId: 'c2', cabezas: 9, hace: 20, to: '/campos' }],
+    nacimientos: [],
+    ultimaRecorridaHace: 2,
+    ultimaPorCampo: { c1: 2, c2: 20 },
+  }
+  const panorama = {
+    totalCabezas: 0,
+    porCategoria: [],
+    potreros: [],
+    vencimientos: [...Array.from({ length: 14 }, (_, i) => venc(`p${i}`, -3 - i)), venc('h', 2)],
+  }
+  const campos = [{ id: 'c1', nombre: 'Los Pampas', letra: 'A', color: '#e9a400' }, { id: 'c2', nombre: 'La Porteña', letra: 'B', color: '#2f6fe0' }]
+  /** Lo que cuenta la tarjeta «Última recorrida» de la compu. */
+  const compu = (campoId: string | null) => potrerosParaMirar(delCampo(campoId, panorama, atender).potreros).length
+  /** Los potreros que nombra la frase del día (la del celular y la de la compu son la misma) y la lista «Para atender». */
+  const celu = (campoId: string | null) => {
+    const v = delCampo(campoId, panorama, atender)
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60)
+    const enLaFrase = frasesDelDia({ cosas, cargas: [], campos: campos.filter((c) => !campoId || c.id === campoId), nombreDe: (x) => x })
+      .flatMap((r) => r.partes)
+      .filter((p) => p.key.startsWith('p-')).length
+    return { enLaFrase, enLaLista: cosas.filter((c) => c.key.startsWith('p-')).length }
+  }
+  it('con todos los campos, los dos dicen 4: las novedades sueltas no cuentan', () => {
+    expect(compu(null)).toBe(4)
+    expect(celu(null)).toEqual({ enLaFrase: 4, enLaLista: 4 })
+    // Antes la compu contaba v.potreros.length: 6 («Dejó 6 potreros»), dos más de los que se nombraban.
+    expect(delCampo(null, panorama, atender).potreros).toHaveLength(6)
+  })
+  it('con un campo elegido, también cuentan igual', () => {
+    expect(compu('c1')).toBe(3)
+    expect(celu('c1')).toEqual({ enLaFrase: 3, enLaLista: 3 })
+    expect(compu('c2')).toBe(1)
+    expect(celu('c2')).toEqual({ enLaFrase: 1, enLaLista: 1 })
+  })
+  it('incluye los que vienen de una recorrida vieja (el texto no dice «Dejó»)', () => {
+    expect(potrerosParaMirar(atender.potreros).map((p) => p.potrero)).toContain('2A')
+    expect(textoPotrerosParaMirar(4)).toBe('4 potreros para mirar')
+    expect(textoPotrerosParaMirar(1)).toBe('1 potrero para mirar')
+    expect(textoPotrerosParaMirar(0)).toBeNull()
   })
 })
 

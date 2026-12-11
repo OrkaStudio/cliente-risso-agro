@@ -128,6 +128,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
 
   const v = panorama.data ? delCampo(campo?.id ?? null, panorama.data, atender.data) : null
   const vencimientos = v && ve.plata ? v.vencimientos : []
+  // Los potreros salen de `potrerosParaMirar` (dentro de cosasParaHoy): los mismos que cuenta la compu (MOV-04).
   const cosas = v ? cosasParaHoy(ve.campos ? v.potreros : [], vencimientos, ve.campos ? v.sinRecorrer : [], 60) : []
   // Lo que cargó cada uno, junto: «Revisar lo que cargó Vera» (sus gastos de una).
   const porPersona = new Map<string, CargaDeOtro[]>()
