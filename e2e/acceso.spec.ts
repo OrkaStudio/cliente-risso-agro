@@ -122,6 +122,6 @@ test('A5 adentro: el número no se cambia solo; el link viejo lleva a Tu cuenta'
   await entrar(page)
   await page.goto('/mi-cuenta/numero')
   await expect(page).toHaveURL(/\/configuracion\?tab=cuenta$/)
-  await expect(page.getByText(/Escribinos y lo cambiamos/).first()).toBeVisible()
+  await expect(page.getByText(/Escribinos desde el número nuevo y lo cambiamos/).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cambiar mi número' })).toHaveCount(0)
 })

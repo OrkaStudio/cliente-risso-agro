@@ -19,6 +19,7 @@ import { celularLindo, useCambiarNombre } from '@/features/configuracion/api'
 import { Personas, Plan } from '@/features/configuracion/configuracion-page'
 import { PESTANAS, type Pestana } from '@/features/configuracion/pestanas'
 import { Avisos } from '@/features/configuracion/avisos'
+import { NUMERO_POR_EL_EQUIPO } from '@/features/configuracion/tu-cuenta'
 import { ListaCambiarCuenta } from '@/features/empresa/elegir-cuenta'
 import { esDueno, nombreRol } from '@/features/empresa/secciones'
 import { useCuentas, useEmpresa } from '@/features/empresa/use-empresa'
@@ -241,7 +242,7 @@ function TuCuentaCelu() {
         abierto={panel === 'numero'}
         onCerrar={() => setPanel(null)}
         titulo="¿Cambiaste de número?"
-        bajada="Escribinos y lo cambiamos."
+        bajada={NUMERO_POR_EL_EQUIPO}
         pie={
           cambioDeNumero ? (
             <a href={cambioDeNumero} target="_blank" rel="noreferrer" onClick={() => setPanel(null)} className="inline-flex h-14 w-full items-center justify-between rounded-full bg-principal py-2 pr-2 pl-[26px] text-[16.5px] font-bold text-principal-texto">

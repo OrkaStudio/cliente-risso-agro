@@ -73,6 +73,10 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   await inv.goto('/configuracion')
   await expect(inv.getByRole('region', { name: 'Tu cuenta' })).toBeVisible()
   await expect(inv.getByRole('tab', { name: /Personas/ })).toHaveCount(0)
+  // CFG-04: dice quién elige lo que ve, y Salir queda fuera de sus datos, como acción secundaria.
+  await expect(inv.getByRole('region', { name: 'Tu cuenta' }).getByText(/Lo elige el dueño de/)).toBeVisible()
+  await expect(inv.getByRole('region', { name: 'Tu cuenta' }).getByRole('button', { name: /Salir/ })).toHaveCount(0)
+  await expect(inv.getByRole('button', { name: 'Salir en esta compu' })).toBeVisible()
   await otro.close()
 
   // El dueño lo ve adentro y le saca el acceso.
