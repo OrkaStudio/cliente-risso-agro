@@ -140,7 +140,7 @@ export const TERMINOS: Seccion[] = [
     id: 'baja',
     titulo: 'Baja y tu copia',
     bloques: [
-      'Podés darte de baja cuando quieras, sin dar explicaciones, desde la aplicación (Configuración → Plan → Dar de baja), escribiéndonos a {mail} o por WhatsApp. Te damos un número de trámite.',
+      'Podés darte de baja cuando quieras, sin dar explicaciones, desde la aplicación (Configuración → Plan → Cerrar la cuenta), escribiéndonos a {mail} o por WhatsApp. Te damos un número de trámite.',
       'Después de la baja, tenés {diasBorrado} días para pedirnos una copia de tus datos. Pasado ese plazo los borramos, salvo lo que la ley nos obligue a guardar.',
     ],
   },

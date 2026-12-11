@@ -345,7 +345,7 @@ function TarjetaPersona({ nombre, rol, celular, niveles, pendiente = false }: { 
 
 /** En una frase, lo que va a poder hacer, para confirmar antes de invitar o guardar. */
 function Resumen({ niveles, nombre }: { niveles: Niveles; nombre: string }) {
-  if (faltaElegir(niveles)) return <p className="mt-4 text-[14px] text-texto-suave">Configuración (las personas, el plan y la baja) sólo la ves vos.</p>
+  if (faltaElegir(niveles)) return <p className="mt-4 text-[14px] text-texto-suave">Configuración (las personas, el plan y cerrar la cuenta) sólo la ves vos.</p>
   return (
     <p className="mt-4 rounded-[16px] bg-principal-suave/60 px-4 py-3 text-[15px] text-texto">
       <b>{nombre.trim().split(' ')[0] || 'Esta persona'}:</b> {resumenNiveles(niveles)}
