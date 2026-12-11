@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 const monto = (m: MovimientoConDetalle) => `${m.tipo === 'ingreso' ? '+' : '−'}${formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}`
 import { Autor } from '@/components/tropero/autor'
 import { cuandoAR } from '@/components/tropero/autor-datos'
+import { montoExacto } from '@/features/analitica/compute'
 export { Autor }
 
 
@@ -172,8 +173,8 @@ export function RevisarMovimientos({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-[15.5px] text-texto-suave">
           <b className="text-texto">{nuevos.length === 1 ? '1 movimiento' : `${nuevos.length} movimientos`}</b> de todos tus campos
-          {salio > 0 && <> · salieron <b className="text-estado-problema-texto">{fmtCompact(salio)}</b></>}
-          {entro > 0 && <> · entraron <b className="text-estado-bien-texto">{fmtCompact(entro)}</b></>}. Ya cuentan en tus números.
+          {salio > 0 && <> · salieron <b className="text-estado-problema-texto" title={montoExacto(salio)}>{fmtCompact(salio)}</b></>}
+          {entro > 0 && <> · entraron <b className="text-estado-bien-texto" title={montoExacto(entro)}>{fmtCompact(entro)}</b></>}. Ya cuentan en tus números.
         </p>
         <Boton accion={todoBien} icono="Guardar" className="h-11 rounded-full px-5 text-[15px] font-bold">
           Está todo bien

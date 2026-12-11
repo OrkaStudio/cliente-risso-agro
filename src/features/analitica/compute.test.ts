@@ -16,6 +16,7 @@ import {
   cuentasPendientes,
   fmtCompact,
   ivaPorMes,
+  montoExacto,
   porActividad,
   porCampo,
   porPotrero,
@@ -374,5 +375,24 @@ describe('fmtCompact — bordes de escala', () => {
 
   it('no debe imprimir "$1000k" al borde del millón', () => {
     expect(fmtCompact(999_500)).not.toBe('$1000k')
+  })
+})
+
+// PLA-10: abreviado en los resúmenes, completo en las listas.
+describe('montoExacto — el monto de una fila, entero', () => {
+  it('con puntos de miles y sin abreviar', () => {
+    expect(montoExacto(157_222)).toBe('$157.222')
+    expect(montoExacto(3_250_000)).toBe('$3.250.000')
+  })
+
+  it('el negativo usa el menos tipográfico; el más, sólo si se pide', () => {
+    expect(montoExacto(-22_222)).toBe('−$22.222')
+    expect(montoExacto(9_800_000)).toBe('$9.800.000')
+    expect(montoExacto(9_800_000, true)).toBe('+$9.800.000')
+    expect(montoExacto(0, true)).toBe('$0')
+  })
+
+  it('redondea los centavos', () => {
+    expect(montoExacto(1_234.6)).toBe('$1.235')
   })
 })

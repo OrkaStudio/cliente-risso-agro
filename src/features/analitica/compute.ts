@@ -256,6 +256,17 @@ const fmt = new Intl.NumberFormat('es-AR', {
 })
 export const formatARS = (n: number) => fmt.format(n)
 
+// Formato de la plata (PLA-10, Fran 11/12): abreviado en los resúmenes (totales,
+// subtotales del mes, tarjetas: `fmtCompact`) y completo en las listas, donde cada
+// fila es un movimiento o un pago (`montoExacto`). Lo abreviado lleva el exacto en
+// `title`, para verlo al pasar el mouse.
+
+/** El monto entero, como en una fila: «$157.222», «−$22.222»; con `signo`, «+$9.800.000». */
+export function montoExacto(n: number, signo = false): string {
+  const s = n < 0 ? '−' : signo && n > 0 ? '+' : ''
+  return `${s}$${Math.round(Math.abs(n)).toLocaleString('es-AR')}`
+}
+
 /** Monto compacto para ejes/etiquetas: $1,2M / $30k / $50. Signo con −. */
 export function fmtCompact(n: number): string {
   const abs = Math.abs(n)
