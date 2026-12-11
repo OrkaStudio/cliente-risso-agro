@@ -1,23 +1,27 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { claveDeCuenta } from '@/features/empresa/cuenta-activa'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { useMapa } from '@/features/mapa/api'
+import { pasoUrl } from '@/features/campos/campo-en-url'
 
 /**
  * Qué campo mira la Oficina: uno, o todos juntos. Se elige sólo desde la barra
  * izquierda y es el primer filtro de todas las pantallas (Lau, 29/10): Inicio,
  * Hacienda, Campos, Plata, Agenda y el clima de arriba. Con un solo campo no hay
- * nada que elegir. Vale mientras la app está abierta: al recargar o volver a
- * entrar arranca en «Todos los campos» (Lau, 25/11: elegía uno, recargaba y
- * seguía en ese, y Campos tiene que abrir mostrando todos).
+ * nada que elegir. Entrar de cero arranca en «Todos los campos» (Lau, 25/11:
+ * Campos tiene que abrir mostrando todos): en el equipo no se guarda nada.
+ * En la Oficina, el campo elegido va en la dirección (`?campo=`): recargar,
+ * compartir el link o volver «atrás» lo conservan (auditoría del 7/12, TRA-02).
  */
 const CLAVE = 'inicio-campo-id' // el nombre viejo se conserva: no se pierde lo elegido
 const TODOS = 'todos'
 const oyentes = new Set<() => void>()
+// Los que esperan que se elija OTRO campo (`useAlElegirCampo`): no se enteran de lo que vuelve al recargar.
+const alElegir = new Set<() => void>()
 
-// Sólo en memoria, uno por cuenta (varias cuentas, 14/11): al recargar, todos.
+// Sólo en memoria, uno por cuenta (varias cuentas, 14/11); al recargar vuelve desde la dirección (TRA-02).
 const elegidos = new Map<string, string>()
 function leer(): string | null {
   return elegidos.get(claveDeCuenta(CLAVE)) ?? null
@@ -39,9 +43,13 @@ export function elegirCampo(id: string | null) {
   guardar(id ?? TODOS)
 }
 
-function guardar(v: string) {
-  elegidos.set(claveDeCuenta(CLAVE), v)
+function guardar(v: string, eligio = true) {
+  const clave = claveDeCuenta(CLAVE)
+  // Elegir el que ya estaba no es elegir otro: no se avisa (lo repite la dirección, ver `useCampoEnLaUrl`).
+  if (elegidos.get(clave) === v) return
+  elegidos.set(clave, v)
   oyentes.forEach((f) => f())
+  if (eligio) alElegir.forEach((f) => f())
 }
 function suscribir(f: () => void) {
   oyentes.add(f)
@@ -59,12 +67,13 @@ export function useAlElegirCampo(f: (id: string | null) => void) {
     ultimo.current = f
   })
   useEffect(() => {
-    const dejar = suscribir(() => {
+    const avisar = () => {
       const v = leer()
       ultimo.current(v && v !== TODOS ? v : null)
-    })
+    }
+    alElegir.add(avisar)
     return () => {
-      dejar()
+      alElegir.delete(avisar)
     }
   }, [])
 }
@@ -76,9 +85,11 @@ export function useCampoElegido(): {
   /** El campo elegido, o null para todos. */
   elegido: CampoElegible | null
   elegir: (id: string | null) => void
+  /** Ya llegaron los campos (antes, `campos` vacío no quiere decir que no haya). */
+  cargados: boolean
 } {
   const { data: membresia } = useEmpresa()
-  const { data } = useMapa(membresia?.empresa_id)
+  const { data, isSuccess } = useMapa(membresia?.empresa_id)
   const guardado = useSyncExternalStore(suscribir, leer, () => null)
   const campos = (data ?? []).map((c) => {
     const color = colorDeCampo(c.colorIdx ?? 0)
@@ -86,26 +97,58 @@ export function useCampoElegido(): {
   })
   const elegido = campos.length === 1 ? campos[0]! : guardado && guardado !== TODOS ? (campos.find((c) => c.id === guardado) ?? null) : null
   const elegir = elegirCampo
-  return { campos, elegido, elegir }
+  return { campos, elegido, elegir, cargados: isSuccess }
 }
 
 /**
- * Un link que trae `?campo=` (el tutorial, el asistente, un aviso) elige ese
- * campo en la barra y se saca de la URL: la barra es la única que manda.
+ * Un link que trae `?campo=` (el tutorial, el asistente, un aviso, recargar)
+ * elige ese campo en la barra. El `?campo=` queda en la dirección: la barra
+ * sigue siendo la única que elige, y la dirección la acompaña (TRA-02).
  */
 export function useCampoDesdeUrl() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const pedido = params.get('campo')
   useEffect(() => {
-    if (!pedido) return
-    elegirCampo(pedido)
+    if (pedido) elegirCampo(pedido)
+  }, [pedido])
+  return pedido
+}
+
+/**
+ * La dirección acompaña al campo elegido (auditoría del 7/12, TRA-02): con un
+ * campo elegido, cada pantalla de la Oficina lleva `?campo=<id>`; con «Todos»,
+ * nada. Así recargar, compartir el link o volver «atrás» mantienen el campo, y
+ * entrar de cero sigue arrancando en «Todos» (Lau, 25/11). Va una sola vez, en
+ * la barra lateral, que está en todas las pantallas de la Oficina.
+ */
+export function useCampoEnLaUrl() {
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const { campos, elegido, cargados } = useCampoElegido()
+  const crudo = useSyncExternalStore(suscribir, leer, () => null)
+  const guardado = crudo && crudo !== TODOS ? crudo : null
+  const enUrl = params.get('campo')
+  const quiero = campos.length > 1 && elegido ? elegido.id : null
+  const escrito = useRef<string | null>(null)
+  const estado = location.state as unknown
+  useEffect(() => {
+    const paso = pasoUrl({ enUrl, escrito: escrito.current, guardado, quiero, cargados })
+    if (!paso) {
+      if (cargados) escrito.current = enUrl
+      return
+    }
+    escrito.current = paso.id
+    // Recién entrando (recargar, un link nuevo) el campo vuelve, no se elige otro: la pantalla
+    // abierta no reacciona (la ficha de un animal no se va antes de saber dónde está).
+    if (paso.tipo === 'adoptar') return guardar(paso.id, crudo !== null)
     setParams(
       (p) => {
-        p.delete('campo')
+        if (paso.id) p.set('campo', paso.id)
+        else p.delete('campo')
         return p
       },
-      { replace: true },
+      // Sin otra entrada en el historial, y sin perder lo que trajo la pantalla (por qué se llegó acá).
+      { replace: true, state: estado },
     )
-  }, [pedido, setParams])
-  return pedido
+  }, [enUrl, guardado, crudo, quiero, cargados, setParams, estado])
 }
