@@ -11,6 +11,10 @@ import {
   hectareasDe,
   nadaUbicado,
   pisaA,
+  pisaParte,
+  sinParte,
+  hectareasDelBorde,
+  partesDe,
   preseleccion,
   type CampoMapa,
   type LatLng,
@@ -163,5 +167,25 @@ describe('lejos del alta: primero ajustar el dibujo', () => {
     expect(lejosDelAlta(150, 100)).toBe(false)
     expect(lejosDelAlta(70, 100)).toBe(false)
     expect(lejosDelAlta(500, null)).toBe(false)
+  })
+})
+
+describe('partes dibujadas a mano (fuera de Buenos Aires, 10/12)', () => {
+  const principal = cuadrado(1, -26.568, -54.758)
+  const lejos = cuadrado(0.5, -26.6, -54.758)
+  it('una parte separada no pisa a ninguna', () => {
+    expect(pisaParte(lejos, [principal])).toBe(-1)
+  })
+  it('una dibujada encima de otra es la misma: se dice cuál', () => {
+    expect(pisaParte(cuadrado(0.5, -26.568, -54.758), [lejos, principal])).toBe(1)
+  })
+  it('las hectáreas suman todas las partes, y sacar una las resta', () => {
+    const partes = [principal, lejos]
+    expect(hectareasDelBorde(partes)).toBeCloseTo(125, 0)
+    expect(hectareasDelBorde(sinParte(partes, 1))).toBeCloseTo(100, 0)
+  })
+  it('sacar la principal deja a la siguiente como principal', () => {
+    const quedan = sinParte([principal, lejos], 0)
+    expect(partesDe({ contorno: quedan[0]!, otrasPartes: quedan.slice(1) })).toEqual([lejos])
   })
 })
