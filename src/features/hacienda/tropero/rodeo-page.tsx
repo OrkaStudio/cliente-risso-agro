@@ -1,3 +1,4 @@
+import { claveSalida } from '@/features/hacienda/api'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -209,7 +210,7 @@ export function RodeoPage() {
   // caravana y juntos los que no tienen (Lau, 16/11).
   const hayConCaravana = lista.some((f) => f.visual || f.rfid)
   const porPotrero = !q && !filtroActivoDe(verSalieron, verSinIdentificar, estado) && !(porAnimal && hayConCaravana)
-  const grupos = porPotrero ? potrerosDelRodeo(lista) : []
+  const grupos = porPotrero ? potrerosDelRodeo(lista, salidas) : []
   const items = porPotrero ? [] : juntarSinCaravana(lista)
   const visibles = todas ? items : items.slice(0, PRIMERAS)
   // «Todo el rodeo» sólo tiene sentido si hay más de una especie.
@@ -521,11 +522,11 @@ export function RodeoPage() {
                 (verSinIdentificar || !estado) &&
                 (verSinIdentificar ? salidas : salidas.slice(0, 3)).map((x) => (
                   <FilaDeSalida
-                    key={x.salidaId}
+                    key={claveSalida(x)}
                     x={x}
                     onClick={() => {
                       if (!carga) return
-                      setSalidaFoco(x.salidaId)
+                      setSalidaFoco(claveSalida(x))
                       setPanelCaravanas('identificar')
                     }}
                   />
