@@ -7,12 +7,16 @@
 // por eso pasa por acá y no por el navegador.
 //
 // GET ?fecha=YYYY-MM-DD (opcional; default: hoy, y si no hubo remate busca
-// hacia atrás hasta 7 días — fin de semana y feriados).
+// hacia atrás hasta 7 días — fin de semana y feriados). Un remate con menos de
+// 300 novillos no cuenta (la regla del INMAG de Cañuelas): se sigue buscando.
 // Respuesta: { valor, fecha, fuente, categorias: [{nombre, promedio, cabezas}] }
-// valor = promedio general de NOVILLOS ($/kg vivo).
+// valor = promedio general de NOVILLOS ($/kg vivo), la fila de total de Cañuelas.
+// El lector vive en _shared/precios/canuelas.ts, con sus pruebas (EXT-01).
 //
 // Cache: se guarda en memoria del worker por fecha; el cliente además la
 // cachea 12 h. Con JWT: es un dato público, pero no es un endpoint abierto.
+
+import { gordoDelRemate, type Categoria } from '../_shared/precios/canuelas.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -25,7 +29,6 @@ const json = (body: unknown, status = 200) =>
 const URL_CANUELAS = 'https://www.mercadoagroganadero.com.ar/dll/hacienda1.dll/haciinfo000502'
 const FUENTE = 'Mercado Agroganadero de Cañuelas'
 
-type Categoria = { nombre: string; promedio: number; cabezas: number }
 type Resultado = { valor: number; fecha: string; fuente: string; categorias: Categoria[] }
 
 const cache = new Map<string, Resultado | null>()
@@ -39,26 +42,6 @@ function restarDias(iso: string, n: number): string {
   d.setUTCDate(d.getUTCDate() - n)
   return d.toISOString().slice(0, 10)
 }
-const num = (s: string) => Number(s.replace(/\./g, '').replace(',', '.'))
-
-/** Parsea la tabla: filas "NOVILLOS <sub> <min> <max> <promedio> <mediana> <cabezas> ..." y la fila de total. */
-function parsear(html: string): Resultado | null {
-  const texto = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ')
-  const bloque = texto.match(/NOVILLOS\b.*?(?=NOVILLITOS\b|VACAS\b|$)/)?.[0]
-  if (!bloque) return null
-  const filas = [...bloque.matchAll(/NOVILLOS\s+([A-Za-zñÑ.+\- ]+?)\s+(\d{3,4})?\s*([\d.]+,\d{3})\s+([\d.]+,\d{3})\s+([\d.]+,\d{3})\s+([\d.]+,\d{3})\s+(\d+)\s+\$/g)]
-  const categorias: Categoria[] = filas.map((m) => ({
-    nombre: `Novillos ${m[1]!.trim()}`,
-    promedio: num(m[5]!),
-    cabezas: Number(m[7]),
-  }))
-  // Fila de totales del bloque: "------- ... <promedio general> <cabezas> $..."
-  const total = bloque.match(/-{5,}[\s-]*([\d.]+,\d{3})\s+(\d+)\s+\$/)
-  const valor = total ? num(total[1]!) : categorias.length ? categorias.reduce((s, c) => s + c.promedio * c.cabezas, 0) / categorias.reduce((s, c) => s + c.cabezas, 0) : null
-  if (!valor || !Number.isFinite(valor)) return null
-  return { valor: Math.round(valor * 100) / 100, fecha: '', fuente: FUENTE, categorias }
-}
-
 async function traer(fecha: string): Promise<Resultado | null> {
   if (cache.has(fecha)) return cache.get(fecha)!
   const body = new URLSearchParams({
@@ -72,8 +55,8 @@ async function traer(fecha: string): Promise<Resultado | null> {
   })
   if (!res.ok) throw new Error(`Cañuelas ${res.status}`)
   const html = new TextDecoder('latin1').decode(await res.arrayBuffer())
-  const r = parsear(html)
-  const out = r ? { ...r, fecha } : null
+  const n = gordoDelRemate(html)
+  const out = n ? { valor: n.valor, fecha, fuente: FUENTE, categorias: n.categorias } : null
   cache.set(fecha, out)
   return out
 }
