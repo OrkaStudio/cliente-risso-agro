@@ -37,6 +37,7 @@ import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, 
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { Autor } from '@/components/tropero/autor'
+import { leerHectareas, textoHectareas } from './hectareas'
 
 const TIPOS_MARCA: Marca['tipo'][] = ['molino', 'laguna', 'tranquera', 'manga']
 
@@ -650,6 +651,7 @@ const BOTON_CHICO = 'inline-flex h-9 items-center rounded-full border-[1.5px] bo
 function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { campo: CampoConPotreros; abierto: boolean; onCerrar: () => void; empresaId: string; onDibujar: () => void }) {
   const [nombre, setNombre] = useState(campo.nombre)
   const [tipo, setTipo] = useState(campo.tipo)
+  const [hectareas, setHectareas] = useState(textoHectareas(campo.hectareas))
   const [abiertoAntes, setAbiertoAntes] = useState(false)
   const mut = useActualizarCampo()
   const qc = useQueryClient()
@@ -658,29 +660,46 @@ function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { cam
     if (abierto) {
       setNombre(campo.nombre)
       setTipo(campo.tipo)
+      setHectareas(textoHectareas(campo.hectareas))
     }
   }
-  const cambia = nombre.trim() !== campo.nombre || tipo !== campo.tipo
+  // La superficie total del campo (CAM-04). Vacía = sin dato: las pantallas que la usan
+  // siguen con la suma de los potreros, como hasta ahora. Cuál número manda es CAM-01.
+  const nHa = leerHectareas(hectareas)
+  const haMal = nHa !== null && (!Number.isFinite(nHa) || nHa <= 0)
+  const haAntes = campo.hectareas == null ? null : Number(campo.hectareas)
+  const cambia = nombre.trim() !== campo.nombre || tipo !== campo.tipo || (!haMal && nHa !== haAntes)
   async function guardar() {
-    await mut.mutateAsync({ id: campo.id, nombre, tipo, hectareas: campo.hectareas, actividad: campo.actividad })
+    await mut.mutateAsync({ id: campo.id, nombre, tipo, hectareas: nHa, actividad: campo.actividad })
     qc.invalidateQueries({ queryKey: ['mapa', empresaId] })
     return () => toast.success('Listo: el campo quedó corregido')
   }
   const guardarAccion = useAccion(guardar, { alTerminar: onCerrar })
+  // Mientras guarda, el botón lo dice con palabras (además del giro) y los datos no se tocan.
+  const guardando = guardarAccion.estado === 'cargando'
   return (
     <PanelLateral chico
       abierto={abierto}
       onCerrar={onCerrar}
       titulo="Corregir el campo"
-      bajada="El nombre, si es propio o alquilado, y el dibujo de los potreros."
+      bajada="El nombre, si es propio o alquilado, las hectáreas y el dibujo de los potreros."
       pie={
-        <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={guardarAccion.estado === 'reposo' && (!cambia || !nombre.trim())}>
-          Guardar
+        <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={guardarAccion.estado === 'reposo' && (!cambia || !nombre.trim() || haMal)}>
+          {guardando ? 'Guardando…' : 'Guardar'}
         </BotonPrincipal>
       }
     >
-      <div className="flex flex-col gap-5">
+      <fieldset disabled={guardarAccion.ocupado} className="flex min-w-0 flex-col gap-5">
         <CampoTexto etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+        <CampoTexto
+          etiqueta="Hectáreas en total"
+          inputMode="decimal"
+          unidad="ha"
+          value={hectareas}
+          onChange={(e) => setHectareas(e.target.value)}
+          error={haMal ? 'Escribí un número mayor que cero.' : undefined}
+          ayuda={campo.totalHa > 0 ? `Los potreros suman ${ha(campo.totalHa)} ha.` : undefined}
+        />
         <div className="flex flex-col gap-2">
           <span className="text-[14px] font-semibold text-texto">Es</span>
           <Segmentos
@@ -700,7 +719,7 @@ function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { cam
             <Icono nombre="Editar" tamano={16} /> Dibujar en el satélite
           </button>
         </div>
-      </div>
+      </fieldset>
     </PanelLateral>
   )
 }
