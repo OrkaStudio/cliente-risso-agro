@@ -16,9 +16,9 @@ function Marca({ r, campos }: { r: Renglon; campos: CampoDeLaFrase[] }) {
   )
 }
 
-function Pastilla({ r, p, campos }: { r: Renglon; p: Parte; campos: CampoDeLaFrase[] }) {
+function Pastilla({ r, p, campos, grande = false }: { r: Renglon; p: Parte; campos: CampoDeLaFrase[]; grande?: boolean }) {
   return (
-    <li className="flex shrink-0 items-center gap-2 rounded-full border border-borde bg-superficie/80 py-1.5 pr-3.5 pl-1.5 text-[14px] backdrop-blur-sm">
+    <li className={cn('flex shrink-0 items-center gap-2 rounded-full border border-borde bg-superficie/80 backdrop-blur-sm', grande ? 'py-2 pr-4 pl-2 text-[15px]' : 'py-1.5 pr-3.5 pl-1.5 text-[14px]')}>
       <Marca r={r} campos={campos} />
       <span className="font-semibold text-texto">{p.texto}</span>
       {p.dato && <span className="text-texto-suave">{p.dato}</span>}
@@ -28,11 +28,11 @@ function Pastilla({ r, p, campos }: { r: Renglon; p: Parte; campos: CampoDeLaFra
 }
 
 /**
- * Lo de hoy en el celular (Lau, 11/12, opción E): pastillas sueltas debajo de la portada, sin tarjeta propia (abajo ya
+ * Lo de hoy, en el celular y en la compu (Lau, 11/12, opción E y opción 2): pastillas sueltas debajo de la portada, sin tarjeta propia (abajo ya
  * son todas tarjetas), una por cosa y lo urgente primero. Si no entran, pasan solas y despacio; al tocarlas se frenan.
  * Con «menos movimiento» quedan quietas y se pasan con el dedo.
  */
-export function FraseEnPastillas({ renglones, campos }: { renglones: Renglon[]; campos: CampoDeLaFrase[] }) {
+export function FraseEnPastillas({ renglones, campos, grande = false }: { renglones: Renglon[]; campos: CampoDeLaFrase[]; /** En la compu, un poco más grandes. */ grande?: boolean }) {
   const items = renglones
     .flatMap((r) => r.partes.map((p) => ({ r, p })))
     .sort((a, b) => Number(b.p.tono === 'urgente') - Number(a.p.tono === 'urgente'))
@@ -49,7 +49,7 @@ export function FraseEnPastillas({ renglones, campos }: { renglones: Renglon[]; 
   if (!items.length) return null
   const lista = (copia: boolean, ref?: Ref<HTMLUListElement>) => (
     <ul ref={ref} aria-hidden={copia || undefined} className="flex shrink-0 gap-2 pr-2">
-      {items.map(({ r, p }) => <Pastilla key={r.key + p.key} r={r} p={p} campos={campos} />)}
+      {items.map(({ r, p }) => <Pastilla key={r.key + p.key} r={r} p={p} campos={campos} grande={grande} />)}
     </ul>
   )
   return (
@@ -57,7 +57,7 @@ export function FraseEnPastillas({ renglones, campos }: { renglones: Renglon[]; 
       ref={caja}
       aria-label="Hoy en tus campos"
       className={cn(
-        '-mx-4 overflow-hidden px-4 py-0.5',
+        grande ? 'overflow-hidden py-0.5' : '-mx-4 overflow-hidden px-4 py-0.5',
         noEntran && 'cinta-que-pasa [mask-image:linear-gradient(90deg,transparent,#000_16px,#000_calc(100%-24px),transparent)] motion-reduce:overflow-x-auto motion-reduce:[scrollbar-width:none]',
       )}
     >

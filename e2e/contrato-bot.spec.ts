@@ -128,8 +128,8 @@ test('5 · Inicio: lo importante a la vista, sin buscarlo', async ({ page }) => 
   await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /E2E Campo dos/ }).click()
   await page.waitForTimeout(1500)
   const t = await texto(page)
-  // La bienvenida (opción B, 10/12; en ítems cortos desde el 11/12): el campo y, al lado, qué pasa y dónde.
-  expect.soft(t, 'la frase del campo').toMatch(new RegExp(`E2E Campo dos\\s*Eléctrico cortado\\s*·\\s*${c.potrero.nombre}`))
+  // La bienvenida (11/12): pastillas con qué pasa y dónde.
+  expect.soft(t, 'la pastilla del campo').toMatch(new RegExp(`Eléctrico cortado\\s*${c.potrero.nombre}`))
   // «Para atender»: la fila dice qué es y cuándo; al abrirla, qué hacer (sin repetirlo).
   const atender = page.locator('#para-atender')
   expect.soft((await atender.innerText()).replace(/\s+/g, ' '), 'lo cargado hoy dice «hoy», no «ayer»').toMatch(/Eléctrico cortado Hoy/i)

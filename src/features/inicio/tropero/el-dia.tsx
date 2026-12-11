@@ -24,7 +24,7 @@ import { LoQueMandaste } from './lo-que-mandaste'
 import { LoQueSeCargo } from './lo-que-se-cargo'
 import { botonFila } from './boton-fila'
 import { ConMas, FilaPlegable } from './fila-plegable'
-import { FraseDeBienvenida } from './frase-de-bienvenida'
+import { FraseEnPastillas } from './frase-celu'
 import { frasesDelDia, type CampoDeLaFrase, type Renglon } from './frase-del-dia'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { useFilasCargadas, useVisitaAnterior } from '../use-lo-cargado'
@@ -271,8 +271,9 @@ function Cabecera({
     <CabeceraSeccion imagen={tranquera} posicion="50% 42%" encima={<CampoVisto campos={campos} elegido={elegido} />}>
       <h1 className="t-pagina text-texto">{titulo}</h1>
       {veAlgo && (
-        <div className="mt-4 max-w-[640px]">
-          <FraseDeBienvenida renglones={renglones} campos={camposDeLaFrase} />
+        <div className="mt-5 max-w-[720px]">
+          {/* Las mismas pastillas del celular, que pasan solas (Lau, 11/12, opción 2). */}
+          <FraseEnPastillas renglones={renglones} campos={camposDeLaFrase} grande />
         </div>
       )}
     </CabeceraSeccion>
@@ -1084,3 +1085,4 @@ function Indicador({ nombre, valor, nota, alerta = false }: { nombre: string; va
     </div>
   )
 }
+
