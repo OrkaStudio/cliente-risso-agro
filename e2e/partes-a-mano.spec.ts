@@ -128,9 +128,12 @@ test('fuera de Buenos Aires: se marca el borde, se suma otra parte a mano y se g
   await captura(page, 'partes-3-guardado')
 })
 
-test('a un campo que ya tiene borde se le suma otra parte, sin pisar sus partidas', async ({ page }) => {
+/**
+ * Un campo hecho (borde con partida y su potrero) al que se le suma una parte dibujada
+ * a mano y se guarda. Vuelve con el token y el id, parado en el paso que pide sus potreros.
+ */
+async function sumarParteAUnCampoHecho(page: Page, nombre: string, capturar = false) {
   const token = (await sesionDePrueba()).access_token as string
-  const nombre = `E2E Parte nueva ${Date.now()}`
   creados.push(nombre)
   const cuadro: [number, number][] = [[LAT, LON], [LAT, LON + 0.006], [LAT - 0.006, LON + 0.006], [LAT - 0.006, LON]]
   const partidas = [{ partida: '000-000001', ha: 40 }]
@@ -147,7 +150,7 @@ test('a un campo que ya tiene borde se le suma otra parte, sin pisar sus partida
   await expect(page.getByRole('button', { name: 'Sumar otra partida' })).toHaveCount(0)
   if (process.env.MOVIL) await page.getByRole('button', { name: 'Sumar otra parte' }).scrollIntoViewIfNeeded()
   await page.waitForTimeout(800)
-  await captura(page, 'partes-2-campo-hecho')
+  if (capturar) await captura(page, 'partes-2-campo-hecho')
   await page.getByRole('button', { name: 'Sumar otra parte' }).click()
   await expect(page.getByRole('heading', { name: 'Sumá otra parte' })).toBeVisible()
   await page.waitForTimeout(1200) // el encuadre del campo
@@ -163,10 +166,48 @@ test('a un campo que ya tiene borde se le suma otra parte, sin pisar sus partida
   await expect(lista.getByRole('listitem').nth(0).getByRole('button')).toHaveCount(0)
   await expect(lista.getByRole('listitem').nth(1).getByRole('button', { name: /Sacar esta parte/ })).toBeVisible()
   await page.getByRole('button', { name: 'Guardar el borde' }).click()
-  await expect(page.getByRole('heading', { name: /^El mapa de / })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'La parte nueva no tiene potreros' })).toBeVisible()
 
   const [c] = await rest(token, `campo?id=eq.${campoId}&select=contorno,otras_partes,partidas`)
   expect(c!.contorno).toEqual(cuadro)
   expect(c!.otras_partes as unknown[]).toHaveLength(1)
   expect(c!.partidas).toEqual(partidas)
+
+  // La parte nueva no tiene potreros: se piden, y el campo no figura terminado.
+  await expect(page.getByRole('radio', { name: new RegExp(nombre) })).toContainText('Falta el mapa')
+  return { token, campoId }
+}
+
+test('a un campo hecho se le suma otra parte, sin pisar sus partidas, y se dibujan sus potreros', async ({ page }) => {
+  const nombre = `E2E Parte nueva ${Date.now()}`
+  const { token, campoId } = await sumarParteAUnCampoHecho(page, nombre, true)
+  await page.waitForTimeout(1200) // el encuadre de la parte
+  await captura(page, 'partes-4-parte-sin-potreros')
+
+  await page.getByRole('button', { name: 'Dibujar sus potreros' }).click()
+  await page.waitForTimeout(1200)
+  // La parte nueva es la que quedó grande en el medio: el potrero, adentro.
+  const cajas = await page.locator('.leaflet-overlay-pane path[stroke="#b85c2e"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
+  const parte = cajas.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a))
+  for (const [x, y] of [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7], [0.3, 0.3]] as const) {
+    await page.mouse.click(parte.x + parte.width * x, parte.y + parte.height * y)
+    await page.waitForTimeout(150)
+  }
+  await page.getByRole('button', { name: /^Guardar el / }).click()
+  await expect(page.getByRole('heading', { name: /ya está$/ })).toBeVisible()
+  await expect.poll(async () => (await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre`)).length).toBe(2)
+  await expect(page.getByRole('radio', { name: new RegExp(nombre) })).not.toContainText('Falta el mapa')
+})
+
+test('la parte nueva es un solo potrero', async ({ page }) => {
+  const nombre = `E2E Parte sola ${Date.now()}`
+  const { token, campoId } = await sumarParteAUnCampoHecho(page, nombre)
+  await page.getByRole('button', { name: 'Es un solo potrero' }).click()
+  await expect(page.getByRole('heading', { name: /ya está$/ })).toBeVisible()
+  await page.waitForTimeout(1000)
+  await captura(page, 'partes-5-un-solo-potrero')
+  const ps = await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,poligono`)
+  expect(ps).toHaveLength(2)
+  expect(ps.every((p) => Array.isArray(p.poligono))).toBe(true)
+  await expect(page.getByRole('radio', { name: new RegExp(nombre) })).not.toContainText('Falta el mapa')
 })
