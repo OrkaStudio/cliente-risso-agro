@@ -34,9 +34,9 @@ describe('las palabras de una tarea', () => {
   })
 
   it('la meta: cuándo, a cargo de quién (el nombre, nunca «Vos») y dónde', () => {
-    expect(metaTarea(tarea({}), HOY, nombreDe)).toBe('Hoy · a cargo de Juan · 7B, La Porteña')
-    expect(metaTarea(tarea({ vence: '2026-12-08', potrero: null, potreroId: null }), HOY, nombreDe)).toBe('Venció hace 2 días · a cargo de Juan · La Porteña')
-    expect(metaTarea(tarea({ responsableId: 'yo', potrero: null, campo: null }), HOY, nombreDe)).toBe('Hoy · a cargo de Daniel')
+    expect(metaTarea(tarea({}), HOY, nombreDe)).toBe('Hoy · Juan · 7B')
+    expect(metaTarea(tarea({ vence: '2026-12-08', potrero: null, potreroId: null }), HOY, nombreDe)).toBe('Venció hace 2 días · Juan · La Porteña')
+    expect(metaTarea(tarea({ responsableId: 'yo', potrero: null, campo: null }), HOY, nombreDe)).toBe('Hoy · Daniel')
   })
 })
 

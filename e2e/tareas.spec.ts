@@ -46,7 +46,7 @@ test('tareas en el Inicio de la compu: se ven, se marcan «Listo» y se deshacen
   // La bienvenida las cuenta en el renglón de su campo.
   await expect(page.getByText(/una tarea vencida/).first()).toBeVisible()
   const fila = await filaEnParaAtender(page, panel, HOY_TAREA)
-  await expect(fila).toContainText('Hoy · a cargo de Prueba')
+  await expect(fila).toContainText('Hoy · Prueba')
   await expect(fila).not.toContainText('Vos')
   const vencida = await filaEnParaAtender(page, panel, VENCIDA)
   await expect(vencida).toContainText('Venció hace 2 días')
@@ -104,7 +104,7 @@ test('tareas en el Hoy del celular', async ({ browser }) => {
   await page.getByRole('tab', { name: /Para atender/ }).click()
   const sec = page.locator('section[aria-label="Para hacer hoy y lo nuevo"]')
   const fila = await filaEnParaAtender(page, sec, VENCIDA)
-  await expect(fila).toContainText('Venció hace 2 días · a cargo de Prueba')
+  await expect(fila).toContainText('Venció hace 2 días · Prueba')
   await fila.click()
   await expect(sec.getByRole('button', { name: `Listo: ${VENCIDA}` })).toBeVisible()
   await ctx.close()

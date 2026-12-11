@@ -182,7 +182,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
       {/* 2. Qué hace: sólo lo nombra, no trae permisos armados (Lau, 13/11). */}
       <Paso n={2} titulo="Qué hace en el campo">
         <div role="radiogroup" aria-label="Qué hace" className="flex flex-wrap gap-1.5">
-          {[{ valor: 'dueno' as const, texto: 'Dueño, como vos' }, ...ROLES, { valor: 'otro' as const, texto: 'Otro' }].map((r) => {
+          {[{ valor: 'dueno' as const, texto: 'Otro dueño' }, ...ROLES, { valor: 'otro' as const, texto: 'Otro' }].map((r) => {
             const si = tipoRol === r.valor
             return (
               <button
@@ -206,20 +206,17 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
       {/* 3. Un dueño no elige: se dice qué significa, antes de invitar (qué hace, por qué, qué pasa). */}
       {dueno ? (
         <Paso n={3} titulo="Qué puede hacer">
-          <div className="flex flex-col gap-3 rounded-[16px] bg-superficie px-4 py-4 text-[14.5px] text-texto shadow-[inset_0_0_0_1px_var(--borde)]">
-            <p className="flex items-start gap-2.5">
-              <Icono nombre="Guardar" tamano={16} className="mt-0.5 shrink-0 text-estado-bien-texto" />
-              <span>Lo mismo que vos: ve y carga todo en Hacienda, Campos, Plata y Agenda, invita gente y cambia lo que ve cada uno.</span>
-            </p>
-            <p className="flex items-start gap-2.5">
-              <Icono nombre="Celular" tamano={16} className="mt-0.5 shrink-0 text-principal" />
-              <span>Usa la app: le llega un link por WhatsApp para entrar con su celular.</span>
-            </p>
-            <p className="flex items-start gap-2.5 rounded-[12px] bg-estado-atencion-suave px-3 py-2.5 text-estado-atencion-texto">
-              <Icono nombre="Candado" tamano={16} className="mt-0.5 shrink-0" />
-              <span>Un dueño no se puede sacar ni cambiar desde la app, ni por vos ni por otro dueño. Invitá así sólo a quien maneja el campo con vos.</span>
-            </p>
-          </div>
+          {/* Breve (Lau, 10/12): qué puede y la única advertencia. */}
+          <ul className="flex flex-col gap-2.5 text-[15px] text-texto">
+            <li className="flex items-center gap-2.5">
+              <Icono nombre="Guardar" tamano={16} className="shrink-0 text-estado-bien-texto" />
+              Ve y carga todo, e invita gente.
+            </li>
+            <li className="flex items-center gap-2.5 text-estado-atencion-texto">
+              <Icono nombre="Candado" tamano={16} className="shrink-0" />
+              Un dueño no se puede sacar.
+            </li>
+          </ul>
         </Paso>
       ) : (
       <Paso n={3} titulo="Qué puede hacer en cada sección">

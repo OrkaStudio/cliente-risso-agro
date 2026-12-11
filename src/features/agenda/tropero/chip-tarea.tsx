@@ -24,12 +24,12 @@ export function ChipTarea({ t, hoy, onAbrir }: { t: Tarea; hoy: string; onAbrir:
         aria-label={`Tarea${atrasada ? ' vencida' : hecha ? ' hecha' : ''}: ${t.descripcion}`}
         className={cn(
           'flex min-w-0 items-center gap-1.5 rounded-[8px] py-1 pr-2 pl-1.5 text-left transition-colors',
-          hecha ? 'bg-superficie-hundida/80 text-texto-suave hover:bg-superficie-hundida' : atrasada ? 'bg-estado-atencion text-superficie hover:brightness-95' : 'bg-estado-atencion-suave text-estado-atencion-texto hover:bg-trigo-200',
+          // Con borde y sin relleno (Lau, 10/12: más aire): es algo para hacer, no plata. Vencida, el borde lleno de ocre.
+          hecha ? 'text-texto-suave hover:bg-superficie-hundida' : atrasada ? 'border-[1.5px] border-estado-atencion bg-estado-atencion-suave/60 text-estado-atencion-texto hover:bg-estado-atencion-suave' : 'border-[1.5px] border-estado-atencion/45 bg-superficie text-estado-atencion-texto hover:border-estado-atencion',
         )}
       >
         <IconoTarea tamano={14} />
         <span className={cn('block min-w-0 truncate text-[13px] leading-tight font-semibold', hecha && 'line-through decoration-texto-suave/50', !hecha && !atrasada && 'text-texto')}>
-          {atrasada && <b className="font-bold">Vencida · </b>}
           {t.descripcion}
         </span>
       </Tooltip.Trigger>

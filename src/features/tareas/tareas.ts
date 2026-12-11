@@ -37,14 +37,14 @@ export function cuandoTarea(t: Pick<Tarea, 'estado' | 'vence'>, hoy: string): st
   return `En ${d} días`
 }
 
-/** Dónde: «7B, La Porteña», sólo el campo si no tiene potrero, o nada si no se puede leer. */
-export const dondeTarea = (t: Pick<Tarea, 'potrero' | 'campo'>): string | null => [t.potrero, t.campo].filter(Boolean).join(', ') || null
+/** Dónde: el potrero («7B»: su letra ya dice el campo) o, sin potrero, el campo. */
+export const dondeTarea = (t: Pick<Tarea, 'potrero' | 'campo'>): string | null => t.potrero || t.campo || null
 
 const primerNombre = (s: string) => s.trim().split(/\s+/)[0] || s
 
-/** La línea de debajo: «Hoy · a cargo de Juan · 7B, La Porteña». Siempre el nombre, nunca «Vos». */
+/** La línea de debajo, corta (Lau, 10/12: poco texto): «Hoy · Juan · 7B». Siempre el nombre, nunca «Vos». */
 export function metaTarea(t: Tarea, hoy: string, nombreDe: (id: string) => string): string {
-  return [cuandoTarea(t, hoy), `a cargo de ${primerNombre(nombreDe(t.responsableId))}`, dondeTarea(t)].filter(Boolean).join(' · ')
+  return [cuandoTarea(t, hoy), primerNombre(nombreDe(t.responsableId)), dondeTarea(t)].filter(Boolean).join(' · ')
 }
 
 /**

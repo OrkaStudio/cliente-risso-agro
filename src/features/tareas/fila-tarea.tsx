@@ -1,4 +1,4 @@
-import { ClipboardCheck } from 'lucide-react'
+import { Icono } from '@/components/tropero/icono'
 import { useNavigate } from 'react-router-dom'
 import { useMovimiento } from '@/components/tropero/boton-movimiento'
 import { Giro, Texto, Tilde } from '@/components/tropero/boton-partes'
@@ -11,7 +11,8 @@ import { TONO_TAREA, abierta, cuandoTarea, metaTarea, vencida, type Tarea } from
 
 /** El ícono de tarea (una planilla con su tilde), al trazo de los íconos de Troppero. */
 export function IconoTarea({ tamano = 20, className }: { tamano?: number; className?: string }) {
-  return <ClipboardCheck aria-hidden width={tamano} height={tamano} strokeWidth={1.75} className={cn('shrink-0', className)} />
+  // El ícono propio del set (nota con esquina doblada y tilde), al tamaño pedido.
+  return <Icono nombre="Tarea" tamano={tamano > 18 ? 24 : 16} className={cn(tamano === 14 && 'size-3.5', tamano === 20 && 'size-5', className)} />
 }
 
 /** «Listo»: la marca hecha. Gira mientras guarda, pasa a pasto con el tilde y, si no sale, dice por qué. */
