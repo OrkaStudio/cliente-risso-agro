@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { Beef } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useReducedMotion } from 'framer-motion'
+import { Beef, Pause, Play } from 'lucide-react'
 import { toast } from 'sonner'
 import { GORDO_FUENTE } from '@/features/cotizaciones/api'
-import { useCargarGordo, useGordoActual, useNovilloCanuelas } from '@/features/cotizaciones/hooks'
+import { useCargarGordo, useGordoActual, useMercadoCanuelas } from '@/features/cotizaciones/hooks'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
@@ -12,6 +13,7 @@ import { CampoFecha } from '@/components/ui/campo-fecha'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { ICONO_PILDORA, PILDORA } from './pildora'
+import { preciosHacienda } from './precios-hacienda'
 
 const hoy = hoyLocal
 
@@ -20,32 +22,40 @@ function fmtFecha(f: string) {
   return `${d}/${m}/${y.slice(2)}`
 }
 
-/**
- * Slot del gordo en el ticker. El precio sale solo de Cañuelas (edge
- * function); la carga manual queda de respaldo: si el productor cargó uno
- * más nuevo que el remate, o Cañuelas no responde, se muestra el suyo.
- */
+const pesosKg = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 })
+
+function cambioTexto(variacion: number) {
+  const n = Math.round(variacion * 10) / 10
+  return n === 0 ? '0 %' : `${n > 0 ? '▲' : '▼'} ${Math.abs(n).toLocaleString('es-AR')} %`
+}
+
 export function GordoSlot({ empresaId }: { empresaId: string }) {
   const manual = useGordoActual(empresaId)
-  const canuelas = useNovilloCanuelas()
-  // El más reciente manda; a igual fecha, el manual (lo puso él a propósito).
-  const gordo = {
-    ...manual,
-    data:
-      canuelas.data && (!manual.data || canuelas.data.fecha > manual.data.fecha)
-        ? { valor: canuelas.data.valor, fecha: canuelas.data.fecha, auto: true }
-        : manual.data
-          ? { ...manual.data, auto: false }
-          : null,
-  }
+  const mercado = useMercadoCanuelas()
+  const { gordo, precios } = preciosHacienda(mercado.data, manual.data)
+  const remate = mercado.data?.remate
+  const rotan = precios.filter((precio) => precio.rubro !== 'MEJ')
+  const reducir = useReducedMotion()
+  const [indice, setIndice] = useState(0)
+  const [pausaManual, setPausaManual] = useState<boolean | null>(null)
+  const [mouseEncima, setMouseEncima] = useState(false)
+  const [conFoco, setConFoco] = useState(false)
+  const pausa = pausaManual ?? Boolean(reducir)
+  const activo = rotan.length ? rotan[indice % rotan.length] : undefined
   const cargar = useCargarGordo()
   const [open, setOpen] = useState(false)
   const [valor, setValor] = useState('')
   const [fecha, setFecha] = useState(hoy())
   const [error, setError] = useState<string | null>(null)
 
+  useEffect(() => {
+    if (rotan.length < 2 || pausa || mouseEncima || conFoco || open) return
+    const id = window.setInterval(() => setIndice((i) => (i + 1) % rotan.length), 3000)
+    return () => window.clearInterval(id)
+  }, [rotan.length, pausa, mouseEncima, conFoco, open])
+
   function abrir() {
-    setValor(gordo.data ? String(gordo.data.valor) : '')
+    setValor(gordo ? String(gordo.valor) : '')
     setFecha(hoy())
     setError(null)
     setOpen(true)
@@ -63,46 +73,95 @@ export function GordoSlot({ empresaId }: { empresaId: string }) {
 
   return (
     <>
-      {gordo.data ? (
+      <div
+        role="group"
+        aria-label="Precios de Hacienda"
+        className="flex shrink-0 items-center gap-1"
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') setMouseEncima(true) }}
+        onPointerLeave={() => setMouseEncima(false)}
+        onFocus={() => setConFoco(true)}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setConFoco(false) }}
+      >
         <button
           type="button"
           onClick={abrir}
           disabled={!empresaId}
-          title={`Gordo — $${gordo.data.valor.toLocaleString('es-AR')}/kg · ${fmtFecha(gordo.data.fecha)}${gordo.data.auto ? ' · Cañuelas, promedio novillos' : ' · cargado a mano'} · tocá para actualizar`}
-          className={PILDORA}
+          aria-haspopup="dialog"
+          className={cn(PILDORA, 'shrink-0')}
         >
           <span className={cn(ICONO_PILDORA, 'bg-principal-suave text-principal')}><Beef /></span>
-          <span className="text-[13px] text-texto-suave">Gordo</span>
-          <b className="t-cifra-chica font-bold text-texto">
-            ${Math.round(gordo.data.valor).toLocaleString('es-AR')}
-            <span className="ml-0.5 text-[12px] font-medium text-texto-suave">/kg</span>
-          </b>
+          {activo ? (
+            <span className="grid min-w-[9.5rem] text-left leading-tight sm:min-w-[13.5rem]">
+              <span className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="text-[13px] text-texto-suave">{activo.nombre}</span>
+                <b className="t-cifra-chica font-bold tabular-nums text-texto">
+                  ${pesosKg.format(activo.valor)}<span className="ml-0.5 text-[12px] font-medium text-texto-suave">/kg</span>
+                </b>
+                {activo.variacion !== null && (
+                  <span className={cn('hidden whitespace-nowrap text-[12px] font-bold sm:inline', activo.variacion > 0 ? 'text-estado-bien-texto' : activo.variacion < 0 ? 'text-estado-problema-texto' : 'text-texto-suave')}>
+                    {cambioTexto(activo.variacion)}
+                  </span>
+                )}
+              </span>
+              {remate && <span className="text-[11px] text-texto-suave">Remate Cañuelas · <time dateTime={remate.fecha}>{fmtFecha(remate.fecha)}</time></span>}
+            </span>
+          ) : <span className="text-[13px] font-semibold text-principal">Cargar el gordo</span>}
         </button>
-      ) : (
-        <button
-          type="button"
-          onClick={abrir}
-          disabled={!empresaId}
-          title="Cargar el precio del gordo"
-          className={cn(PILDORA, 'text-[13px] font-semibold text-principal')}
-        >
-          <span className={cn(ICONO_PILDORA, 'bg-principal-suave text-principal')}><Beef /></span>
-          Cargar el gordo
-        </button>
-      )}
+        {rotan.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setPausaManual(!pausa)}
+            aria-label={pausa ? 'Reanudar rotación de precios' : 'Pausar rotación de precios'}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida"
+          >
+            {pausa ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+          </button>
+        )}
+      </div>
 
-      {/* Panel lateral, como el resto de los formularios del rediseño (Lau, 03/11). */}
       <PanelLateral chico
         abierto={open}
         onCerrar={() => setOpen(false)}
-        titulo="Precio del gordo"
-        bajada={gordo.data ? `Hoy: $${Math.round(gordo.data.valor).toLocaleString('es-AR')}/kg, ${gordo.data.auto ? 'de Cañuelas' : 'cargado a mano'} el ${fmtFecha(gordo.data.fecha)}.` : undefined}
+        titulo="Precios de Hacienda"
+        bajada={remate ? <>Remate de Cañuelas del <time dateTime={remate.fecha}>{fmtFecha(remate.fecha)}</time>.</> : undefined}
         pie={
           <BotonPrincipal icono="Siguiente" accion={guardarPrecio} disabled={guardarPrecio.estado === 'reposo' && !empresaId}>
             Guardar
           </BotonPrincipal>
         }
       >
+        {precios.length > 0 && (
+          <table className="mb-5 w-full text-left text-[14px] text-texto">
+            <caption className="sr-only">Cotizaciones de Hacienda</caption>
+            <thead className="text-[13px] text-texto-suave">
+              <tr className="border-b border-borde">
+                <th scope="col" className="py-2 font-medium">Categoría</th>
+                <th scope="col" className="py-2 text-right font-medium">Precio por kg</th>
+                {mercado.data?.anterior && <th scope="col" className="py-2 pl-2 text-right font-medium">Variación</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-borde">
+              {precios.map((precio) => (
+                <tr key={precio.rubro}>
+                  <th scope="row" className="py-2 pr-2 font-semibold">
+                    {precio.nombre}
+                    {(precio.fecha !== remate?.fecha || precio.fuente !== remate?.fuente) && (
+                      <span className="block text-[12px] font-normal text-texto-suave">
+                        {precio.fuente} · <time dateTime={precio.fecha}>{fmtFecha(precio.fecha)}</time>
+                      </span>
+                    )}
+                  </th>
+                  <td className="py-2 text-right tabular-nums">${pesosKg.format(precio.valor)}</td>
+                  {mercado.data?.anterior && (
+                    <td className="py-2 pl-2 text-right tabular-nums">
+                      {precio.variacion === null ? '—' : cambioTexto(precio.variacion)}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -110,7 +169,7 @@ export function GordoSlot({ empresaId }: { empresaId: string }) {
           }}
         >
           <CampoTexto
-            etiqueta="Precio por kg vivo"
+            etiqueta="Cargar el gordo a mano"
             type="number"
             inputMode="decimal"
             step="0.01"
