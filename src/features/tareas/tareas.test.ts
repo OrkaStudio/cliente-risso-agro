@@ -3,7 +3,7 @@ import type { Vencimiento } from '@/features/agenda/api'
 import { porDia, semanasQueVienen } from '@/features/agenda/tropero/agenda'
 import { cosasParaHoy } from '@/features/inicio/tropero/dia'
 import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
-import { cambioDeEstado, cuandoTarea, metaTarea, puedeMarcar, tareasParaAtender, type Tarea } from './tareas'
+import { cambioDeEstado, cuandoTarea, filaDeTarea, metaTarea, puedeMarcar, tareasParaAtender, type Tarea } from './tareas'
 
 const HOY = '2026-12-10' // jueves
 const tarea = (x: Partial<Tarea>): Tarea => ({
@@ -108,5 +108,32 @@ describe('en la Agenda', () => {
     expect(s[0]!.sale).toBe(500)
     expect(s[1]!.cosas.map((x) => (x.tipo === 'tarea' ? x.t.id : 'pago'))).toEqual(['prox'])
     expect(s[1]!.sale).toBe(0)
+  })
+})
+
+describe('filaDeTarea (AGE-01: anotar una tarea desde la app)', () => {
+  const base = { descripcion: '  Vacunar la recría  ', vence: '2026-12-12', campoId: 'c1', potreroId: 'p1', responsableId: 'juan' }
+  it('arma la fila con la descripción sin espacios de más', () => {
+    expect(filaDeTarea(base, ['p1', 'p2'])).toEqual({
+      ok: true,
+      fila: { descripcion: 'Vacunar la recría', vence: '2026-12-12', campo_id: 'c1', potrero_id: 'p1', responsable_id: 'juan' },
+    })
+  })
+  it('sin potrero va al campo entero', () => {
+    const r = filaDeTarea({ ...base, potreroId: null }, [])
+    expect(r.ok && r.fila.potrero_id).toBe(null)
+  })
+  it('dice qué falta, en orden', () => {
+    expect(filaDeTarea({ ...base, descripcion: '   ' }, ['p1'])).toEqual({ ok: false, falta: 'Escribí qué hay que hacer.' })
+    expect(filaDeTarea({ ...base, vence: '' }, ['p1'])).toEqual({ ok: false, falta: 'Elegí para cuándo es.' })
+    expect(filaDeTarea({ ...base, campoId: null }, ['p1'])).toEqual({ ok: false, falta: 'Elegí en qué campo es.' })
+    expect(filaDeTarea({ ...base, responsableId: null }, ['p1'])).toEqual({ ok: false, falta: 'Elegí quién la hace.' })
+  })
+  it('no deja un potrero de otro campo (la base tampoco)', () => {
+    expect(filaDeTarea(base, ['p9']).ok).toBe(false)
+  })
+  it('respeta el largo máximo de la base', () => {
+    expect(filaDeTarea({ ...base, descripcion: 'x'.repeat(1001) }, ['p1']).ok).toBe(false)
+    expect(filaDeTarea({ ...base, descripcion: 'x'.repeat(1000) }, ['p1']).ok).toBe(true)
   })
 })

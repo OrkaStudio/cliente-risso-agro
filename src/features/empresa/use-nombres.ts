@@ -54,5 +54,7 @@ export function useNombres() {
   }
   /** Nombre corto de quien cargó (para filtrar). */
   const nombreDe = (createdBy: string): string => nombres?.get(createdBy)?.nombre ?? (createdBy === user?.id ? propio : 'Alguien')
-  return { quienCargo, autoria, autor, nombreDe, yo: user?.id ?? null }
+  /** Las personas de la cuenta, para elegir a quién le toca algo (AGE-01). Vacía mientras carga. */
+  const personas = nombres ? [...nombres].map(([id, p]) => ({ id, nombre: p.nombre, rol: p.rol })) : []
+  return { quienCargo, autoria, autor, nombreDe, personas, cargandoPersonas: q.isLoading, yo: user?.id ?? null }
 }

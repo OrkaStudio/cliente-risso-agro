@@ -8,7 +8,7 @@ import { usePermiso } from '@/features/empresa/use-permiso'
 import { useAuth } from '@/features/auth/auth-context'
 import { supabase } from '@/lib/supabase/client'
 import { errorDeBase } from '@/lib/error-de-base'
-import { abierta, cambioDeEstado, puedeMarcar, type EstadoTarea, type Tarea } from './tareas'
+import { abierta, cambioDeEstado, filaDeTarea, puedeMarcar, type BorradorTarea, type EstadoTarea, type Tarea } from './tareas'
 
 /** Las completadas que todavía se ven en la Agenda: las de la última semana. */
 const DIAS_COMPLETADAS = 7
@@ -140,4 +140,31 @@ export function usePuedeMarcar(t: Tarea) {
   const { user } = useAuth()
   const { carga } = usePermiso('campos')
   return abierta(t) && puedeMarcar(t, user?.id ?? null, carga)
+}
+
+/**
+ * Anotar una tarea desde la app (AGE-01): hasta ahora sólo las creaban el bot de WhatsApp y el asistente. La base deja
+ * crearlas a quien carga en Campos (RLS tarea_crear) y revisa que el potrero sea del campo y que quien la hace sea de
+ * la cuenta (wa_piloto_integridad). Sin migración: la tabla y los permisos ya estaban.
+ */
+export async function crearTarea(empresaId: string, b: BorradorTarea, potrerosDelCampo: string[], yo: string): Promise<{ id: string }> {
+  const r = filaDeTarea(b, potrerosDelCampo)
+  if (!r.ok) throw new NoSalioTarea('Falta un dato', r.falta)
+  const { data, error } = await supabase
+    .from('campo_tarea')
+    .insert({ ...r.fila, empresa_id: empresaId, created_by: yo })
+    .select('id')
+    .single()
+  if (error) {
+    if (error.code === '42501') throw new NoSalioTarea('No te toca', 'Las tareas las anota quien carga en Campos. Pedísela al dueño de la cuenta.')
+    if (error.code === '23514' && /responsable/i.test(error.message)) throw new NoSalioTarea('Ya no está en la cuenta', 'Esa persona ya no está en la cuenta. Elegí a otra.')
+    if (error.code === '23514' && /potrero/i.test(error.message)) throw new NoSalioTarea('Ese potrero no va', 'El potrero no es de ese campo. Elegilo de nuevo.')
+    throw errorDeBase(error)
+  }
+  return { id: data.id }
+}
+
+/** El aviso cuando no sale anotar una tarea: qué pasó y qué hacer. */
+export function avisarErrorTarea(e: unknown) {
+  avisarError(e, 'No se pudo anotar la tarea')
 }
