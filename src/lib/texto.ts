@@ -17,3 +17,13 @@ export function nombrePropio(s: string): string {
 export function primeraMayuscula(s: string): string {
   return s.replace(/^(\s*)(\p{L})/u, (_, esp: string, l: string) => esp + l.toUpperCase())
 }
+
+/**
+ * Para meter un título en medio de una frase («Listo: pagaste alquiler de enero»): baja sólo
+ * la primera letra, y sólo si la palabra no es una sigla o va toda en mayúscula («QA futuro»,
+ * «GASOIL», «YPF» quedan como están). El resto no se toca (PLA-11, auditoría del 7/12: el
+ * aviso decía «pagaste qa futuro»).
+ */
+export function minusculaInicial(s: string): string {
+  return s.replace(/^(\s*)(\p{Lu})(?!\p{Lu})/u, (_, esp: string, l: string) => esp + l.toLowerCase())
+}

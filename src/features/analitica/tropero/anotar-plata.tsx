@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { AlquilerDialog } from '@/features/analitica/alquiler-dialog'
 import { nombreMes } from './plata'
 import { usePermiso } from '@/features/empresa/use-permiso'
+import { buscarRepetido, textoRepetido } from './repetido'
 
 type Tipo = Database['public']['Enums']['tipo_movimiento']
 type Medio = Database['public']['Enums']['medio_pago']
@@ -208,7 +209,13 @@ function Formulario({
   const [primera, setPrimera] = useState(hoyLocal())
   // Lo que escribió: el total (una venta que se cobra en partes) o lo de cada pago (un sueldo, una cuota).
   const [esTotal, setEsTotal] = useState<'total' | 'cada'>('total')
-  const [error, setError] = useState<string | null>(null)
+  // El aviso del pie. Si es lo que falta («Escribí cuánto fue»), se va solo cuando se completa
+  // (PLA-11, auditoría del 7/12: quedaba a la vista con el monto ya escrito).
+  const [aviso, setAviso] = useState<{ texto: string; falta: boolean } | null>(null)
+  const setError = (texto: string | null) => setAviso(texto ? { texto, falta: false } : null)
+  const avisarFalta = (texto: string) => setAviso({ texto, falta: true })
+  // PLA-03: el movimiento igual que ya se avisó. Si lo tocan de nuevo con lo mismo, se anota.
+  const [avisado, setAvisado] = useState<string | null>(null)
   // A mano, en tres pasos chicos (Lau, 05/11: «el form es un quilombo»): cuánto y en qué; de dónde y cuándo; el detalle.
   const [paso, setPaso] = useState<1 | 2 | 3>(1)
 
@@ -243,6 +250,12 @@ function Formulario({
   const nombreCategoria = opcionesCategoria.find((c) => c.id === categoriaId)?.nombre
   const nombreCampo = campos.find((c) => c.id === campoId)?.nombre
 
+  // El día que cuenta para Plata: el del vencimiento si queda pendiente, si no cuándo salió o entró.
+  const devengo = pendiente ? vence : cuando === 'otro' ? fecha : hoyLocal()
+  const igual = tipo ? buscarRepetido(movs.data ?? [], { tipo, monto: total, categoriaId, fecha: devengo }) : null
+  // El aviso se ve mientras lo de arriba siga igual al que se avisó; si cambian un dato, se vuelve a mirar al anotar.
+  const repetido = avisado && igual?.id === avisado ? igual : null
+
   const faltaTipo = modoVence ? 'Tocá si es a pagar o a cobrar.' : 'Tocá si salió o entró.'
 
   function faltante(paraCuotas = false): string | null {
@@ -264,6 +277,18 @@ function Formulario({
     if (!categoriaId) return `Tocá en qué ${esGasto ? 'se fue' : 'entró'}.`
     return null
   }
+
+  /** Lo que falta para anotar los varios pagos. */
+  function faltaCuotas(): string | null {
+    const f = faltante(true)
+    if (f) return f
+    if (!forma) return `Tocá cómo ${esGasto ? 'se paga' : 'se cobra'}: a plazos o que se repite.`
+    if (!veces) return forma === 'plazos' ? 'Tocá a cuántos días es cada pago.' : 'Tocá cuántos pagos son.'
+    return null
+  }
+
+  // Lo que falta se muestra mientras siga faltando; cualquier otro aviso, hasta el próximo toque.
+  const error = !aviso ? null : !aviso.falta || [faltaPaso1(), faltante(), faltaCuotas()].includes(aviso.texto) ? aviso.texto : null
 
   async function leerFoto(file: File) {
     setError(null)
@@ -333,8 +358,10 @@ function Formulario({
   async function guardar() {
     setError(null)
     const f = faltante()
-    if (f || !tipo) { setError(f ?? faltaTipo); return 'falta' }
+    if (f || !tipo) { avisarFalta(f ?? faltaTipo); return 'falta' }
     const dia = cuando === 'otro' ? fecha : hoyLocal()
+    // Ya hay uno igual: primero se avisa (no bloquea); el segundo toque lo anota igual.
+    if (igual && avisado !== igual.id) { setAvisado(igual.id); return 'falta' }
     const medioFinal = pendiente ? previsto : cuenta
     const id = await crear.mutateAsync({
       empresaId,
@@ -378,10 +405,8 @@ function Formulario({
 
   async function guardarCuotas() {
     setError(null)
-    const f = faltante(true)
-    if (f || !tipo) { setError(f ?? faltaTipo); return 'falta' }
-    if (!forma) { setError(`Tocá cómo ${esGasto ? 'se paga' : 'se cobra'}: a plazos o que se repite.`); return 'falta' }
-    if (!veces) { setError(forma === 'plazos' ? 'Tocá a cuántos días es cada pago.' : 'Tocá cuántos pagos son.'); return 'falta' }
+    const f = faltaCuotas()
+    if (f || !tipo) { avisarFalta(f ?? faltaTipo); return 'falta' }
     const serieId = await crearSerie.mutateAsync({
       empresaId,
       tipo,
@@ -568,11 +593,11 @@ function Formulario({
     setError(null)
     if (paso === 1) {
       const f = faltaPaso1()
-      if (f) return setError(f)
+      if (f) return avisarFalta(f)
       return setPaso(2)
     }
     const f = faltante()
-    if (f) return setError(f)
+    if (f) return avisarFalta(f)
     setPaso(3)
   }
 
@@ -636,7 +661,7 @@ function Formulario({
         onTocar={(x) => {
           if (x !== 'varios') return setVence(enDias(Number(x)))
           const f = faltante(true)
-          if (f) return setError(f)
+          if (f) return avisarFalta(f)
           setError(null)
           if (vence) setPrimera(vence)
           setModo('cuotas')
@@ -659,7 +684,7 @@ function Formulario({
         onTocar={(v) => {
           if (v !== 'varios') return setCuando(v as 'hoy' | 'otro')
           const f = faltante(true)
-          if (f) return setError(f)
+          if (f) return avisarFalta(f)
           setError(null)
           setModo('cuotas')
         }}
@@ -706,9 +731,26 @@ function Formulario({
     </>
   )
 
+  // Algo que vence: «Anotar» y, abajo, cuánto y cuándo con el mes en letras («el 20 dic»). En una
+  // línea sola no entraba y se cortaba en «el 20/1», que parecía enero (PLA-08, auditoría del 7/12).
+  const venceTexto = pendiente && vence ? `${esGasto ? 'pagás' : 'cobrás'} ${fmtCompact(total)} el ${fechaCorta(vence)}${vence.slice(0, 4) !== hoyLocal().slice(0, 4) ? ` de ${vence.slice(0, 4)}` : ''}` : null
   const botonAnotar = (
     <BotonPrincipal icono="Siguiente" accion={anotar} className="flex-1">
-      {total > 0 ? (pendiente && vence ? `Anotar: ${esGasto ? 'pagás' : 'cobrás'} ${fmtCompact(total)} el ${Number(vence.slice(8))}/${Number(vence.slice(5, 7))}` : `Anotar ${pesos(total)}`) : 'Anotar'}
+      {total > 0 ? (
+        venceTexto ? (
+          <span className="flex min-w-0 flex-col leading-tight">
+            {/* Para el lector de pantalla se lee «Anotar: pagás…», como antes. */}
+            <span className="truncate">
+              Anotar<span className="sr-only">: </span>
+            </span>
+            <span className="truncate text-[14px] font-semibold">{venceTexto}</span>
+          </span>
+        ) : (
+          `Anotar ${pesos(total)}`
+        )
+      ) : (
+        'Anotar'
+      )}
     </BotonPrincipal>
   )
   return (
@@ -738,6 +780,14 @@ function Formulario({
       pie={
         <>
           {errorAviso}
+          {repetido && !error && (
+            <div role="alert" className="mb-3 rounded-[14px] bg-estado-atencion-suave px-4 py-2.5 text-[14px] font-semibold text-estado-atencion-texto">
+              <p>{textoRepetido(repetido)}</p>
+              <button type="button" onClick={onCerrar} className="mt-1.5 text-[14px] font-bold underline underline-offset-2">
+                Es el mismo, no lo anoto
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-3">
             {leyo || paso === 3 ? (
               botonAnotar

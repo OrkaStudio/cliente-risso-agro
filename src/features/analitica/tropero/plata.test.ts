@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MovimientoConDetalle, Pendiente } from '@/features/analitica/api'
-import { aCsv, avisosParaMejorar, campanas, coincide, comparacionCorta, contraDe, delPeriodoTexto, mesAMes, periodoEntre, periodos, dolarDel, enRango, rangoDePeriodo, mesMasApretado, proximos, textoRango, ultimoAnio, type DolarDia } from './plata'
+import { aCsv, avisosParaMejorar, campanas, coincide, comparacionCorta, dondeCoincide, contraDe, delPeriodoTexto, mesAMes, periodoEntre, periodos, dolarDel, enRango, rangoDePeriodo, mesMasApretado, proximos, textoRango, ultimoAnio, type DolarDia } from './plata'
 
 const mov = (x: Partial<MovimientoConDetalle>): MovimientoConDetalle =>
   ({
@@ -94,6 +94,25 @@ describe('Plata', () => {
     expect(coincide(m, 'shell')).toBe(true)
     expect(coincide(m, '50672834')).toBe(true)
     expect(coincide(m, 'ypf')).toBe(false)
+  })
+
+  it('la búsqueda trae sólo coincidencias reales y dice por dónde (PLA-11)', () => {
+    const qa = mov({ descripcion: 'QA futuro', contraparte: null, cuit_contraparte: null })
+    const gasoil = mov({ descripcion: 'GASOIL - 1 unidad', contraparte: 'Estación Iraqaín', cuit_contraparte: '30-71234567-9' })
+    // «qa» arranca una palabra de «QA futuro»; en «Iraqaín» está en el medio: no cuenta.
+    expect(coincide(qa, 'QA')).toBe(true)
+    expect(coincide(gasoil, 'QA')).toBe(false)
+    expect(coincide(gasoil, 'gasoil')).toBe(true)
+    expect(coincide(gasoil, '1 unidad')).toBe(true)
+    // Sin tildes ni mayúsculas, y cada palabra en cualquier lado de la fila.
+    expect(coincide(gasoil, 'estacion')).toBe(true)
+    expect(coincide(gasoil, 'gas estac')).toBe(true)
+    // Lo que la fila no muestra, se dice: el proveedor o el CUIT.
+    expect(dondeCoincide(gasoil, 'gasoil')).toBe('fila')
+    expect(dondeCoincide(gasoil, 'estación')).toBe('proveedor')
+    expect(dondeCoincide(gasoil, '71234567')).toBe('cuit')
+    expect(dondeCoincide(gasoil, '30-71234567-9')).toBe('cuit')
+    expect(dondeCoincide(gasoil, '   ')).toBe('fila')
   })
 
   it('el CSV para Excel: «;», coma decimal y el signo según entró o salió', () => {

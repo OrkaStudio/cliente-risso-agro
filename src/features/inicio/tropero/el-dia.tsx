@@ -563,7 +563,8 @@ const mayuscula = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
 
 /** «Se solucionó»: marca la señal de la recorrida. Queda confirmada en el lugar («Solucionado»)
  *  con «Deshacer» (deshacer existe de verdad: useDeshacerMarca); la lista se refresca después.
- *  Si algo no sale, el botón gira, se sacude y dice el motivo (el compacto, sólo con el ícono). */
+ *  Si algo no sale, el botón gira, se sacude y dice el motivo (el compacto, sólo con el ícono).
+ *  Todo lo que se toca acá mide 44 × 44 px como mínimo, también «Deshacer» (auditoría 7/12, MOV-11). */
 export function SeSoluciono({ senal, empresaId, compacto = false }: { senal: NonNullable<Cosa['senal']>; empresaId: string; compacto?: boolean }) {
   const qc = useQueryClient()
   const marcar = useMarcarSenal()
@@ -599,7 +600,7 @@ export function SeSoluciono({ senal, empresaId, compacto = false }: { senal: Non
           ref={refDeshacer}
           type="button"
           aria-busy={deshacerAccion.estado === 'cargando' || undefined}
-          className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[13px] text-principal hover:bg-principal-suave"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-[13px] text-principal hover:bg-principal-suave"
           onClick={() => void deshacerAccion.correr()}
         >
           {deshacerAccion.estado === 'cargando' && <Giro className="size-3.5" />}
@@ -616,7 +617,7 @@ export function SeSoluciono({ senal, empresaId, compacto = false }: { senal: Non
       aria-busy={marcarAccion.estado === 'cargando' || undefined}
       aria-label={fallo ? `No salió: ${marcarAccion.estado === 'motivo' ? marcarAccion.motivo : 'probá de nuevo'}` : 'Se solucionó'}
       title={marcarAccion.estado === 'motivo' ? marcarAccion.motivo : 'Se solucionó'}
-      className={compacto ? 'inline-grid size-9 shrink-0 place-items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie text-texto hover:bg-superficie-hundida' : botonFila()}
+      className={compacto ? 'inline-grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie text-texto hover:bg-superficie-hundida' : botonFila()}
     >
       {marcarAccion.estado === 'cargando' ? <Giro className="size-4" /> : <Icono nombre={fallo ? 'Reintentar' : 'Guardar'} tamano={16} />}
       {!compacto && (marcarAccion.estado === 'motivo' ? marcarAccion.motivo : marcarAccion.estado === 'fallo' ? 'Probar de nuevo' : 'Se solucionó')}

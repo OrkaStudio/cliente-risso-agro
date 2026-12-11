@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import trigal from '@/assets/tropero/trigal.webp'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
@@ -45,8 +46,10 @@ export function PlataCelu() {
   const [anotar, setAnotar] = useState<null | 'teclado' | 'foto'>(null)
   const ve = veePlata(membresia)
   const carga = puedeCargar(membresia, 'plata')
+  // El campo elegido arriba va al anotar; con «Todos tus campos», se elige ahí (MOV-06).
+  const campoElegido = useCampoElegido().elegido?.id ?? null
   // Carga pero no ve los números (un encargado): el teclado es toda su Plata.
-  if (!ve) return <PlataPage />
+  if (!ve) return <PlataPage campoInicial={campoElegido} />
   return (
     <>
       {/* El shell no scrollea: cada pantalla trae el suyo (como Hoy). */}
@@ -55,7 +58,7 @@ export function PlataCelu() {
       </div>
       {anotar && (
         <div role="dialog" aria-modal="true" aria-label="Anotar un movimiento" className="fixed inset-0 z-[60] flex flex-col bg-fondo">
-          <PlataPage onCerrar={() => setAnotar(null)} conFoto={anotar === 'foto'} />
+          <PlataPage onCerrar={() => setAnotar(null)} conFoto={anotar === 'foto'} campoInicial={campoElegido} />
         </div>
       )}
     </>
@@ -121,6 +124,16 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const ganando = anio.resultado >= 0
   const comparacion = comparacionCorta(anio)
   const verbo = periodo.enCurso ? (ganando ? 'Van ganando' : 'Van perdiendo') : ganando ? 'Ganaron' : 'Perdieron'
+
+  // Desde /campo/agenda (MOV-03) se llega con #lo-que-viene: una vez cargado, baja a esa tarjeta.
+  const { hash } = useLocation()
+  const bajo = useRef(false)
+  const hayViene = !cargando && !vacio
+  useEffect(() => {
+    if (hash !== '#lo-que-viene' || !hayViene || bajo.current) return
+    bajo.current = true
+    requestAnimationFrame(() => document.getElementById('lo-que-viene')?.scrollIntoView({ block: 'start', behavior: reducir ? 'auto' : 'smooth' }))
+  }, [hash, hayViene, reducir])
 
   return (
     <>
@@ -209,7 +222,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
           )}
 
           {/* 4. Lo que viene. */}
-          <motion.section {...entra(3)} aria-labelledby="plata-viene" className={cn(TARJETA, 'p-4')}>
+          <motion.section {...entra(3)} id="lo-que-viene" aria-labelledby="plata-viene" className={cn(TARJETA, 'scroll-mt-[calc(var(--enc,0px)+12px)] p-4')}>
             <Encabezado id="plata-viene" titulo="Lo que viene" bajada="Los próximos pagos y cobros anotados" />
             {viene.length === 0 ? (
               <p className={cn(BAJADA, 'mt-3')}>No hay cobros ni pagos con fecha. Cuando anotes uno que vence, aparece acá.</p>
@@ -221,7 +234,8 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                       <Icono nombre="Plata" tamano={16} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-texto">{(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
+                      {/* Hasta dos renglones: cortado en uno no se sabía qué era cada pago (auditoría del 7/12, MOV-07). */}
+                      <span className="line-clamp-2 text-[15px] leading-snug font-semibold break-words text-texto">{(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
                       <span className={BAJADA}>{diaYmes(p.fechaVencimiento!)}</span>
                     </span>
                     <span className={cn(MONTO, p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{conSigno((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0))}</span>

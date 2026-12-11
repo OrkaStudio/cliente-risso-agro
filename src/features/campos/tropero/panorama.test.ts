@@ -23,4 +23,8 @@ describe('lo que importa de cada potrero', () => {
     expect(textoDias({ descansa: 1 })).toBe('Descansa hace 1 día')
     expect(textoDias(null)).toBeNull()
   })
+  it('el mismo día no dice «hace 0 días» (CAM-02)', () => {
+    expect(textoDias({ descansa: 0 })).toBe('Descansa desde hoy')
+    expect(textoDias({ adentro: 0 })).toBe('Entraron hoy')
+  })
 })

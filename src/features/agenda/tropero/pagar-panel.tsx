@@ -7,12 +7,14 @@ import { Icono } from '@/components/tropero/icono'
 import { Grupo, Opciones, PanelLateral } from '@/components/tropero/panel-lateral'
 import { CampoFecha } from '@/components/ui/campo-fecha'
 import type { Vencimiento } from '@/features/agenda/api'
-import { useLiquidar, useRevertirLiquidacion } from '@/features/agenda/hooks'
+import { useAnularPendiente, useLiquidar, useRevertirLiquidacion } from '@/features/agenda/hooks'
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { hoyLocal } from '@/lib/fecha'
+import { minusculaInicial } from '@/lib/texto'
 import type { Database } from '@/lib/supabase/types'
 import { cn } from '@/lib/utils'
 import { PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
+import { sePuedeAnular, textosAnular } from './anular'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { Autor } from '@/components/tropero/autor'
@@ -34,7 +36,7 @@ const fechaLarga = (f: string) => `${Number(f.slice(8, 10))} de ${mesCorto(f)}`
  * panel lateral. Sí, por lo previsto, o fue otro monto (las cuotas estimadas del
  * alquiler); cuándo; cómo; y la foto si quiere. Al marcarlo sale de la Agenda y
  * queda en Plata, con «Deshacer» en el aviso. Si ya estaba pagado, se puede volver
- * a pendiente.
+ * a pendiente. Lo pendiente también se puede anular (AGE-02), con una pregunta antes.
  */
 export function PagarPanel({ item, empresaId, onCerrar, onVolver }: { item: Vencimiento | null; empresaId: string; onCerrar: () => void; onVolver?: () => void }) {
   // El último abierto queda mientras el panel sale: no se corta en seco.
@@ -50,6 +52,8 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
   const liquidar = useLiquidar()
   const { carga } = usePermiso('plata')
   const revertir = useRevertirLiquidacion()
+  const anular = useAnularPendiente()
+  const [seguro, setSeguro] = useState(false)
   const archivo = useRef<HTMLInputElement>(null)
   const cobro = v.tipo === 'ingreso'
   const estimado = /\best\.\s/.test(v.descripcion ?? '')
@@ -74,7 +78,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
     const dia = cuando === 'hoy' ? hoy : cuando === 'ayer' ? ayer() : fecha
     await liquidar.mutateAsync({ id: v.id, fecha: dia, monto: Math.round(montoReal) !== Math.round(v.monto) ? Math.round(montoReal) : undefined, extra: { medio: medio || undefined, empresaId, comprobanteImg: foto } })
     // El «plim»: después del «Listo», el aviso con su resumen y su Deshacer.
-    return () => toast.success(`Listo: ${cobro ? 'cobraste' : 'pagaste'} ${titulo.toLowerCase()}`, {
+    return () => toast.success(`Listo: ${cobro ? 'cobraste' : 'pagaste'} ${minusculaInicial(titulo)}`, {
       description: `Pasó a Plata${v.categoria ? `, como ${v.categoria}` : ''}${v.campo ? ` de ${v.campo}` : ''}.`,
       action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: v.id, fechaVencimiento: v.fechaVencimiento, fechaCobroPago: dia }) },
     })
@@ -82,10 +86,20 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
 
   async function volverAPendiente() {
     await revertir.mutateAsync(v)
-    return () => toast.success(`Listo: ${titulo.toLowerCase()} volvió a la Agenda`, { description: 'Sale de Plata hasta que lo marques de nuevo.' })
+    return () => toast.success(`Listo: ${minusculaInicial(titulo)} volvió a la Agenda`, { description: 'Sale de Plata hasta que lo marques de nuevo.' })
+  }
+
+  // Anular no tiene «Deshacer»: ya preguntó antes. Como en Plata, lo que confirma es que el
+  // ítem ya no está (sin «Listo»), y el aviso dice qué pasó.
+  const anularTextos = textosAnular(v)
+  const puedeAnular = sePuedeAnular(v, carga)
+  async function anularlo() {
+    await anular.mutateAsync(v.id)
+    return () => toast.success(anularTextos.listo, { description: anularTextos.detalle })
   }
 
   const marcarAccion = useAccion(marcar, { alTerminar: onCerrar })
+  const anularAccion = useAccion(anularlo, { sinListo: true, alTerminar: onCerrar })
   const volverAccion = useAccion(volverAPendiente, { alTerminar: onCerrar })
 
   const aviso = error && <p role="alert" className="mb-3 rounded-[14px] bg-estado-problema-suave px-4 py-2.5 text-[14px] font-semibold text-estado-problema-texto">{error}</p>
@@ -109,6 +123,18 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
               Lo marqué por error: volver a pendiente
             </Boton>
           </>
+        ) : seguro ? (
+          <div className="flex flex-col gap-2 rounded-[16px] bg-estado-problema-suave p-4">
+            <p className="text-[14.5px] font-semibold text-estado-problema-texto">{anularTextos.pregunta}</p>
+            <div className="flex gap-2">
+              <Boton accion={anularAccion} className="h-11 flex-1 rounded-full bg-estado-problema text-[15px] font-bold text-superficie hover:bg-estado-problema">
+                Sí, anularlo
+              </Boton>
+              <button type="button" onClick={() => setSeguro(false)} className="h-11 flex-1 rounded-full border-[1.5px] border-borde bg-superficie text-[15px] font-bold text-texto">
+                No
+              </button>
+            </div>
+          </div>
         ) : (
           <>
             {aviso}
@@ -117,6 +143,11 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
               {otroMonto && montoReal > 0 ? ` ${pesos(montoReal)}` : ''}
             </BotonPrincipal>
             <p className="mt-2.5 text-center text-[13.5px] text-texto-suave">Queda en Plata{v.categoria ? ` como ${v.categoria}` : ''}{v.campo ? ` de ${v.campo}` : ''}.</p>
+            {puedeAnular && (
+              <button type="button" onClick={() => (setError(null), setSeguro(true))} className="mx-auto mt-1 block h-9 rounded-full px-3 text-[14px] font-semibold text-estado-problema-texto hover:bg-estado-problema-suave">
+                {anularTextos.boton}
+              </button>
+            )}
           </>
         )
       }

@@ -16,11 +16,17 @@ export function usoDeEstado(e: EstadoCiclo): Uso {
 /**
  * Lo que se muestra de un potrero (TASK-077, 03/12): con animales adentro nunca «Descansa», aunque su estado diga
  * descanso. El mapa ya mostraba las cabezas; la tarjeta usaba sólo el estado y decía «Descansa» con hacienda.
+ * Y al revés (CAM-02, auditoría del 07/12): un potrero «ganadero» del que salieron todos los animales descansa, no
+ * figura «Con hacienda» con 0 cabezas. Eso sólo cuando las cabezas son ciertas (`cabezasCiertas`): quien no ve
+ * Hacienda las recibe en 0 por la base, y una cuenta que todavía no cargó animales tiene todo en 0.
  * El editor sigue usando `usoDeEstado` (el estado real).
  */
-export function usoVisible(p: { estadoCiclo: EstadoCiclo; cabezas?: number | null }): Uso {
+export function usoVisible(p: { estadoCiclo: EstadoCiclo; cabezas?: number | null }, cabezasCiertas = false): Uso {
   const u = usoDeEstado(p.estadoCiclo)
-  return u === 'vacio' && (p.cabezas ?? 0) > 0 ? 'ganadero' : u
+  const cabezas = p.cabezas ?? 0
+  if (u === 'vacio' && cabezas > 0) return 'ganadero'
+  if (u === 'ganadero' && cabezasCiertas && p.cabezas != null && cabezas === 0) return 'vacio'
+  return u
 }
 
 /**

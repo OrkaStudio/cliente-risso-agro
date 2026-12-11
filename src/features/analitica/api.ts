@@ -88,7 +88,25 @@ export async function corregirMovimiento(x: { id: string; tipo: TipoMov; categor
   if (error) throw errorDeBase(error)
 }
 
-/** Anular un movimiento: deja de contar, pero queda el rastro (no se borra). */
+/**
+ * Lo anulado (PLA-05): no cuenta en ningún total, pero se puede mirar en Movimientos ›
+ * Anulados. Quién y cuándo lo anotó la base al anular (`anulado_por`, `anulado_at`); la
+ * consulta no los nombra para que ande también antes de esa migración (llegan con `*`).
+ */
+export async function listAnulados(): Promise<MovimientoConDetalle[]> {
+  const data = await todasLasFilas((desde, hasta) =>
+    supabase
+      .from('movimiento_financiero')
+      .select('*, categoria:categoria_movimiento(nombre, grupo), campo(nombre), potrero(nombre)')
+      .eq('estado', 'anulado')
+      .order('fecha_devengo', { ascending: false })
+      .order('id')
+      .range(desde, hasta),
+  )
+  return data as unknown as MovimientoConDetalle[]
+}
+
+/** Anular un movimiento: deja de contar, pero queda el rastro (no se borra; se ve en Movimientos › Anulados). */
 export async function anularMovimiento(id: string): Promise<void> {
   const { error } = await supabase.from('movimiento_financiero').update({ estado: 'anulado', revisado_at: new Date().toISOString() }).eq('id', id)
   if (error) throw errorDeBase(error)

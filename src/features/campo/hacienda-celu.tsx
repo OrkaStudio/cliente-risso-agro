@@ -107,22 +107,14 @@ export function HaciendaCelu() {
               <span className="titulo-display text-[34px] leading-none text-texto">{resumen.total.toLocaleString('es-AR')}</span>
               <span className={cn(BAJADA, 'font-semibold')}>cabezas</span>
             </p>
+            {/* La barra dice de qué es el rodeo; el número de cada categoría está una sola vez,
+                en los filtros de abajo, con el mismo color (MOV-12: antes se repetía acá). */}
             {resumen.porCategoria.length > 0 && (
-              <>
-                <span className="flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full">
-                  {resumen.porCategoria.map((c) => (
-                    <span key={c.categoria} style={{ flexGrow: c.cabezas, background: COLOR[c.categoria] ?? OTRO }} />
-                  ))}
-                </span>
-                <ul className="flex flex-wrap gap-2">
-                  {resumen.porCategoria.map((c) => (
-                    <li key={c.categoria} className="inline-flex items-center gap-1.5 rounded-full bg-fondo py-1.5 pr-3 pl-2.5 text-[13.5px] text-texto">
-                      <span className="size-2.5 rounded-[3px]" style={{ background: COLOR[c.categoria] ?? OTRO }} />
-                      {categoriaNombre(c.categoria, c.cabezas)} <b className="font-bold tabular-nums">{c.cabezas.toLocaleString('es-AR')}</b>
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <span className="flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full" aria-hidden>
+                {resumen.porCategoria.map((c) => (
+                  <span key={c.categoria} title={`${categoriaNombre(c.categoria, c.cabezas)}: ${c.cabezas}`} style={{ flexGrow: c.cabezas, background: COLOR[c.categoria] ?? OTRO }} />
+                ))}
+              </span>
             )}
           </div>
         </motion.section>
@@ -250,6 +242,7 @@ function FilaGrupo({ g }: { g: GrupoSinCaravana }) {
 /** Un potrero: qué tiene en una línea; abierto, cada categoría y cuántos tienen caravana. */
 function PotreroFila({ g, abierto, onTocar, onVer }: { g: GrupoPotrero; abierto: boolean; onTocar: () => void; onVer: () => void }) {
   const [nombre, ...resto] = (g.donde ?? '').split(', ')
+  const fijo = [resto.join(', '), g.atender > 0 ? `${g.atender} para atender` : null].filter(Boolean).join(' · ')
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <button type="button" onClick={onTocar} aria-expanded={abierto} className="flex w-full items-center gap-3 text-left">
@@ -259,17 +252,15 @@ function PotreroFila({ g, abierto, onTocar, onVer }: { g: GrupoPotrero; abierto:
             {g.total.toLocaleString('es-AR')} {g.total === 1 ? 'animal' : 'animales'}
             {g.potreroId ? '' : ' sin potrero'}
           </span>
-          <span className={cn(BAJADA, 'block truncate')}>
-            {[
-              g.porCategoria
+          {/* Lo que se acorta es el detalle de categorías; el campo y lo para atender se leen enteros (MOV-12). */}
+          <span className={cn(BAJADA, 'flex min-w-0 whitespace-nowrap')}>
+            <span className="min-w-0 truncate">
+              {g.porCategoria
                 .slice(0, 2)
                 .map((c) => `${c.n.toLocaleString('es-AR')} ${c.categoria ? categoriaNombre(c.categoria, c.n).toLocaleLowerCase('es-AR') : 'sin categoría'}`)
-                .join(', ') + (g.porCategoria.length > 2 ? '…' : ''),
-              resto.join(', '),
-              g.atender > 0 ? `${g.atender} para atender` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+                .join(', ') + (g.porCategoria.length > 2 ? '…' : '')}
+            </span>
+            {fijo && <span className="max-w-[70%] shrink-0 truncate">&nbsp;· {fijo}</span>}
           </span>
         </span>
         <Icono nombre="Desplegar" tamano={16} className={cn('shrink-0 text-texto-suave transition-transform', abierto && 'rotate-180')} />

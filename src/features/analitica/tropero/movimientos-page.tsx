@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { montoExacto } from '@/features/analitica/compute'
 
 import { Icono } from '@/components/tropero/icono'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { fmtCompact } from '@/features/analitica/compute'
-import { useMovimientos } from '@/features/analitica/hooks'
+import { useAnulados, useMovimientos } from '@/features/analitica/hooks'
 import { useCampoElegido } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useEmpresa } from '@/features/empresa/use-empresa'
@@ -14,13 +15,14 @@ import { usePermiso } from '@/features/empresa/use-permiso'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { AnotarPlata } from './anotar-plata'
+import { AnuladosLista } from './anulados-lista'
 import { ElegirPeriodo } from './elegir-periodo'
 import { MovimientoPanel } from './movimiento-panel'
 import { aCsv, coincide, DESDE_EL_PRINCIPIO, enRango, nombreMes, periodoEntre, periodos, type Periodo } from './plata'
 import { fechaDe, useDarPorBueno } from './dar-por-bueno'
 import { Dia, FilaMovimiento, Grupo, RevisarMovimientos } from './revisar-movimientos'
 
-type Pestana = 'todos' | 'revisar'
+type Pestana = 'todos' | 'revisar' | 'anulados'
 type Tipo = 'todo' | 'gasto' | 'ingreso'
 const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
 
@@ -30,10 +32,12 @@ const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
  * «Para revisar» (lo que cargó el equipo); en «Todos», una fila de filtros (las fechas, como
  * en Plata, salió o entró, quién cargó y la búsqueda) y la lista agrupada por mes, con lo
  * nuevo marcado y resuelto en la misma fila. El campo es el de la barra izquierda.
+ * Y «Anulados» (PLA-05), si hay: lo anulado, tachado, con quién y cuándo; no suma en nada.
  */
 export function MovimientosPage() {
   const empresaId = useEmpresa().data?.empresa_id ?? ''
   const movs = useMovimientos()
+  const anuladosQ = useAnulados()
   const identidad = useCampoElegido()
   const campoId = identidad.elegido?.id ?? null
   const hoy = hoyLocal()
@@ -67,6 +71,14 @@ export function MovimientosPage() {
   const [editar, setEditar] = useState(false)
   const abrir = (m: MovimientoConDetalle, e = false) => (setEditar(e), setAbierto(m))
 
+  const anulados = (anuladosQ.data ?? []).filter((m) => !campoId || m.campo_id === campoId)
+  // Las pestañas que hay: «Para revisar» para quien carga la plata; «Anulados» si se anuló algo.
+  const pestanas: (readonly [Pestana, string])[] = [
+    ['todos', 'Todos'],
+    ...(carga ? [['revisar', 'Para revisar'] as const] : []),
+    // Mientras se mira, queda aunque otro campo no tenga anulados (no desaparece bajo los pies).
+    ...(anulados.length > 0 || pestana === 'anulados' ? [['anulados', 'Anulados'] as const] : []),
+  ]
   const esNuevo = (m: MovimientoConDetalle) => carga && !m.revisado_at
   const nuevos = (movs.data ?? []).filter(esNuevo)
   // Quién cargó: por nombre (dos cuentas con el mismo nombre son una opción).
@@ -121,11 +133,13 @@ export function MovimientosPage() {
         <div>
           <h1 className="t-pagina text-texto">Movimientos</h1>
           <p className="mt-2 text-[15.5px] text-texto-suave">
-            {pestana === 'todos' ? (
+            {pestana === 'anulados' ? (
+              'Lo que anulaste: no cuenta en Plata ni en la Agenda, pero queda acá.'
+            ) : pestana === 'todos' ? (
               <>
                 <b className="text-texto">{lista.length === 1 ? '1 movimiento' : `${lista.length} movimientos`}</b>
-                {salio > 0 && <> · salieron <b className="text-estado-problema-texto">{fmtCompact(salio)}</b></>}
-                {entro > 0 && <> · entraron <b className="text-estado-bien-texto">{fmtCompact(entro)}</b></>}
+                {salio > 0 && <> · salieron <b className="text-estado-problema-texto" title={montoExacto(salio)}>{fmtCompact(salio)}</b></>}
+                {entro > 0 && <> · entraron <b className="text-estado-bien-texto" title={montoExacto(entro)}>{fmtCompact(entro)}</b></>}
               </>
             ) : (
               'Lo que cargó tu equipo y todavía no miraste.'
@@ -156,13 +170,10 @@ export function MovimientosPage() {
         </div>
       </div>
 
-      {/* Las dos pestañas: todo lo anotado, o lo que cargó el equipo para revisar. */}
-      {carga && (
+      {/* Las pestañas: todo lo anotado, lo que cargó el equipo para revisar y lo anulado. */}
+      {pestanas.length > 1 && (
         <div role="tablist" aria-label="Movimientos" className="flex w-fit gap-1 rounded-full bg-superficie-hundida p-1">
-          {([
-            ['todos', 'Todos'],
-            ['revisar', 'Para revisar'],
-          ] as const).map(([id, texto]) => {
+          {pestanas.map(([id, texto]) => {
             const si = pestana === id
             return (
               <button key={id} type="button" role="tab" aria-selected={si} onClick={() => setPestana(id)} className="relative flex h-9 items-center gap-2 rounded-full px-4 text-[14.5px] font-bold">
@@ -175,7 +186,13 @@ export function MovimientosPage() {
         </div>
       )}
 
-      {pestana === 'revisar' ? (
+      {pestana === 'anulados' ? (
+        anuladosQ.isLoading ? (
+          <div className="h-[300px] animate-pulse rounded-[20px] bg-superficie-hundida" aria-busy />
+        ) : (
+          <AnuladosLista anulados={anulados} nombreDe={nombreDe} sinCampo={!!campoId} onAbrir={(m) => abrir(m)} />
+        )
+      ) : pestana === 'revisar' ? (
         movs.isLoading ? (
           <div className="h-[300px] animate-pulse rounded-[20px] bg-superficie-hundida" aria-busy />
         ) : (
@@ -265,12 +282,12 @@ export function MovimientosPage() {
                       <span className="flex items-baseline gap-3 text-[13px]">
                         {s > 0 && (
                           <span>
-                            Salió <b className="t-cifra-chica text-texto">{fmtCompact(s)}</b>
+                            Salió <b className="t-cifra-chica text-texto" title={montoExacto(s)}>{fmtCompact(s)}</b>
                           </span>
                         )}
                         {e > 0 && (
                           <span>
-                            Entró <b className="t-cifra-chica text-estado-bien-texto">{fmtCompact(e)}</b>
+                            Entró <b className="t-cifra-chica text-estado-bien-texto" title={montoExacto(e)}>{fmtCompact(e)}</b>
                           </span>
                         )}
                       </span>
@@ -279,7 +296,7 @@ export function MovimientosPage() {
                     {/* Por día: la fecha una vez, como separador, no en cada fila. */}
                     {g.movs.flatMap((m, i) => {
                       const dia = fechaDe(m)
-                      const fila = <FilaMovimiento key={m.id} m={m} nuevo={esNuevo(m)} quien={autor(m.created_by, m.canal, m.created_at)?.nombre} sinCampo={!!campoId} onAbrir={abrir} onBien={(x) => void darPorBueno([x.id], 'lo diste por bueno')} />
+                      const fila = <FilaMovimiento key={m.id} m={m} nuevo={esNuevo(m)} quien={autor(m.created_by, m.canal, m.created_at)?.nombre} sinCampo={!!campoId} busqueda={q} onAbrir={abrir} onBien={(x) => void darPorBueno([x.id], 'lo diste por bueno')} />
                       return i === 0 || fechaDe(g.movs[i - 1]!) !== dia ? [<Dia key={`d${dia}`} ymd={dia} />, fila] : [fila]
                     })}
                   </Grupo>
@@ -291,7 +308,7 @@ export function MovimientosPage() {
       )}
 
       {/* Mirarlo y cerrarlo no lo da por revisado: eso lo deciden «Está bien», «Corregir» o «Anular». */}
-      <MovimientoPanel m={abierto} editar={editar} onCerrar={() => setAbierto(null)} />
+      <MovimientoPanel m={abierto} editar={editar} onCerrar={() => (setAbierto(null), setEditar(false))} />
     </div>
   )
 }
