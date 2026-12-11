@@ -5,6 +5,7 @@ import {
   revertirLiquidacion,
   type Vencimiento,
 } from '@/features/agenda/api'
+import { anularMovimiento } from '@/features/analitica/api'
 
 export const useVencimientos = () =>
   useQuery({ queryKey: ['vencimientos'], queryFn: listVencimientos })
@@ -26,6 +27,23 @@ export function useLiquidar() {
     mutationFn: ({ id, fecha, monto, extra }: { id: string; fecha: string; monto?: number; extra?: Parameters<typeof liquidarMovimiento>[3] }) =>
       liquidarMovimiento(id, fecha, monto, extra),
     onSuccess: invalidar,
+  })
+}
+
+/**
+ * Anular lo pendiente desde la Agenda (AGE-02). Usa el mismo `anularMovimiento` de Plata:
+ * pasa a `anulado`, no se borra. Refresca también lo que refresca Plata al anular.
+ */
+export function useAnularPendiente() {
+  const qc = useQueryClient()
+  const invalidar = useInvalidarMovimientos()
+  return useMutation({
+    mutationFn: (id: string) => anularMovimiento(id),
+    onSuccess: () => {
+      invalidar()
+      qc.invalidateQueries({ queryKey: ['cheques'] })
+      qc.invalidateQueries({ queryKey: ['plata-nuevos'] })
+    },
   })
 }
 
