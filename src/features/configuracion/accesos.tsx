@@ -1,6 +1,7 @@
 // Quién ve qué (Lau, 19–20/11). La lista dice lo que ve cada uno de un vistazo y, al
 // tocar a alguien, sube su ficha: una tabla con una fila por sección y una columna por
-// nivel (No ve · Mira · Anota · Avisa, cada una con su ícono). Se marca con un toque, se
+// nivel (No ve · Sólo mira · Mira y anota · Sólo manda, cada una con su ícono; CFG-05: los
+// mismos nombres en la tabla, el menú, la leyenda y el formulario). Se marca con un toque, se
 // guarda al instante, dice qué cambió con Deshacer, y a la persona le llega en vivo
 // (migración 20261120120000). Qué significa cada nivel está plegado: no se repite entero
 // en la ficha de cada uno. Igual en la compu y en el celular (diseño en /estilo/accesos).
@@ -12,17 +13,17 @@ import { toast } from 'sonner'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
-import { SECCIONES_CON_PERMISO, accesoDeNiveles, nombreRol, type Nivel, type Niveles, type SeccionConPermiso } from '@/features/empresa/secciones'
+import { SECCIONES_CON_PERMISO, accesoDeNiveles, nombreNivel, nombreRol, type Nivel, type Niveles, type SeccionConPermiso } from '@/features/empresa/secciones'
 import { cn } from '@/lib/utils'
 import { useCambiarNiveles, useQuitarPersona, type Persona } from './api'
 import { desdeCorto, desdeNumero } from './fecha-alta'
 
-/** Los niveles como columnas: el nombre corto, su ícono y qué pasa (lo que hacen la base y el bot). */
+/** Los niveles como columnas: el nombre (el de NIVELES), su ícono y qué pasa (lo que hacen la base y el bot). */
 const COLS: { id: Nivel; titulo: string; explica: string }[] = [
-  { id: 'no', titulo: 'No ve', explica: 'No le aparece en la app. Si le pregunta al bot, le dice que te lo pida a vos.' },
-  { id: 've', titulo: 'Mira', explica: 'Lo ve en la app y le pregunta al bot, pero no puede cargar, corregir ni borrar.' },
-  { id: 'carga', titulo: 'Anota', explica: 'Lo ve y carga desde la app o por WhatsApp. Cada cosa queda con su nombre.' },
-  { id: 'solo_manda', titulo: 'Avisa', explica: 'No ve nada. Te manda por WhatsApp lo que pasa y te llega como nuevo, con su nombre, para que lo revises.' },
+  { id: 'no', titulo: nombreNivel('no'), explica: 'No le aparece en la app. Si le pregunta al bot, le dice que te lo pida a vos.' },
+  { id: 've', titulo: nombreNivel('ve'), explica: 'Lo ve en la app y le pregunta al bot, pero no puede cargar, corregir ni borrar.' },
+  { id: 'carga', titulo: nombreNivel('carga'), explica: 'Lo ve y carga desde la app o por WhatsApp. Cada cosa queda con su nombre.' },
+  { id: 'solo_manda', titulo: nombreNivel('solo_manda'), explica: 'No ve nada. Te manda por WhatsApp lo que pasa y te llega como nuevo, con su nombre, para que lo revises.' },
 ]
 const ARTICULO: Record<SeccionConPermiso, string> = { hacienda: 'la Hacienda', campos: 'los Campos', plata: 'la Plata y la Agenda' }
 const COLOR: Record<Nivel, string> = {
@@ -42,13 +43,13 @@ export function IconoNivel({ n, chico = false }: { n: Nivel; chico?: boolean }) 
   )
 }
 
-/** Lo que cambió, dicho para el dueño: «Paula ahora mira la Plata y la Agenda, sin cargar.» */
+/** Lo que cambió, dicho para el dueño con los nombres de los niveles: «Paula ahora sólo mira la Plata y la Agenda.» */
 function queCambio(nombre: string, s: SeccionConPermiso, n: Nivel): string {
   const a = ARTICULO[s]
   if (n === 'no') return `${nombre} ya no ve ${a}.`
-  if (n === 've') return `${nombre} ahora mira ${a}, sin cargar.`
-  if (n === 'carga') return `${nombre} ahora ve y anota en ${a}.`
-  return `${nombre} ahora te avisa por WhatsApp lo de ${a}.`
+  if (n === 've') return `${nombre} ahora sólo mira ${a}.`
+  if (n === 'carga') return `${nombre} ahora mira y anota en ${a}.`
+  return `${nombre} ahora sólo te manda por WhatsApp lo de ${a}.`
 }
 
 /** Qué es cada nivel: plegado, para no repetirlo entero en la ficha de cada persona. */
@@ -109,7 +110,7 @@ export function TablaNiveles({
           <div role="row" className={cn(FILA, 'items-end border-b border-borde bg-superficie-hundida/60 py-2')}>
             <span role="columnheader" />
             {COLS.map((c) => (
-              <span key={c.id} role="columnheader" className="flex min-w-0 flex-col items-center gap-1 text-center text-[13.5px] leading-tight font-bold whitespace-nowrap text-texto max-[350px]:text-[12px]">
+              <span key={c.id} role="columnheader" className="flex min-w-0 flex-col items-center gap-1 text-center text-[13.5px] leading-tight font-bold text-balance text-texto max-[350px]:text-[12px]">
                 <IconoNivel n={c.id} chico />
                 {c.titulo}
               </span>
@@ -161,7 +162,7 @@ export function TablaNiveles({
 
 /** Lo que ve cada uno en la lista: un ícono por sección, con el del nivel cuando ve algo. */
 function Resumen({ p }: { p: Persona }) {
-  if (p.niveles === null) return <span className="text-[12.5px] text-texto-suave">Ve y anota todo</span>
+  if (p.niveles === null) return <span className="text-[12.5px] text-texto-suave">{nombreNivel('carga')} en todo</span>
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {SECCIONES_CON_PERMISO.map((s) => {
@@ -219,7 +220,7 @@ function Quien({ p }: { p: Persona }) {
       <Avatar p={p} grande />
       <span className="min-w-0">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="truncate text-[15px] font-bold text-texto sm:text-[16.5px]">{p.nombre}</span>
+          <span className={cn('truncate text-[15px] font-bold sm:text-[16.5px]', p.sinNombre ? 'text-texto-suave' : 'text-texto')}>{p.nombre}</span>
           {p.soyYo && <span className="text-[13.5px] text-texto-suave">(vos)</span>}
           <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-bold', p.rol === 'dueno' ? 'bg-principal-suave text-principal' : 'bg-superficie-hundida text-texto')}>{nombreRol(p.rol)}</span>
         </span>
@@ -235,7 +236,7 @@ function Quien({ p }: { p: Persona }) {
   )
 }
 
-/** El dueño (o vos): no se edita; ve y anota todo. */
+/** El dueño (o vos): no se edita; mira y anota en todo (el mismo nombre que la columna, CFG-05). */
 function FilaFija({ p }: { p: Persona }) {
   return (
     <div className={cn('px-5 py-4', COLUMNAS)}>
@@ -247,7 +248,7 @@ function FilaFija({ p }: { p: Persona }) {
               <span className="grid size-7 place-items-center rounded-full bg-principal-suave text-principal">
                 <Icono nombre="Editar" tamano={16} />
               </span>
-              Todo
+              {nombreNivel('carga')}
             </span>
           ) : (
             <span className="px-2">
@@ -350,7 +351,7 @@ function FilaCelu({ p }: { p: Persona }) {
         <Avatar p={p} grande />
         <div className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="truncate text-[15px] font-bold text-texto">{p.nombre}</span>
+            <span className={cn('truncate text-[15px] font-bold', p.sinNombre ? 'text-texto-suave' : 'text-texto')}>{p.nombre}</span>
             <span className="rounded-full bg-superficie-hundida px-2 py-0.5 text-[12px] font-bold text-texto">{nombreRol(p.rol)}</span>
           </span>
           {/* En un renglón (Lau, 25/11): «desde» no se parte ni arranca con el punto. */}
@@ -393,7 +394,7 @@ function PastillaNivel({ seccion, icono, nombre, actual, ocupado, ultima, onEleg
         disabled={ocupado}
         onClick={() => setAbierta(true)}
         aria-label={`${seccion}: ${titulo(actual)}. Cambiar`}
-        className={cn('inline-flex h-10 w-full items-center justify-center gap-1 rounded-full px-2 text-[13px] font-bold disabled:opacity-60', actual === 'no' ? 'bg-superficie-hundida text-texto-suave/70' : COLOR[actual])}
+        className={cn('inline-flex min-h-10 w-full min-w-0 items-center justify-center gap-1 rounded-full px-2 py-1 text-center text-[12.5px] leading-tight font-bold disabled:opacity-60', actual === 'no' ? 'bg-superficie-hundida text-texto-suave/70' : COLOR[actual])}
       >
         <Icono nombre={icono} tamano={16} />
         {titulo(actual)}
@@ -438,14 +439,14 @@ function PastillaNivel({ seccion, icono, nombre, actual, ocupado, ultima, onEleg
               </button>
             )
           })}
-          <p className="mt-1 px-1 text-[12.5px] leading-snug text-texto-suave">Con «Mira» o «Anota» en alguna sección, usa la app; si no, va sólo por WhatsApp.</p>
+          <p className="mt-1 px-1 text-[12.5px] leading-snug text-texto-suave">Con «Sólo mira» o «Mira y anota» en alguna sección, usa la app; si no, va sólo por WhatsApp.</p>
         </div>
       </PanelLateral>
     </>
   )
 }
 
-/** El dueño en el celular: el mismo molde que los demás, con «Todo» en cada sección (no se toca). */
+/** El dueño en el celular: el mismo molde que los demás, con «Mira y anota» en cada sección (no se toca). */
 function FilaCeluFija({ p }: { p: Persona }) {
   return (
     <div className="px-3.5 py-3">
@@ -453,7 +454,7 @@ function FilaCeluFija({ p }: { p: Persona }) {
         <Avatar p={p} grande />
         <div className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="truncate text-[15px] font-bold text-texto">{p.nombre}</span>
+            <span className={cn('truncate text-[15px] font-bold', p.sinNombre ? 'text-texto-suave' : 'text-texto')}>{p.nombre}</span>
             {p.soyYo && <span className="text-[13.5px] text-texto-suave">(vos)</span>}
             <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-bold', p.rol === 'dueno' ? 'bg-principal-suave text-principal' : 'bg-superficie-hundida text-texto')}>{nombreRol(p.rol)}</span>
           </span>
@@ -467,9 +468,9 @@ function FilaCeluFija({ p }: { p: Persona }) {
         {SECCIONES_CON_PERMISO.map((s) => {
           const n = p.niveles === null ? null : (p.niveles?.[s.id] ?? 'no')
           return (
-            <span key={s.id} aria-label={`${s.texto}: ${n === null ? 'todo' : titulo(n)}`} className={cn('inline-flex h-10 items-center justify-center gap-1 rounded-full px-2 text-[13px] font-bold', n === null ? 'bg-principal-suave text-principal' : n === 'no' ? 'bg-superficie-hundida text-texto-suave/70' : COLOR[n])}>
+            <span key={s.id} aria-label={`${s.texto}: ${titulo(n ?? 'carga')}`} className={cn('inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-full px-2 py-1 text-center text-[12.5px] leading-tight font-bold', n === null ? 'bg-principal-suave text-principal' : n === 'no' ? 'bg-superficie-hundida text-texto-suave/70' : COLOR[n])}>
               <Icono nombre={s.icono} tamano={16} />
-              {n === null ? 'Todo' : titulo(n)}
+              {titulo(n ?? 'carga')}
             </span>
           )
         })}
@@ -540,7 +541,7 @@ function CeldaNivel({ seccion, actual, ocupado, ultima, onElegir, chip, nombre =
             </div>
             {/* Cómo entra sale de los niveles: se avisa antes de elegir. */}
             <p className="mx-1.5 mt-1.5 mb-1 rounded-[12px] bg-superficie-hundida/60 px-3 py-2.5 text-[12.5px] leading-snug text-texto-suave">
-              Con «Mira» o «Anota» en alguna sección, usa la app. Si en todas tiene «No ve» o «Avisa», va sólo por WhatsApp.
+              Con «Sólo mira» o «Mira y anota» en alguna sección, usa la app. Si en todas tiene «No ve» o «Sólo manda», va sólo por WhatsApp.
             </p>
           </Popover.Popup>
         </Popover.Positioner>

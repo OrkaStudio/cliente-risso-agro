@@ -20,9 +20,9 @@ const SECS: { id: Sec; texto: string; articulo: string }[] = [
 ]
 const COLS: { id: Nivel; titulo: string; explica: string }[] = [
   { id: 'no', titulo: 'No ve', explica: 'No le aparece en la app. Si le pregunta al bot, le dice que te lo pida a vos.' },
-  { id: 've', titulo: 'Mira', explica: 'Lo ve en la app y le pregunta al bot, pero no puede cargar, corregir ni borrar.' },
-  { id: 'carga', titulo: 'Anota', explica: 'Lo ve y carga desde la app o por WhatsApp. Cada cosa queda con su nombre.' },
-  { id: 'solo_manda', titulo: 'Avisa', explica: 'No ve nada. Te manda por WhatsApp lo que pasa y te llega como nuevo, con su nombre, para que lo revises.' },
+  { id: 've', titulo: 'Sólo mira', explica: 'Lo ve en la app y le pregunta al bot, pero no puede cargar, corregir ni borrar.' },
+  { id: 'carga', titulo: 'Mira y anota', explica: 'Lo ve y carga desde la app o por WhatsApp. Cada cosa queda con su nombre.' },
+  { id: 'solo_manda', titulo: 'Sólo manda', explica: 'No ve nada. Te manda por WhatsApp lo que pasa y te llega como nuevo, con su nombre, para que lo revises.' },
 ]
 
 /** El ícono de cada nivel, en su círculo de color (los de la app, sin emojis). */

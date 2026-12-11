@@ -9,7 +9,7 @@ import { olvidarCuentaElegida } from '@/features/empresa/cuenta-activa'
 import { SECCIONES_CON_PERMISO, type Niveles } from '@/features/empresa/secciones'
 import { formatearCelularAR } from '@/lib/telefono'
 
-/** Qué manda de cada sección: lo que tiene en «Avisa». */
+/** Qué manda de cada sección: lo que tiene en «Sólo manda». */
 const QUE_MANDA: Record<string, string> = {
   hacienda: 'Nacimientos, muertes y lo que pasa con la hacienda',
   campos: 'Lluvias, recorridas y novedades del campo',
@@ -17,7 +17,7 @@ const QUE_MANDA: Record<string, string> = {
 }
 
 /**
- * Quien va sólo por WhatsApp (todo en «No ve» o «Avisa», 25/11) no usa la app: si
+ * Quien va sólo por WhatsApp (todo en «No ve» o «Sólo manda», 25/11) no usa la app: si
  * igual entra, se le dice qué manda, a qué número, y se lo abre. Si además está en
  * otras cuentas (varias cuentas, 14/11), puede entrar con otra.
  */

@@ -211,7 +211,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, onCerrar }: { abier
             <span>
               {acceso === 'app'
                 ? 'Va a usar la app: le llega un link por WhatsApp para entrar con su celular.'
-                : 'Va sólo por WhatsApp: no se baja nada, te manda lo que pasa. Si después le das «Mira» o «Anota», pasa a usar la app.'}
+                : 'Va sólo por WhatsApp: no se baja nada, te manda lo que pasa. Si después le das «Sólo mira» o «Mira y anota», pasa a usar la app.'}
             </span>
           </p>
         )}

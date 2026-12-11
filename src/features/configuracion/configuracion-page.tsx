@@ -19,6 +19,7 @@ import { useMapaPendiente } from '@/features/mapa/bloqueo'
 import { cn } from '@/lib/utils'
 import { celularLindo, useBaja, useCambiarNombre, useMiAlta, usePersonas, whatsappInvitacion, type Persona } from './api'
 import { fechaLarga } from './fecha-alta'
+import { detallePotreros } from './plan-uso'
 import { nombrePropio } from '@/lib/texto'
 import { Baja } from './baja'
 import { textosCierre } from './cerrar-cuenta'
@@ -330,7 +331,7 @@ export function Plan({ celular = false }: { celular?: boolean } = {}) {
   const porWa = gente.filter((p) => p.acceso === 'whatsapp').length
   const uso: { titulo: string; valor: string; icono: NombreIcono; detalle: string | null }[] = [
     { titulo: 'Campos', valor: String(mapa.data?.length ?? '—'), icono: 'Campos', detalle: meta([ha > 0 ? `${Math.round(ha).toLocaleString('es-AR')} ha` : null, nPotreros ? `${nPotreros} potreros` : null]) || null },
-    { titulo: 'Cabezas', valor: animales.data ? cabezas.toLocaleString('es-AR') : '—', icono: 'Hacienda', detalle: conHacienda ? `en ${conHacienda} ${conHacienda === 1 ? 'potrero' : 'potreros'}` : null },
+    { titulo: 'Cabezas', valor: animales.data ? cabezas.toLocaleString('es-AR') : '—', icono: 'Hacienda', detalle: detallePotreros(conHacienda, nPotreros) },
     { titulo: 'Personas', valor: String(personas.data ? gente.length : '—'), icono: 'Usuario', detalle: personas.data ? meta([`${gente.length - porWa} en la app`, porWa ? `${porWa} por WhatsApp` : null]) : null },
   ]
   return (

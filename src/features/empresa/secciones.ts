@@ -4,7 +4,7 @@ import type { Membresia } from './use-empresa'
 /**
  * Lo que ve y hace cada persona (Lau, 13/11; spec «Permisos por persona»).
  * El dueño tiene todo. A cada invitado el dueño le elige, sección por sección,
- * un nivel: no ve, ve, ve y carga, o solo manda (por WhatsApp). No hay roles
+ * un nivel: no ve, sólo mira, mira y anota, o sólo manda (por WhatsApp). No hay roles
  * con permisos armados: el rol es sólo cómo se lo nombra. La base aplica lo
  * mismo (migración 20261113130000), así que esto sólo decide qué se muestra.
  */
@@ -38,12 +38,16 @@ export function accesoDeNiveles(n: Niveles | null): 'app' | 'whatsapp' {
   return Object.values(n).some((v) => v === 've' || v === 'carga') ? 'app' : 'whatsapp'
 }
 
-/** Cómo se lo explicamos al productor (spec, «Los niveles»). */
+/**
+ * Cómo se lo explicamos al productor (spec, «Los niveles»). Un solo juego de nombres para
+ * la tabla, el menú, la leyenda y el formulario (CFG-05, auditoría del 7/12: «Avisa» no se
+ * entendía y la tabla decía «Todo» para el dueño): cada nombre se entiende sin la explicación.
+ */
 export const NIVELES: { id: Nivel; texto: string; explica: string }[] = [
   { id: 'no', texto: 'No ve', explica: 'No le aparece en la app y el bot no le contesta sobre esto.' },
-  { id: 've', texto: 'Ve', explica: 'Mira, pero no puede cambiar nada.' },
-  { id: 'carga', texto: 'Ve y carga', explica: 'Mira y anota. Lo que carga queda con su nombre.' },
-  { id: 'solo_manda', texto: 'Solo manda', explica: 'Te manda novedades por WhatsApp, pero no ve lo que hay ni lo que cargaron otros.' },
+  { id: 've', texto: 'Sólo mira', explica: 'Mira, pero no puede cambiar nada.' },
+  { id: 'carga', texto: 'Mira y anota', explica: 'Mira y anota. Lo que anota queda con su nombre.' },
+  { id: 'solo_manda', texto: 'Sólo manda', explica: 'Te manda novedades por WhatsApp, pero no ve lo que hay ni lo que cargaron otros.' },
 ]
 export const nombreNivel = (n: Nivel) => NIVELES.find((x) => x.id === n)!.texto
 
@@ -87,15 +91,15 @@ export function puedeCargar(m: Membresia | null | undefined, s: Seccion): boolea
 /** Ve la plata (para el Inicio: los pagos y cobros). */
 export const veePlata = (m: Membresia | null | undefined) => puedeVer(m, 'plata')
 
-/** En una frase, lo que va a poder hacer: «Ve y carga la Hacienda y ve los Campos. No ve la Plata y Agenda.» */
+/** En una frase, con los nombres de los niveles: «Mira y anota en la Hacienda y sólo mira los Campos. No ve la Plata y la Agenda.» */
 export function resumenNiveles(n: Niveles): string {
   const art: Record<SeccionConPermiso, string> = { hacienda: 'la Hacienda', campos: 'los Campos', plata: 'la Plata y la Agenda' }
   const grupo = (nivel: Nivel) => SECCIONES_CON_PERMISO.filter((s) => n[s.id] === nivel).map((s) => art[s.id])
   const y = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}` : (xs[0] ?? ''))
   const partes = [
-    grupo('carga').length ? `ve y carga ${y(grupo('carga'))}` : '',
-    grupo('ve').length ? `ve ${y(grupo('ve'))}` : '',
-    grupo('solo_manda').length ? `manda por WhatsApp lo de ${y(grupo('solo_manda'))}` : '',
+    grupo('carga').length ? `mira y anota en ${y(grupo('carga'))}` : '',
+    grupo('ve').length ? `sólo mira ${y(grupo('ve'))}` : '',
+    grupo('solo_manda').length ? `sólo manda por WhatsApp lo de ${y(grupo('solo_manda'))}` : '',
   ].filter(Boolean)
   const no = grupo('no')
   const frase = partes.length ? `${y(partes).charAt(0).toUpperCase()}${y(partes).slice(1)}.` : ''
