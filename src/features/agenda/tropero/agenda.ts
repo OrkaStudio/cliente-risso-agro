@@ -1,4 +1,5 @@
 import type { Vencimiento } from '@/features/agenda/api'
+import { abierta, type Tarea } from '@/features/tareas/tareas'
 
 // Agenda (rediseño, Figma página 35 «Agenda»): las cuentas de cada pestaña.
 // Sin React ni red.
@@ -86,20 +87,41 @@ export const mesVecino = (ym: string, n: number) => {
   return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7)
 }
 
-export type Dia = { fecha: string; items: Vencimiento[]; entra: number; sale: number; vencido: boolean; todoPagado: boolean }
+/**
+ * Lo que cae en un día de la Agenda: un pago o cobro, o una tarea del campo (10/12). Las tareas no son plata: se
+ * muestran pero no suman en ningún total.
+ */
+export type EnAgenda = { tipo: 'plata'; v: Vencimiento } | { tipo: 'tarea'; t: Tarea }
+export const keyDe = (x: EnAgenda) => (x.tipo === 'plata' ? x.v.id : `t-${x.t.id}`)
+/** El día en que cae: la tarea, el que vence. */
+export const fechaDeCosa = (x: EnAgenda) => (x.tipo === 'plata' ? fechaDe(x.v) : x.t.vence)
+/** Lo atrasado primero, después lo que falta, al final lo resuelto. */
+const pesoDe = (x: EnAgenda, hoy: string) => {
+  const resuelto = x.tipo === 'plata' ? !pendiente(x.v) : !abierta(x.t)
+  return resuelto ? 2 : fechaDeCosa(x) < hoy ? 0 : 1
+}
+/** Con el mismo apuro, la tarea antes que la plata: la plata ya está sumada arriba y en un día lleno la tarea no se pierde. */
+const ordenar = (hoy: string) => (a: EnAgenda, b: EnAgenda) =>
+  pesoDe(a, hoy) - pesoDe(b, hoy) || Number(a.tipo === 'plata') - Number(b.tipo === 'plata') || (a.tipo === 'plata' && b.tipo === 'plata' ? b.v.monto - a.v.monto : 0)
+
+/** `items` y los totales son sólo la plata; `cosas`, todo lo que se muestra ese día (plata y tareas), en orden. */
+export type Dia = { fecha: string; items: Vencimiento[]; cosas: EnAgenda[]; entra: number; sale: number; vencido: boolean; todoPagado: boolean }
 
 /**
  * Lo de cada día del calendario: qué entra y qué sale (lo pendiente y lo ya
  * pagado, por la fecha en que cae), si algo quedó atrasado y si ya está todo
  * resuelto. Ordenado: lo atrasado primero, después lo que falta, al final lo pagado.
+ * Las tareas van en `cosas` el día que vencen; no tocan los montos.
  */
-export function porDia(items: Vencimiento[], hoy: string): Map<string, Dia> {
+export function porDia(items: Vencimiento[], hoy: string, tareas: Tarea[] = []): Map<string, Dia> {
   const dias = new Map<string, Dia>()
+  const delDia = (f: string) => dias.get(f) ?? { fecha: f, items: [], cosas: [], entra: 0, sale: 0, vencido: false, todoPagado: true }
   for (const v of items) {
     const f = fechaDe(v)
     if (!f) continue
-    const d = dias.get(f) ?? { fecha: f, items: [], entra: 0, sale: 0, vencido: false, todoPagado: true }
+    const d = delDia(f)
     d.items.push(v)
+    d.cosas.push({ tipo: 'plata', v })
     if (v.tipo === 'ingreso') d.entra += v.monto
     else d.sale += v.monto
     if (pendiente(v)) {
@@ -108,12 +130,21 @@ export function porDia(items: Vencimiento[], hoy: string): Map<string, Dia> {
     }
     dias.set(f, d)
   }
+  for (const t of tareas) {
+    const d = delDia(t.vence)
+    d.cosas.push({ tipo: 'tarea', t })
+    dias.set(t.vence, d)
+  }
   const peso = (v: Vencimiento) => (pendiente(v) ? (fechaDe(v) < hoy ? 0 : 1) : 2)
-  for (const d of dias.values()) d.items.sort((a, b) => peso(a) - peso(b) || b.monto - a.monto)
+  for (const d of dias.values()) {
+    d.items.sort((a, b) => peso(a) - peso(b) || b.monto - a.monto)
+    d.cosas.sort(ordenar(hoy))
+  }
   return dias
 }
 
-export type Semana = { desde: string; hasta: string; titulo: string; items: Vencimiento[]; sale: number; entra: number }
+/** `items` y los montos, la plata; `cosas`, lo que se muestra (plata y tareas). */
+export type Semana = { desde: string; hasta: string; titulo: string; items: Vencimiento[]; cosas: EnAgenda[]; sale: number; entra: number }
 
 /** «Cuota 2 de 6», si la descripción la trae. */
 export const cuotaDe = (v: Vencimiento): string | null => {
@@ -125,8 +156,10 @@ export const cuotaDe = (v: Vencimiento): string | null => {
  * Las semanas que vienen (de lunes a domingo), desde la de hoy, con lo que
  * vence en cada una (lo pendiente, más lo que ya se resolvió esta semana) y
  * cuánto sale y entra. Lo vencido de antes no va acá: se pregunta aparte.
+ * Las tareas abiertas van en su semana; las atrasadas, en la de hoy (no hay otro lugar
+ * donde resolverlas), y las hechas, en la de hoy si vencían esta semana.
  */
-export function semanasQueVienen(items: Vencimiento[], hoy: string, n: number): Semana[] {
+export function semanasQueVienen(items: Vencimiento[], hoy: string, n: number, tareas: Tarea[] = []): Semana[] {
   const dow = (new Date(dia(hoy)).getUTCDay() + 6) % 7
   const lunes = sumarDias(hoy, -dow)
   const r: Semana[] = []
@@ -141,6 +174,10 @@ export function semanasQueVienen(items: Vencimiento[], hoy: string, n: number): 
         return i === 0 && pagado(v)
       })
       .sort((a, b) => fechaDe(a).localeCompare(fechaDe(b)) || Number(pagado(a)) - Number(pagado(b)))
+    const tareasSemana = tareas.filter((t) => (abierta(t) ? (t.vence >= desde || i === 0) && t.vence <= hasta : i === 0 && t.vence >= desde && t.vence <= hasta))
+    const cosas: EnAgenda[] = [...enSemana.map((v) => ({ tipo: 'plata' as const, v })), ...tareasSemana.map((t) => ({ tipo: 'tarea' as const, t }))].sort(
+      (a, b) => fechaDeCosa(a).localeCompare(fechaDeCosa(b)) || ordenar(hoy)(a, b),
+    )
     const pend = enSemana.filter(pendiente)
     const rango = desde.slice(5, 7) === hasta.slice(5, 7) ? `${Number(desde.slice(8))} al ${Number(hasta.slice(8))} de ${nombreMes(hasta.slice(0, 7))}` : `${Number(desde.slice(8))} de ${mesCorto(desde)} al ${Number(hasta.slice(8))} de ${mesCorto(hasta)}`
     r.push({
@@ -148,6 +185,7 @@ export function semanasQueVienen(items: Vencimiento[], hoy: string, n: number): 
       hasta,
       titulo: i === 0 ? 'Esta semana' : i === 1 ? 'La semana que viene' : `Del ${rango}`,
       items: enSemana,
+      cosas,
       sale: pend.filter((v) => v.tipo === 'gasto').reduce((s, v) => s + v.monto, 0),
       entra: pend.filter((v) => v.tipo === 'ingreso').reduce((s, v) => s + v.monto, 0),
     })

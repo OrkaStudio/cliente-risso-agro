@@ -238,6 +238,73 @@ export type Database = {
           },
         ]
       }
+      campo_tarea: {
+        Row: {
+          campo_id: string
+          completada_at: string | null
+          created_at: string
+          created_by: string
+          descripcion: string
+          empresa_id: string
+          estado: string
+          id: string
+          potrero_id: string | null
+          responsable_id: string
+          vence: string
+          version: number
+        }
+        Insert: {
+          campo_id: string
+          completada_at?: string | null
+          created_at?: string
+          created_by?: string
+          descripcion: string
+          empresa_id: string
+          estado?: string
+          id?: string
+          potrero_id?: string | null
+          responsable_id: string
+          vence: string
+          version?: number
+        }
+        Update: {
+          campo_id?: string
+          completada_at?: string | null
+          created_at?: string
+          created_by?: string
+          descripcion?: string
+          empresa_id?: string
+          estado?: string
+          id?: string
+          potrero_id?: string | null
+          responsable_id?: string
+          vence?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campo_tarea_campo_id_fkey"
+            columns: ["campo_id"]
+            isOneToOne: false
+            referencedRelation: "campo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campo_tarea_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresa"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campo_tarea_potrero_id_fkey"
+            columns: ["potrero_id"]
+            isOneToOne: false
+            referencedRelation: "potrero"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       captura: {
         Row: {
           created_at: string

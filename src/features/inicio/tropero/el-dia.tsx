@@ -15,12 +15,16 @@ import { useAuth } from '@/features/auth/auth-context'
 import { useCampoClima, type OpcionClima } from '@/features/cotizaciones/campo-clima'
 import { useClima, usePronostico } from '@/features/cotizaciones/hooks'
 import type { DiaPronostico } from '@/features/cotizaciones/api'
-import { nivelDe, puedeCargar, puedeVer, veePlata } from '@/features/empresa/secciones'
+import { esDueno, nivelDe, puedeCargar, puedeVer, veePlata } from '@/features/empresa/secciones'
+import { FilaTareaInicio } from '@/features/tareas/fila-tarea'
+import { useTareas } from '@/features/tareas/hooks'
+import { tareasParaAtender } from '@/features/tareas/tareas'
+import { hoyLocal } from '@/lib/fecha'
 import { LoQueMandaste } from './lo-que-mandaste'
 import { LoQueSeCargo } from './lo-que-se-cargo'
 import { botonFila } from './boton-fila'
 import { ConMas, FilaPlegable } from './fila-plegable'
-import { FraseDeBienvenida } from './frase-de-bienvenida'
+import { FraseEnPastillas } from './frase-celu'
 import { frasesDelDia, type CampoDeLaFrase, type Renglon } from './frase-del-dia'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { useFilasCargadas, useVisitaAnterior } from '../use-lo-cargado'
@@ -35,7 +39,7 @@ import { usePanoramaInicio } from '../hooks'
 import { invalidarAvisos, useDeshacerMarca, useMarcarSenal } from '../marcar-senal'
 import { useParaAtender } from '../para-atender-api'
 import { lineaDeOtrasEspecies, rotuloDeLaPiramide, totalesDelRodeo } from './rodeo-totales'
-import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, proximos30, saludo, textosVencidos, vencidosDe, type Cosa, type PuntoPlata } from './dia'
+import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, potrerosParaMirar, proximos30, saludo, textoPotrerosParaMirar, textosVencidos, vencidosDe, type Cosa, type PuntoPlata } from './dia'
 import { useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useCamposConPotreros } from '@/features/campos/hooks'
@@ -86,6 +90,8 @@ export function ElDia() {
   const panorama = usePanoramaInicio()
   const camposQ = useCamposConPotreros()
   const atender = useParaAtender()
+  // Las tareas del bot y del asistente (10/12): las de hoy o vencidas, de quien mira (el dueño, todas).
+  const tareasQ = useTareas()
   const inicio = useCampoElegido()
   const campoId = inicio.elegido?.id ?? null
   // El clima del campo elegido; con todos, el que se eligió para el clima.
@@ -139,7 +145,9 @@ export function ElDia() {
   // Con la Plata en «Ve», marcar «Ya lo pagué» es cargar: abre el pago para mirarlo (ahí dice quién lo marca).
   const cargaPlata = puedeCargar(membresia, 'plata')
   // Todas las de hoy: la bienvenida las cuenta por campo y el panel las lista (4 a la vista y «Ver N más»).
-  const cosas = cosasParaHoy(veCampos ? v.potreros : [], plata ? v.vencimientos : [], veCampos ? v.sinRecorrer : [], 60).map((c) =>
+  const hoy = hoyLocal()
+  const tareas = tareasParaAtender(tareasQ.data ?? [], hoy, user?.id ?? null, esDueno(membresia))
+  const cosas = cosasParaHoy(veCampos ? v.potreros : [], plata ? v.vencimientos : [], veCampos ? v.sinRecorrer : [], 60, tareas, hoy).map((c) =>
     !cargaCampos && c.accion.to.startsWith('whatsapp:') ? { ...c, accion: { texto: 'Ver el campo', to: '/campos' } }
     : !cargaPlata && c.accion.to.startsWith('/agenda?mov=') ? { ...c, accion: { ...c.accion, texto: 'Ver' } }
     : c,
@@ -171,7 +179,8 @@ export function ElDia() {
         {/* La plata sólo para quien el dueño se la habilitó (Configuración → Personas). */}
         {plata && <PulsoPlata vencimientos={v.vencimientos} ganado={ganado.data ?? null} />}
         <PulsoLluvia lugar={lugar?.nombre ?? null} mm={lluvia.data ?? null} estado={lluvia.isError ? 'error' : lluvia.data === undefined ? 'cargando' : 'listo'} manana={manana ?? null} cargada={cargada.data ?? null} />
-        {veCampos && <PulsoRecorrida ultima={v.ultimaRecorridaHace} potreros={v.potreros.length} sinRecorrer={v.sinRecorrer} carga={cargaCampos} />}
+        {/* Los mismos potreros que nombra la frase y lista «Para atender» (MOV-04): antes contaba también las novedades sueltas. */}
+        {veCampos && <PulsoRecorrida ultima={v.ultimaRecorridaHace} potreros={potrerosParaMirar(v.potreros)} sinRecorrer={v.sinRecorrer} carga={cargaCampos} />}
       </motion.div>
 
       {/* Quien sólo manda: cómo mandar y lo último que mandó (permisos, 14/11). */}
@@ -181,12 +190,12 @@ export function ElDia() {
         </motion.div>
       )}
 
-      {/* Dos paneles (Lau, opción B del 10/12): lo que hay que atender y lo que cargó tu gente. Cada uno con su alto:
-          «Ver N más» abre ahí mismo y no deja al otro en blanco. */}
+      {/* Dos paneles (Lau, opción B del 10/12): lo que hay que atender y lo que cargó tu gente. Siempre a la par (11/12):
+          el mismo alto de fila y el «Ver N más» al pie de cada uno. */}
       {(veCampos || plata || veHacienda) && (
-        <motion.div {...entra(2)} className="grid items-start gap-5 lg:grid-cols-2">
-          {(veCampos || plata) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} />}
-          <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('min-w-0 scroll-mt-6 overflow-hidden rounded-[20px] border border-borde bg-superficie', !(veCampos || plata) && 'lg:col-span-2')}>
+        <motion.div {...entra(2)} className="grid items-stretch gap-5 lg:grid-cols-2">
+          {(veCampos || plata || tareas.length > 0) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} hoy={hoy} />}
+          <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie', !(veCampos || plata) && 'lg:col-span-2')}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
               <h2 id="lo-cargado-titulo" className={T.titulo}>Lo que se cargó</h2>
               <span className={T.bajada}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</span>
@@ -263,8 +272,9 @@ function Cabecera({
     <CabeceraSeccion imagen={tranquera} posicion="50% 42%" encima={<CampoVisto campos={campos} elegido={elegido} />}>
       <h1 className="t-pagina text-texto">{titulo}</h1>
       {veAlgo && (
-        <div className="mt-3 max-w-[540px]">
-          <FraseDeBienvenida renglones={renglones} campos={camposDeLaFrase} />
+        <div className="mt-5 max-w-[720px]">
+          {/* Las mismas pastillas del celular, que pasan solas (Lau, 11/12, opción 2). */}
+          <FraseEnPastillas renglones={renglones} campos={camposDeLaFrase} grande />
         </div>
       )}
     </CabeceraSeccion>
@@ -453,7 +463,7 @@ function PulsoLluvia({ lugar, mm, estado, manana, cargada }: {
   )
 }
 
-function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: number | null; potreros: number; sinRecorrer: { campo: string }[]; carga: boolean }) {
+function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: number | null; potreros: { nivel: string }[]; sinRecorrer: { campo: string }[]; carga: boolean }) {
   // Todavía no hubo ninguna: no es una alarma (un campo recién empezado) ni «todo en orden».
   if (ultima === null)
     return (
@@ -463,22 +473,18 @@ function PulsoRecorrida({ ultima, potreros, sinRecorrer, carga }: { ultima: numb
     )
   // Más de dos semanas sin recorrer: el número en color de atención.
   const vieja = ultima > 14
+  // No «Dejó N potreros»: no son todos de la última recorrida, cada potrero cuenta con su última observación (MOV-04).
+  const pie = textoPotrerosParaMirar(potreros.length) ?? (sinRecorrer.length > 0 ? `${sinRecorrer[0]!.campo} sin recorrer` : 'Todo en orden')
+  // Rojo si alguno es para atender ya; si todos son para prevenir, en atención (como en la frase del día).
+  const tono = potreros.some((p) => p.nivel === 'atender') ? 'problema' : potreros.length > 0 || sinRecorrer.length > 0 ? 'atencion' : 'bien'
   return (
     <Pulso
       titulo="Última recorrida"
       icono="Recorrida"
       tinte={vieja ? 'bg-estado-atencion-suave text-estado-atencion-texto' : 'bg-estado-bien-suave text-estado-bien-texto'}
       destino="#para-atender"
-      pieTono={potreros > 0 ? 'problema' : sinRecorrer.length > 0 ? 'atencion' : 'bien'}
-      pie={
-        potreros > 0 ? (
-          `Dejó ${potreros} ${potreros === 1 ? 'potrero' : 'potreros'} para mirar`
-        ) : sinRecorrer.length > 0 ? (
-          `${sinRecorrer[0]!.campo} sin recorrer`
-        ) : (
-          'Todo en orden'
-        )
-      }
+      pieTono={tono}
+      pie={pie}
     >
       {ultima <= 1 ? (
         <span className={cn(NUMERO, vieja && 'text-estado-atencion-texto')}>{ultima === 0 ? 'Hoy' : 'Ayer'}</span>
@@ -501,9 +507,9 @@ const TONO = {
   aviso: { icono: 'bg-superficie-hundida text-texto-suave', dato: 'text-texto-suave' },
 } as const
 
-function ParaAtenderHoy({ cosas, empresaId }: { cosas: Cosa[]; empresaId: string }) {
+function ParaAtenderHoy({ cosas, empresaId, hoy }: { cosas: Cosa[]; empresaId: string; hoy: string }) {
   return (
-    <section id="para-atender" aria-labelledby="atender-hoy" className="min-w-0 scroll-mt-6 overflow-hidden rounded-[20px] border border-borde bg-superficie">
+    <section id="para-atender" aria-labelledby="atender-hoy" className="flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
         <h2 id="atender-hoy" className={T.titulo}>
           Para atender
@@ -521,7 +527,7 @@ function ParaAtenderHoy({ cosas, empresaId }: { cosas: Cosa[]; empresaId: string
           </div>
         </div>
       ) : (
-        <ConMas items={cosas} render={(c) => <FilaCosa key={c.key} c={c} empresaId={empresaId} />} />
+        <ConMas items={cosas} render={(c) => (c.tarea ? <FilaTareaInicio key={c.key} t={c.tarea} hoy={hoy} /> : <FilaCosa key={c.key} c={c} empresaId={empresaId} />)} />
       )}
     </section>
   )
@@ -1076,3 +1082,4 @@ function Indicador({ nombre, valor, nota, alerta = false }: { nombre: string; va
     </div>
   )
 }
+
