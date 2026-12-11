@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { AlquilerDialog } from '@/features/analitica/alquiler-dialog'
 import { nombreMes } from './plata'
 import { usePermiso } from '@/features/empresa/use-permiso'
+import { buscarRepetido, textoRepetido } from './repetido'
 
 type Tipo = Database['public']['Enums']['tipo_movimiento']
 type Medio = Database['public']['Enums']['medio_pago']
@@ -209,6 +210,8 @@ function Formulario({
   // Lo que escribió: el total (una venta que se cobra en partes) o lo de cada pago (un sueldo, una cuota).
   const [esTotal, setEsTotal] = useState<'total' | 'cada'>('total')
   const [error, setError] = useState<string | null>(null)
+  // PLA-03: el movimiento igual que ya se avisó. Si lo tocan de nuevo con lo mismo, se anota.
+  const [avisado, setAvisado] = useState<string | null>(null)
   // A mano, en tres pasos chicos (Lau, 05/11: «el form es un quilombo»): cuánto y en qué; de dónde y cuándo; el detalle.
   const [paso, setPaso] = useState<1 | 2 | 3>(1)
 
@@ -242,6 +245,12 @@ function Formulario({
   const totalSerie = cuota * veces
   const nombreCategoria = opcionesCategoria.find((c) => c.id === categoriaId)?.nombre
   const nombreCampo = campos.find((c) => c.id === campoId)?.nombre
+
+  // El día que cuenta para Plata: el del vencimiento si queda pendiente, si no cuándo salió o entró.
+  const devengo = pendiente ? vence : cuando === 'otro' ? fecha : hoyLocal()
+  const igual = tipo ? buscarRepetido(movs.data ?? [], { tipo, monto: total, categoriaId, fecha: devengo }) : null
+  // El aviso se ve mientras lo de arriba siga igual al que se avisó; si cambian un dato, se vuelve a mirar al anotar.
+  const repetido = avisado && igual?.id === avisado ? igual : null
 
   const faltaTipo = modoVence ? 'Tocá si es a pagar o a cobrar.' : 'Tocá si salió o entró.'
 
@@ -335,6 +344,8 @@ function Formulario({
     const f = faltante()
     if (f || !tipo) { setError(f ?? faltaTipo); return 'falta' }
     const dia = cuando === 'otro' ? fecha : hoyLocal()
+    // Ya hay uno igual: primero se avisa (no bloquea); el segundo toque lo anota igual.
+    if (igual && avisado !== igual.id) { setAvisado(igual.id); return 'falta' }
     const medioFinal = pendiente ? previsto : cuenta
     const id = await crear.mutateAsync({
       empresaId,
@@ -738,6 +749,14 @@ function Formulario({
       pie={
         <>
           {errorAviso}
+          {repetido && !error && (
+            <div role="alert" className="mb-3 rounded-[14px] bg-estado-atencion-suave px-4 py-2.5 text-[14px] font-semibold text-estado-atencion-texto">
+              <p>{textoRepetido(repetido)}</p>
+              <button type="button" onClick={onCerrar} className="mt-1.5 text-[14px] font-bold underline underline-offset-2">
+                Es el mismo, no lo anoto
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-3">
             {leyo || paso === 3 ? (
               botonAnotar
