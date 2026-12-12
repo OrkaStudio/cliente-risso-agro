@@ -23,6 +23,8 @@ const DE_DATOS = /\b(cuant[oa]s?|cuanto|plata|gane|gano|ganancia|resultado|gaste
 const DE_PLATA = /\b(plata|gane|gano|ganancia|resultado|gaste|gasto|gastos|cobr|pague|pagar|vence|vencimiento|rinde|rentab)/
 const DE_HACIENDA = /\b(cabezas|animales|vacas|terneros|novillos|toros|hacienda|rodeo)/
 const DE_CAMPOS = /\b(llovio|lluvia|potrero|potreros|recorrida|pasto)/
+/** «¿Cómo anoto la lluvia?» pregunta cómo se carga, no por los números: la contesta su ficha (TRO-8). */
+const COMO_SE_CARGA = /\b(como|donde)\b.*\b(cargo|cargar|anoto|anotar|registro|registrar|mando|mandar)\b/
 
 /** Qué secciones ve quien pregunta. Sin datos, todo (el dueño). */
 export type PermisosAsistente = { plata: boolean; hacienda: boolean; campos: boolean }
@@ -35,7 +37,7 @@ export function responderLocal(texto: string, fichas: Ficha[], ve: PermisosAsist
   if (noVe) return { texto: `Eso no te lo puedo contestar: ${noVe} el dueño del campo. Si lo necesitás, pedile que te lo habilite.` }
   const ficha = buscarFichas(fichas, texto, 1)[0]
   // Una pregunta de números no se contesta con una ficha que apenas se le parece.
-  if (DE_DATOS.test(t) && !(ficha && normalizar(ficha.chip) === t)) {
+  if (DE_DATOS.test(t) && !(ficha && (normalizar(ficha.chip) === t || COMO_SE_CARGA.test(t)))) {
     return {
       texto: 'Todavía no puedo leer tus números desde acá. Por WhatsApp sí: preguntámelo ahí y te contesto con tus datos.',
       persona: true,
