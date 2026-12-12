@@ -7,6 +7,8 @@
  * con el dato físico cuando existe (dónde encontrar la nomenclatura, etc.).
  */
 
+import { ES_WHATSAPP } from '@/features/guia/bot-whatsapp'
+
 export type CategoriaFicha = 'hacienda' | 'campos' | 'plata' | 'celular'
 
 export type Ficha = {
@@ -23,7 +25,25 @@ export type Ficha = {
   celular?: string
   /** Acción opcional al pie de la respuesta: navegar y/o clickear un ancla. */
   accion?: { label: string; ruta: string; ancla: string | null }
+  /** En el celular, la vía de WhatsApp (TRO-8): sólo para lo que el bot resuelve de verdad. */
+  whatsapp?: FichaWhatsapp
 }
+
+/** Lo que el bot de WhatsApp carga de verdad (revisado en supabase/functions/wa-webhook, main a58bba4). */
+export type FichaWhatsapp = {
+  /** La respuesta del celular que lo ofrece por WhatsApp (y dice si también va desde la compu). */
+  respuesta: string
+  /** La misma con el bot anterior, cuando él hace menos (por ejemplo, gastos sí y cobros no). */
+  botAnterior?: string
+  /** «nuevo»: sólo el asistente nuevo del bot. «siempre»: también el bot anterior. */
+  bot: 'nuevo' | 'siempre'
+  /** La sección en la que tiene que poder mandar cargas: el bot pide el mismo permiso. */
+  seccion: SeccionWhatsapp
+  /** Cómo arranca el mensaje en WhatsApp; el resto lo completa la persona. */
+  empieza: string
+}
+
+export type SeccionWhatsapp = 'hacienda' | 'campos' | 'plata'
 
 export const CATEGORIAS: { id: CategoriaFicha; label: string }[] = [
   { id: 'hacienda', label: 'Hacienda' },
@@ -40,8 +60,15 @@ export const FICHAS: Ficha[] = [
     respuesta:
       'En Hacienda, tocá «Entraron». Si son muchos, categoría, cantidad y potrero, y listo. Si es uno con caravana, elegí «Uno solo, con su caravana».',
     celular:
-      'En el celular la Hacienda es para mirar. Para anotar los que entraron, mandale un audio a Troppero por WhatsApp: cuántos, de qué categoría y a qué potrero. También se cargan desde la compu, en Hacienda, con «Entraron».',
+      'En el celular la Hacienda es para mirar. Los que entraron se cargan desde la compu, en Hacienda, con «Entraron».',
     accion: { label: 'Cargar animales', ruta: '/hacienda', ancla: 'hacienda-entraron' },
+    whatsapp: {
+      bot: 'nuevo',
+      seccion: 'hacienda',
+      empieza: 'Entraron ',
+      respuesta:
+        'Mandalo por WhatsApp a Troppero, en un audio o escrito: «Entraron 30 terneros al 3B». Te muestra lo que entendió y lo anota cuando tocás «Confirmar». Por WhatsApp quedan con la fecha de hoy. También se cargan desde la compu, en Hacienda, con «Entraron».',
+    },
   },
   {
     id: 'ubicar-sin-potrero',
@@ -62,6 +89,44 @@ export const FICHAS: Ficha[] = [
     celular:
       'Las tropas se mueven desde la compu: en Campos tocás el potrero de origen, «Mover» y el de destino. En el celular, en Campos, ves qué hay en cada potrero.',
     accion: { label: 'Ir al mapa', ruta: '/campos', ancla: null },
+    whatsapp: {
+      bot: 'nuevo',
+      seccion: 'hacienda',
+      empieza: 'Pasé ',
+      respuesta:
+        'Si son animales con caravana, mandalo por WhatsApp a Troppero: «Pasé la 1234 y la 1235 al 3B». Te muestra lo que entendió y los mueve cuando tocás «Confirmar». La tropa entera, por cantidad, se mueve desde la compu: en Campos tocás el potrero de origen, «Mover» y el de destino.',
+    },
+  },
+  {
+    id: 'salieron',
+    categoria: 'hacienda',
+    chip: '¿Cómo anoto los que murieron o se vendieron?',
+    respuesta:
+      'En Hacienda, tocá «Salieron»: elegís si los vendiste, murieron o los llevaste a otro campo, y después el potrero, la categoría y cuántos.',
+    celular: 'Se anotan desde la compu, en Hacienda, con «Salieron»: si los vendiste o murieron, el potrero, la categoría y cuántos.',
+    accion: { label: 'Ir a Hacienda', ruta: '/hacienda', ancla: null },
+    whatsapp: {
+      bot: 'nuevo',
+      seccion: 'hacienda',
+      empieza: 'Murieron ',
+      respuesta:
+        'Mandalo por WhatsApp a Troppero: «Murieron 2 terneros en el 3B» o «Vendí 20 novillos del 5». Te muestra lo que entendió y lo anota cuando tocás «Confirmar». También se anotan desde la compu, en Hacienda, con «Salieron».',
+    },
+  },
+  {
+    id: 'vacunar',
+    categoria: 'hacienda',
+    chip: '¿Cómo anoto una vacunación?',
+    respuesta: 'En Hacienda, entrá al animal y tocá «Anotarle algo» → «Sanidad»: elegís qué le diste y la fecha. Queda en su historia.',
+    celular: 'Se anota desde la compu: en Hacienda entrás al animal y tocás «Anotarle algo» → «Sanidad».',
+    accion: { label: 'Ir a Hacienda', ruta: '/hacienda', ancla: null },
+    whatsapp: {
+      bot: 'nuevo',
+      seccion: 'hacienda',
+      empieza: 'Vacuné ',
+      respuesta:
+        'Si tienen caravana, mandalo por WhatsApp a Troppero: «Vacuné contra aftosa la 1234, la 1235 y la 1240». Te muestra lo que entendió y lo anota cuando tocás «Confirmar». También se anota desde la compu: en Hacienda entrás al animal y tocás «Anotarle algo» → «Sanidad».',
+    },
   },
   {
     id: 'senales',
@@ -112,6 +177,15 @@ export const FICHAS: Ficha[] = [
     celular:
       'En el celular, en Plata, tocás «Anotar un movimiento»: elegís si es gasto o ingreso, el monto y, si querés, la foto del comprobante. Anda sin señal.',
     accion: { label: 'Ir a Analítica', ruta: '/analitica', ancla: 'analitica-cargar' },
+    whatsapp: {
+      bot: 'siempre',
+      seccion: 'plata',
+      empieza: 'Pagué ',
+      respuesta:
+        'En el celular, en Plata, tocás «Anotar un movimiento»: gasto o ingreso, el monto y, si querés, la foto del comprobante. Anda sin señal. También por WhatsApp a Troppero: «Pagué 80 mil de gasoil» o «Cobré 2 millones de la venta de terneros», o la foto del ticket.',
+      botAnterior:
+        'En el celular, en Plata, tocás «Anotar un movimiento»: gasto o ingreso, el monto y, si querés, la foto del comprobante. Anda sin señal. Los gastos también van por WhatsApp a Troppero: «Pagué 80 mil de gasoil», o la foto del ticket.',
+    },
   },
   {
     id: 'vencimientos',
@@ -159,7 +233,43 @@ export const FICHAS: Ficha[] = [
     respuesta:
       'Es la vuelta al campo desde tu celular: potrero por potrero marcás el estado del pasto, las aguadas y el eléctrico, y dejás notas de voz. Funciona sin señal — solo abrila una vez con internet para que baje tus potreros.',
     celular:
-      'La recorrida ahora va por WhatsApp: mandale a Troppero un audio contando cómo está cada potrero (el agua, el pasto, los animales) y lo anota en cada uno.',
+      'La recorrida va por WhatsApp y la manda quien carga en Campos. En el celular, en Campos, ves qué hay en cada potrero.',
+    whatsapp: {
+      bot: 'siempre',
+      seccion: 'campos',
+      empieza: 'Recorrí ',
+      respuesta:
+        'La recorrida ahora va por WhatsApp: mandale a Troppero un audio contando cómo está cada potrero (el agua, el pasto, los animales) y lo anota en cada uno. Por ejemplo: «En el 3B el agua está baja y el pasto bien».',
+    },
+  },
+  {
+    id: 'lluvia',
+    categoria: 'campos',
+    chip: '¿Cómo anoto la lluvia?',
+    respuesta:
+      'La lluvia se anota por WhatsApp: mandale a Troppero cuántos milímetros cayeron y en qué campo. Después la ves en Campos, con lo que llovió en los últimos 30 días.',
+    celular: 'La lluvia la anota por WhatsApp quien carga en Campos. En el celular la ves en Hoy.',
+    whatsapp: {
+      bot: 'siempre',
+      seccion: 'campos',
+      empieza: 'Llovieron ',
+      respuesta: 'Mandalo por WhatsApp a Troppero: «Llovieron 25 mm». Si tenés más de un campo, te pregunta en cuál. En el celular la ves en Hoy y en la compu, en Campos.',
+    },
+  },
+  {
+    id: 'tareas',
+    categoria: 'celular',
+    chip: '¿Cómo anoto una tarea?',
+    respuesta:
+      'Las tareas se anotan por WhatsApp y aparecen en la Agenda, el día que vencen, y en el Inicio, en «Para atender». Cuando está hecha, tocás «Listo».',
+    celular: 'Las tareas que te anotaron aparecen en Hoy. Cuando está hecha, tocás «Listo».',
+    whatsapp: {
+      bot: 'nuevo',
+      seccion: 'campos',
+      empieza: 'Anotá una tarea: ',
+      respuesta:
+        'Mandala por WhatsApp a Troppero: «Que Juan arregle el bebedero del 3B para el jueves». Te muestra lo que entendió y la anota cuando tocás «Confirmar». Para cerrarla, avisale por WhatsApp que ya está o tocá «Listo» en Hoy. En la compu las ves en la Agenda.',
+    },
   },
   {
     id: 'manga',
@@ -169,11 +279,40 @@ export const FICHAS: Ficha[] = [
       'Desde tu celular, en Manga: pasás el lector o escribís el número de caravana, elegís la categoría y listo, uno atrás del otro. Funciona sin señal y sube todo solo cuando vuelve la conexión.',
     celular:
       'La manga ya no está en el celular. Los animales con caravana se cargan desde la compu, en Hacienda, con «Entraron».',
+    whatsapp: {
+      bot: 'nuevo',
+      seccion: 'hacienda',
+      empieza: 'Entraron ',
+      respuesta:
+        'La manga ya no está en el celular. Los animales con caravana mandalos por WhatsApp a Troppero: «Entraron 3 vaquillonas al 3B, caravanas 1234, 1235 y 1236». Te muestra lo que entendió y los carga cuando tocás «Confirmar». También se cargan desde la compu, en Hacienda, con «Entraron».',
+    },
   },
 ]
 
-/** Las fichas como se leen en el celular (MOV-02): la respuesta de ahí y sin el
- *  botón, porque lleva a pantallas de la compu que en el celular no están. */
-export function fichasDelCelular(fichas: Ficha[]): Ficha[] {
-  return fichas.map(({ celular, ...f }) => ({ ...f, respuesta: celular ?? f.respuesta, accion: undefined }))
+/** Qué del bot de WhatsApp le corresponde a quien pregunta en el celular. */
+export type BotParaElCelular = {
+  /** Si puede mandar cargas de esa sección (el bot pide el mismo permiso). */
+  manda: (s: SeccionWhatsapp) => boolean
+  /** Si la cuenta tiene el asistente nuevo del bot (ver `tieneAsistenteNuevo`). */
+  asistenteNuevo: boolean
+}
+const TODO_EL_BOT: BotParaElCelular = { manda: () => true, asistenteNuevo: true }
+
+/** Si en el celular esta ficha ofrece WhatsApp: el bot lo hace en esta cuenta y la persona puede mandarlo. */
+export function ofreceWhatsapp(f: Ficha, bot: BotParaElCelular = TODO_EL_BOT): boolean {
+  const w = f.whatsapp
+  return !!w && bot.manda(w.seccion) && (w.bot === 'siempre' || bot.asistenteNuevo)
+}
+
+/** Las fichas como se leen en el celular (MOV-02): la respuesta de ahí, sin los botones
+ *  de la compu (en el celular no están). Si el bot de WhatsApp lo resuelve, lo ofrece,
+ *  con un botón que abre WhatsApp con el mensaje empezado (TRO-8). */
+export function fichasDelCelular(fichas: Ficha[], bot: BotParaElCelular = TODO_EL_BOT): Ficha[] {
+  return fichas.map(({ celular, whatsapp, ...f }) => {
+    if (whatsapp && ofreceWhatsapp({ ...f, whatsapp }, bot)) {
+      const respuesta = bot.asistenteNuevo ? whatsapp.respuesta : (whatsapp.botAnterior ?? whatsapp.respuesta)
+      return { ...f, respuesta, accion: { label: 'Mandarlo por WhatsApp', ruta: `${ES_WHATSAPP}${whatsapp.empieza}`, ancla: null } }
+    }
+    return { ...f, respuesta: celular ?? f.respuesta, accion: undefined }
+  })
 }
