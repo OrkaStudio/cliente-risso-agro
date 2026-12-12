@@ -14,6 +14,7 @@ import { responderLocal, sugerenciasDe, type Mensaje } from '@/features/guia/con
 import { useEstadoPuestaAPunto } from '@/features/guia/checklist'
 import { nombreDe } from '@/features/guia/nombre-usuario'
 import { linkWhatsapp } from '@/features/guia/whatsapp'
+import { hrefWhatsapp, tieneAsistenteNuevo } from '@/features/guia/bot-whatsapp'
 import { abrirPanel, cerrarPanel, useHayAyudaLocal, usePanelAbierto } from '@/features/guia/guia-store'
 import { FICHAS, fichasDelCelular, type CategoriaFicha } from '@/features/guia/fichas'
 import { NOMBRE_SECCION, seccionDeRuta, type SeccionGuia } from '@/features/guia/secciones'
@@ -97,7 +98,12 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
   // En el celular, la respuesta de ahí: sin mandar a botones de la compu (MOV-02).
   const fichas = React.useMemo(() => {
     const visibles = FICHAS.filter((f) => f.categoria === 'celular' || ve[f.categoria])
-    if (celular) return fichasDelCelular(visibles)
+    // Y lo que el bot de WhatsApp carga, si puede mandarlo (TRO-8).
+    if (celular)
+      return fichasDelCelular(visibles, {
+        manda: (s) => ['carga', 'solo_manda'].includes(nivelDe(empresa.data, s)),
+        asistenteNuevo: tieneAsistenteNuevo(empresa.data?.empresa_id),
+      })
     return visibles.map((f) => {
       const s = f.accion ? seccionDeRutaApp(f.accion.ruta) : null
       return f.accion && s && !puedeCargar(empresa.data, s) ? { ...f, accion: undefined } : f
@@ -547,6 +553,19 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
                   ) : (
                     <Burbuja key={m.id}>
                       {m.texto}
+                      {/* En el celular, el único botón de una respuesta es el de WhatsApp (TRO-8). */}
+                      {m.accion && celular && hrefWhatsapp(m.accion.ruta) && (
+                        <a
+                          href={hrefWhatsapp(m.accion.ruta)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => registrar('asistente_pregunta', { ficha: 'whatsapp' })}
+                          className="mt-2.5 flex h-9 w-fit items-center gap-1.5 rounded-full bg-principal px-3.5 text-[14px] font-bold text-principal-texto hover:bg-terracota-600"
+                        >
+                          <Icono nombre="Celular" tamano={16} />
+                          {m.accion.texto}
+                        </a>
+                      )}
                       {m.accion && !celular && (
                         <button
                           type="button"
