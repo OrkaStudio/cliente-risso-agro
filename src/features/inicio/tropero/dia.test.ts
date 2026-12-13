@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PotreroAtencion } from '../para-atender-api'
 import type { Vencimiento } from '../api'
-import { delCampo, enCarriles, lluviaDelMes, escenaDelClima, lineaDePlata, chipsDelDia, porDondeVaElMapa, cosasParaHoy, fraseDelDia, inicioDeCampania, plataCorta, proximos30, saludo } from './dia'
+import { delCampo, enCarriles, lluviaDelMes, escenaDelClima, lineaDePlata, chipsDelDia, porDondeVaElMapa, cosasParaHoy, fraseDelDia, inicioDeCampania, plataCorta, potrerosParaMirar, proximos30, saludo, textoPotrerosParaMirar, textosVencidos, vencidosDe } from './dia'
+import { frasesDelDia } from './frase-del-dia'
+import type { Tarea } from '@/features/tareas/tareas'
 
 const potrero = (nombre: string, nivel: 'atender' | 'prevenir', extra: Partial<PotreroAtencion> = {}): PotreroAtencion => ({
   key: nombre,
@@ -97,9 +99,13 @@ describe('los chips de la cabecera', () => {
   const cosa = (key: string): import('./dia').Cosa => ({ key, tono: 'problema', titulo: '', detalle: '', accion: { texto: '', to: '' }, icono: 'Plata', lugar: '', que: '', datos: [] })
   it('lo del campo, lo vencido y la lluvia, en ese orden', () => {
     const cs = chipsDelDia({ cosas: [cosa('p-1'), cosa('p-2'), cosa('v-1')], vencimientos: [venc('a', -2)], lluviaManana: 82 })
-    expect(cs.map((c) => c.texto)).toEqual(['2 avisos de la recorrida', 'Un pago vencido · $350.000', '82 % de lluvia mañana'])
+    expect(cs.map((c) => c.texto)).toEqual(['2 avisos de la recorrida', '1 pago vencido · $350.000', '82 % de lluvia mañana'])
     expect(cs.map((c) => c.accion)).toEqual(['Ver', 'Marcar', 'Pronóstico'])
     expect(cs[1]!.destino).toBe('/agenda?revisar=1')
+  })
+  it('un cobro atrasado no se cuenta como pago vencido (MOV-04)', () => {
+    const cs = chipsDelDia({ cosas: [], vencimientos: [venc('a', -2), venc('b', -5, 'ingreso', 26_500_000)], lluviaManana: null })
+    expect(cs.map((c) => c.texto)).toEqual(['1 pago vencido · $350.000', '1 cobro atrasado · $26,5M'])
   })
   it('sin vencidos lleva a lo de la semana; sin nada, no hay chips', () => {
     expect(chipsDelDia({ cosas: [], vencimientos: [venc('a', 4)], lluviaManana: 10 }).map((c) => c.texto)).toEqual(['1 pago vence esta semana'])
@@ -186,6 +192,99 @@ describe('el Inicio de un campo', () => {
   })
 })
 
+describe('los potreros para mirar: el mismo número en la compu y en el celular (MOV-04)', () => {
+  // Como en la auditoría del 7/12: un potrero para atender, varios para prevenir (uno de una recorrida vieja),
+  // y dos con sólo una novedad anotada (nivel 'nota'), que no piden ir. Y pagos vencidos, que no son potreros.
+  const nota = (nombre: string, campoId = 'c1'): PotreroAtencion => ({
+    ...potrero(nombre, 'prevenir', { campoId }),
+    avisos: [{ key: 'n', tipo: 'novedad', nivel: 'nota', urgencia: 9, icon: (() => null) as never, titulo: 'Novedad', detalle: 'Pasó el vecino' }],
+    nivel: 'nota',
+    urgencia: 9,
+  })
+  const atender = {
+    potreros: [
+      potrero('3D', 'atender'),
+      potrero('9B', 'prevenir', { urgencia: 4 }),
+      potrero('2A', 'prevenir', { urgencia: 5, hace: 20 }),
+      potrero('1B', 'prevenir', { campoId: 'c2', urgencia: 4 }),
+      nota('5C'),
+      nota('7B', 'c2'),
+    ],
+    sinRecorrer: [{ key: 'x', campo: 'La Porteña', campoId: 'c2', cabezas: 9, hace: 20, to: '/campos' }],
+    nacimientos: [],
+    ultimaRecorridaHace: 2,
+    ultimaPorCampo: { c1: 2, c2: 20 },
+  }
+  const panorama = {
+    totalCabezas: 0,
+    porCategoria: [],
+    potreros: [],
+    vencimientos: [...Array.from({ length: 14 }, (_, i) => venc(`p${i}`, -3 - i)), venc('h', 2)],
+  }
+  const campos = [{ id: 'c1', nombre: 'Los Pampas', letra: 'A', color: '#e9a400' }, { id: 'c2', nombre: 'La Porteña', letra: 'B', color: '#2f6fe0' }]
+  /** Lo que cuenta la tarjeta «Última recorrida» de la compu. */
+  const compu = (campoId: string | null) => potrerosParaMirar(delCampo(campoId, panorama, atender).potreros).length
+  /** Los potreros que nombra la frase del día (la del celular y la de la compu son la misma) y la lista «Para atender». */
+  // Las tareas del bot (main, 10/12) también entran en «lo de hoy», pero no son potreros: no cambian la cuenta.
+  const HOY = '2026-12-11'
+  const tarea = (id: string, campoId: string, vence = HOY): Tarea => ({
+    id, descripcion: 'Vacunar la recría', vence, estado: 'pendiente', campoId, campo: campoId, potreroId: '3D', potrero: '3D',
+    responsableId: 'juan', createdBy: 'dueno', completadaAt: null, version: 1,
+  })
+  const tareas = [tarea('t1', 'c1'), tarea('t2', 'c1', '2026-12-09'), tarea('t3', 'c2')]
+  /** Los potreros que nombra la frase del día (la del celular y la de la compu son la misma) y la lista «Para atender». */
+  const celu = (campoId: string | null) => {
+    const v = delCampo(campoId, panorama, atender)
+    const ts = tareas.filter((t) => !campoId || t.campoId === campoId)
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, ts, HOY)
+    // La frase junta los potreros con lo mismo en un ítem («Aguada bajando · 9B y 2A»): se cuentan los potreros de adentro.
+    const enLaFrase = frasesDelDia({ cosas, cargas: [], campos: campos.filter((c) => !campoId || c.id === campoId), nombreDe: (x) => x })
+      .flatMap((r) => r.partes)
+      .flatMap((p) => p.cosas)
+      .filter((c) => c.key.startsWith('p-')).length
+    return { enLaFrase, enLaLista: cosas.filter((c) => c.key.startsWith('p-')).length }
+  }
+  it('con todos los campos, los dos dicen 4: las novedades sueltas no cuentan', () => {
+    expect(compu(null)).toBe(4)
+    expect(celu(null)).toEqual({ enLaFrase: 4, enLaLista: 4 })
+    // Antes la compu contaba v.potreros.length: 6 («Dejó 6 potreros»), dos más de los que se nombraban.
+    expect(delCampo(null, panorama, atender).potreros).toHaveLength(6)
+  })
+  it('con un campo elegido, también cuentan igual', () => {
+    expect(compu('c1')).toBe(3)
+    expect(celu('c1')).toEqual({ enLaFrase: 3, enLaLista: 3 })
+    expect(compu('c2')).toBe(1)
+    expect(celu('c2')).toEqual({ enLaFrase: 1, enLaLista: 1 })
+  })
+  it('incluye los que vienen de una recorrida vieja (el texto no dice «Dejó»)', () => {
+    expect(potrerosParaMirar(atender.potreros).map((p) => p.potrero)).toContain('2A')
+    expect(textoPotrerosParaMirar(4)).toBe('4 potreros para mirar')
+    expect(textoPotrerosParaMirar(1)).toBe('1 potrero para mirar')
+    expect(textoPotrerosParaMirar(0)).toBeNull()
+  })
+  it('las tareas están en la lista pero no en la cuenta de potreros', () => {
+    const v = delCampo(null, panorama, atender)
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, tareas, HOY)
+    expect(cosas.filter((c) => c.tarea)).toHaveLength(3)
+    expect(cosas.filter((c) => c.key.startsWith('p-'))).toHaveLength(compu(null))
+  })
+  it('el corte de 60 es el de Lau: con muchas tareas se caen primero los de abajo, también potreros para prevenir', () => {
+    const v = delCampo(null, panorama, atender)
+    const muchas = Array.from({ length: 50 }, (_, i) => tarea(`m${i}`, 'c1', '2026-12-01'))
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, muchas, HOY)
+    expect(cosas).toHaveLength(60)
+    expect(cosas[0]!.key).toBe('p-3D')
+    // Lo de Lau no se cambia (Fran, 11/12): el corte es un slice del orden de siempre.
+    const sinTope = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 1000, muchas, HOY)
+    expect(cosas.map((c) => c.key)).toEqual(sinTope.slice(0, 60).map((c) => c.key))
+  })
+  it('sin sobrante, el orden y el largo son los de siempre', () => {
+    const v = delCampo(null, panorama, atender)
+    const cosas = cosasParaHoy(v.potreros, v.vencimientos, v.sinRecorrer, 60, tareas, HOY)
+    expect(cosas.map((c) => c.key.charAt(0))).toEqual(['p', 't', 't', 't', ...Array(14).fill('v'), 'p', 'p', 'p', 'v', 'r'])
+  })
+})
+
 describe('la línea de la plata: nada se pisa', () => {
   // Ninguna etiqueta pisa otra del mismo carril, y ningún tallo cruza una etiqueta de un carril de adentro.
   const limpio = (u: { xb: number; carril: number }[], ancho: number) =>
@@ -217,5 +316,34 @@ describe('la línea de la plata: nada se pisa', () => {
     const muchas = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, x: 220 + (i % 3), ancho: 100 }))
     const { ubicadas } = enCarriles(muchas, 10, 200)
     for (const u of ubicadas) expect(u.xb - 50).toBeGreaterThanOrEqual(200)
+  })
+})
+
+describe('lo vencido, igual en el celular y la compu (MOV-04 y PLA-04)', () => {
+  // Como en la auditoría del 7/12: 14 pagos vencidos por $71M y 2 cobros atrasados por $47,9M.
+  const pagos = Array.from({ length: 14 }, (_, i) => venc(`p${i}`, -1 - i, 'gasto', 5_000_000 + (i === 0 ? 1_000_000 : 0)))
+  const cobros = [venc('c1', -3, 'ingreso', 26_500_000), venc('c2', -8, 'ingreso', 21_400_000)]
+  const todos = [...pagos, ...cobros, venc('f1', 2), venc('f2', 10, 'ingreso', 1_000_000)]
+
+  it('cuenta pagos y cobros aparte, y cada monto es de su propia cantidad', () => {
+    expect(vencidosDe(todos)).toEqual({ pagos: { cantidad: 14, monto: 71_000_000 }, cobros: { cantidad: 2, monto: 47_900_000 } })
+  })
+  it('lo que vence hoy o después no está vencido; sin fecha, tampoco', () => {
+    const { pagos: p, cobros: c } = vencidosDe([venc('hoy', 0), { ...venc('sin', 0), diasParaVencer: null }, venc('m', 1, 'ingreso')])
+    expect(p.cantidad + c.cantidad).toBe(0)
+  })
+  it('sin tipo cuenta como pago, igual que en «Para hacer hoy»', () => {
+    expect(vencidosDe([{ ...venc('x', -1), tipo: null }]).pagos.cantidad).toBe(1)
+  })
+  it('el texto de la tarjeta dice lo mismo que la cuenta', () => {
+    expect(textosVencidos(vencidosDe(todos))).toEqual({ pagos: '14 pagos vencidos · $71M', cobros: '2 cobros atrasados · $47,9M' })
+    expect(textosVencidos(vencidosDe([venc('a', -1, 'gasto', 0)]))).toEqual({ pagos: '1 pago vencido', cobros: null })
+    expect(textosVencidos(vencidosDe([]))).toEqual({ pagos: null, cobros: null })
+  })
+  it('coincide con la frase del día y con «Para hacer hoy»', () => {
+    const cosas = cosasParaHoy([], todos, [], 60).filter((c) => c.plata?.vencido)
+    const { pagos: p, cobros: c } = vencidosDe(todos)
+    expect(cosas.filter((x) => !x.plata!.cobro)).toHaveLength(p.cantidad)
+    expect(cosas.filter((x) => x.plata!.cobro)).toHaveLength(c.cantidad)
   })
 })
