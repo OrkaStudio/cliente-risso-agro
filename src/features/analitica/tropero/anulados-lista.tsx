@@ -29,6 +29,7 @@ export function AnuladosLista({
       {ordenarAnulados(anulados).map((m) => {
         const ingreso = m.tipo === 'ingreso'
         const f = m.fecha_cobro_pago ?? m.fecha_devengo
+        const rastro = rastroDeAnulado(m, nombreDe)
         const meta = [`${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`, m.categoria?.nombre ?? 'Sin categoría', sinCampo ? null : (m.campo?.nombre ?? 'Sin campo')].filter(Boolean).join(' · ')
         return (
           <li key={m.id} className="flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-superficie-hundida/40">
@@ -36,13 +37,10 @@ export function AnuladosLista({
               {ingreso ? '+' : '−'}
             </span>
             <button type="button" onClick={() => onAbrir(m)} className="min-w-0 flex-1 text-left">
-              <span className="flex items-center gap-2">
-                <span className="truncate text-[15px] font-semibold text-texto-suave line-through">{m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')}</span>
-                <span className="shrink-0 rounded-full bg-estado-problema-suave px-1.5 py-px text-[11px] font-bold text-estado-problema-texto">Anulado</span>
-              </span>
-              <span className="mt-0.5 block truncate text-[13px] text-texto-suave">
-                {meta} · {rastroDeAnulado(m, nombreDe).texto}
-              </span>
+              {/* Sin «Anulado» repetido (Lau, 13/12): ya lo dicen el tachado y el título. Abajo, quién y cuándo, si se sabe. */}
+              <span className="block truncate text-[15px] font-semibold text-texto-suave line-through">{m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')}</span>
+              <span className="mt-0.5 block truncate text-[13px] text-texto-suave">{meta}</span>
+              {(rastro.quien || rastro.cuando) && <span className="mt-0.5 block truncate text-[13px] font-semibold text-estado-problema-texto">{rastro.texto}</span>}
             </button>
             <span className="t-cifra shrink-0 text-right text-[16px] text-texto-suave line-through">
               {`${ingreso ? '+' : '−'}${formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}`}

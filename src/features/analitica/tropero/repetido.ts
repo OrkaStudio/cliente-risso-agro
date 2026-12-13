@@ -45,11 +45,7 @@ export function cuandoSeAnoto(createdAt: string, ahora: Date = new Date()): stri
   return `el ${d.getDate()}/${d.getMonth() + 1}`
 }
 
-/** El aviso: qué hay anotado igual y cómo seguir. */
+/** El aviso (Lau, 13/12: «más breve y preciso»): cuándo se anotó el igual. El resto ya está en pantalla. */
 export function textoRepetido(m: MovimientoConDetalle, ahora: Date = new Date()): string {
-  const monto = `$${Math.round(Number(m.monto)).toLocaleString('es-AR')}`
-  const en = m.categoria?.nombre ? ` en ${m.categoria.nombre}` : ''
-  const lugar = m.campo?.nombre ? `, ${m.campo.nombre}` : ''
-  const detalle = m.descripcion?.trim() ? ` («${m.descripcion.trim().split(' · ')[0]}»)` : ''
-  return `Ya hay uno igual, anotado ${cuandoSeAnoto(m.created_at, ahora)}: ${monto}${en}${lugar}${detalle}. Si es otro, tocá de nuevo para anotarlo.`
+  return `Ya anotaste uno igual ${cuandoSeAnoto(m.created_at, ahora)}.`
 }

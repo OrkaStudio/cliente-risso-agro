@@ -108,9 +108,9 @@ export const FICHAS: Ficha[] = [
     categoria: 'plata',
     chip: '¿Dónde cargo gastos e ingresos?',
     respuesta:
-      'En Analítica, con el botón «+ Cargar»: monto, categoría y a qué campo va. Si tiene vencimiento (cheque, cuota), aparece solo en la Agenda. Desde el celular también podés cargar en el momento con foto del comprobante.',
+      'En Plata, con «Anotar un movimiento»: monto, categoría y a qué campo va. Si tiene vencimiento (cheque, cuota), aparece solo en la Agenda. Desde el celular se anota por WhatsApp: mandale a Troppero qué fue y cuánto, o la foto del comprobante.',
     celular:
-      'En el celular, en Plata, tocás «Anotar un movimiento»: elegís si es gasto o ingreso, el monto y, si querés, la foto del comprobante. Anda sin señal.',
+      'En el celular se anota por WhatsApp: mandale a Troppero qué fue, cuánto y de qué campo, o la foto del comprobante.',
     accion: { label: 'Ir a Analítica', ruta: '/analitica', ancla: 'analitica-cargar' },
   },
   {

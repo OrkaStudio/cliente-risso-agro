@@ -65,7 +65,6 @@ export function AgendaPage() {
   const hoy = hoyLocal()
   const [abierto, setAbierto] = useState<Vencimiento | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('todo')
-  const [cuantas, setCuantas] = useState(5)
   // El calendario es lo principal (Lau, 05/11); la lista por semana, la otra forma. Se recuerda en este navegador.
   // Un link con ?mes=2026-12 (desde «Para mejorar» de Plata) abre el calendario en ese mes.
   const [paramsMes] = useSearchParams()
@@ -93,7 +92,8 @@ export function AgendaPage() {
   // Las tareas no son plata: van con «Todo» y no con los filtros de pagos, cobros o cheques.
   const tareasVistas = useMemo(() => (filtro === 'todo' ? (tareasQ.data ?? []) : []), [filtro, tareasQ.data])
   // Con el filtro Cheques la lista llega hasta el último cheque pendiente: el resumen de arriba los suma a todos (AGE-03).
-  const hastaCheques = filtro === 'cheques' ? Math.max(cuantas, semanasHastaElUltimo(items, hoy)) : cuantas
+  // La lista entera, dividida por semana (Lau, 13/12: «Ver 4 semanas más» confundía): hasta lo último pendiente.
+  const hastaCheques = Math.min(104, Math.max(5, semanasHastaElUltimo(items, hoy)))
   const semanas = useMemo(() => semanasQueVienen(items, hoy, hastaCheques, tareasVistas), [items, hoy, hastaCheques, tareasVistas])
   const cuatro = semanasQueVienen(todos, hoy, 4)
   const sale4 = cuatro.reduce((s, x) => s + x.sale, 0)
@@ -235,9 +235,6 @@ export function AgendaPage() {
         )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-borde px-6 py-4">
           <p className="text-[14.5px] text-texto-suave">Lo que ya pagaste o cobraste está en Plata, en los movimientos.</p>
-          <button type="button" onClick={() => setCuantas((c) => c + 4)} className="h-11 rounded-full border-[1.5px] border-principal px-5 text-[15px] font-bold text-principal hover:bg-principal-suave">
-            Ver 4 semanas más
-          </button>
         </div>
       </motion.section>
 

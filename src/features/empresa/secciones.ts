@@ -16,7 +16,7 @@ export const SECCIONES: { id: Seccion; texto: string; ruta: string; icono: Nombr
   { id: 'campos', texto: 'Campos', ruta: '/campos', icono: 'Campos', queVe: 'El mapa, los potreros y las labores' },
   { id: 'plata', texto: 'Plata', ruta: '/analitica', icono: 'Plata', queVe: 'Lo que entra y sale, y qué rinde' },
   // El celular no tiene Agenda propia (auditoría del 7/12, MOV-08): lo que vence está en Plata, en «Lo que viene».
-  { id: 'agenda', texto: 'Agenda', ruta: '/agenda', icono: 'Agenda', queVe: 'Los pagos y cobros que vencen. En el celular, en Plata › Lo que viene' },
+  { id: 'agenda', texto: 'Agenda', ruta: '/agenda', icono: 'Agenda', queVe: 'Los pagos y cobros que vencen.' },
 ]
 
 /** Las secciones que el dueño habilita. El Inicio lo tienen todos; la Agenda son montos: va con la Plata. */

@@ -186,7 +186,7 @@ function Formulario({
   const [chequeBanco, setChequeBanco] = useState('')
   const [chequeNumero, setChequeNumero] = useState('')
   // Sin preelegir (Lau, 05/11): el productor toca cuándo fue.
-  const [cuando, setCuando] = useState<'hoy' | 'otro' | ''>('')
+  const [cuando, setCuando] = useState<'hoy' | 'otro' | ''>('otro')
   const [fecha, setFecha] = useState(hoyLocal())
   const [vence, setVence] = useState(venceInicial ?? '')
   const [factura, setFactura] = useState<ComprobanteTipo | 'no'>('no')
@@ -252,6 +252,8 @@ function Formulario({
 
   // El día que cuenta para Plata: el del vencimiento si queda pendiente, si no cuándo salió o entró.
   const devengo = pendiente ? vence : cuando === 'otro' ? fecha : hoyLocal()
+  // Un día a futuro (Lau, 13/12: pasadas y futuras en el mismo calendario): queda pendiente en la Agenda para ese día.
+  const aFuturo = !pendiente && cuando === 'otro' && fecha > hoyLocal()
   const igual = tipo ? buscarRepetido(movs.data ?? [], { tipo, monto: total, categoriaId, fecha: devengo }) : null
   // El aviso se ve mientras lo de arriba siga igual al que se avisó; si cambian un dato, se vuelve a mirar al anotar.
   const repetido = avisado && igual?.id === avisado ? igual : null
@@ -371,8 +373,8 @@ function Formulario({
       potreroId: potreroId || null,
       monto: total,
       fechaDevengo: pendiente ? vence : dia,
-      fechaVencimiento: pendiente ? vence : null,
-      fechaCobroPago: pendiente ? null : dia,
+      fechaVencimiento: pendiente ? vence : aFuturo ? dia : null,
+      fechaCobroPago: pendiente || aFuturo ? null : dia,
       medioPago: pendiente ? previsto || null : (cuenta as Medio),
       actividad: actividad || null,
       descripcion,
@@ -387,7 +389,7 @@ function Formulario({
     })
     return () =>
       toast.success(`Listo: ${esGasto ? 'salieron' : 'entraron'} ${pesos(total)}`, {
-        description: pendiente ? 'Quedó en la Agenda para cuando vence.' : 'Lo ves en los movimientos.',
+        description: pendiente || aFuturo ? 'Quedó en la Agenda para cuando vence.' : 'Lo ves en los movimientos.',
         action: {
           label: 'Deshacer',
           onClick: () =>
@@ -676,8 +678,7 @@ function Formulario({
       <Opciones
         etiqueta="Cuándo"
         opciones={[
-          { valor: 'hoy', texto: 'Hoy' },
-          { valor: 'otro', texto: 'Otro día' },
+          { valor: 'otro', texto: 'Un día' },
           ...(leyo ? [] : [{ valor: 'varios', texto: 'En varios pagos' }]),
         ]}
         elegidas={[cuando]}
@@ -691,7 +692,8 @@ function Formulario({
       />
       {cuando === 'otro' && (
         <div className={cn('mt-3 rounded-2xl', amarillo('fecha') && 'ring-4 ring-acento/45')}>
-          <CampoFecha value={fecha} onChange={setFecha} ariaLabel="Qué día" max={hoyLocal()} />
+          <CampoFecha value={fecha} onChange={setFecha} ariaLabel="Qué día" />
+          {aFuturo && <p className="mt-2 text-[13.5px] text-texto-suave">Es a futuro: queda en la Agenda para ese día.</p>}
         </div>
       )}
     </Grupo>
@@ -736,7 +738,7 @@ function Formulario({
   const venceTexto = pendiente && vence ? `${esGasto ? 'pagás' : 'cobrás'} ${fmtCompact(total)} el ${fechaCorta(vence)}${vence.slice(0, 4) !== hoyLocal().slice(0, 4) ? ` de ${vence.slice(0, 4)}` : ''}` : null
   const botonAnotar = (
     <BotonPrincipal icono="Siguiente" accion={anotar} className="flex-1">
-      {total > 0 ? (
+      {repetido ? 'Anotar igual' : total > 0 ? (
         venceTexto ? (
           <span className="flex min-w-0 flex-col leading-tight">
             {/* Para el lector de pantalla se lee «Anotar: pagás…», como antes. */}
@@ -781,10 +783,11 @@ function Formulario({
         <>
           {errorAviso}
           {repetido && !error && (
-            <div role="alert" className="mb-3 rounded-[14px] bg-estado-atencion-suave px-4 py-2.5 text-[14px] font-semibold text-estado-atencion-texto">
-              <p>{textoRepetido(repetido)}</p>
-              <button type="button" onClick={onCerrar} className="mt-1.5 text-[14px] font-bold underline underline-offset-2">
-                Es el mismo, no lo anoto
+            // Dos botones, no un link (Lau, 13/12): «No anotar» acá y «Anotar igual» en el botón principal.
+            <div role="alert" className="mb-3 flex items-center gap-3 rounded-[14px] bg-estado-atencion-suave py-2 pr-2 pl-4 text-[14.5px] font-semibold text-estado-atencion-texto">
+              <p className="min-w-0 flex-1">{textoRepetido(repetido)}</p>
+              <button type="button" onClick={onCerrar} className="h-10 shrink-0 rounded-full border-[1.5px] border-estado-atencion-texto/40 bg-superficie px-4 text-[14px] font-bold text-texto hover:border-principal hover:text-principal">
+                No anotar
               </button>
             </div>
           )}

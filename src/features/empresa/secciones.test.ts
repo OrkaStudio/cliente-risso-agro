@@ -71,6 +71,6 @@ describe('el Plan, «Qué incluye» (auditoría del 7/12, MOV-08)', () => {
   it('la Agenda dice dónde está en el celular, que no tiene Agenda propia', () => {
     const agenda = SECCIONES.find((s) => s.id === 'agenda')!
     expect(agenda.queVe).toContain('Los pagos y cobros que vencen')
-    expect(agenda.queVe).toContain('En el celular, en Plata › Lo que viene')
+    expect(agenda.queVe).toBe('Los pagos y cobros que vencen.')
   })
 })

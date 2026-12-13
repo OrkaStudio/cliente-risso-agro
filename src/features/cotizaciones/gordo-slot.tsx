@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useReducedMotion } from 'framer-motion'
-import { Beef, Pause, Play } from 'lucide-react'
+import { Beef } from 'lucide-react'
 import { toast } from 'sonner'
 import { GORDO_FUENTE } from '@/features/cotizaciones/api'
 import { useCargarGordo, useGordoActual, useMercadoCanuelas } from '@/features/cotizaciones/hooks'
@@ -37,10 +37,10 @@ export function GordoSlot({ empresaId }: { empresaId: string }) {
   const rotan = precios.filter((precio) => precio.rubro !== 'MEJ')
   const reducir = useReducedMotion()
   const [indice, setIndice] = useState(0)
-  const [pausaManual, setPausaManual] = useState<boolean | null>(null)
   const [mouseEncima, setMouseEncima] = useState(false)
   const [conFoco, setConFoco] = useState(false)
-  const pausa = pausaManual ?? Boolean(reducir)
+  // Sin botón de pausa (Lau, 13/12: no se entendía): se frena sola con el mouse encima o con «menos movimiento».
+  const pausa = Boolean(reducir)
   const activo = rotan.length ? rotan[indice % rotan.length] : undefined
   const cargar = useCargarGordo()
   const [open, setOpen] = useState(false)
@@ -103,20 +103,16 @@ export function GordoSlot({ empresaId }: { empresaId: string }) {
                   </span>
                 )}
               </span>
-              {remate && <span className="text-[11px] text-texto-suave">Remate Cañuelas · <time dateTime={remate.fecha}>{fmtFecha(remate.fecha)}</time></span>}
+              {/* Contra qué compara la flecha (Lau, 13/12: «¿en relación a qué?»): el remate anterior de Cañuelas, misma categoría. */}
+              {remate && (
+                <span className="text-[11px] text-texto-suave">
+                  Remate Cañuelas · <time dateTime={remate.fecha}>{fmtFecha(remate.fecha)}</time>
+                  {activo.variacion !== null && <span className="hidden sm:inline"> · vs. el anterior</span>}
+                </span>
+              )}
             </span>
           ) : <span className="text-[13px] font-semibold text-principal">Cargar el gordo</span>}
         </button>
-        {rotan.length > 1 && (
-          <button
-            type="button"
-            onClick={() => setPausaManual(!pausa)}
-            aria-label={pausa ? 'Reanudar rotación de precios' : 'Pausar rotación de precios'}
-            className="grid size-8 shrink-0 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida"
-          >
-            {pausa ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-          </button>
-        )}
       </div>
 
       <PanelLateral chico

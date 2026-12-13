@@ -35,7 +35,8 @@ export function FilaPlegable({
     <>
       <span className={cn('grid shrink-0 place-items-center', celu ? 'size-9 rounded-full' : 'size-10 rounded-[12px]', iconoClase)}>{icono}</span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block text-[15px] leading-snug font-semibold text-texto', !celu && 'truncate')}>{titulo}</span>
+        {/* Un solo renglón también en el celular (Lau, 13/12): lo largo se corta con «…». */}
+        <span className="block truncate text-[15px] leading-snug font-semibold text-texto">{titulo}</span>
         {meta && <span className={cn('block text-[13.5px] text-texto-suave', metaClase)}>{meta}</span>}
       </span>
       {monto && <span className={cn('t-cifra shrink-0 text-[18px] font-bold', montoClase ?? 'text-texto')}>{monto}</span>}

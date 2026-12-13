@@ -67,6 +67,6 @@ describe('aviso de repetido en Anotar plata (PLA-03)', () => {
 
   it('el aviso dice qué hay anotado y cómo seguir', () => {
     const texto = textoRepetido(mov({ descripcion: 'QA dup' }), new Date('2026-12-07T22:00:00Z'))
-    expect(texto).toBe('Ya hay uno igual, anotado hoy a las 17:15: $5.555 en Combustible, Don Gilberto («QA dup»). Si es otro, tocá de nuevo para anotarlo.')
+    expect(texto).toBe('Ya anotaste uno igual hoy a las 17:15.')
   })
 })
