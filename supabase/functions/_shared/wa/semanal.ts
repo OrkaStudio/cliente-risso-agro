@@ -12,11 +12,18 @@ const diaMes = (f: string) => { const [, m, d] = f.split('-'); return `${d}/${m}
 /** Variables del cuerpo de util_resumen_semanal_v1, en orden: campo, desde, hasta. Meta pide datos de la cuenta para aceptarla como Servicio (03/12). */
 export const variablesSemana = (empresa: string, p: PeriodoSemana): string[] => [empresa, diaMes(p.desde), diaMes(p.hasta)]
 
-/** Ventana de una hora: empieza el lunes a las 09:00 AR (Lau, 03/12: la semana completa, sin molestar temprano), permite reintentos seguros del cron. */
-export function horarioSemanal(ahora = new Date()): boolean {
+/**
+ * La hora del lunes en que corre el resumen, o null fuera de la ventana. Lau, 03/12: la semana completa, sin molestar
+ * temprano; 13/12: a la misma hora que los avisos del día (7, 8, 9 o 10, que cada uno elige). Dentro de cada hora, el
+ * cron reintenta seguro.
+ */
+export function horaSemanal(ahora = new Date()): number | null {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(ahora)
-  return parts.find(p => p.type === 'weekday')?.value === 'Mon' && parts.find(p => p.type === 'hour')?.value === '09'
+  const hora = Number(parts.find(p => p.type === 'hour')?.value)
+  return parts.find(p => p.type === 'weekday')?.value === 'Mon' && hora >= 7 && hora <= 10 ? hora : null
 }
+/** ¿Hay ventana del resumen ahora? (lunes de 7 a 10:59, Argentina). */
+export const horarioSemanal = (ahora = new Date()): boolean => horaSemanal(ahora) !== null
 
 export type ComandoSemanal = 'activar' | 'desactivar' | 'ver' | null
 export function comandoSemanal(texto: string): ComandoSemanal {
@@ -89,7 +96,7 @@ export function lineasSemana(s: SemanaCampo): LineaInforme[] {
   for (const f of s.vencimientos) text(`${fecha(f.fecha)}${f.fecha < s.periodo.corte ? ' (vencido)' : ''}: ${f.descripcion || f.contraparte || f.categoria || 'Movimiento'} | ${plata(f.monto)} ${f.tipo === 'ingreso' ? 'a cobrar' : 'a pagar'}.`)
   }
   title('Tu resumen semanal')
-  text('Envío los lunes a las 09:00, hora de Argentina, cuando está activado. Para dejar de recibirlo: desactivar resumen. Para pedirlo: resumen semanal.')
+  text('Envío los lunes a la hora que elegiste para los avisos (9 hs si no elegiste), hora de Argentina, cuando está activado. Para dejar de recibirlo: desactivar resumen. Para pedirlo: resumen semanal.')
   return lines
 }
 

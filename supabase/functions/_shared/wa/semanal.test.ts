@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { comandoSemanal, ejecutarEnvioSemana, horarioSemanal, lineasSemana, periodoSemana, variablesSemana, type EnvioSemanaDeps, type SemanaCampo } from './semanal'
+import { comandoSemanal, ejecutarEnvioSemana, horaSemanal, horarioSemanal, lineasSemana, periodoSemana, variablesSemana, type EnvioSemanaDeps, type SemanaCampo } from './semanal'
 import { payloadDocumento } from '../../wa-webhook/meta'
 
 const sample = (): SemanaCampo => ({ empresa:'Orka Pruebas',periodo:periodoSemana(new Date('2026-10-17T12:00:00Z')),
@@ -17,11 +17,12 @@ describe('semana y horario de Argentina',()=>{
   it('cruza mes y año sin perder siete días',()=>{
     expect(periodoSemana(new Date('2027-01-02T12:00:00Z')).desde).toBe('2026-12-26')
   })
-  it('lunes 08:59 aún no envía',()=>expect(horarioSemanal(new Date('2026-10-19T11:59:59Z'))).toBe(false))
+  it('lunes 06:59 aún no envía',()=>expect(horarioSemanal(new Date('2026-10-19T09:59:59Z'))).toBe(false))
+  it('lunes 08:59 ya está en la ventana (a las 8 para quien eligió 8 hs)',()=>expect(horaSemanal(new Date('2026-10-19T11:59:59Z'))).toBe(8))
   it('lunes 09:00 comienza el envío',()=>expect(horarioSemanal(new Date('2026-10-19T12:00:00Z'))).toBe(true))
   it('lunes 09:50 permite reintento de preparación',()=>expect(horarioSemanal(new Date('2026-10-19T12:50:00Z'))).toBe(true))
-  it('lunes 10:00 y otros días no envía',()=>{
-    expect(horarioSemanal(new Date('2026-10-19T13:00:00Z'))).toBe(false)
+  it('lunes 11:00 y otros días no envía',()=>{
+    expect(horarioSemanal(new Date('2026-10-19T14:00:00Z'))).toBe(false)
     expect(horarioSemanal(new Date('2026-10-17T12:00:00Z'))).toBe(false)
   })
   it('el lunes cubre de lunes a domingo de la semana anterior',()=>{
