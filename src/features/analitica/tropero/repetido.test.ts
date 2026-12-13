@@ -60,13 +60,13 @@ describe('aviso de repetido en Anotar plata (PLA-03)', () => {
 
   it('dice cuándo se anotó, en hora del teléfono', () => {
     const ahora = new Date('2026-12-07T22:00:00Z') // 19:00 en Buenos Aires
-    expect(cuandoSeAnoto('2026-12-07T20:15:00Z', ahora)).toBe('hoy a las 17:15')
-    expect(cuandoSeAnoto('2026-12-06T12:02:00Z', ahora)).toBe('ayer a las 9:02')
+    expect(cuandoSeAnoto('2026-12-07T20:15:00Z', ahora)).toBe('hoy, 17:15 hs')
+    expect(cuandoSeAnoto('2026-12-06T12:02:00Z', ahora)).toBe('ayer, 9:02 hs')
     expect(cuandoSeAnoto('2026-12-03T12:00:00Z', ahora)).toBe('el 3/12')
   })
 
   it('el aviso dice qué hay anotado y cómo seguir', () => {
     const texto = textoRepetido(mov({ descripcion: 'QA dup' }), new Date('2026-12-07T22:00:00Z'))
-    expect(texto).toBe('Ya anotaste uno igual hoy a las 17:15.')
+    expect(texto).toBe('Ya anotaste uno igual hoy, 17:15 hs.')
   })
 })

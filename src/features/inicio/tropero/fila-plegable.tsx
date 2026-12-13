@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { numerosDePagina } from './paginas'
 
 /**
  * La fila de Inicio y de Hoy (Lau eligió la opción B el 10/12): ícono, qué es, el dato y el monto, y la flecha ›.
@@ -89,5 +90,51 @@ export function ConMas<T>({ items, primeras = 4, render, className }: { items: T
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * De a `porPagina`, con los números de página abajo (Lau, 13/12: la tarjeta no se estira; «1, 2, 3» y se pasa ahí
+ * mismo). Con muchas páginas se ven la primera, la última y las de al lado de la actual.
+ */
+export function Paginada<T>({ items, porPagina = 4, render, className, minAlto }: { items: T[]; porPagina?: number; render: (x: T) => ReactNode; className?: string; minAlto?: string }) {
+  const [pagina, setPagina] = useState(0)
+  const paginas = Math.max(1, Math.ceil(items.length / porPagina))
+  const actual = Math.min(pagina, paginas - 1)
+  return (
+    <div className="flex flex-1 flex-col">
+      <ul className={cn('divide-y divide-borde', minAlto, className)}>{items.slice(actual * porPagina, actual * porPagina + porPagina).map(render)}</ul>
+      {paginas > 1 && <Paginador actual={actual} paginas={paginas} onIr={setPagina} />}
+    </div>
+  )
+}
+
+export function Paginador({ actual, paginas, onIr }: { actual: number; paginas: number; onIr: (p: number) => void }) {
+  const flecha = 'grid size-9 place-items-center rounded-full text-texto-suave hover:bg-superficie-hundida disabled:opacity-30'
+  return (
+    <nav aria-label="Páginas" className="mt-auto flex items-center justify-center gap-1 border-t border-borde py-2.5">
+      <button type="button" aria-label="Página anterior" disabled={actual === 0} onClick={() => onIr(actual - 1)} className={flecha}>
+        <ChevronRight className="size-[18px] rotate-180" strokeWidth={2.2} />
+      </button>
+      {numerosDePagina(actual, paginas).map((p, i) =>
+        p === '…' ? (
+          <span key={`s${i}`} className="w-6 text-center text-texto-suave">…</span>
+        ) : (
+          <button
+            key={p}
+            type="button"
+            aria-label={`Página ${p + 1}`}
+            aria-current={p === actual ? 'page' : undefined}
+            onClick={() => onIr(p)}
+            className={cn('grid size-9 place-items-center rounded-full text-[14px] font-bold tabular-nums', p === actual ? 'bg-principal text-principal-texto' : 'text-texto hover:bg-superficie-hundida')}
+          >
+            {p + 1}
+          </button>
+        ),
+      )}
+      <button type="button" aria-label="Página siguiente" disabled={actual === paginas - 1} onClick={() => onIr(actual + 1)} className={flecha}>
+        <ChevronRight className="size-[18px]" strokeWidth={2.2} />
+      </button>
+    </nav>
   )
 }

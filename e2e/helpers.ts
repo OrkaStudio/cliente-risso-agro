@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * Cuenta de prueba de la base local (supabase/seed.sql): empresa «E2E Pruebas».
@@ -101,4 +101,29 @@ export async function elegir(page: Page, desplegable: string, opcion: string | R
 export function aceptacionesDe(celularSinMas: string): string[] {
   const sql = `select a.version || ':' || a.via from public.aceptacion_legal a join auth.users u on u.id = a.user_id where u.phone = '${celularSinMas.replace(/\D/g, '')}'`
   return execSync(`docker exec supabase_db_cliente-risso-agro psql -U postgres -d postgres -tAc "${sql}"`).toString().trim().split('\n').filter(Boolean)
+}
+
+/** Las listas del Inicio van de a páginas (13/12): el texto de todas, pasando con «Página siguiente». */
+export async function textoDePaginas(scope: Locator): Promise<string> {
+  const partes: string[] = []
+  await scope.getByRole('button', { name: 'Página 1' }).click().catch(() => {})
+  for (let i = 0; i < 40; i++) {
+    partes.push((await scope.innerText()).replace(/\s+/g, ' '))
+    const sig = scope.getByRole('button', { name: 'Página siguiente' })
+    if (!(await sig.count()) || (await sig.isDisabled())) break
+    await sig.click()
+  }
+  return partes.join(' ')
+}
+
+/** Busca una fila pasando las páginas de la lista; la deja a la vista. */
+export async function filaEnPaginas(scope: Locator, fila: Locator): Promise<Locator> {
+  await scope.getByRole('button', { name: 'Página 1' }).click().catch(() => {})
+  for (let i = 0; i < 40; i++) {
+    if (await fila.count()) return fila.first()
+    const sig = scope.getByRole('button', { name: 'Página siguiente' })
+    if (!(await sig.count()) || (await sig.isDisabled())) break
+    await sig.click()
+  }
+  return fila.first()
 }

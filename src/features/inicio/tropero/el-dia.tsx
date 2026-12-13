@@ -23,7 +23,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { LoQueMandaste } from './lo-que-mandaste'
 import { LoQueSeCargo } from './lo-que-se-cargo'
 import { botonFila } from './boton-fila'
-import { ConMas, FilaPlegable } from './fila-plegable'
+import { FilaPlegable, Paginada } from './fila-plegable'
 import { FraseEnPastillas } from './frase-celu'
 import { frasesDelDia, type CampoDeLaFrase, type Renglon } from './frase-del-dia'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -528,7 +528,7 @@ function ParaAtenderHoy({ cosas, empresaId, hoy }: { cosas: Cosa[]; empresaId: s
           </div>
         </div>
       ) : (
-        <ConMas items={cosas} render={(c) => (c.tarea ? <FilaTareaInicio key={c.key} t={c.tarea} hoy={hoy} /> : <FilaCosa key={c.key} c={c} empresaId={empresaId} />)} />
+        <Paginada items={cosas} minAlto="min-h-[300px]" render={(c) => (c.tarea ? <FilaTareaInicio key={c.key} t={c.tarea} hoy={hoy} /> : <FilaCosa key={c.key} c={c} empresaId={empresaId} />)} />
       )}
     </section>
   )

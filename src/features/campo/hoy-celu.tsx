@@ -29,6 +29,7 @@ import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
 import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
 import { IconoDia, SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { LoQueSeCargo } from '@/features/inicio/tropero/lo-que-se-cargo'
+import { Paginador } from '@/features/inicio/tropero/fila-plegable'
 import { bajadaCargado, nuevas, type Destino } from '@/features/inicio/lo-cargado'
 import { useFilasCargadas, useVisitaAnterior } from '@/features/inicio/use-lo-cargado'
 import { useNavigate } from 'react-router-dom'
@@ -109,7 +110,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const manual = useGordoActual(membresia?.empresa_id ?? '')
   const { nombreDe } = useNombres()
   const reducir = useReducedMotion()
-  const [todas, setTodas] = useState(false)
+  const [pagina, setPagina] = useState(0)
 
   const ve = { campos: puedeVer(membresia, 'campos'), hacienda: puedeVer(membresia, 'hacienda'), plata: veePlata(membresia) }
   const carga = { campos: puedeCargar(membresia, 'campos'), plata: puedeCargar(membresia, 'plata') }
@@ -145,7 +146,10 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   // que no sabe.
   const primeras = Math.max(1, cosas.findLastIndex((c) => !!c.tarea) + 1)
   const filas: Fila[] = [...cosas.slice(0, primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c })), ...deGente, ...cosas.slice(primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c }))]
-  const visibles = todas ? filas : filas.slice(0, PRIMERAS)
+  // De a 4, con páginas abajo (Lau, 13/12: la tarjeta no se estira).
+  const paginas = Math.max(1, Math.ceil(filas.length / PRIMERAS))
+  const actual = Math.min(pagina, paginas - 1)
+  const visibles = filas.slice(actual * PRIMERAS, actual * PRIMERAS + PRIMERAS)
 
   // La bienvenida (opción B, 10/12): lo que hay que saber de cada campo y de la plata, como en la compu.
   const desdeNuevas = anterior ?? haceUnDia
@@ -253,14 +257,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
                 )}
               </ul>
             )}
-            {filas.length > PRIMERAS && (
-              <div className="mt-3 flex justify-center border-t border-borde pt-3">
-                <button type="button" onClick={() => setTodas((x) => !x)} aria-expanded={todas} className="inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-principal/55 px-4 text-[14px] font-bold text-principal">
-                  {todas ? 'Ver menos' : `Ver ${filas.length - PRIMERAS} más`}
-                  <Icono nombre="Desplegar" tamano={16} className={cn('transition-transform', todas && 'rotate-180')} />
-                </button>
-              </div>
-            )}
+            {paginas > 1 && <div className="mt-1 -mb-2"><Paginador actual={actual} paginas={paginas} onIr={setPagina} /></div>}
             </>)}
           </motion.section>
         )}

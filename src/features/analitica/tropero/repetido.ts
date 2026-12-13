@@ -40,8 +40,8 @@ export function cuandoSeAnoto(createdAt: string, ahora: Date = new Date()): stri
   if (Number.isNaN(d.getTime())) return 'antes'
   const hora = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
   const dia = ymd(d)
-  if (dia === ymd(ahora)) return `hoy a las ${hora}`
-  if (dia === restarDias(ymd(ahora), 1)) return `ayer a las ${hora}`
+  if (dia === ymd(ahora)) return `hoy, ${hora} hs`
+  if (dia === restarDias(ymd(ahora), 1)) return `ayer, ${hora} hs`
   return `el ${d.getDate()}/${d.getMonth() + 1}`
 }
 

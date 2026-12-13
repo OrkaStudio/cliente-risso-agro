@@ -5,7 +5,7 @@ import { useNombres } from '@/features/empresa/use-nombres'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { porDia, type Cargado, type Destino, type Tono } from '../lo-cargado'
-import { Flecha } from './fila-plegable'
+import { Flecha, Paginador } from './fila-plegable'
 
 const TONO: Record<Tono, string> = {
   hacienda: 'bg-principal-suave text-principal',
@@ -23,9 +23,13 @@ const TODAS = 30
  */
 export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando = false }: { filas: Cargado[]; anterior: string | null; yo: string | null; onIr: (d: Destino) => void; celu?: boolean; cargando?: boolean }) {
   const { autor } = useNombres()
-  const [todas, setTodas] = useState(false)
+  const [pagina, setPagina] = useState(0)
   const hoy = hoyLocal()
-  const visibles = filas.slice(0, todas ? TODAS : PRIMERAS)
+  // De a 4, con páginas abajo (Lau, 13/12): la tarjeta no se estira.
+  const lista = filas.slice(0, TODAS)
+  const paginas = Math.max(1, Math.ceil(lista.length / PRIMERAS))
+  const actual = Math.min(pagina, paginas - 1)
+  const visibles = lista.slice(actual * PRIMERAS, actual * PRIMERAS + PRIMERAS)
   const pad = celu ? 'px-4' : 'px-6'
   if (cargando) return <div className={cn('flex flex-col gap-3 py-5', pad)} aria-busy>{[0, 1, 2].map((i) => <span key={i} className="h-10 animate-pulse rounded-[12px] bg-superficie-hundida" />)}</div>
   if (!filas.length)
@@ -44,7 +48,7 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
       {grupos.map((g) => (
         <div key={g.dia}>
           {celu && <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>}
-          <ul className="divide-y divide-borde">
+          <ul className={cn('divide-y divide-borde', !celu && 'min-h-[300px]')}>
             {g.filas.map((x) => {
               const nueva = !!anterior && x.cuando > anterior && x.createdBy !== yo
               const a = autor(x.createdBy, x.canal, x.cuando)
@@ -72,13 +76,7 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
           </ul>
         </div>
       ))}
-      {filas.length > PRIMERAS && (
-        <div className="mt-auto flex justify-center border-t border-borde py-3">
-          <button type="button" onClick={() => setTodas((t) => !t)} aria-expanded={todas} className="inline-flex min-h-10 items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie px-4 text-[14px] font-bold text-texto hover:bg-superficie-hundida">
-            {todas ? 'Ver menos' : `Ver ${Math.min(filas.length, TODAS) - PRIMERAS} más`}
-          </button>
-        </div>
-      )}
+      {paginas > 1 && <Paginador actual={actual} paginas={paginas} onIr={setPagina} />}
     </div>
   )
 }

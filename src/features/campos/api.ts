@@ -8,6 +8,7 @@ import type {
 import type { PotreroCardData } from '@/features/potrero/potrero-card'
 import { ordenNaturalPotreros } from '@/features/potrero/orden'
 import { errorDeBase } from '@/lib/error-de-base'
+import { haRedondo, hectareasDe } from '@/features/mapa/reglas'
 
 type TipoCampo = Database['public']['Enums']['tipo_campo']
 type EstadoCiclo = Database['public']['Enums']['estado_ciclo_potrero']
@@ -112,7 +113,8 @@ export async function listCamposConPotreros(): Promise<CampoConPotreros[]> {
       id: p.id,
       nombre: p.nombre,
       estadoCiclo: p.estado_ciclo,
-      hectareas: p.hectareas,
+      // Sin superficie cargada, la del dibujo (Lau, 13/12: «no coinciden las hectáreas»).
+      hectareas: p.hectareas ?? (pts && pts.length >= 3 ? haRedondo(hectareasDe(pts)) : null),
       cabezas: cab.get(p.id) ?? 0,
       porCategoria: composicion,
       cultivo: p.cultivo,
@@ -143,7 +145,8 @@ export async function listCamposConPotreros(): Promise<CampoConPotreros[]> {
       color_idx: c.color_idx ?? 0,
       potreros: ps,
       totalCabezas: ps.reduce((s, p) => s + p.cabezas, 0),
-      totalHa: ps.reduce((s, p) => s + (p.hectareas ?? 0), 0),
+      // El total es el del campo (su borde), el mismo que dice la lista; si no lo tiene, la suma de sus potreros.
+      totalHa: c.hectareas != null ? Number(c.hectareas) : ps.reduce((s, p) => s + (p.hectareas ?? 0), 0),
       sinDibujar: (sinDibujarPorCampo.get(c.id) ?? [])
         .slice()
         .sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),

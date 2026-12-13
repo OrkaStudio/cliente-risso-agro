@@ -784,8 +784,8 @@ function Formulario({
           {errorAviso}
           {repetido && !error && (
             // Dos botones, no un link (Lau, 13/12): «No anotar» acá y «Anotar igual» en el botón principal.
-            <div role="alert" className="mb-3 flex items-center gap-3 rounded-[14px] bg-estado-atencion-suave py-2 pr-2 pl-4 text-[14.5px] font-semibold text-estado-atencion-texto">
-              <p className="min-w-0 flex-1">{textoRepetido(repetido)}</p>
+            <div role="alert" className="mb-3 flex items-center gap-3 rounded-[14px] bg-estado-atencion-suave py-2 pr-2 pl-4 text-[14px] font-semibold text-estado-atencion-texto">
+              <p className="min-w-0 flex-1 truncate">{textoRepetido(repetido)}</p>
               <button type="button" onClick={onCerrar} className="h-10 shrink-0 rounded-full border-[1.5px] border-estado-atencion-texto/40 bg-superficie px-4 text-[14px] font-bold text-texto hover:border-principal hover:text-principal">
                 No anotar
               </button>
