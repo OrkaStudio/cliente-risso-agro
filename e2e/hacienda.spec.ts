@@ -403,9 +403,13 @@ test('en la ficha, elegir en la barra un campo donde el animal no está vuelve a
   // Por potrero: el 1A se despliega ahí mismo (25/11) y de ahí a un animal.
   await page.getByRole('button', { name: /Ver los animales del 1A/ }).click()
   await expect(page.getByRole('button', { name: /Cerrar los animales del 1A/ })).toBeVisible()
-  await expect(page).toHaveURL(/\/hacienda$/)
+  // El campo elegido va en la dirección (TRA-02).
+  await expect(page).toHaveURL(/\/hacienda\?campo=[0-9a-f-]{36}$/)
   await page.locator('a[href^="/hacienda/"]').first().click()
-  await expect(page).toHaveURL(/\/hacienda\/[0-9a-f-]{36}$/)
+  await expect(page).toHaveURL(/\/hacienda\/[0-9a-f-]{36}\?campo=[0-9a-f-]{36}$/)
+  // Recargar la ficha no la cierra: el campo vuelve sin ser «otro» (TRA-02).
+  await page.reload()
+  await expect(page).toHaveURL(/\/hacienda\/[0-9a-f-]{36}\?campo=[0-9a-f-]{36}$/)
 
   // «Todos tus campos» incluye al animal: la ficha se queda.
   await barra.getByRole('radio', { name: /^Todos tus campos/ }).click()
@@ -413,6 +417,6 @@ test('en la ficha, elegir en la barra un campo donde el animal no está vuelve a
 
   // Un campo donde no está: vuelve a Hacienda, ya filtrada por ese campo.
   await barra.getByRole('radio', { name: /E2E Campo dos \d+ cab/ }).click()
-  await expect(page).toHaveURL(/\/hacienda$/)
+  await expect(page).toHaveURL(/\/hacienda\?campo=[0-9a-f-]{36}$/)
   await expect(page.getByText('Estás viendo').locator('..')).toContainText('E2E Campo dos')
 })

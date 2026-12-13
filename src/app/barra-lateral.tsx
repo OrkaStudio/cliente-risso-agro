@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { Logo } from '@/components/tropero/logo'
 import { useAuth } from '@/features/auth/auth-context'
-import { useCampoElegido } from '@/features/campos/campo-elegido'
+import { useCampoElegido, useCampoEnLaUrl } from '@/features/campos/campo-elegido'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { nombreRol, puedeCargar, puedeVer, type Seccion } from '@/features/empresa/secciones'
 import { queEsEnLaCuenta } from '@/features/empresa/cuentas'
@@ -46,6 +46,8 @@ export function BarraLateral({ hoy }: { hoy: number }) {
   const pendiente = useMapaPendiente()
   const { data: campos } = useMapa(membresia?.empresa_id)
   const { elegido, elegir } = useCampoElegido()
+  // El campo elegido viaja en la dirección: recargar no lo pierde (TRA-02).
+  useCampoEnLaUrl()
   const navigate = useNavigate()
   // El celular con formato (+54 9 2240 00-0004), no los dígitos sueltos.
   const contacto = user?.phone ? formatearCelularAR(`+${user.phone.replace(/\D/g, '')}`) : user?.email || ''

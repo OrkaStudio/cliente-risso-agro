@@ -77,14 +77,22 @@ test('el campo se elige en la barra: filtra donde estás y «Todos» es la vista
   const barra = page.getByRole('radiogroup', { name: 'Qué campo estás viendo' })
   await page.getByRole('link', { name: 'Hacienda', exact: true }).click()
   await barra.getByRole('radio', { name: /E2E Campo base \d+ cab/ }).click()
-  // Te quedás en la pantalla; ella dice qué estás viendo y no deja elegir otro.
-  await expect(page).toHaveURL(/\/hacienda$/)
+  // Te quedás en la pantalla; ella dice qué estás viendo y no deja elegir otro. El campo va en la dirección (TRA-02).
+  await expect(page).toHaveURL(/\/hacienda\?campo=[0-9a-f-]{36}$/)
   await expect(barra.getByRole('radio', { name: /E2E Campo base \d+ cab/ })).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText('Estás viendo').locator('..')).toContainText('E2E Campo base')
   await expect(page.getByRole('radiogroup', { name: 'Qué campo estás viendo' })).toHaveCount(1)
 
+  // Al recargar sigue en ese campo (auditoría del 7/12, TRA-02).
+  await page.reload()
+  await expect(barra.getByRole('radio', { name: /E2E Campo base \d+ cab/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText('Estás viendo').locator('..')).toContainText('E2E Campo base')
+
+  // Cambiar de sección lo lleva; «Todos» lo saca de la dirección.
   await page.getByRole('link', { name: 'Campos', exact: true }).click()
+  await expect(page).toHaveURL(/\/campos\?campo=[0-9a-f-]{36}$/)
   await barra.getByRole('radio', { name: /^Todos tus campos/ }).click()
+  await expect(page).toHaveURL(/\/campos$/)
   await expect(page.getByRole('heading', { name: /^Tus \d+ campos$/ })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Mapa de todos tus campos' })).toBeVisible()
 })
