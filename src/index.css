@@ -975,6 +975,18 @@
 .tropero-campo--pin {
   transform: translate(-50%, -50%);
 }
+/* Cuando dos campos quedan muy juntos, la etiqueta se achica para seguir encima de su campo (13/12). */
+.tropero-campo--chica b {
+  gap: 5px;
+  padding: 3px 9px 3px 3px;
+  font-size: 12.5px;
+}
+.tropero-campo--chica i {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  font-size: 9.5px;
+}
 
 /* Campos (Figma 1050:2): el nombre del potrero sobre el satélite, grande y blanco, sin pastilla. */
 .tropero-nombre.leaflet-tooltip {
