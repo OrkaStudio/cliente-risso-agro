@@ -447,6 +447,10 @@ verify_jwt = false
 [functions.mp-suscribir]
 verify_jwt = true
 
+# Los avisos de Mercado Pago (COB-06): los manda Mercado Pago, firmados con MP_WEBHOOK_SECRET.
+[functions.mp-webhook]
+verify_jwt = false
+
 # El bot de WhatsApp: lo llama Meta (firmado con su secreto), no el navegador.
 [functions.wa-webhook]
 verify_jwt = false

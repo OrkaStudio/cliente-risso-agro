@@ -51,3 +51,37 @@ describe('suscripción de Mercado Pago (COB-05)', () => {
     expect(estadoMp('otra cosa')).toBeNull()
   })
 })
+
+describe('avisos de Mercado Pago (COB-06)', () => {
+  it('lee la firma', async () => {
+    const { leerFirma } = await import('./mercado-pago')
+    expect(leerFirma('ts=1704908010,v1=abc123')).toEqual({ ts: '1704908010', v1: 'abc123' })
+    expect(leerFirma('v1=abc')).toBeNull()
+    expect(leerFirma(null)).toBeNull()
+  })
+
+  it('arma el texto firmado, con el id en minúsculas y sin las partes que faltan', async () => {
+    const { textoFirmado } = await import('./mercado-pago')
+    expect(textoFirmado('ABC123', 'req-1', '99')).toBe('id:abc123;request-id:req-1;ts:99;')
+    expect(textoFirmado(null, 'req-1', '99')).toBe('request-id:req-1;ts:99;')
+    expect(textoFirmado('2c93', null, '99')).toBe('id:2c93;ts:99;')
+  })
+
+  it('valida una firma bien hecha y rechaza una mal hecha', async () => {
+    const { firmaValida, hmacHex, textoFirmado } = await import('./mercado-pago')
+    const v1 = await hmacHex('secreto', textoFirmado('123', 'req-1', '1704908010'))
+    expect(await firmaValida({ encabezado: `ts=1704908010,v1=${v1}`, requestId: 'req-1', dataId: '123', secreto: 'secreto' })).toBe(true)
+    expect(await firmaValida({ encabezado: `ts=1704908010,v1=${v1}`, requestId: 'req-2', dataId: '123', secreto: 'secreto' })).toBe(false)
+    expect(await firmaValida({ encabezado: `ts=1704908010,v1=${v1}`, requestId: 'req-1', dataId: '123', secreto: 'otro' })).toBe(false)
+    expect(await firmaValida({ encabezado: null, requestId: 'req-1', dataId: '123', secreto: 'secreto' })).toBe(false)
+  })
+
+  it('lee un cobro aprobado y uno rechazado', async () => {
+    const { leerCobro } = await import('./mercado-pago')
+    expect(leerCobro({ id: 77, preapproval_id: 'pre-1', status: 'processed', transaction_amount: 32900, debit_date: '2027-01-13T10:00:00Z', payment: { id: 555, status: 'approved' } }))
+      .toEqual({ cobro: '77', preapproval: 'pre-1', payment: '555', estado: 'approved', aprobado: true, monto: 32900, fecha: '2027-01-13T10:00:00Z' })
+    expect(leerCobro({ id: 78, preapproval_id: 'pre-1', status: 'recycling', payment: { id: 556, status: 'rejected' } }))
+      .toMatchObject({ estado: 'rejected', aprobado: false })
+    expect(leerCobro({ id: 79, preapproval_id: 'pre-1', status: 'scheduled' })).toMatchObject({ payment: null, estado: 'scheduled', aprobado: false })
+  })
+})
