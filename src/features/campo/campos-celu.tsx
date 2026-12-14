@@ -176,13 +176,13 @@ function ListaCampos({ campos, marca, veHacienda, onAbrir }: { campos: CampoMapa
   return (
     <section aria-labelledby="campos-lista" className={cn(TARJETA, 'p-4')}>
       <Encabezado id="campos-lista" titulo={`${campos.length === 1 ? 'Tu campo' : `Tus ${campos.length} campos`}`} bajada="Tocá uno para ver sus potreros" />
-      <div className="mt-3 grid grid-cols-2 gap-3 border-b border-borde pb-3">
-        <p className="flex flex-col">
+      <div className={cn('mt-3 grid gap-3 border-b border-borde pb-3', veHacienda ? 'grid-cols-2' : 'grid-cols-1')}>
+        <p className="flex flex-col items-center text-center">
           <span className="titulo-display text-[26px] leading-none text-texto">{ha(totalHa)}</span>
           <span className={BAJADA}>hectáreas</span>
         </p>
         {veHacienda && (
-          <p className="flex flex-col">
+          <p className="flex flex-col items-center text-center">
             <span className="titulo-display text-[26px] leading-none text-texto">{totalCab.toLocaleString('es-AR')}</span>
             <span className={BAJADA}>cabezas</span>
           </p>
@@ -366,7 +366,7 @@ function DelCampo({ campo, campoMapa, marca: m, veHacienda, elegido, elegir, det
 
 function Num({ n, t }: { n: string; t: string }) {
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className="flex min-w-0 flex-col items-center text-center">
       <dd className="titulo-display truncate text-[22px] leading-tight text-texto">{n}</dd>
       <dt className={BAJADA}>{t}</dt>
     </div>
