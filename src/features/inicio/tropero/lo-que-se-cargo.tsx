@@ -60,14 +60,16 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
                       {nueva && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-principal ring-2 ring-superficie" aria-label="Nueva" />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] leading-snug font-semibold text-texto">{x.titulo}</span>
-                      <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-texto-suave">
-                        {a && <Autor {...a} className="shrink-0 font-semibold text-texto" />}
-                        {x.detalle && <span className="truncate">{a ? '· ' : ''}{x.detalle}</span>}
+                      {/* El monto en el renglón del título: así quién y cuándo tienen todo el ancho de abajo y no se pisan (Lau, 14/12). */}
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate text-[15px] leading-snug font-semibold text-texto">{x.titulo}</span>
+                        {x.monto && <b className={cn('t-cifra shrink-0 text-[17px] leading-none font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
+                      </span>
+                      <span className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden text-[13px] text-texto-suave">
+                        {a && <Autor {...a} className="min-w-0 font-semibold text-texto" />}
+                        {x.detalle && <span className="min-w-0 truncate">{a ? '· ' : ''}{x.detalle}</span>}
                       </span>
                     </span>
-                    {/* El monto a la derecha, como en «Para atender». */}
-                    {x.monto && <b className={cn('t-cifra shrink-0 text-[18px] font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
                     <Flecha className="group-hover:text-principal" />
                   </button>
                 </li>
