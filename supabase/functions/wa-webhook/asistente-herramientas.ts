@@ -576,7 +576,6 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           Object.assign(op,{tareaId:t.id,estadoAnterior:t.estado,campoId:t.campo_id,potreroId:t.potrero_id,descripcion:t.descripcion,vence:t.vence})
           resumenDeTarea=resumenTarea({descripcion:t.descripcion,para:nombreDe(t.responsable_id,lista),lugar:t.potrero?`${t.potrero} de ${t.campo}`:t.campo,hecha:true})
         }
-        const donde=l.potrero?`en el ${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?`en ${l.campo.nombre}`:''
         const fichas=op.animales as {identificador:string}[]|undefined
         // ── Consecuencias (plan del 03/12): lo que el hecho implica, decidido acá con reglas del dominio, no por el modelo.
         // Se ejecutan con la misma confirmación; quien sólo avisa en Campos no cambia el estado de un potrero.
