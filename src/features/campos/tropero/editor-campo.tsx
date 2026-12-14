@@ -120,6 +120,36 @@ const mismaParte = (a: LatLng[], b: LatLng[]) => a.length === b.length && a.ever
 const ESTADO: Record<Uso, 'ganadero' | 'cultivo' | 'descanso'> = { hacienda: 'ganadero', sembrado: 'cultivo', vacio: 'descanso' }
 const ordenar = (ps: PotreroM[]) => [...ps].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
 
+/**
+ * Lo que se eligió en «Corregir el campo» (Lau, 14/12: todo desde ese panel). El editor
+ * arranca en esa acción y, al terminar, vuelve al panel en vez de mostrar el menú de antes.
+ */
+export type EntradaEditor =
+  | { e: 'dibujar' }
+  | { e: 'borde-campo' }
+  | { e: 'otra-parte' }
+  | { e: 'borde-potrero'; id: string }
+  | { e: 'dividir'; id: string }
+  | { e: 'redibujar'; id: string }
+
+function pasoDeAccion(mapa: CampoMapa, a: EntradaEditor): Paso | null {
+  const borde = mapa.contorno
+  switch (a.e) {
+    case 'dibujar':
+      return { e: 'dibujar', id: null }
+    case 'borde-campo':
+      return borde ? { e: 'borde-listo', borde, otras: mapa.otrasPartes ?? [], ajustando: true, altaCorregida: true, corrigiendo: true } : null
+    case 'otra-parte':
+      return borde ? { e: 'otra-parte', vuelta: { e: 'borde-listo', borde, otras: mapa.otrasPartes ?? [], ajustando: false, altaCorregida: true, corrigiendo: true } } : null
+    case 'borde-potrero':
+      return { e: 'borde', id: a.id, pts: null }
+    case 'dividir':
+      return { e: 'dividir', id: a.id, puntos: 0 }
+    case 'redibujar':
+      return { e: 'dibujar', id: a.id }
+  }
+}
+
 function pasoDeEntrada(mapa: CampoMapa): Paso {
   const est = estadoDe(mapa)
   if (est.tipo === 'sin-borde') return { e: 'bienvenida' }
@@ -138,6 +168,8 @@ export default function EditorCampo({
   onEmpezo,
   onSalir,
   onSeguirCon,
+  entrada,
+  onVolver,
 }: {
   campo: CampoConPotreros
   mapa: CampoMapa
@@ -153,6 +185,10 @@ export default function EditorCampo({
   /** null si todavía falta algo (no se puede volver al campo). */
   onSalir: (() => void) | null
   onSeguirCon: (campoId: string) => void
+  /** Vino de «Corregir el campo» con una acción elegida. */
+  entrada?: EntradaEditor | null
+  /** Terminó (o canceló) esa acción: vuelve al panel. */
+  onVolver?: () => void
 }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -163,7 +199,7 @@ export default function EditorCampo({
   const tarjeta = useRef<HTMLElement>(null)
   /** La tarjeta tiene contenido que no se ve: se avisa con «Más abajo». */
   const [masAbajo, setMasAbajo] = useState(false)
-  const [paso, setPaso] = useState<Paso>(() => pasoDeEntrada(mapa))
+  const [paso, setPaso] = useState<Paso>(() => (entrada && estadoDe(mapa).tipo === 'listo' && pasoDeAccion(mapa, entrada)) || pasoDeEntrada(mapa))
   const [puntos, setPuntos] = useState(0)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -241,6 +277,9 @@ export default function EditorCampo({
   const atras = useRef<Paso[]>([])
   const BORDE = ['bienvenida', 'pregunta', 'encontrar', 'tocar', 'parcela', 'boleta', 'marcar']
   function ir(p: Paso) {
+    // Desde «Corregir el campo», el menú de antes y la tarjeta del potrero no existen: se vuelve
+    // al panel. Sólo con el mapa completo; si quedó algo por dibujar, el editor sigue pidiéndolo.
+    if ((p.e === 'inicio' || p.e === 'potrero') && onVolver && mapaListo) return onVolver()
     setVerNota(false)
     setError(null)
     setPuntos(0)
@@ -931,7 +970,12 @@ export default function EditorCampo({
                 Empezar de nuevo
               </BotonChico>
             </div>
-            <BotonChico type="button" className="self-start" onClick={() => ir(paso.vuelta)}>
+            {conCatastro && paso.vuelta.corrigiendo && (
+              <BotonChico type="button" icono="Buscar" className="self-start" onClick={() => sumarPartida(paso.vuelta.borde, paso.vuelta.otras)}>
+                Buscarla por número de partida
+              </BotonChico>
+            )}
+            <BotonChico type="button" className="self-start" onClick={() => (onVolver && paso.vuelta.corrigiendo && !paso.vuelta.ajustando ? onVolver() : ir(paso.vuelta))}>
               Cancelar
             </BotonChico>
           </Tarjeta>
@@ -1022,7 +1066,7 @@ export default function EditorCampo({
 
         {paso.e === 'dibujar' && (
           <Tarjeta
-            titulo={sel ? `Dibujá el ${sel.nombre}` : dibujados.length ? 'Dibujá el siguiente' : faltan.length ? 'Dibujá un potrero' : 'Dibujá el potrero nuevo'}
+            titulo={sel ? `Dibujá el ${sel.nombre}` : faltan.length ? (dibujados.length ? 'Dibujá el siguiente' : 'Dibujá un potrero') : 'Dibujá el potrero nuevo'}
           >
             {!sel && faltan.length > 0 && <Progreso n={3} texto={dibujados.length ? `${dibujados.length} de ${mapa.potreros.length} potreros` : 'dibujar los potreros'} />}
             <ComoSeDibuja puntos={puntos} movil={movil} que={sel ? `del ${sel.nombre}` : 'de un potrero, el que quieras'} />

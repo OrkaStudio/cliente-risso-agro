@@ -103,13 +103,11 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   await page.getByRole('button', { name: 'Volver al campo' }).click()
   await page.goto(`/campos?campo=${campoId}`)
 
-  // De vuelta en el campo: «Corregir el campo» → «Dibujar en el satélite».
+  // De vuelta en el campo: todo desde «Corregir el campo» (Lau, 14/12): el potrero de la lista y «Dividirlo».
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
-  await page.getByRole('button', { name: 'Dibujar en el satélite' }).click()
-  await expect(page.getByRole('heading', { name: /^El mapa de / })).toBeVisible()
-  await page.getByRole('region', { name: 'Ya dibujados' }).getByRole('button', { name: new RegExp(`^${uno!.nombre}`) }).click()
+  await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('region', { name: 'Potreros' }).getByRole('button', { name: new RegExp(`^${uno!.nombre} `) }).click()
   await captura(page, '4-potrero')
-  await page.getByRole('button', { name: /Dividirlo con una línea/ }).click()
+  await page.getByRole('dialog', { name: `Corregir el ${uno!.nombre}` }).getByRole('button', { name: 'Dividirlo' }).click()
   await expect(page.getByRole('heading', { name: `Dividí el ${uno!.nombre} con una línea` })).toBeVisible()
   await page.waitForTimeout(1200)
 
@@ -140,9 +138,12 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   expect(has[1]).toBeLessThan(30)
 
   // Corregir el borde del 2: se arrastra su esquina noreste hacia adentro.
+  // «Ver los potreros» vuelve a «Corregir el campo», con la lista ya actualizada.
   await page.getByRole('button', { name: 'Ver los potreros' }).click()
-  await page.getByRole('region', { name: 'Ya dibujados' }).getByRole('button', { name: new RegExp(`^${dos!.nombre}`) }).click()
-  await page.getByRole('button', { name: /Corregir el borde/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
+  await expect(panel.getByRole('region', { name: 'Potreros' }).getByRole('button')).toHaveCount(3)
+  await panel.getByRole('region', { name: 'Potreros' }).getByRole('button', { name: new RegExp(`^${dos!.nombre} `) }).click()
+  await page.getByRole('dialog', { name: `Corregir el ${dos!.nombre}` }).getByRole('button', { name: 'Corregir el borde' }).click()
   await expect(page.getByRole('heading', { name: `Corregí el borde del ${dos!.nombre}` })).toBeVisible()
   await page.waitForTimeout(1200)
   const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
@@ -184,4 +185,72 @@ test('un potrero del alta que ya no existe se saca, y si era el último el mapa 
   await expect(page.getByRole('heading', { name: /campos?, en el mapa$/ })).toBeVisible()
   await page.goto('/hacienda')
   await expect(page).toHaveURL(/\/hacienda$/)
+})
+
+test('corregir el campo: las hectáreas se cruzan con los potreros y cada acción vuelve al panel', async ({ page }) => {
+  const token = (await sesionDePrueba()).access_token as string
+  const nombre = `E2E Corregir ${Date.now()}`
+  creados.push(nombre)
+  const [campo] = await rest(token, 'campo', 'POST', { empresa_id: EMPRESA, nombre, tipo: 'propio', hectareas: 96, lat: (N + S) / 2, lon: M, contorno: [[N, O], [N, E], [S, E], [S, O]] })
+  const campoId = campo!.id as string
+  await rest(token, 'potrero', 'POST', [
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '1', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, O], [N, M], [S, M], [S, O]] },
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '2', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, M], [N, E], [S, E], [S, M]] },
+  ])
+
+  await entrar(page)
+  await page.goto(`/campos?campo=${campoId}`)
+  await page.getByRole('button', { name: 'Corregir el campo' }).click()
+  const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
+  const total = panel.getByLabel('Hectáreas del campo')
+  const cruce = panel.getByTestId('cruce-hectareas')
+  // Lo cargado, y la cuenta con los potreros.
+  await expect(total).toHaveValue('96')
+  await expect(cruce).toHaveText('Coincide con los potreros: 48 + 48 = 96 ha.')
+  // Las tres acciones del dibujo, sin bajar.
+  for (const a of ['Dibujar un potrero', 'Corregir el borde', 'Sumar otra parte']) await expect(panel.getByRole('button', { name: a })).toBeInViewport()
+  await captura(page, 'corregir-1-panel')
+
+  // Una equivocación en el total: se corrige y el cruce lo dice al momento.
+  await total.fill('100')
+  await expect(cruce).toHaveText('Los potreros suman 96 ha: quedan 4 ha sin potrero.')
+  await total.fill('')
+  await expect(panel.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+  await total.fill('100')
+  await captura(page, 'corregir-2-total')
+  await panel.getByRole('button', { name: 'Guardar' }).click()
+  await expect(panel).toBeHidden()
+  await expect.poll(async () => Number((await rest(token, `campo?id=eq.${campoId}&select=hectareas`, 'GET'))[0]!.hectareas)).toBe(100)
+  // La tarjeta del campo muestra el total cargado.
+  await expect(page.getByText('En qué están las 100 hectáreas')).toBeVisible()
+  // Lo que los potreros no cubren se ve en la barra.
+  await expect(page.getByText('Sin potrero 4 ha')).toBeVisible()
+  await captura(page, 'corregir-2b-tarjeta')
+
+  // Un potrero desde la lista: sus hectáreas, y el cruce del campo se actualiza.
+  await page.getByRole('button', { name: 'Corregir el campo' }).click()
+  await panel.getByRole('region', { name: 'Potreros' }).getByRole('button', { name: /^2\w* / }).click()
+  // El nombre lleva la letra del campo (2E, 2F…).
+  const pot = page.getByRole('dialog', { name: /^Corregir el 2\w*$/ })
+  await pot.getByLabel('Hectáreas').fill('52')
+  await pot.getByRole('button', { name: 'Guardar' }).click()
+  // Al cerrar el potrero se vuelve a «Corregir el campo».
+  await expect(panel).toBeVisible()
+  await expect(cruce).toHaveText('Coincide con los potreros: 48 + 52 = 100 ha.')
+  await captura(page, 'corregir-3-potrero')
+
+  // Cada acción del dibujo arranca directo y, al cancelar, vuelve al panel.
+  await panel.getByRole('button', { name: 'Corregir el borde' }).click()
+  await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: 'Sumar otra parte' }).click()
+  await expect(page.getByRole('heading', { name: 'Sumá otra parte' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: 'Dibujar un potrero' }).click()
+  await expect(page.getByRole('heading', { name: 'Dibujá el potrero nuevo' })).toBeVisible()
+  await captura(page, 'corregir-4-dibujar')
+  await page.getByRole('button', { name: 'Cancelar dibujo' }).click()
+  await expect(panel).toBeVisible()
 })

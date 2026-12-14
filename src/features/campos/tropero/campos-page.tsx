@@ -33,6 +33,8 @@ import { MapaCampo, type Marca } from './mapa-campo'
 import { antes, ddmm, useDatosDelCampo } from './datos-del-campo'
 import { MapaCampos } from './mapa-campos'
 import { ProgresoMapa } from './progreso-mapa'
+import type { EntradaEditor } from './editor-campo'
+import { cruceHectareas, leerHectareas, textoHectareas } from './hectareas'
 import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Aviso, type Lluvia, type Observacion } from './panorama'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -106,6 +108,8 @@ export function CamposPage() {
     )
   }, [pedidoPotrero, delPedido, camposQ.data, setParams])
   const [dibujar, setDibujar] = useState(false)
+  /** La acción elegida en «Corregir el campo» o «Corregir el potrero»: al terminarla se vuelve al panel. */
+  const [entrada, setEntrada] = useState<EntradaEditor | null>(null)
   const [ultimoVisto, setUltimoVisto] = useState<string | null>(null)
   // El campo al que se entró desde «Todos tus campos»: su mapa hace el viaje de la cámara.
   const [entrando, setEntrando] = useState<string | null>(null)
@@ -113,6 +117,8 @@ export function CamposPage() {
   // Llegó desde una sección que todavía no se abrió: se dice por qué, hasta el primer paso.
   const bloqueada = (useLocation().state as { bloqueada?: string } | null)?.bloqueada
   const [panel, setPanel] = useState<'campo' | 'potrero' | null>(null)
+  /** El potrero se abrió desde la lista de «Corregir el campo»: al cerrarlo se vuelve ahí. */
+  const [desdeCampo, setDesdeCampo] = useState(false)
   // Elegir otro campo en la barra (o desde un link): se deja el que se estaba armando (Lau, 07/12) y no queda
   // nada seleccionado del campo anterior (Lau, 10/12: el potrero elegido pintaba todo el campo nuevo).
   useAlElegirCampo(() => {
@@ -192,6 +198,19 @@ export function CamposPage() {
     setDibujar(false)
   }
   const tocar = (id: string) => setPotreroId((x) => (x === id ? null : id))
+  // Desde los paneles de corregir: el editor arranca en esa acción y, al terminar, vuelve a «Corregir el campo».
+  const dibujarDesdePanel = (a: EntradaEditor) => {
+    setPanel(null)
+    setDesdeCampo(false)
+    setPotreroId(null)
+    setEntrada(a)
+    setDibujar(true)
+  }
+  const volverAlPanel = () => {
+    setDibujar(false)
+    setEntrada(null)
+    setPanel('campo')
+  }
   const lugar = [tipoCampoLabel[campo.tipo], campo.ubicacion.localidad].filter(Boolean).join(' · ')
 
   return (
@@ -238,8 +257,10 @@ export function CamposPage() {
                   pendiente={pendiente}
                   nota={bloqueada ? `${bloqueada} se abre cuando tu campo esté en el mapa.` : undefined}
                   onEmpezo={() => (setDibujar(true), setArmando(campoId))}
-                  onSalir={listo ? () => setDibujar(false) : null}
+                  onSalir={listo ? (entrada ? volverAlPanel : () => setDibujar(false)) : null}
                   onSeguirCon={elegirCampo}
+                  entrada={entrada}
+                  onVolver={entrada ? volverAlPanel : undefined}
                 />
               </Suspense>
             </MapErrorBoundary>
@@ -309,8 +330,25 @@ export function CamposPage() {
         )}
       </section>
 
-      <CorregirCampo campo={campo} abierto={panel === 'campo'} onCerrar={() => setPanel(null)} empresaId={empresaId} onDibujar={() => (setPanel(null), setPotreroId(null), setDibujar(true))} />
-      {potrero && <CorregirPotrero campoId={campo.id} p={potrero} abierto={panel === 'potrero'} onCerrar={() => setPanel(null)} />}
+      <CorregirCampo
+        campo={campo}
+        abierto={panel === 'campo'}
+        onCerrar={() => setPanel(null)}
+        empresaId={empresaId}
+        conBorde={!!mapa.contorno}
+        onAccion={dibujarDesdePanel}
+        onPotrero={(id) => (setPotreroId(id), setDesdeCampo(true), setPanel('potrero'))}
+      />
+      {potrero && (
+        <CorregirPotrero
+          campoId={campo.id}
+          p={potrero}
+          abierto={panel === 'potrero'}
+          onCerrar={() => (setPanel(desdeCampo ? 'campo' : null), setDesdeCampo(false))}
+          dibujado={dibujados.has(potrero.id)}
+          onAccion={dibujarDesdePanel}
+        />
+      )}
     </div>
   )
 }
@@ -350,6 +388,9 @@ function ResumenCampo({
     .map((u) => [u, campo.potreros.filter((p) => verUso(p) === u)] as const)
     .map(([u, ps]) => ({ u, ha: ps.reduce((t, p) => t + (p.hectareas ?? 0), 0), n: ps.length }))
     .filter((x) => x.n > 0)
+  const enUsos = usos.reduce((t, x) => t + x.ha, 0)
+  const resto = Math.round((campo.totalHa - enUsos) * 10) / 10
+  const sinPotrero = enUsos > 0 && resto >= 0.5 ? resto : 0
   return (
     <>
       <div>
@@ -369,6 +410,7 @@ function ResumenCampo({
             {usos.map((x) => (
               <span key={x.u} className="h-full rounded-full" style={{ flexGrow: x.ha || x.n, background: COLOR[x.u] }} />
             ))}
+            {sinPotrero > 0 && <span className="h-full rounded-full bg-borde" style={{ flexGrow: sinPotrero }} />}
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px] text-texto-suave">
             {usos.map((x) => (
@@ -377,6 +419,13 @@ function ResumenCampo({
                 {USO_TEXTO[x.u]} {ha(x.ha)} ha
               </span>
             ))}
+            {/* El total lo carga el usuario (TRO-79): lo que los potreros no cubren se ve, no se esconde. */}
+            {sinPotrero > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2 rounded-full bg-borde" />
+                Sin potrero {ha(sinPotrero)} ha
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -647,9 +696,30 @@ function QueHay({ cats }: { cats: Potrero['porCategoria'] }) {
 
 const BOTON_CHICO = 'inline-flex h-9 items-center rounded-full border-[1.5px] border-principal px-3.5 text-[14px] font-bold text-principal hover:bg-principal-suave'
 
-function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { campo: CampoConPotreros; abierto: boolean; onCerrar: () => void; empresaId: string; onDibujar: () => void }) {
+function CorregirCampo({
+  campo,
+  abierto,
+  onCerrar,
+  empresaId,
+  conBorde,
+  onAccion,
+  onPotrero,
+}: {
+  campo: CampoConPotreros
+  abierto: boolean
+  onCerrar: () => void
+  empresaId: string
+  /** Sin borde dibujado no hay borde que corregir ni a qué sumarle una parte. */
+  conBorde: boolean
+  onAccion: (a: EntradaEditor) => void
+  onPotrero: (id: string) => void
+}) {
+  const verUso = useUsoVisible()
+  const sumaPotreros = Math.round(campo.potreros.reduce((t, p) => t + (p.hectareas ?? 0), 0) * 10) / 10
+  const inicialHa = () => textoHectareas(campo.hectareas ?? (sumaPotreros > 0 ? sumaPotreros : null))
   const [nombre, setNombre] = useState(campo.nombre)
   const [tipo, setTipo] = useState(campo.tipo)
+  const [hectareas, setHectareas] = useState(inicialHa)
   const [abiertoAntes, setAbiertoAntes] = useState(false)
   const mut = useActualizarCampo()
   const qc = useQueryClient()
@@ -658,28 +728,47 @@ function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { cam
     if (abierto) {
       setNombre(campo.nombre)
       setTipo(campo.tipo)
+      setHectareas(inicialHa())
     }
   }
-  const cambia = nombre.trim() !== campo.nombre || tipo !== campo.tipo
+  // El total del campo lo carga el usuario y se puede corregir por cualquier equivocación (Lau, 14/12).
+  const nHa = leerHectareas(hectareas)
+  const haMal = nHa === null || !Number.isFinite(nHa) || nHa <= 0
+  const haAntes = campo.hectareas == null ? null : Number(campo.hectareas)
+  const cambia = nombre.trim() !== campo.nombre || tipo !== campo.tipo || (!haMal && nHa !== haAntes)
+  const cruce = haMal ? null : cruceHectareas(nHa, campo.potreros.map((p) => p.hectareas))
   async function guardar() {
-    await mut.mutateAsync({ id: campo.id, nombre, tipo, hectareas: campo.hectareas, actividad: campo.actividad })
+    await mut.mutateAsync({ id: campo.id, nombre: nombre.trim(), tipo, hectareas: nHa, actividad: campo.actividad })
     qc.invalidateQueries({ queryKey: ['mapa', empresaId] })
+    qc.invalidateQueries({ queryKey: ['campo-mapa'] })
     return () => toast.success('Listo: el campo quedó corregido')
   }
   const guardarAccion = useAccion(guardar, { alTerminar: onCerrar })
+  const guardando = guardarAccion.estado === 'cargando'
+  const potreros = [...campo.potreros].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
+  const sinDibujo = new Set(campo.sinDibujar)
+  const acciones: { icono: NombreIcono; texto: string; a: EntradaEditor }[] = [
+    { icono: 'Agregar', texto: 'Dibujar un potrero', a: { e: 'dibujar' } },
+    ...(conBorde
+      ? ([
+          { icono: 'Editar', texto: 'Corregir el borde', a: { e: 'borde-campo' } },
+          { icono: 'Agregar', texto: 'Sumar otra parte', a: { e: 'otra-parte' } },
+        ] as const)
+      : []),
+  ]
   return (
     <PanelLateral chico
       abierto={abierto}
       onCerrar={onCerrar}
       titulo="Corregir el campo"
-      bajada="El nombre, si es propio o alquilado, y el dibujo de los potreros."
+      bajada="Si algo quedó mal cargado, cambialo acá."
       pie={
-        <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={guardarAccion.estado === 'reposo' && (!cambia || !nombre.trim())}>
-          Guardar
+        <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={guardarAccion.estado === 'reposo' && (!cambia || !nombre.trim() || haMal)}>
+          {guardando ? 'Guardando…' : 'Guardar'}
         </BotonPrincipal>
       }
     >
-      <div className="flex flex-col gap-5">
+      <fieldset disabled={guardarAccion.ocupado} className="flex min-w-0 flex-col gap-4">
         <CampoTexto etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
         <div className="flex flex-col gap-2">
           <span className="text-[14px] font-semibold text-texto">Es</span>
@@ -693,19 +782,96 @@ function CorregirCampo({ campo, abierto, onCerrar, empresaId, onDibujar }: { cam
             ]}
           />
         </div>
-        <div className="flex flex-col gap-2 rounded-[16px] border border-borde bg-superficie p-4">
-          <span className="text-[15px] font-bold text-texto">El dibujo</span>
-          <span className="text-[14px] text-texto-suave">Para corregir el borde del campo o de un potrero, sumar otra partida del campo, o dibujar un potrero que falta, sobre el satélite.</span>
-          <button type="button" onClick={onDibujar} className={cn(BOTON, 'self-start')}>
-            <Icono nombre="Editar" tamano={16} /> Dibujar en el satélite
-          </button>
+        <div className="flex flex-col gap-2">
+          <CampoTexto
+            etiqueta="Hectáreas del campo"
+            inputMode="decimal"
+            unidad="ha"
+            value={hectareas}
+            onChange={(e) => setHectareas(e.target.value)}
+            error={hectareas.trim() && haMal ? 'Escribí un número mayor que cero.' : undefined}
+          />
+          {cruce && (
+            <p
+              data-testid="cruce-hectareas"
+              className={cn(
+                'flex items-start gap-2 rounded-[14px] px-3 py-2.5 text-[14px] leading-snug',
+                cruce.tipo === 'coincide' ? 'bg-estado-bien-suave text-estado-bien-texto' : 'bg-estado-aviso-suave text-estado-aviso-texto',
+              )}
+            >
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-current" />
+              {cruce.texto}
+            </p>
+          )}
         </div>
-      </div>
+
+        <section className="flex flex-col gap-2" aria-label="El dibujo">
+          <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">El dibujo</h3>
+          <div className={cn('grid gap-2', acciones.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+            {acciones.map((x) => (
+              <button
+                key={x.texto}
+                type="button"
+                onClick={() => onAccion(x.a)}
+                className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[16px] border-[1.5px] border-principal bg-superficie px-1.5 py-2 text-center text-[13.5px] leading-tight font-bold text-principal transition-colors hover:bg-principal-suave"
+              >
+                <Icono nombre={x.icono} tamano={24} />
+                {x.texto}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {potreros.length > 0 && (
+          <section className="flex flex-col gap-2" aria-label="Potreros">
+            <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">Potreros · tocá uno para corregirlo</h3>
+            <ul className="overflow-hidden rounded-[18px] border-[1.5px] border-borde bg-superficie">
+              {potreros.map((p) => {
+                const uso = verUso(p)
+                const que = sinDibujo.has(p.nombre)
+                  ? 'sin dibujar'
+                  : uso === 'ganadero'
+                    ? p.cabezas > 0
+                      ? `${p.cabezas} cabezas`
+                      : 'Con hacienda'
+                    : uso === 'agricola'
+                      ? (p.cultivo ?? 'Sembrado')
+                      : 'Descansa'
+                return (
+                  <li key={p.id} className="border-t border-borde first:border-t-0">
+                    <button type="button" onClick={() => onPotrero(p.id)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[15px] transition-colors hover:bg-principal-suave">
+                      <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: COLOR[uso] }} />
+                      <span className="min-w-8 font-bold text-texto">{p.nombre}</span>
+                      <span className="truncate text-texto-suave">{[p.hectareas ? `${ha(p.hectareas)} ha` : null, que].filter(Boolean).join(' · ')}</span>
+                      <Icono nombre="Siguiente" tamano={16} className="ml-auto shrink-0 text-principal" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+      </fieldset>
     </PanelLateral>
   )
 }
 
-function CorregirPotrero({ campoId, p, abierto, onCerrar }: { campoId: string; p: Potrero; abierto: boolean; onCerrar: () => void }) {
+function CorregirPotrero({
+  campoId,
+  p,
+  abierto,
+  onCerrar,
+  dibujado,
+  onAccion,
+}: {
+  campoId: string
+  p: Potrero
+  abierto: boolean
+  onCerrar: () => void
+  /** Tiene dibujo: se puede corregir el borde o dividir. Sin dibujo, sólo dibujarlo. */
+  dibujado: boolean
+  onAccion: (a: EntradaEditor) => void
+}) {
   const [uso, setUso] = useState<Uso>(usoDeEstado(p.estadoCiclo))
   const [hectareas, setHectareas] = useState(p.hectareas != null ? String(p.hectareas) : '')
   const [cultivo, setCultivo] = useState(p.cultivo ?? '')
@@ -720,11 +886,13 @@ function CorregirPotrero({ campoId, p, abierto, onCerrar }: { campoId: string; p
       setCultivo(p.cultivo ?? '')
     }
   }
-  const nHa = hectareas.trim() === '' ? null : Number(hectareas.replace(',', '.'))
+  const nHa = leerHectareas(hectareas)
   const haMal = nHa != null && (!Number.isFinite(nHa) || nHa <= 0)
   async function guardar() {
     await mut.mutateAsync({ id: p.id, estadoCiclo: usoToEstadoCiclo(uso, p.estadoCiclo), hectareas: nHa, cultivo: uso === 'agricola' ? cultivo.trim() || null : null })
     qc.invalidateQueries({ queryKey: ['mapa'] })
+    qc.invalidateQueries({ queryKey: ['campos-con-potreros'] })
+    qc.invalidateQueries({ queryKey: ['campo-mapa'] })
     return () => toast.success(`Listo: el ${p.nombre} quedó corregido`)
   }
   const guardarAccion = useAccion(guardar, { alTerminar: onCerrar })
@@ -733,7 +901,7 @@ function CorregirPotrero({ campoId, p, abierto, onCerrar }: { campoId: string; p
       abierto={abierto}
       onCerrar={onCerrar}
       titulo={`Corregir el ${p.nombre}`}
-      bajada="Lo que está mal cargado. La hacienda se mueve desde Hacienda; el dibujo, en el satélite."
+      bajada="Lo que está mal cargado. La hacienda se mueve desde Hacienda."
       pie={
         <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={guardarAccion.estado === 'reposo' && haMal}>
           Guardar
@@ -756,6 +924,29 @@ function CorregirPotrero({ campoId, p, abierto, onCerrar }: { campoId: string; p
         </div>
         <CampoTexto etiqueta="Hectáreas" inputMode="decimal" unidad="ha" value={hectareas} onChange={(e) => setHectareas(e.target.value)} error={haMal ? 'Escribí un número mayor que cero.' : undefined} />
         {uso === 'agricola' && <CampoTexto etiqueta="Cultivo" placeholder="Trigo, soja, pastura…" value={cultivo} onChange={(e) => setCultivo(e.target.value)} />}
+        <section className="flex flex-col gap-2" aria-label="El dibujo">
+          <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">El dibujo</h3>
+          <div className={cn('grid gap-2', dibujado ? 'grid-cols-3' : 'grid-cols-1')}>
+            {(dibujado
+              ? ([
+                  { icono: 'Editar', texto: 'Corregir el borde', a: { e: 'borde-potrero', id: p.id } },
+                  { icono: 'Alambrado', texto: 'Dividirlo', a: { e: 'dividir', id: p.id } },
+                  { icono: 'Reintentar', texto: 'Dibujarlo de nuevo', a: { e: 'redibujar', id: p.id } },
+                ] as const)
+              : ([{ icono: 'Agregar', texto: 'Dibujarlo en el satélite', a: { e: 'redibujar', id: p.id } }] as const)
+            ).map((x) => (
+              <button
+                key={x.texto}
+                type="button"
+                onClick={() => onAccion(x.a)}
+                className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[16px] border-[1.5px] border-principal bg-superficie px-1.5 py-2 text-center text-[13.5px] leading-tight font-bold text-principal transition-colors hover:bg-principal-suave"
+              >
+                <Icono nombre={x.icono} tamano={24} />
+                {x.texto}
+              </button>
+            ))}
+          </div>
+        </section>
       </div>
     </PanelLateral>
   )

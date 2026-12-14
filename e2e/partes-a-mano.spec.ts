@@ -142,17 +142,16 @@ async function sumarParteAUnCampoHecho(page: Page, nombre: string, capturar = fa
   await rest(token, 'potrero', 'POST', { empresa_id: EMPRESA, campo_id: campoId, nombre: '1', hectareas: 40, poligono: cuadro })
 
   await abrir(page, campoId)
+  // Todo desde «Corregir el campo» (Lau, 14/12): las tres acciones del dibujo, a la vista.
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
-  await page.getByRole('button', { name: 'Dibujar en el satélite' }).click()
-  await expect(page.getByRole('heading', { name: /^El mapa de / })).toBeVisible()
-  // Al lado de «Corregir el borde»; «Sumar otra partida» no está: en Misiones no hay catastro.
-  await expect(page.getByRole('button', { name: 'Corregir el borde del campo' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sumar otra partida' })).toHaveCount(0)
-  if (process.env.MOVIL) await page.getByRole('button', { name: 'Sumar otra parte' }).scrollIntoViewIfNeeded()
+  const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
+  await expect(panel.getByRole('button', { name: 'Corregir el borde' })).toBeVisible()
   await page.waitForTimeout(800)
   if (capturar) await captura(page, 'partes-2-campo-hecho')
-  await page.getByRole('button', { name: 'Sumar otra parte' }).click()
+  await panel.getByRole('button', { name: 'Sumar otra parte' }).click()
   await expect(page.getByRole('heading', { name: 'Sumá otra parte' })).toBeVisible()
+  // En Misiones no hay catastro: la otra parte sólo se dibuja.
+  await expect(page.getByRole('button', { name: 'Buscarla por número de partida' })).toHaveCount(0)
   await page.waitForTimeout(1200) // el encuadre del campo
   // Se aleja un poco: el campo queda chico en el medio y la parte nueva va a un costado.
   await page.getByRole('button', { name: 'Zoom out' }).click()
