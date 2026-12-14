@@ -95,9 +95,10 @@ as $$ select 7 $$;
 -- 'sin_fecha'      cuenta de antes del lanzamiento: anda como siempre.
 -- 'pausada'        nada de lo anterior: no se puede cargar.
 --
--- Quien no es de la cuenta recibe null (no se cuenta el estado de cuentas
--- ajenas). Los procesos internos (sin usuario) lo ven siempre.
-create or replace function public.estado_cuenta(p_empresa uuid)
+-- `interno.estado_de_cuenta` no mira quién pregunta: la usan las funciones y
+-- los triggers de la base (COB-02) y el bot. La app usa `estado_cuenta`, que a
+-- quien no es de la cuenta le devuelve null.
+create or replace function interno.estado_de_cuenta(p_empresa uuid)
 returns text
 language plpgsql
 stable
@@ -108,12 +109,6 @@ declare
   s public.suscripcion;
   v_gracia interval := make_interval(days => public.dias_de_gracia());
 begin
-  if auth.uid() is not null and not exists (
-    select 1 from public.miembro_empresa m where m.empresa_id = p_empresa and m.user_id = auth.uid()
-  ) then
-    return null;
-  end if;
-
   if exists (select 1 from public.baja b where b.empresa_id = p_empresa and b.deshecha_at is null) then
     return 'baja';
   end if;
@@ -156,6 +151,22 @@ begin
 
   return 'pausada';
 end;
+$$;
+
+revoke all on function interno.estado_de_cuenta(uuid) from public, anon, authenticated;
+
+create or replace function public.estado_cuenta(p_empresa uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when auth.uid() is null or exists (
+      select 1 from public.miembro_empresa m where m.empresa_id = p_empresa and m.user_id = auth.uid()
+    ) then interno.estado_de_cuenta(p_empresa)
+  end
 $$;
 
 create or replace function public.cuenta_habilitada(p_empresa uuid)
