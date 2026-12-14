@@ -6,7 +6,7 @@ import { herramientasAsistente } from '../../../functions/wa-webhook/asistente-h
 import { ejecutarOperacion } from '../../../functions/wa-webhook/asistente-operaciones.ts'
 import { abrirOriginal } from '../../../functions/wa-webhook/asistente-archivos.ts'
 import { hoyAR } from '../../../functions/_shared/wa/texto.ts'
-import type { PedidoModelo,RespuestaModelo } from '../../../functions/_shared/wa/asistente.ts'
+import type { RespuestaModelo } from '../../../functions/_shared/wa/asistente.ts'
 
 if(Deno.env.get('WA_QA_ASISTENTE')!=='1'||!Deno.env.get('SUPABASE_DB_URL')?.includes('@127.0.0.1:55443/postgres')||Deno.env.get('SUPABASE_URL')!=='https://qa.invalid')
   throw Error('Sólo PostgreSQL local descartable y canales simulados')
@@ -1601,7 +1601,7 @@ if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
       await limpiarChat();await sembrarHacienda()
       try{await caso.preparar?.(h as never);await caso.conversar(h as never)}catch(e){error=String(e)}
       const ctx={fin:h.fin,turnos,llamadas:await llamadasDe(),propuestas:(await store.propuestas(yo)).map(p=>({resumen:p.resumen,estado:p.estado}))}
-      controles=caso.controles.map(c=>{let ok=false;try{ok=c.ok(ctx as never)}catch{ok=false}return {nombre:c.nombre,ok}})
+      controles=caso.controles.map(c=>{let ok:boolean;try{ok=c.ok(ctx as never)}catch{ok=false}return {nombre:c.nombre,ok}})
       // El juez: un modelo más capaz, con la rúbrica del caso (no ve las reglas del bot, sólo lo que vio el productor).
       // Apagado por defecto (Lau, 03/12: casi todo el costo era el juez; las charlas las leo yo). WA_QA_JUEZ=1 lo prende.
       if(Deno.env.get('WA_QA_JUEZ')==='1')try{
