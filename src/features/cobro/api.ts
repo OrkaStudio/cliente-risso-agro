@@ -93,3 +93,18 @@ export async function suscribirme(email?: string): Promise<{ url: string } | { e
   }
   return data as { url: string }
 }
+
+/** Los cobros de la suscripción, del más nuevo al más viejo (sólo el dueño, COB-06). */
+export function usePagos(abierto: boolean) {
+  const { data: membresia } = useEmpresa()
+  return useQuery({
+    queryKey: ['pagos', membresia?.empresa_id],
+    enabled: abierto && !!membresia?.empresa_id && membresia.rol === 'dueno',
+    queryFn: async () => {
+      const { data, error } = await supabase.from('pago').select('id, estado, monto, fecha, created_at')
+        .eq('empresa_id', membresia!.empresa_id).order('fecha', { ascending: false, nullsFirst: false }).limit(36)
+      if (error) throw error
+      return data ?? []
+    },
+  })
+}

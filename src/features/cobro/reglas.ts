@@ -39,3 +39,25 @@ export function textoSinSubirPausada(cuantas: number): string | null {
   const que = cuantas === 1 ? 'Tenés 1 cosa guardada' : `Tenés ${cuantas} cosas guardadas`
   return `${que} en el celular sin subir. No se pierde: se sube sola cuando la cuenta vuelva a estar activa.`
 }
+
+/** «$32.900». */
+export function pesos(n: number | null | undefined): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—'
+  return `$${Math.round(n).toLocaleString('es-AR')}`
+}
+
+/** Hasta cuándo hay tiempo para que se pague un cobro que no salió (lo pago + la gracia). */
+export function finDeLaGracia(desde: string | null | undefined, diasGracia = 7): Date | null {
+  if (!desde) return null
+  const d = new Date(desde)
+  if (Number.isNaN(d.getTime())) return null
+  return new Date(d.getTime() + diasGracia * DIA)
+}
+
+/** Cómo se lee el estado de un cobro de Mercado Pago en «Tus pagos». */
+export function estadoDelPago(estado: string): { texto: string; tono: 'bien' | 'problema' | 'neutro' } {
+  if (estado === 'approved') return { texto: 'Pagado', tono: 'bien' }
+  if (estado === 'rejected' || estado === 'cancelled') return { texto: 'No salió', tono: 'problema' }
+  if (estado === 'recycling') return { texto: 'Mercado Pago lo reintenta', tono: 'problema' }
+  return { texto: 'Pendiente', tono: 'neutro' }
+}
