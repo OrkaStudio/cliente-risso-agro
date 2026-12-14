@@ -13,6 +13,7 @@
 
 import postgres from 'npm:postgres@3.4.5'
 import { API_MP, armarPreapproval, emailValido, estadoMp } from '../_shared/cobro/mercado-pago.ts'
+import { cancelarEnMp, quienPide } from '../_shared/cobro/sesion.ts'
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 1 })
 
@@ -22,18 +23,6 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
-
-/** La persona de la sesión, según Supabase Auth. */
-async function quienPide(req: Request): Promise<{ id: string; email: string | null } | null> {
-  const auth = req.headers.get('authorization')
-  if (!auth?.startsWith('Bearer ')) return null
-  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
-    headers: { authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '' },
-  })
-  if (!r.ok) return null
-  const u = await r.json() as { id?: string; email?: string | null }
-  return u.id ? { id: u.id, email: u.email ?? null } : null
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -77,11 +66,8 @@ Deno.serve(async (req) => {
     // La anterior se cancela, así queda una sola: una pendiente (tocó «Suscribirme» y no terminó)
     // o la que no cobraba (pagar con otra tarjeta).
     if (c.mp_preapproval_id && c.mp_preapproval_id !== mp.id && (c.mp_estado === 'pending' || (reemplaza && c.mp_estado !== 'cancelled'))) {
-      await fetch(`${API_MP}/preapproval/${encodeURIComponent(c.mp_preapproval_id)}`, {
-        method: 'PUT',
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ status: 'cancelled' }),
-      }).catch(() => console.error('mp-suscribir: no se pudo cancelar la pendiente anterior'))
+      await cancelarEnMp(API_MP, token, c.mp_preapproval_id)
+        .catch(() => console.error('mp-suscribir: no se pudo cancelar la suscripción anterior'))
     }
 
     await sql`select interno.guardar_preapproval(${c.empresa_id}::uuid, ${mp.id}, ${estadoMp(mp.status) ?? 'pending'}, ${email}, ${Number(c.monto)})`

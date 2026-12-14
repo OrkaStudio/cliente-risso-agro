@@ -7,7 +7,7 @@ import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { useAuth } from '@/features/auth/auth-context'
 import { fechaLarga } from '@/features/configuracion/fecha-alta'
 import { cn } from '@/lib/utils'
-import { suscribirme, useMiPlan, usePagos } from './api'
+import { cancelarSuscripcion, suscribirme, useMiPlan, usePagos } from './api'
 import { diasQueQuedan, estadoDelPago, finDeLaGracia, pesos } from './reglas'
 
 /**
@@ -21,6 +21,7 @@ import { diasQueQuedan, estadoDelPago, finDeLaGracia, pesos } from './reglas'
 export function TarjetaPlan({ celular, desde, baja, whatsapp }: { celular: boolean; desde: string | null; baja: boolean; whatsapp: string | null }) {
   const { data: plan } = useMiPlan()
   const [verPagos, setVerPagos] = useState(false)
+  const [cancelando, setCancelando] = useState(false)
   const confirmando = useConfirmandoPago(plan?.mp_estado ?? null)
 
   const estado = baja ? 'baja' : plan?.estado ?? 'sin_fecha'
@@ -104,6 +105,11 @@ export function TarjetaPlan({ celular, desde, baja, whatsapp }: { celular: boole
             Ver mis pagos
           </button>
         )}
+        {(suscripto || plan?.mp_estado === 'pending') && estado !== 'baja' && (
+          <button type="button" onClick={() => setCancelando(true)} className={cn('inline-flex items-center px-2 font-semibold text-principal-texto/85 underline decoration-principal-texto/40 underline-offset-4 hover:text-principal-texto', celular ? 'h-10 text-[13.5px]' : 'h-12 text-[14.5px]')}>
+            Cancelar la suscripción
+          </button>
+        )}
         {whatsapp && (
           <a href={whatsapp} target="_blank" rel="noreferrer" className={cn('inline-flex items-center gap-2 rounded-full bg-acento font-bold text-acento-texto hover:bg-trigo-300', celular ? 'h-10 px-4 text-[14px]' : 'h-12 px-5 text-[15.5px]')}>
             <Icono nombre="Celular" tamano={16} />
@@ -112,6 +118,7 @@ export function TarjetaPlan({ celular, desde, baja, whatsapp }: { celular: boole
         )}
       </div>
       <TusPagos abierto={verPagos} onCerrar={() => setVerPagos(false)} />
+      <CancelarSuscripcion abierto={cancelando} onCerrar={() => setCancelando(false)} hasta={plan?.pagado_hasta ?? plan?.prueba_hasta ?? null} enPrueba={estado === 'prueba'} />
     </section>
   )
 }
@@ -228,6 +235,44 @@ function TusPagos({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => voi
           })}
         </ul>
       )}
+    </PanelLateral>
+  )
+}
+
+/** Cancelar: qué pasa, y la confirmación (COB-08). Sin costo; sigue andando lo que ya está pago. */
+function CancelarSuscripcion({ abierto, onCerrar, hasta, enPrueba }: { abierto: boolean; onCerrar: () => void; hasta: string | null; enPrueba: boolean }) {
+  const qc = useQueryClient()
+  const [yendo, setYendo] = useState(false)
+  const [motivo, setMotivo] = useState<string | null>(null)
+  const fecha = hasta ? fechaLarga(hasta) : null
+  const cancelar = async () => {
+    setYendo(true)
+    setMotivo(null)
+    const r = await cancelarSuscripcion()
+    setYendo(false)
+    if ('error' in r) return setMotivo(r.error)
+    await qc.invalidateQueries({ queryKey: ['mi-plan'] })
+    await qc.invalidateQueries({ queryKey: ['estado-cuenta'] })
+    onCerrar()
+  }
+  return (
+    <PanelLateral
+      abierto={abierto}
+      onCerrar={onCerrar}
+      chico
+      titulo="¿Cancelás la suscripción?"
+      bajada="No se cobra nada más y no tiene costo."
+      pie={
+        <button type="button" disabled={yendo} onClick={() => void cancelar()} className="inline-flex h-12 w-full items-center justify-center rounded-full bg-principal px-5 text-[15.5px] font-bold text-principal-texto disabled:opacity-70">
+          {yendo ? 'Cancelando…' : 'Sí, cancelar la suscripción'}
+        </button>
+      }
+    >
+      <ul className="flex flex-col gap-2 text-[15px] text-texto">
+        <li>{enPrueba ? `Seguís con la prueba gratis${fecha ? ` hasta el ${fecha}` : ''}.` : `Seguís usando Troppero${fecha ? ` hasta el ${fecha}` : ''}, lo que ya pagaste.`}</li>
+        <li>Después la cuenta se pausa: tus datos quedan guardados y te podés volver a suscribir cuando quieras.</li>
+      </ul>
+      {motivo && <p role="alert" className="mt-3 text-[14px] font-semibold text-estado-problema-texto">{motivo}</p>}
     </PanelLateral>
   )
 }

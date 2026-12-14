@@ -6,6 +6,8 @@ import { Icono } from '@/components/tropero/icono'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { linkWhatsapp } from '@/features/guia/whatsapp'
 import { useBaja, useDeshacerBaja, usePedirBaja } from './api'
+import { useQueryClient } from '@tanstack/react-query'
+import { cancelarSuscripcion } from '@/features/cobro/api'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -19,11 +21,15 @@ export function Baja({ empresaId, empresa, nombre }: { empresaId: string | undef
   const pedir = usePedirBaja(empresaId)
   const deshacer = useDeshacerBaja(empresaId)
   const [abierto, setAbierto] = useState(false)
+  const qc = useQueryClient()
   // Pedir la baja y deshacerla cambian la pantalla (el aviso de la baja aparece o se va): eso
   // confirma, sin «Listo». Si algo no sale, el motivo lo dice el botón.
   const pedirAccion = useAccion(
     async () => {
       await pedir.mutateAsync(undefined)
+      // Desde hoy no se cobra nada (COB-08): se cancela la suscripción de Mercado Pago. Si no sale
+      // ahora, la cancela el barrido programado de mp-cancelar.
+      void cancelarSuscripcion().then(() => qc.invalidateQueries({ queryKey: ['mi-plan'] }))
       return () => toast.success('Listo: pediste la baja', { description: 'Lo ves en el Plan, con la fecha y el número de trámite. Lo podés deshacer ahí.' })
     },
     { sinListo: true, alTerminar: () => setAbierto(false) },

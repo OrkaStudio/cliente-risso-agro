@@ -451,6 +451,10 @@ verify_jwt = true
 [functions.mp-webhook]
 verify_jwt = false
 
+# Cancelar la suscripción (COB-08): la app con la sesión (se valida adentro) o pg_cron con MP_CANCELAR_JOB_TOKEN.
+[functions.mp-cancelar]
+verify_jwt = false
+
 # El bot de WhatsApp: lo llama Meta (firmado con su secreto), no el navegador.
 [functions.wa-webhook]
 verify_jwt = false
