@@ -112,6 +112,18 @@ export async function pasarALaCuenta(v: Vinculo, empresaId: string, mensajeIds: 
   }) as boolean
 }
 
+/** La cuenta está pausada por el cobro (COB-01): terminó la prueba sin suscribirse o no se pagó. */
+export async function cuentaPausada(empresaId: string): Promise<boolean> {
+  const [r] = await sql<{ pausada: boolean }[]>`select interno.estado_de_cuenta(${empresaId}::uuid) = 'pausada' as pausada`
+  return r?.pausada === true
+}
+
+/** true la primera vez del día que se le dice a este número que la cuenta está pausada (COB-04). */
+export async function avisarCuentaPausadaHoy(v: Vinculo): Promise<boolean> {
+  const [r] = await sql<{ avisar: boolean }[]>`select interno.avisar_cuenta_pausada_hoy(${v.id}::uuid, ${v.empresa_id}::uuid) as avisar`
+  return r?.avisar === true
+}
+
 /** El mensaje que sigue lo abierto queda registrado en la cuenta de la conversación. */
 export async function mensajeEnLaCuenta(v: Vinculo, mensajeId: string): Promise<void> {
   await sql`update wa_mensaje set empresa_id = ${v.empresa_id} where id = ${mensajeId} and vinculo_id = ${v.id} and empresa_id is null`

@@ -19,6 +19,7 @@ export async function candidatos(empresas: string[]): Promise<Candidato[]> {
     join public.miembro_empresa m on m.user_id = v.user_id
     join public.empresa e on e.id = m.empresa_id
     where v.activo and m.empresa_id = any(${empresas}::uuid[])
+      and interno.estado_de_cuenta(m.empresa_id) <> 'pausada'
       and exists (select 1 from interno.aviso_piloto ap where ap.user_id = v.user_id)
     order by v.id, m.empresa_id`
   return filas.map((f) => ({
