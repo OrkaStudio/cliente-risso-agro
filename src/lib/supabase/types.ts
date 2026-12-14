@@ -20,6 +20,24 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      pago: {
+        Row: {
+          actualizado_at: string
+          aprobado_at: string | null
+          created_at: string
+          empresa_id: string
+          estado: string
+          fecha: string | null
+          id: number
+          monto: number | null
+          mp_cobro_id: string
+          mp_payment_id: string | null
+          mp_preapproval_id: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       precio_plan: {
         Row: { desde: string; monto: number; nota: string | null }
         Insert: never
