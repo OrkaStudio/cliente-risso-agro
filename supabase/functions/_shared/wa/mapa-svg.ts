@@ -347,7 +347,7 @@ export function svgCroquis(datos: MapaCampo, focoId?: string, hoy?: string): { s
   const base = finMapa + altoHacienda
   const fila = 150, inicio = base + 120
   const alto = recientes.length ? inicio + Math.min(recientes.length, 3) * fila + (recientes.length > 3 ? 70 : 24) : base + margen
-  const hacienda = conHacienda.length ? `<text x="48" y="${finMapa + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">${veHacienda ? 'Hacienda' : 'Potreros'}<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}"> · ${veHacienda ? 'por potrero' : 'superficie'}</tspan></text>`
+  const hacienda = conHacienda.length ? `<text x="48" y="${finMapa + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">${veHacienda ? 'Hacienda' : 'Potreros'}<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}">\u00a0·\u00a0${veHacienda ? 'por potrero' : 'superficie'}</tspan></text>`
     + `<rect x="32" y="${finMapa + 110}" width="${width - 64}" height="${conHacienda.length * filaHacienda}" rx="32" fill="#fff"/>`
     + conHacienda.map((p, i) => {
       const y = finMapa + 110 + i * filaHacienda, total = (p.categorias ?? []).reduce((n, c) => n + c.cabezas, 0)
@@ -396,7 +396,7 @@ export function svgCroquis(datos: MapaCampo, focoId?: string, hoy?: string): { s
   }).join('')
   const resto = recientes.length - 3
   const mas = resto > 0 ? `<text x="${width / 2}" y="${inicio + 3 * fila + 36}" text-anchor="middle" font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}">+${resto} ${resto === 1 ? 'novedad' : 'novedades'} más · pedímelas por acá</text>` : ''
-  const tituloPie = recientes.length ? `<text x="48" y="${base + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">Novedades<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}"> · del último mes</tspan></text>` : ''
+  const tituloPie = recientes.length ? `<text x="48" y="${base + 82}" font-family="Archivo" font-weight="800" font-size="44" fill="${CROQUIS.texto}">Novedades<tspan font-family="Inter" font-weight="500" font-size="32" fill="${GRIS}">\u00a0·\u00a0del último mes</tspan></text>` : ''
   const mapa = `<g transform="translate(${margen} ${arriba}) scale(${k.toFixed(4)}) translate(0 ${-mapY})"><rect x="${mapX}" y="${mapY}" width="${mapW}" height="${mapH}" fill="${CROQUIS.fondo}" rx="${(40 / k).toFixed(1)}"/>${formas.join('')}${infra.lineas.join('')}${infra.sanos.join('')}${textos.join('')}${infra.destacados.join('')}${infra.textos([...nombres, ...infra.cajas]).join('')}</g>`
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${alto}" viewBox="0 0 ${width} ${alto}"><rect width="${width}" height="${alto}" fill="#f4efe6"/><g font-family="Inter" fill="${CROQUIS.texto}">${mapa}${cabecera}${hacienda}${tituloPie}${pie}${mas}</g></svg>`
   return { svg, dibujados: valid.length, faltantes, width, height: alto }
