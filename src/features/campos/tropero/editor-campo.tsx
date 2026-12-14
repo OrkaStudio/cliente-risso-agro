@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Aviso } from '@/components/tropero/aviso'
+import { AvisoCorto } from './aviso-corto'
+import { haCorta } from './hectareas'
 import { Boton, BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { textoDelMotivo } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
@@ -556,15 +558,17 @@ export default function EditorCampo({
   const todoElCampo = partesDe(mapa).flat()
   // Corrigiendo el borde de un campo hecho: los potreros que el borde nuevo deja con una parte
   // afuera se recortan al guardar (Lau, 14/12: «el dibujo se ve mal»). Se avisa antes.
+  // El borde mientras se arrastra un punto: las hectáreas y los avisos lo siguen en vivo; al soltar pasa al paso.
+  const [vivo, setVivo] = useState<LatLng[] | null>(null)
   const recortes = useMemo(() => {
     if (paso.e !== 'borde-listo' || !paso.corrigiendo) return []
-    const partes = [paso.borde, ...paso.otras]
+    const partes = [vivo ?? paso.borde, ...paso.otras]
     return dibujados.flatMap((p) => {
       if (!p.poligono || fueraDelBorde(p.poligono, partes) < 0.02) return []
       const queda = recortarAlBorde(p.poligono, partes)
       return [{ id: p.id, nombre: p.nombre, antes: haRedondo(hectareasDe(p.poligono)), poligono: queda, ha: queda ? haRedondo(hectareasDe(queda)) : 0 }]
     })
-  }, [paso, dibujados])
+  }, [paso, dibujados, vivo])
   const borrador = paso.e === 'confirmar' || paso.e === 'nuevo' || paso.e === 'cual' ? paso.dibujo : null
   const nombreNuevo = numeroSiguiente(mapa.potreros.map((p) => p.nombre))
   const conHa = (poligono: LatLng[], nombre: string) => ({ poligono, nombre, que: `${haTexto(haRedondo(hectareasDe(poligono)))} ha` })
@@ -721,6 +725,7 @@ export default function EditorCampo({
         if (paso.e === 'borde') setPaso({ ...paso, pts, aviso: undefined })
         if (paso.e === 'borde-listo') setPaso({ ...paso, borde: pts })
       }}
+      onAjustando={setVivo}
       onLinea={alMarcarLinea}
       onToque={(lat, lng) => void alTocar(lat, lng)}
       onArrastre={() => setMovido(true)}
@@ -930,7 +935,7 @@ export default function EditorCampo({
         {paso.e === 'borde-listo' && (
           <BordeListo
             nombre={mapa.nombre}
-            borde={paso.borde}
+            borde={vivo ?? paso.borde}
             otras={paso.otras}
             alta={paso.altaCorregida ? haRedondo(hectareasDelBorde([paso.borde, ...paso.otras])) : mapa.hectareas}
             ajustando={paso.ajustando}
@@ -1229,7 +1234,11 @@ export default function EditorCampo({
 
         {paso.e === 'borde' && sel && (
           <Tarjeta titulo={`Corregí el borde del ${sel.nombre}`} texto="Arrastrá cada punto hasta el alambrado. Para sumar un punto, arrastrá el del medio de un lado.">
-            {paso.pts && <p className="text-[14.5px] text-texto">Ahora mide <b>{haTexto(ha(paso.pts))} ha</b> (antes {haTexto(ha(sel.poligono ?? []))}).</p>}
+            {/* En vivo mientras se arrastra (Lau, 14/12). */}
+            <p data-testid="potrero-mide" className="text-[15px] text-texto">
+              Mide <b className="t-cifra text-[18px]">{haTexto(ha(vivo ?? paso.pts ?? sel.poligono ?? []))} ha</b>
+              {(vivo ?? paso.pts) && <span className="text-texto-suave"> · antes {haTexto(ha(sel.poligono ?? []))}</span>}
+            </p>
             {paso.aviso && <Aviso tipo="atencion" titulo={paso.aviso} />}
             <BotonPrincipal icono="Siguiente" cargando={ocupado} fallo={error} disabled={!paso.pts || ocupado} onClick={() => paso.pts && void guardarBordePotrero(sel.id, paso.pts)}>
               {ocupado ? 'Guardando…' : 'Guardar el borde'}
@@ -1844,25 +1853,37 @@ function BordeListo({
   const lejos = trabado && lejosDelAlta(ha, alta)
   // Corrigiendo: el borde nuevo mide distinto de lo cargado. Se dice y se elige con qué queda el campo.
   const distinto = corrigiendo && cargadas != null && Math.abs(ha - cargadas) >= 0.5 ? cargadas : null
+  const recortados = recortes.filter((r) => r.poligono)
+  const afuera = recortes.filter((r) => !r.poligono)
   return (
     <Tarjeta titulo={`${nombre} mide unas ${haTexto(ha)} ha`}>
       {corrigiendo ? (
         <div className="flex flex-col gap-2">
           <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
+          {/* Avisos de una línea (Lau, 14/12): lo que cambia en negrita, el dato al lado. */}
           {distinto != null && (
-            <p data-testid="borde-distinto" className="flex items-start gap-2 rounded-[14px] bg-estado-aviso-suave px-3 py-2.5 text-[14px] leading-snug text-estado-aviso-texto">
-              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-current" />
-              Tenías cargadas {haTexto(distinto)} ha. El borde nuevo mide {haTexto(ha)} ha: {ha < distinto ? `${haTexto(haRedondo(distinto - ha))} ha menos` : `${haTexto(haRedondo(ha - distinto))} ha más`}.
-            </p>
+            <AvisoCorto
+              testId="borde-distinto"
+              tono="aviso"
+              fuerte={`${haCorta(Math.abs(ha - distinto))} ha ${ha < distinto ? 'menos' : 'más'}`}
+              detalle={`tenías ${haCorta(distinto)} cargadas`}
+            />
           )}
-          {recortes.length > 0 && (
-            <p data-testid="borde-recortes" className="flex items-start gap-2 rounded-[14px] bg-estado-aviso-suave px-3 py-2.5 text-[14px] leading-snug text-estado-aviso-texto">
-              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-current" />
-              <span>
-                {recortes.length === 1 ? 'Un potrero queda con una parte afuera' : `${recortes.length} potreros quedan con una parte afuera`}. Al guardar se recortan al borde:{' '}
-                {recortes.map((r) => (r.poligono ? `el ${r.nombre} pasa de ${haTexto(r.antes)} a ${haTexto(r.ha)} ha` : `el ${r.nombre} queda afuera (después lo dibujás)`)).join(', ')}.
-              </span>
-            </p>
+          {recortados.length > 0 && (
+            <AvisoCorto
+              testId="borde-recortes"
+              tono="aviso"
+              fuerte={recortados.length === 1 ? `Se recorta el ${recortados[0]!.nombre}` : `Se recortan ${listaY(recortados.map((r) => r.nombre))}`}
+              detalle={recortados.map((r) => `${r.nombre} ${haCorta(r.antes)} → ${haCorta(r.ha)} ha`).join(' · ')}
+            />
+          )}
+          {afuera.length > 0 && (
+            <AvisoCorto
+              testId="borde-afuera"
+              tono="aviso"
+              fuerte={afuera.length === 1 ? `El ${afuera[0]!.nombre} queda afuera` : `Quedan afuera ${listaY(afuera.map((r) => r.nombre))}`}
+              detalle="después lo dibujás"
+            />
           )}
         </div>
       ) : ajustando ? (
@@ -2116,4 +2137,9 @@ function Cierre({
       )}
     </Tarjeta>
   )
+}
+
+/** «4C y 5C», «1C, 2C y 3C». */
+function listaY(xs: string[]): string {
+  return xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`
 }

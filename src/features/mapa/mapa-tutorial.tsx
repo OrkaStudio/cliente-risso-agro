@@ -73,6 +73,8 @@ export const MapaTutorial = forwardRef<
     onDibujo?: (p: LatLng[]) => void
     onPuntos?: (n: number) => void
     onAjuste?: (p: LatLng[]) => void
+    /** Mientras se arrastra un punto, el borde como va quedando (null al soltar): las hectáreas se ven en vivo (Lau, 14/12). */
+    onAjustando?: (p: LatLng[] | null) => void
     /** Modo «tocar»: el punto donde tocó (para buscar la parcela). */
     onToque?: (lat: number, lng: number) => void
     /** Una parcela propuesta (catastro), en trigo, esperando confirmación. */
@@ -115,6 +117,7 @@ export const MapaTutorial = forwardRef<
     onDibujo,
     onPuntos,
     onAjuste,
+    onAjustando,
     onToque,
     candidato,
     partes,
@@ -134,8 +137,8 @@ export const MapaTutorial = forwardRef<
   const host = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
   const capas = useRef<L.LayerGroup | null>(null)
-  const cb = useRef({ onDibujo, onPuntos, onAjuste, onToque, onLinea, onArrastre, onMovio })
-  cb.current = { onDibujo, onPuntos, onAjuste, onToque, onLinea, onArrastre, onMovio }
+  const cb = useRef({ onDibujo, onPuntos, onAjuste, onAjustando, onToque, onLinea, onArrastre, onMovio })
+  cb.current = { onDibujo, onPuntos, onAjuste, onAjustando, onToque, onLinea, onArrastre, onMovio }
   const modoRef = useRef(modo)
   modoRef.current = modo
   const contar = useRef<(n: number, primero?: L.LatLng) => void>(() => {})
@@ -372,10 +375,26 @@ export const MapaTutorial = forwardRef<
       const l = L.polygon(objetivo, { color: tono, weight: 3, fillColor: tono, fillOpacity: editable ? 0.22 : 0.12 }).addTo(map)
       // Un potrero se engancha a los vecinos: el alambrado es el mismo.
       l.pm.enable({ allowSelfIntersection: false, snappable: !!editable })
-      const avisar = () => cb.current.onAjuste?.(ring(l))
+      // En vivo, una vez por cuadro: el número sigue al dedo sin trabar el arrastre.
+      let cuadro = 0
+      const enVivo = () => {
+        if (cuadro) return
+        cuadro = requestAnimationFrame(() => {
+          cuadro = 0
+          cb.current.onAjustando?.(ring(l))
+        })
+      }
+      const avisar = () => {
+        cancelAnimationFrame(cuadro)
+        cuadro = 0
+        cb.current.onAjustando?.(null)
+        cb.current.onAjuste?.(ring(l))
+      }
+      l.on('pm:markerdrag', enVivo)
       l.on('pm:edit', avisar)
       l.on('pm:markerdragend', avisar)
       return () => {
+        cancelAnimationFrame(cuadro)
         l.pm.disable()
         map.removeLayer(l)
       }

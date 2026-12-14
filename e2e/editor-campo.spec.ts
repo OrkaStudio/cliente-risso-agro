@@ -152,11 +152,15 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   await expect(esquinas.first()).toBeVisible()
   const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
   const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
+  const mide = page.getByTestId('potrero-mide')
+  const antes = await mide.textContent()
   await page.mouse.move(ne.x + ne.width / 2, ne.y + ne.height / 2)
   await page.mouse.down()
   await page.mouse.move(ne.x - 60, ne.y + 60, { steps: 8 })
+  // En vivo: el número cambia mientras se arrastra, antes de soltar (Lau, 14/12).
+  await expect(mide).not.toHaveText(antes ?? '')
+  await expect(mide).toContainText('antes')
   await page.mouse.up()
-  await expect(page.getByText(/^Ahora mide/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeEnabled()
   await captura(page, '7-borde')
   await page.getByRole('button', { name: 'Guardar el borde' }).click()
@@ -208,14 +212,17 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   const cruce = panel.getByTestId('cruce-hectareas')
   // Lo cargado, y la cuenta con los potreros.
   await expect(total).toHaveValue('96')
-  await expect(cruce).toHaveText('Coincide con los potreros: 48 + 48 = 96 ha.')
+  await expect(cruce).toContainText('Los 2 potreros suman lo mismo · 96 ha')
   // Las tres acciones del dibujo, sin bajar.
   for (const a of ['Dibujar un potrero', 'Corregir el borde', 'Sumar otra parte']) await expect(panel.getByRole('button', { name: a })).toBeInViewport()
   await captura(page, 'corregir-1-panel')
 
   // Una equivocación en el total: se corrige y el cruce lo dice al momento.
   await total.fill('100')
-  await expect(cruce).toHaveText('Los potreros suman 96 ha: quedan 4 ha sin potrero.')
+  await expect(cruce).toContainText('4 ha sin potrero')
+  // El borde dibujado mide 96: se avisa, con el botón para usar esa medida.
+  await expect(panel.getByTestId('borde-mide')).toContainText('El borde dibujado mide 96 ha')
+  await expect(panel.getByRole('button', { name: 'Usar 96 ha' })).toBeVisible()
   await total.fill('')
   await expect(panel.getByRole('button', { name: 'Guardar' })).toBeDisabled()
   await total.fill('100')
@@ -227,6 +234,8 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await expect(page.getByText('En qué están las 100 hectáreas')).toBeVisible()
   // Lo que los potreros no cubren se ve en la barra.
   await expect(page.getByText('Sin potrero 4 ha')).toBeVisible()
+  // Y que el borde dibujado no da el total.
+  await expect(page.getByTestId('tarjeta-borde-mide')).toContainText('El borde dibujado mide 96 ha')
   await captura(page, 'corregir-2b-tarjeta')
 
   // Un potrero desde la lista: sus hectáreas, y el cruce del campo se actualiza.
@@ -238,7 +247,7 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await pot.getByRole('button', { name: 'Guardar' }).click()
   // Al cerrar el potrero se vuelve a «Corregir el campo».
   await expect(panel).toBeVisible()
-  await expect(cruce).toHaveText('Coincide con los potreros: 48 + 52 = 100 ha.')
+  await expect(cruce).toContainText('Los 2 potreros suman lo mismo · 100 ha')
   await captura(page, 'corregir-3-potrero')
 
   // Cada acción del dibujo arranca directo y, al cancelar, vuelve al panel.
@@ -264,15 +273,19 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
   const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
   const se = cajas.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
+  const titulo = page.getByRole('heading', { name: /mide unas/ })
   for (const c of [ne, se]) {
+    const antes = await titulo.textContent()
     await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
     await page.mouse.down()
     await page.mouse.move(c.x - 50, c.y + c.height / 2, { steps: 8 })
+    // Las hectáreas del campo cambian mientras se arrastra, sin soltar (Lau, 14/12).
+    await expect(titulo).not.toHaveText(antes ?? '')
     await page.mouse.up()
     await page.waitForTimeout(300)
   }
-  await expect(page.getByTestId('borde-distinto')).toContainText('Tenías cargadas 100 ha')
-  await expect(page.getByTestId('borde-recortes')).toContainText(/el 2\w* pasa de 48 a \d+ ha/)
+  await expect(page.getByTestId('borde-distinto')).toContainText(/\d+ ha menos · tenías 100 cargadas/)
+  await expect(page.getByTestId('borde-recortes')).toContainText(/Se recorta el 2\w* · 2\w* 48 → \d+ ha/)
   await captura(page, 'corregir-5-borde-chico')
   await page.getByRole('button', { name: /^Guardar: el campo pasa a \d+ ha$/ }).click()
   await expect(panel).toBeVisible()
@@ -281,6 +294,7 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   const ps = await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas&order=nombre`, 'GET')
   expect(Number(ps[1]!.hectareas)).toBeLessThan(48)
   // El total nuevo coincide con los potreros recortados.
-  await expect(cruce).toContainText('Coincide')
+  await expect(cruce).toContainText('suman lo mismo')
+  await expect(panel.getByTestId('borde-mide')).toHaveCount(0)
   await captura(page, 'corregir-6-despues')
 })

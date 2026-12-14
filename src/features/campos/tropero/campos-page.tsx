@@ -24,7 +24,7 @@ import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels
 import { useMapa } from '@/features/mapa/api'
 import { CargarLaborDialog } from '@/features/potrero/cargar-labor-dialog'
 import { primerPendiente, useMapaPendiente } from '@/features/mapa/bloqueo'
-import { estadoDe, type CampoMapa } from '@/features/mapa/reglas'
+import { estadoDe, hectareasDelBorde, partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { diasPorPotrero, type Dias } from './dias'
@@ -34,7 +34,8 @@ import { antes, ddmm, useDatosDelCampo } from './datos-del-campo'
 import { MapaCampos } from './mapa-campos'
 import { ProgresoMapa } from './progreso-mapa'
 import type { EntradaEditor } from './editor-campo'
-import { cruceHectareas, leerHectareas, textoHectareas } from './hectareas'
+import { AvisoCorto } from './aviso-corto'
+import { bordeDistinto, cruceHectareas, haCorta, leerHectareas, textoHectareas } from './hectareas'
 import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Aviso, type Lluvia, type Observacion } from './panorama'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -322,6 +323,7 @@ export function CamposPage() {
                 avisos={avisos}
                 onAviso={(id) => (id ? setPotreroId(id) : quien.dueno && setDibujar(true))}
                 onCorregir={() => setPanel('campo')}
+                haBorde={mapa.contorno ? hectareasDelBorde(partesDe(mapa)) : null}
               />
             )}
             </motion.div>
@@ -336,6 +338,7 @@ export function CamposPage() {
         onCerrar={() => setPanel(null)}
         empresaId={empresaId}
         conBorde={!!mapa.contorno}
+        haBorde={mapa.contorno ? hectareasDelBorde(partesDe(mapa)) : null}
         onAccion={dibujarDesdePanel}
         onPotrero={(id) => (setPotreroId(id), setDesdeCampo(true), setPanel('potrero'))}
       />
@@ -372,6 +375,7 @@ function ResumenCampo({
   avisos,
   onAviso,
   onCorregir,
+  haBorde,
 }: {
   campo: CampoConPotreros
   listo: boolean
@@ -380,6 +384,8 @@ function ResumenCampo({
   avisos: Aviso[]
   onAviso: (potreroId: string | null) => void
   onCorregir: () => void
+  /** Lo que mide el borde dibujado, para avisar si no da el total cargado. */
+  haBorde: number | null
 }) {
   const hacienda = usePermiso('hacienda')
   const quien = useQuienMira()
@@ -391,6 +397,7 @@ function ResumenCampo({
   const enUsos = usos.reduce((t, x) => t + x.ha, 0)
   const resto = Math.round((campo.totalHa - enUsos) * 10) / 10
   const sinPotrero = enUsos > 0 && resto >= 0.5 ? resto : 0
+  const bordeMide = bordeDistinto(campo.totalHa, haBorde)
   return (
     <>
       <div>
@@ -416,18 +423,22 @@ function ResumenCampo({
             {usos.map((x) => (
               <span key={x.u} className="inline-flex items-center gap-1.5">
                 <span className="size-2 rounded-full" style={{ background: COLOR[x.u] }} />
-                {USO_TEXTO[x.u]} {ha(x.ha)} ha
+                {USO_TEXTO[x.u]} {haCorta(x.ha)} ha
               </span>
             ))}
             {/* El total lo carga el usuario (TRO-79): lo que los potreros no cubren se ve, no se esconde. */}
             {sinPotrero > 0 && (
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-2 rounded-full bg-borde" />
-                Sin potrero {ha(sinPotrero)} ha
+                Sin potrero {haCorta(sinPotrero)} ha
               </span>
             )}
           </div>
         </div>
+      )}
+      {/* El borde dibujado no da el total cargado: el mapa muestra una franja sin potrero y hay que decirlo (Lau, 14/12). */}
+      {bordeMide != null && (
+        <AvisoCorto testId="tarjeta-borde-mide" tono="aviso" fuerte={`El borde dibujado mide ${haCorta(bordeMide)} ha`} accion={{ texto: 'Corregir', onClick: onCorregir }} />
       )}
       {avisos.length > 0 && (
         <ul className="flex flex-col gap-1.5" aria-label="Lo que pide atención">
@@ -702,6 +713,7 @@ function CorregirCampo({
   onCerrar,
   empresaId,
   conBorde,
+  haBorde,
   onAccion,
   onPotrero,
 }: {
@@ -711,6 +723,8 @@ function CorregirCampo({
   empresaId: string
   /** Sin borde dibujado no hay borde que corregir ni a qué sumarle una parte. */
   conBorde: boolean
+  /** Lo que mide el borde dibujado: si no da el total cargado, se avisa (Lau, 14/12). */
+  haBorde: number | null
   onAccion: (a: EntradaEditor) => void
   onPotrero: (id: string) => void
 }) {
@@ -737,6 +751,7 @@ function CorregirCampo({
   const haAntes = campo.hectareas == null ? null : Number(campo.hectareas)
   const cambia = nombre.trim() !== campo.nombre || tipo !== campo.tipo || (!haMal && nHa !== haAntes)
   const cruce = haMal ? null : cruceHectareas(nHa, campo.potreros.map((p) => p.hectareas))
+  const borde = haMal ? null : bordeDistinto(nHa, haBorde)
   async function guardar() {
     await mut.mutateAsync({ id: campo.id, nombre: nombre.trim(), tipo, hectareas: nHa, actividad: campo.actividad })
     qc.invalidateQueries({ queryKey: ['mapa', empresaId] })
@@ -792,16 +807,16 @@ function CorregirCampo({
             error={hectareas.trim() && haMal ? 'Escribí un número mayor que cero.' : undefined}
           />
           {cruce && (
-            <p
-              data-testid="cruce-hectareas"
-              className={cn(
-                'flex items-start gap-2 rounded-[14px] px-3 py-2.5 text-[14px] leading-snug',
-                cruce.tipo === 'coincide' ? 'bg-estado-bien-suave text-estado-bien-texto' : 'bg-estado-aviso-suave text-estado-aviso-texto',
-              )}
-            >
-              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-current" />
-              {cruce.texto}
-            </p>
+            <AvisoCorto testId="cruce-hectareas" tono={cruce.tipo === 'coincide' ? 'bien' : 'aviso'} fuerte={cruce.fuerte} detalle={cruce.detalle} />
+          )}
+          {/* El dibujo no da el total: se dice cuánto mide y se puede usar con un toque (o corregir el borde abajo). */}
+          {borde != null && (
+            <AvisoCorto
+              testId="borde-mide"
+              tono="aviso"
+              fuerte={`El borde dibujado mide ${haCorta(borde)} ha`}
+              accion={{ texto: `Usar ${haCorta(borde)} ha`, onClick: () => setHectareas(textoHectareas(Math.round(borde))) }}
+            />
           )}
         </div>
 
