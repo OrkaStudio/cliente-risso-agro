@@ -77,7 +77,7 @@ async function responderLectura(doc: NonNullable<LecturaDocumentoVeterinario>, c
   if (!texto || texto.length > 500 || !texto.endsWith('\n[[ESTADO]]') || claves.some(k => !texto.includes(envolver(k)))) return respaldo
   const usados = [...texto.matchAll(/\[\[([A-Z]+)\]\]/g)].map(m => m[1])
   const prosa = texto.replace(/\[\[[A-Z]+\]\]/g, '')
-  if (!prosa.trim() || /[\d$€<>{}\[\]]/.test(prosa)
+  if (!prosa.trim() || /[\d$€<>{}[\]]/.test(prosa)
     || /\b(?:[a-záéíóú]*guard[a-záéíóú]*|registr[a-záéíóú]*|carg[a-záéíóú]*|pag[a-záéíóú]*|transfer[a-záéíóú]*|venc[a-záéíóú]*)\b/i.test(prosa)
     || usados.some(k => !Object.hasOwn(campos, k)) || usados.length !== new Set(usados).size) return respaldo
   return texto.replace(/\[\[([A-Z]+)\]\]/g, (_, k: string) => campos[k])
