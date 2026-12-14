@@ -9,7 +9,7 @@ import type { UbicacionClima } from '@/features/cotizaciones/api'
  * (campo-elegido). Con «Todos tus campos», o si el elegido no tiene ubicación,
  * el primero que la tenga. Sin ninguno con ubicación → null: la UI pide cargarla.
  */
-export type OpcionClima = { id: string; nombre: string; ubicacion: UbicacionClima }
+export type OpcionClima = { id: string; nombre: string; ubicacion: UbicacionClima; localidad?: string | null }
 
 export function useCampoClima(): {
   /** Campos con centro conocido (los que pueden mostrar clima). */
@@ -27,7 +27,7 @@ export function useCampoClima(): {
     () =>
       (campos.data ?? []).flatMap((c) => {
         const centro = centroDelCampo({ lat: c.ubicacion.lat, lon: c.ubicacion.lon })
-        return centro ? [{ id: c.id, nombre: c.nombre, ubicacion: { nombre: c.nombre, ...centro } }] : []
+        return centro ? [{ id: c.id, nombre: c.nombre, ubicacion: { nombre: c.nombre, ...centro }, localidad: c.ubicacion.localidad }] : []
       }),
     [campos.data],
   )
