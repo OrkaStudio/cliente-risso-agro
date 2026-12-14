@@ -21,6 +21,7 @@ const base64=(bytes:Uint8Array)=>{
 const prefijo=(v:Vinculo)=>`${v.empresa_id}/${v.user_id}/${v.id}/`
 
 export async function recibirOriginal(v:Vinculo,mensajeId:string,media:string,nombre:string) {
+  // eslint-disable-next-line no-control-regex -- se sacan los caracteres de control a propósito
   const seguro=nombre.replace(/[\u0000-\u001f]/g,'').slice(0,140)||'Archivo'
   await store.guardarEvidencia(v,mensajeId,{media,nombre:seguro,estado:'recibida'})
   let datos:{bytes:Uint8Array;mime:string}|undefined
