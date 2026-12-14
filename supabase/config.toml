@@ -455,6 +455,10 @@ verify_jwt = false
 [functions.mp-cancelar]
 verify_jwt = false
 
+# Avisos del cobro por WhatsApp (COB-09): lo llama pg_cron con su token (WA_AVISOS_COBRO_JOB_TOKEN).
+[functions.wa-avisos-cobro]
+verify_jwt = false
+
 # El bot de WhatsApp: lo llama Meta (firmado con su secreto), no el navegador.
 [functions.wa-webhook]
 verify_jwt = false
