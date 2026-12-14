@@ -1133,3 +1133,9 @@
 .cinta-que-pasa > div { animation: cinta-pasa 30s linear infinite; }
 .cinta-que-pasa:hover > div, .cinta-que-pasa:active > div { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .cinta-que-pasa > div { animation: none; } }
+
+/* La barrita de cada zona de la lluvia: se llena y, al llenarse, pasa a la siguiente (14/12). */
+@keyframes lluvia-llenar {
+  from { width: 0%; }
+  to { width: 100%; }
+}

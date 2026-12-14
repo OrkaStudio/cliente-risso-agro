@@ -68,7 +68,9 @@ export function MapaCampo({
     const capaPotreros = map.createPane('potreros')
     capaPotreros.style.transition = 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)'
     // Los botones de los potreros chicos, arriba de todo (si no, el sombreado de afuera los tapa).
-    map.createPane('afuera').style.zIndex = '640'
+    const capaAfuera = map.createPane('afuera')
+    capaAfuera.style.zIndex = '640'
+    capaAfuera.style.transition = capaPotreros.style.transition
     capa.current = L.layerGroup().addTo(map)
     map.on('click', () => fondo.current?.())
     const puntos = [...partesDe(campo).flat(), ...campo.potreros.flatMap((p) => p.poligono ?? [])]
@@ -93,7 +95,9 @@ export function MapaCampo({
     const desde = entrando ? vistaGeneral() : null
     if (desde && puntos.length) {
       // El viaje: desde donde estaba la vista general hasta el campo, en un solo movimiento.
+      // Los potreros y sus botones recién al llegar (Lau, 14/12: se veían en el camino, armados de lejos).
       capaPotreros.style.opacity = '0'
+      capaAfuera.style.opacity = '0'
       map.setView([desde.lat, desde.lng], desde.zoom, { animate: false })
       const destino = L.latLngBounds(puntos)
       const r = relleno()
@@ -103,7 +107,10 @@ export function MapaCampo({
       // Antes de viajar, pide las imágenes de donde va a llegar (sin huecos oscuros en el camino).
       void precargarVista(map, destino.pad(0.6), z).then(() => {
         if (!vivo) return
-        map.once('moveend', () => (capaPotreros.style.opacity = '1'))
+        map.once('moveend', () => {
+          capaPotreros.style.opacity = '1'
+          capaAfuera.style.opacity = '1'
+        })
         map.flyToBounds(destino, { ...r, duration: VIAJE, easeLinearity: 0.1 })
       })
     } else encuadrar()

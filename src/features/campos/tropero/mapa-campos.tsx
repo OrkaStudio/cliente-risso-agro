@@ -81,7 +81,7 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
     }
 
     // Las etiquetas, cada una encima de su campo (Lau, 13/12, muestra E): el nombre nunca se
-    // separa de su campo. Si choca con otra, se achica; si aun así choca, se corre apenas
+    // separa de su campo. Si alguna choca, se achican todas; si aun así choca, se corre apenas
     // arriba o abajo de la otra, sin dejar su campo.
     const ponerEtiquetas = () => {
       if (viajando || !host.current) return
@@ -90,6 +90,14 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
       const ocupado: { x0: number; x1: number; y0: number; y1: number }[] = []
       const contra = (r: { x0: number; x1: number; y0: number; y1: number }, m: number) => ocupado.find((o) => r.x0 < o.x1 + m && o.x0 < r.x1 + m && r.y0 < o.y1 + m && o.y0 < r.y1 + m)
       const orden = [...todos].sort((a, b) => map.latLngToContainerPoint(a.b.getCenter()).y - map.latLngToContainerPoint(b.b.getCenter()).y)
+      // Todas del mismo tamaño (Lau, 14/12: una grande al lado de una chica se veía desparejo):
+      // si dos se pisan a tamaño normal, se achican todas.
+      const normales = orden.map((t) => {
+        const p = map.latLngToContainerPoint(t.b.getCenter())
+        const w = Math.round(48 + t.campo.nombre.length * 8.8)
+        return { x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y - 18, y1: p.y + 18 }
+      })
+      const chica = normales.some((a, i) => normales.some((b, j) => j > i && a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 + 4 && b.y0 < a.y1 + 4))
       for (const t of orden) {
         const p = map.latLngToContainerPoint(t.b.getCenter())
         const caja = (chica: boolean, cy = p.y) => {
@@ -97,12 +105,7 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
           const h = chica ? 26 : 36
           return { x0: p.x - w / 2, x1: p.x + w / 2, y0: cy - h / 2, y1: cy + h / 2, w, h, cy }
         }
-        let chica = false
-        let r = caja(false)
-        if (contra(r, 4)) {
-          chica = true
-          r = caja(true)
-        }
+        let r = caja(chica)
         // Se corre de a una etiqueta (arriba o abajo, según de qué lado está su campo) hasta quedar libre.
         let otra = contra(r, 2)
         const arriba = !!otra && p.y < (otra.y0 + otra.y1) / 2

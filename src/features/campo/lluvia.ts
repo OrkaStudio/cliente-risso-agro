@@ -7,7 +7,7 @@
  *   pronóstico). Cada una dice su rango de días: «16 al 22 nov».
  */
 
-export type Lugar = { id: string; nombre: string; ubicacion: { lat: number; lon: number } }
+export type Lugar = { id: string; nombre: string; ubicacion: { lat: number; lon: number }; localidad?: string | null }
 export type Zona = { clave: string; campos: Lugar[]; ubicacion: { lat: number; lon: number } }
 export type Semana = { desde: string; hasta: string; mm: number; pronostico: boolean }
 
@@ -33,6 +33,13 @@ export function zonasDe(lugares: Lugar[]): Zona[] {
     z.ubicacion = { lat: z.campos.reduce((s, c) => s + c.ubicacion.lat, 0) / n, lon: z.campos.reduce((s, c) => s + c.ubicacion.lon, 0) / n }
   }
   return zonas
+}
+
+/** El pueblo de la zona, si alguno de sus campos lo tiene cargado (el que más se repite). Sin eso, null: no se inventa. */
+export function pueblo(z: Zona): string | null {
+  const cuenta = new Map<string, number>()
+  for (const c of z.campos) if (c.localidad?.trim()) cuenta.set(c.localidad.trim(), (cuenta.get(c.localidad.trim()) ?? 0) + 1)
+  return [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
 /** «Toimil», «Toimil y La Porteña», «Toimil, La Porteña y 2 más». */

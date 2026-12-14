@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nombreDeZona, rango, semanasDe, sumar, zonasDe } from './lluvia'
+import { nombreDeZona, pueblo, rango, semanasDe, sumar, zonasDe } from './lluvia'
 
 const lugar = (id: string, lat: number, lon: number) => ({ id, nombre: id, ubicacion: { lat, lon } })
 
@@ -12,6 +12,14 @@ describe('zonas de lluvia', () => {
     const z = zonasDe(['A', 'B', 'C', 'D'].map((n) => lugar(n, -36, -59)))
     expect(nombreDeZona(z[0]!)).toBe('A, B y 2 más')
     expect(nombreDeZona(zonasDe([lugar('A', -36, -59), lugar('B', -36, -59)])[0]!)).toBe('A y B')
+  })
+})
+
+describe('pueblo de la zona', () => {
+  it('el cargado que más se repite; sin ninguno, null', () => {
+    const z = zonasDe([{ ...lugar('A', -36, -59), localidad: 'Las Flores' }, { ...lugar('B', -36, -59), localidad: null }, { ...lugar('C', -36, -59), localidad: 'Las Flores' }])
+    expect(pueblo(z[0]!)).toBe('Las Flores')
+    expect(pueblo(zonasDe([lugar('A', -36, -59)])[0]!)).toBeNull()
   })
 })
 
