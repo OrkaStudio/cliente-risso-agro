@@ -930,7 +930,7 @@ function CorregirPotrero({
             {(dibujado
               ? ([
                   { icono: 'Editar', texto: 'Corregir el borde', a: { e: 'borde-potrero', id: p.id } },
-                  { icono: 'Alambrado', texto: 'Dividirlo', a: { e: 'dividir', id: p.id } },
+                  { icono: 'Alambrado', texto: 'Dividirlo en dos potreros', a: { e: 'dividir', id: p.id } },
                   { icono: 'Reintentar', texto: 'Dibujarlo de nuevo', a: { e: 'redibujar', id: p.id } },
                 ] as const)
               : ([{ icono: 'Agregar', texto: 'Dibujarlo en el satélite', a: { e: 'redibujar', id: p.id } }] as const)

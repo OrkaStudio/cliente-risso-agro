@@ -1220,7 +1220,10 @@ export default function EditorCampo({
         )}
 
         {paso.e === 'dividir' && sel && (
-          <Tarjeta titulo={`Dividí el ${sel.nombre} con una línea`} texto="Marcá el alambrado nuevo: empezá afuera del potrero, tocá cada quiebre y terminá del otro lado, afuera.">
+          <Tarjeta
+            titulo={`Dividí el ${sel.nombre} con una línea`}
+            texto={`Quedan dos potreros: uno sigue siendo el ${sel.nombre} y el otro es nuevo, el ${nombreNuevo}${letra}. Marcá el alambrado: empezá afuera del potrero, tocá cada quiebre y terminá del otro lado, afuera.`}
+          >
             {paso.aviso && <Aviso tipo="atencion" titulo={paso.aviso} />}
             <div className="flex flex-wrap gap-2">
               <BotonChico type="button" icono="Reintentar" disabled={paso.puntos === 0} onClick={() => api.current?.deshacer()}>
@@ -1593,9 +1596,8 @@ function Revisar({
   const lugar = dondeQueda(piezas)
   const parecidas = Math.abs(has[0] - has[1]) <= Math.max(...has) * 0.1
   return (
-    <Tarjeta titulo="Revisá la división" texto={`El ${p.nombre} queda en dos: ${haTexto(has[0])} ha y ${haTexto(has[1])} ha.`}>
+    <Tarjeta titulo="Quedan dos potreros" texto={`Uno sigue siendo el ${p.nombre}; el otro es un potrero nuevo. Tocá cuál sigue siendo el ${p.nombre}.`}>
       <div role="radiogroup" aria-label={`Cuál sigue siendo el ${p.nombre}`} className="flex flex-col gap-2">
-        <span className="text-[13px] font-bold text-texto-suave">¿Cuál sigue siendo el {p.nombre}?</span>
         {([0, 1] as const).map((i) => (
           <button
             key={i}
@@ -1605,11 +1607,12 @@ function Revisar({
             onClick={() => onQueda(i)}
             className={cn('flex items-center gap-3 rounded-[14px] border-[1.5px] bg-superficie px-4 py-2.5 text-left transition-colors', queda === i ? 'border-principal' : 'border-borde hover:border-texto-suave/50')}
           >
-            <span className={cn('font-heading text-[17px] font-extrabold', queda === i ? 'text-principal' : 'text-texto')}>{haTexto(has[i])} ha</span>
+            <span className={cn('min-w-12 font-heading text-[17px] font-extrabold', queda === i ? 'text-principal' : 'text-texto')}>{queda === i ? p.nombre : `${numero || '?'}${letra}`}</span>
             <span className="text-[13.5px] text-texto-suave">
-              {lugar[i]}
+              {haTexto(has[i])} ha, {lugar[i]}
               {!parecidas && (i === (has[0] >= has[1] ? 0 : 1) ? ', la más grande' : ', la más chica')}
             </span>
+            {queda !== i && <span className="ml-auto rounded-full bg-principal-suave px-2.5 py-0.5 text-[12.5px] font-bold text-principal">Nuevo</span>}
           </button>
         ))}
       </div>
@@ -1620,7 +1623,7 @@ function Revisar({
           : `El ${numero}${letra} arranca con ${haTexto(has[otra])} ha.`}
       </p>
       <BotonPrincipal icono="Siguiente" cargando={ocupado} fallo={error} disabled={ocupado || !numero || repetido} onClick={() => onGuardar(numero)}>
-        {ocupado ? 'Guardando…' : `Dividir el ${p.nombre}`}
+        {ocupado ? 'Guardando…' : `Dividir en ${p.nombre} y ${numero}${letra}`}
       </BotonPrincipal>
       <div className="flex flex-wrap gap-2">
         <BotonChico type="button" icono="Reintentar" disabled={ocupado} onClick={onDeshacer}>

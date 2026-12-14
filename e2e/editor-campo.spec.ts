@@ -107,7 +107,7 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
   await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('region', { name: 'Potreros' }).getByRole('button', { name: new RegExp(`^${uno!.nombre} `) }).click()
   await captura(page, '4-potrero')
-  await page.getByRole('dialog', { name: `Corregir el ${uno!.nombre}` }).getByRole('button', { name: 'Dividirlo' }).click()
+  await page.getByRole('dialog', { name: `Corregir el ${uno!.nombre}` }).getByRole('button', { name: 'Dividirlo en dos potreros' }).click()
   await expect(page.getByRole('heading', { name: `Dividí el ${uno!.nombre} con una línea` })).toBeVisible()
   await page.waitForTimeout(1200)
 
@@ -120,9 +120,11 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   await page.waitForTimeout(150)
   await captura(page, '5a-linea')
 
-  await expect(page.getByRole('heading', { name: 'Revisá la división' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quedan dos potreros' })).toBeVisible()
+  // El potrero nuevo se ve con su nombre antes de guardar.
+  await expect(page.getByRole('radiogroup', { name: `Cuál sigue siendo el ${uno!.nombre}` })).toContainText('Nuevo')
   await captura(page, '5-revisar')
-  await page.getByRole('button', { name: `Dividir el ${uno!.nombre}` }).click()
+  await page.getByRole('button', { name: new RegExp(`^Dividir en ${uno!.nombre} y \\d+[A-Z]+$`) }).click()
   await expect(page.getByRole('heading', { name: new RegExp(`^${uno!.nombre} y \\d+[A-Z]+ listos$`) })).toBeVisible()
   await captura(page, '6-dividido')
 
