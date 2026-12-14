@@ -38,6 +38,12 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      pedido_datos: {
+        Row: { empresa_id: string; enviado_at: string | null; id: number; pedido_at: string; pedido_por: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       precio_plan: {
         Row: { desde: string; monto: number; nota: string | null }
         Insert: never
@@ -1993,6 +1999,10 @@ export type Database = {
       }
       cuenta_habilitada: { Args: { p_empresa: string }; Returns: boolean }
       precio_de_lista: { Args: never; Returns: number | null }
+      pedir_copia_de_datos: {
+        Args: never
+        Returns: { empresa_id: string; enviado_at: string | null; id: number; pedido_at: string; pedido_por: string }
+      }
       mi_plan: {
         Args: never
         Returns: {

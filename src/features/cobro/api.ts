@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { supabase } from '@/lib/supabase/client'
+import { errorDeBase } from '@/lib/error-de-base'
 import { platadb } from '@/features/campo/plata/db'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import type { EstadoCuenta } from './reglas'
@@ -120,4 +121,11 @@ export async function cancelarSuscripcion(): Promise<{ ok: true } | { error: str
     return { error: cuerpo?.error ?? 'No salió. Probá de nuevo en un rato.' }
   }
   return { ok: true }
+}
+
+/** Pide la copia de los datos de la cuenta propia (COB-10). Devuelve el número de trámite. */
+export async function pedirCopiaDeDatos(): Promise<number> {
+  const { data, error } = await supabase.rpc('pedir_copia_de_datos')
+  if (error) throw errorDeBase(error)
+  return data.id
 }

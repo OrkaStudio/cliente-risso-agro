@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Boton, BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
-import { Icono } from '@/components/tropero/icono'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
-import { linkWhatsapp } from '@/features/guia/whatsapp'
 import { useBaja, useDeshacerBaja, usePedirBaja } from './api'
 import { useQueryClient } from '@tanstack/react-query'
 import { cancelarSuscripcion } from '@/features/cobro/api'
+import { PedirCopia } from '@/features/cobro/pedir-copia'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -16,7 +15,7 @@ const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 
  * no compite con el resto: un texto y un botón secundario. Antes de confirmar dice
  * qué va a pasar; después, desde cuándo y hasta cuándo se puede deshacer.
  */
-export function Baja({ empresaId, empresa, nombre }: { empresaId: string | undefined; empresa: string; nombre: string | null }) {
+export function Baja({ empresaId, empresa }: { empresaId: string | undefined; empresa: string; nombre?: string | null }) {
   const baja = useBaja(empresaId)
   const pedir = usePedirBaja(empresaId)
   const deshacer = useDeshacerBaja(empresaId)
@@ -41,7 +40,6 @@ export function Baja({ empresaId, empresa, nombre }: { empresaId: string | undef
     },
     { sinListo: true },
   )
-  const copia = linkWhatsapp({ nombre, empresa, seccion: 'Configuración, la baja', consulta: 'Me di de baja y quiero la copia de mis datos.' })
 
   if (baja.data)
     return (
@@ -56,12 +54,7 @@ export function Baja({ empresaId, empresa, nombre }: { empresaId: string | undef
           <Boton icono="Reintentar" accion={deshacerAccion} className="h-11 gap-2 rounded-full px-5 text-[15px] font-bold">
             Deshacer la baja
           </Boton>
-          {copia && (
-            <a href={copia} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-borde bg-superficie px-5 text-[15px] font-bold text-texto hover:border-principal hover:text-principal">
-              <Icono nombre="Descargar" tamano={16} />
-              Pedir la copia de mis datos
-            </a>
-          )}
+          <PedirCopia seccion="Configuración, la baja" className="h-11 px-5 text-[15px]" />
         </div>
       </section>
     )
