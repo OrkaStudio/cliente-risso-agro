@@ -1,0 +1,41 @@
+/**
+ * Reglas del cobro que no dependen de la red (COB-03, TRO-96; Lau, 14/12).
+ *
+ * El estado lo decide la base (`estado_cuenta`, COB-01): acá sólo se usa.
+ */
+
+export type EstadoCuenta = 'baja' | 'exenta' | 'al_dia' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada'
+
+/**
+ * Con la cuenta pausada se puede entrar a Configuración (para pagar, ver Tu
+ * cuenta o darse de baja). Los legales están afuera de la app y no pasan por acá.
+ */
+const ABIERTO_PAUSADA = [/^\/configuracion$/, /^\/campo\/configuracion$/]
+
+export const abiertoPausada = (ruta: string) => ABIERTO_PAUSADA.some((r) => r.test(ruta))
+
+const DIA = 24 * 60 * 60 * 1000
+
+/** Días que le quedan a la prueba, contando el de hoy si queda un rato. Null si no hay fecha. */
+export function diasQueQuedan(pruebaHasta: string | null | undefined, ahora: Date = new Date()): number | null {
+  if (!pruebaHasta) return null
+  const fin = new Date(pruebaHasta).getTime()
+  if (Number.isNaN(fin)) return null
+  return Math.max(0, Math.ceil((fin - ahora.getTime()) / DIA))
+}
+
+/** Desde cuántos días antes del final se avisa arriba de todo. */
+export const AVISO_DESDE_DIAS = 7
+
+/** «Te quedan 3 días de prueba gratis» / «Hoy termina tu prueba gratis». */
+export function textoDiasQueQuedan(dias: number): string {
+  if (dias <= 0) return 'Hoy termina tu prueba gratis'
+  return dias === 1 ? 'Te queda 1 día de prueba gratis' : `Te quedan ${dias} días de prueba gratis`
+}
+
+/** «Tenés 3 cosas guardadas en el celular sin subir…» (lo cargado sin señal). */
+export function textoSinSubirPausada(cuantas: number): string | null {
+  if (cuantas <= 0) return null
+  const que = cuantas === 1 ? 'Tenés 1 cosa guardada' : `Tenés ${cuantas} cosas guardadas`
+  return `${que} en el celular sin subir. No se pierde: se sube sola cuando la cuenta vuelva a estar activa.`
+}
