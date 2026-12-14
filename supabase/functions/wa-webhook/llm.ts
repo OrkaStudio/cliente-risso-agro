@@ -88,7 +88,7 @@ export async function redactarConversacion(datos: {
     messages: [{ role: 'user', content: JSON.stringify({ ...datos, mensaje: datos.mensaje.slice(0, 600) }) }],
   }, AbortSignal.timeout(4_000))
   const texto = resultado.stop_reason === 'end_turn' ? resultado.content?.find(b => b.type === 'text')?.text?.trim() : null
-  if (!texto || texto.length > 400 || /[$€<>\[\]]|https?:|www\.|\n\s*[-•]/i.test(texto)
+  if (!texto || texto.length > 400 || /[$€<>[\]]|https?:|www\.|\n\s*[-•]/i.test(texto)
     || /\b(?:te (?:paso|mando|env[ií]o|muestro)|ac[aá] ten[eé]s|ah[ií] te muestro)\b[^.?!\n]{0,85}\b(?:mapa|vista|imagen|campo|potrero)\b/i.test(texto)
     || (datos.motivo === 'saludo' && /\b(?:potrero|mapa|sat[eé]lite|factura|hacienda)\b/i.test(texto))
     || (datos.puedeVerMapas && /\bno (?:puedo|pod[eé]s)\b[^.?!\n]{0,80}\b(?:mapas?|vistas? (?:del campo|del potrero|satelital(?:es)?))\b/i.test(texto))
