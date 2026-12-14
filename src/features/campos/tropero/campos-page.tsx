@@ -868,7 +868,7 @@ function CorregirPotrero({
   p: Potrero
   abierto: boolean
   onCerrar: () => void
-  /** Tiene dibujo: se puede corregir el borde o dividir. Sin dibujo, sólo dibujarlo. */
+  /** Tiene dibujo: se corrige el borde o se divide (Lau, 14/12: «dibujarlo de nuevo» confundía). Sin dibujo, sólo dibujarlo. */
   dibujado: boolean
   onAccion: (a: EntradaEditor) => void
 }) {
@@ -926,12 +926,11 @@ function CorregirPotrero({
         {uso === 'agricola' && <CampoTexto etiqueta="Cultivo" placeholder="Trigo, soja, pastura…" value={cultivo} onChange={(e) => setCultivo(e.target.value)} />}
         <section className="flex flex-col gap-2" aria-label="El dibujo">
           <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">El dibujo</h3>
-          <div className={cn('grid gap-2', dibujado ? 'grid-cols-3' : 'grid-cols-1')}>
+          <div className={cn('grid gap-2', dibujado ? 'grid-cols-2' : 'grid-cols-1')}>
             {(dibujado
               ? ([
                   { icono: 'Editar', texto: 'Corregir el borde', a: { e: 'borde-potrero', id: p.id } },
                   { icono: 'Alambrado', texto: 'Dividirlo en dos potreros', a: { e: 'dividir', id: p.id } },
-                  { icono: 'Reintentar', texto: 'Dibujarlo de nuevo', a: { e: 'redibujar', id: p.id } },
                 ] as const)
               : ([{ icono: 'Agregar', texto: 'Dibujarlo en el satélite', a: { e: 'redibujar', id: p.id } }] as const)
             ).map((x) => (

@@ -1057,7 +1057,6 @@ export default function EditorCampo({
           <Tarjeta titulo={`El ${sel.nombre}`} texto={`${sel.hectareas ? `${haTexto(sel.hectareas)} ha · ` : ''}${sel.que}`}>
             <Accion icono="Editar" titulo="Corregir el borde" texto="Mover los puntos hasta el alambrado." onClick={() => ir({ e: 'borde', id: sel.id, pts: null })} />
             <Accion icono="Alambrado" titulo="Dividirlo con una línea" texto="Si le pusiste un alambrado en el medio: quedan dos potreros." onClick={() => ir({ e: 'dividir', id: sel.id, puntos: 0 })} />
-            <Accion icono="Reintentar" titulo="Dibujarlo de nuevo" texto="Borra el dibujo y marcás las esquinas otra vez." onClick={() => ir({ e: 'dibujar', id: sel.id })} />
             <BotonChico type="button" className="self-start" onClick={() => ir({ e: 'inicio' })}>
               Elegir otro
             </BotonChico>
