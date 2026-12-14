@@ -673,7 +673,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     }
   }
   if(botonAsistente(m)){
-    const partesBoton=boton(m)!.split('|'),[_,accion,id,revision]=partesBoton
+    const partesBoton=boton(m)!.split('|'),[,accion,id,revision]=partesBoton
     // Ronda 3: guardar, descartar, ver una por una o dejar para después todas las de una tarjeta.
     // Deshacer lo guardado (plan del 03/12): uno o el grupo, sólo lo propio y de las últimas 24 h.
     if(accion==='todas'&&id==='deshacer'&&partesBoton.length===4){
@@ -801,7 +801,6 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
         const imagen=await imagenMapa(datos,ctx.hoy,fetch,potreroId)
         if(!imagen)return {estado:'sin_geometria',potreros:datos.potreros.map(p=>p.nombre)}
         if(veSeccion(niveles,'hacienda'))herramientas?.seccionesLeidas.add('hacienda')
-        const potrero=datos.potreros.find(p=>p.id===potreroId)?.nombre
         const caption=leyendaMapa(datos,potreroId)+(imagen.faltantes.length?` Sin dibujo: ${imagen.faltantes.join(', ')}.`:'')
         imagenes.set(campoId+':'+(potreroId??''),{bytes:imagen.bytes,caption,campoId,potreroId})
         return {estado:'generado',faltantes:imagen.faltantes,
