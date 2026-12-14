@@ -48,3 +48,7 @@ values ('e2e00000-0000-4000-8000-0000000000c1', 'e2e00000-0000-4000-8000-0000000
 insert into public.potrero (empresa_id, campo_id, nombre, poligono)
 values ('e2e00000-0000-4000-8000-0000000000e1', 'e2e00000-0000-4000-8000-0000000000c1', '1A',
   '[[-35.9,-59.2],[-35.9,-59.1945],[-35.909,-59.1945],[-35.909,-59.2]]'::jsonb);
+
+-- La empresa de los tests no cuenta en la telemetría (interno.empresa_prueba).
+insert into interno.empresa_prueba (empresa_id, nota)
+values ('e2e00000-0000-4000-8000-0000000000e1', 'E2E Pruebas (base local)');
