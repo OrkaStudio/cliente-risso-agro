@@ -26,6 +26,7 @@ type Imagen = { bytes: Uint8Array; dibujados: number; faltantes: string[]; satel
 const cache = new Map<string, { imagen: Imagen; vence: number }>()
 
 /** PNG privado del croquis. `fetcher` queda por compatibilidad: el croquis no sale a la red. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- se conserva la firma que usan los llamadores
 export async function imagenMapa(datos: MapaCampo, _fecha: string, _fetcher: typeof fetch = fetch, focoId?: string): Promise<Imagen | null> {
   const modelo = svgCroquis(datos, focoId, _fecha)
   if (!modelo) return null

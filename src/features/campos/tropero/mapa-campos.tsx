@@ -18,8 +18,8 @@ function limites(c: CampoMapa): L.LatLngBounds | null {
 
 /**
  * Todos los campos sobre el satélite, como vista central de Campos (Lau, 09/11):
- * - cada campo con su borde, su color y su etiqueta; si dos etiquetas se pisan,
- *   se juntan en una («2 campos: A C») que al tocarla acerca hasta separarlas;
+ * - cada campo con su borde, su color y su etiqueta encima; si dos etiquetas se
+ *   pisan, se achican y se corren apenas, sin separarse de su campo (13/12);
  * - tocar un campo hace zoom hasta él y recién ahí se abre (`onElegir`);
  * - al volver de un campo (`desde`), arranca encuadrado en él y se aleja hasta
  *   ver todos: el mismo viaje, al revés.
@@ -80,42 +80,43 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
       }
     }
 
-    // Las etiquetas, cada campo con la suya y sin pisarse (Lau, 09/11): si su lugar está ocupado,
-    // se corre al primer lugar libre alrededor y una línea fina la une a su campo.
+    // Las etiquetas, cada una encima de su campo (Lau, 13/12, muestra E): el nombre nunca se
+    // separa de su campo. Si alguna choca, se achican todas; si aun así choca, se corre apenas
+    // arriba o abajo de la otra, sin dejar su campo.
     const ponerEtiquetas = () => {
       if (viajando || !host.current) return
       etiquetas.clearLayers()
-      const W = host.current.clientWidth
       const H = host.current.clientHeight
-      const limiteDerecho = W - margen() - 12
       const ocupado: { x0: number; x1: number; y0: number; y1: number }[] = []
-      const choca = (r: { x0: number; x1: number; y0: number; y1: number }) => ocupado.some((o) => r.x0 < o.x1 + 8 && o.x0 < r.x1 + 8 && r.y0 < o.y1 + 6 && o.y0 < r.y1 + 6)
+      const contra = (r: { x0: number; x1: number; y0: number; y1: number }, m: number) => ocupado.find((o) => r.x0 < o.x1 + m && o.x0 < r.x1 + m && r.y0 < o.y1 + m && o.y0 < r.y1 + m)
       const orden = [...todos].sort((a, b) => map.latLngToContainerPoint(a.b.getCenter()).y - map.latLngToContainerPoint(b.b.getCenter()).y)
-      for (const t of orden) {
+      // Todas del mismo tamaño (Lau, 14/12: una grande al lado de una chica se veía desparejo):
+      // si dos se pisan a tamaño normal, se achican todas.
+      const normales = orden.map((t) => {
         const p = map.latLngToContainerPoint(t.b.getCenter())
         const w = Math.round(48 + t.campo.nombre.length * 8.8)
-        const h = 36
-        // Lugares a probar: el propio, y después alrededor, cada vez más lejos.
-        const lugares: [number, number][] = [[0, 0]]
-        for (const r of [46, 84, 124, 170, 220])
-          for (const [dx, dy] of [[0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1]] as const) lugares.push([dx * (r + w / 2 - 20), dy * r])
-        let elegido: { cx: number; cy: number } | null = null
-        for (const [dx, dy] of lugares) {
-          const cx = p.x + dx
-          const cy = p.y + dy
-          const r = { x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 }
-          if (r.x0 < 8 || r.y0 < 8 || r.x1 > limiteDerecho || r.y1 > H - 8 || choca(r)) continue
-          elegido = { cx, cy }
-          ocupado.push(r)
-          break
+        return { x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y - 18, y1: p.y + 18 }
+      })
+      const chica = normales.some((a, i) => normales.some((b, j) => j > i && a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 + 4 && b.y0 < a.y1 + 4))
+      for (const t of orden) {
+        const p = map.latLngToContainerPoint(t.b.getCenter())
+        const caja = (chica: boolean, cy = p.y) => {
+          const w = chica ? Math.round(30 + t.campo.nombre.length * 7.4) : Math.round(48 + t.campo.nombre.length * 8.8)
+          const h = chica ? 26 : 36
+          return { x0: p.x - w / 2, x1: p.x + w / 2, y0: cy - h / 2, y1: cy + h / 2, w, h, cy }
         }
-        elegido ??= { cx: p.x, cy: p.y }
-        const centro = map.containerPointToLatLng([elegido.cx, elegido.cy])
-        if (Math.hypot(elegido.cx - p.x, elegido.cy - p.y) > 4) {
-          L.polyline([t.b.getCenter(), centro], { color: '#fbfaf6', weight: 1.5, opacity: 0.75, interactive: false }).addTo(etiquetas)
+        let r = caja(chica)
+        // Se corre de a una etiqueta (arriba o abajo, según de qué lado está su campo) hasta quedar libre.
+        let otra = contra(r, 2)
+        const arriba = !!otra && p.y < (otra.y0 + otra.y1) / 2
+        for (let i = 0; otra && i < todos.length; i++) {
+          const cy = arriba ? otra.y0 - r.h / 2 - 3 : otra.y1 + r.h / 2 + 3
+          r = caja(true, Math.min(H - r.h / 2 - 4, Math.max(r.h / 2 + 4, cy)))
+          otra = contra(r, 2)
         }
+        ocupado.push(r)
         const html = `<b><i style="background:${t.color}">${esc(t.letra)}</i>${esc(t.campo.nombre)}</b>`
-        L.marker(centro, { icon: L.divIcon({ className: 'tropero-campo tropero-campo--pin', html, iconSize: [w, h], iconAnchor: [w / 2, h / 2] }), keyboard: false, riseOnHover: true })
+        L.marker(map.containerPointToLatLng([p.x, r.cy]), { icon: L.divIcon({ className: chica ? 'tropero-campo tropero-campo--pin tropero-campo--chica' : 'tropero-campo tropero-campo--pin', html, iconSize: [r.w, r.h], iconAnchor: [r.w / 2, r.h / 2] }), keyboard: false, riseOnHover: true })
           .addTo(etiquetas)
           .on('click', () => entrar(t.campo))
       }
