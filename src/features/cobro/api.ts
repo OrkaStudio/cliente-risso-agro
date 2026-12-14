@@ -1,0 +1,65 @@
+import { useQuery } from '@tanstack/react-query'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { supabase } from '@/lib/supabase/client'
+import { platadb } from '@/features/campo/plata/db'
+import { useEmpresa } from '@/features/empresa/use-empresa'
+import type { EstadoCuenta } from './reglas'
+
+/**
+ * El estado de la cuenta con la que se trabaja (COB-01). Lo decide la base:
+ * `estado_cuenta`. Sin red o con error no se sabe, y no se bloquea (la base
+ * igual frena lo que se quiera cargar, COB-02).
+ */
+export function useEstadoCuenta() {
+  const { data: membresia } = useEmpresa()
+  const empresaId = membresia?.empresa_id
+  return useQuery({
+    queryKey: ['estado-cuenta', empresaId],
+    enabled: !!empresaId,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: true,
+    queryFn: async (): Promise<EstadoCuenta | null> => {
+      const { data, error } = await supabase.rpc('estado_cuenta', { p_empresa: empresaId! })
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/** La suscripción de la cuenta (sólo la ve el dueño). */
+export function useSuscripcion() {
+  const { data: membresia } = useEmpresa()
+  const empresaId = membresia?.empresa_id
+  const dueno = membresia?.rol === 'dueno'
+  return useQuery({
+    queryKey: ['suscripcion', empresaId],
+    enabled: !!empresaId && dueno,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('suscripcion').select('*').eq('empresa_id', empresaId!).maybeSingle()
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+/** Lo cargado en el celular sin señal que todavía no subió (Plata). */
+export function useSinSubir(): number {
+  return useLiveQuery(() => platadb.outbox.where('estado').notEqual('sincronizada').count(), [], 0) ?? 0
+}
+
+/** El nombre del dueño de la cuenta, para decirle a un invitado a quién avisarle. */
+export function useNombreDelDueno(): string | null {
+  const { data: membresia } = useEmpresa()
+  const q = useQuery({
+    queryKey: ['nombre-del-dueno', membresia?.empresa_id],
+    enabled: !!membresia?.empresa_id && membresia.rol !== 'dueno',
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('nombres_de_empresa')
+      if (error) throw error
+      return (data ?? []).find((p) => p.rol === 'dueno')?.nombre?.trim() || null
+    },
+  })
+  return q.data ?? null
+}

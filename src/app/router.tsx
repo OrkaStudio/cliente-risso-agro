@@ -16,6 +16,7 @@ import { componenteOnboarding, onboardingListo, precargarOnboarding } from '@/fe
 import { ProtectedRoute } from '@/features/auth/protected-route'
 import { RequireEmpresa } from '@/features/auth/require-empresa'
 import { RequireMapa } from '@/features/mapa/require-mapa'
+import { RequireCuentaActiva } from '@/features/cobro/require-cuenta-activa'
 import { ResponsiveShell } from '@/app/responsive-shell'
 
 // Los shells también se cargan al entrar: el login, el registro y el
@@ -193,6 +194,10 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            // Cuenta pausada (COB-03): todo lleva a pagar, salvo Configuración.
+            element: <RequireCuentaActiva />,
+            children: [
+          {
             // Primero el campo: sin el mapa sólo andan el Inicio y Campos.
             element: <RequireMapa />,
             children: [
@@ -270,6 +275,8 @@ export const router = createBrowserRouter([
                   { path: 'campo/*', element: <NoEncontrada /> },
                 ],
               },
+            ],
+          },
             ],
           },
             ],

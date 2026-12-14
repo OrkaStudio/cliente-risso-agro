@@ -31,6 +31,7 @@ import { ICONO_PILDORA, PILDORA } from '@/features/cotizaciones/pildora'
 import { SeccionCargando } from '@/components/tropero/cargando'
 import { BarraLateral } from './barra-lateral'
 import { useCuantasHoy } from '@/features/inicio/tropero/use-dia'
+import { AvisoFinDePrueba } from '@/features/cobro/require-cuenta-activa'
 
 function fechaHoy(): string {
   const s = new Date().toLocaleDateString('es-AR', {
@@ -175,6 +176,7 @@ export function AppShell() {
             className="w-full px-4 pb-28 pt-7 sm:px-10 sm:pt-8"
             style={bienvenida && !contenidoListo ? { opacity: 0 } : undefined}
           >
+            <AvisoFinDePrueba />
             <Suspense fallback={<SeccionCargando />}>
               <Outlet />
             </Suspense>
