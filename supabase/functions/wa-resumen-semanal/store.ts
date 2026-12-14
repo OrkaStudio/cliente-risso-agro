@@ -23,6 +23,7 @@ export async function destinatarios(p: PeriodoSemana, hora: number): Promise<Vin
   return await sql<Vinculo[]>`select v.id,v.telefono,v.user_id,c.empresa_id,v.pendiente,v.pendiente_at
     from public.wa_vinculo v join interno.wa_resumen_suscripcion c on c.vinculo_id=v.id
     where v.activo and c.activo and exists(select 1 from public.miembro_empresa where user_id=v.user_id and empresa_id=c.empresa_id)
+    and interno.estado_de_cuenta(c.empresa_id) <> 'pausada'
     and coalesce((select ap.hora from public.aviso_preferencia ap where ap.user_id=v.user_id and ap.empresa_id=c.empresa_id and ap.tipo='resumen'),9)=${hora}
     and not exists(select 1 from interno.wa_resumen_envio e where e.vinculo_id=v.id and e.empresa_id=c.empresa_id and e.desde=${p.desde} and e.hasta=${p.hasta}
       and not(e.estado='error_preparacion' and e.intentos<3 or e.estado='preparando' and e.actualizado_at<now()-interval '10 minutes' and e.intentos<3))

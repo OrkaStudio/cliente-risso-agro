@@ -334,6 +334,13 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   }
   const vSinCuenta: db.Vinculo = { ...v, cuenta: null }
 
+  // Cuenta pausada por el cobro (COB-04): no se carga nada y se dice una vez por día. Con
+  // varias cuentas y sin decir cuál, todavía no se sabe de qué cuenta es: sigue a la pregunta.
+  if ((!varias || confirmada || hilo) && await db.cuentaPausada(v.empresa_id)) {
+    if (await db.avisarCuentaPausadaHoy(v)) await responder(v, m.from, { texto: cuentaPausadaTexto(v.cuenta ?? cuentas.find((c) => c.id === v!.empresa_id)?.nombre ?? null) })
+    return
+  }
+
   const hoy = hoyAR()
   const ctx = { ...await db.contexto(v, hoy),fechaMensaje:await db.fechaDeEntrada(v,mensajeId), semanalHabilitado: Deno.env.get('WA_WEEKLY_ENABLED') === 'true', pilotoHabilitado }
   marcar(mensajeId, 'contexto')
@@ -1589,4 +1596,10 @@ function abrirTroppero(): Mensaje {
     texto: 'Acá tenés Troppero 👇\n\nTip: guardalo en la pantalla de inicio del celular y lo abrís de un toque, como cualquier app.\n\nLo que me mandes por acá (un audio de la recorrida, la lluvia, una foto de una factura) también queda en la app.',
     enlace: { titulo: 'Abrir Troppero', url: 'https://app.troppero.com' },
   }
+}
+
+/** Lo que dice el bot con la cuenta pausada (COB-04): qué pasó, que no cargó nada y quién lo arregla. */
+function cuentaPausadaTexto(cuenta: string | null): string {
+  const de = cuenta ? `de ${cuenta} ` : ''
+  return `La cuenta ${de}está pausada: terminó la prueba gratis o falta el pago del plan. No cargué lo que mandaste.\n\nEl dueño la reactiva desde la app, en Configuración → Plan: https://app.troppero.com/configuracion?tab=plan`
 }
