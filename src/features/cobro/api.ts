@@ -63,3 +63,33 @@ export function useNombreDelDueno(): string | null {
   })
   return q.data ?? null
 }
+
+/** El plan de la cuenta propia (sólo el dueño): estado, precio con descuento y fechas (COB-05). */
+export function useMiPlan() {
+  const { data: membresia } = useEmpresa()
+  const dueno = membresia?.rol === 'dueno'
+  return useQuery({
+    queryKey: ['mi-plan', membresia?.empresa_id],
+    enabled: !!membresia?.empresa_id && dueno,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('mi_plan')
+      if (error) throw error
+      return data?.[0] ?? null
+    },
+  })
+}
+
+/**
+ * Crea la suscripción en Mercado Pago y devuelve el link donde se pone la
+ * tarjeta (mp-suscribir). Si falta el mail, el error lo dice con `falta`.
+ */
+export async function suscribirme(email?: string): Promise<{ url: string } | { error: string; falta?: 'email' }> {
+  const { data, error } = await supabase.functions.invoke('mp-suscribir', { body: email ? { email } : {} })
+  if (error) {
+    // La función contesta el motivo en el cuerpo, en castellano.
+    const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null)
+    return { error: cuerpo?.error ?? 'No salió. Probá de nuevo en un rato.', falta: cuerpo?.falta }
+  }
+  return data as { url: string }
+}
