@@ -1037,6 +1037,9 @@
   text-shadow: none;
   white-space: nowrap;
 }
+/* Potrero mediano: si con las hectáreas no entra, sólo el nombre (14/12). */
+.tropero-nombre--corto span { display: none; }
+.tropero-nombre--chico b { font-size: 14px; }
 .tropero-nombre--si b { font-size: 24px; }
 .tropero-marca span {
   display: grid;

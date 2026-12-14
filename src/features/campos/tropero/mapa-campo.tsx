@@ -52,6 +52,8 @@ export function MapaCampo({
   const mapa = useRef<L.Map | null>(null)
   const capa = useRef<L.LayerGroup | null>(null)
   const elegir = useRef(onElegir)
+  // El zoom con el campo entero a la vista: los botones de potreros chicos, de ahí para adentro.
+  const encuadreRef = useRef({ zoom: 0 })
   const fondo = useRef(onFondo)
   useEffect(() => {
     elegir.current = onElegir
@@ -88,6 +90,15 @@ export function MapaCampo({
       const derecha = ancho > 900 ? margenDerecho : 0
       return { paddingTopLeft: [40, 120], paddingBottomRight: [derecha + 40, 70] }
     }
+    // Alejarse, como mucho un paso más que el campo entero: más lejos el campo se pierde (Lau, 14/12).
+    const limitar = () => {
+      if (!puntos.length) return
+      const r = relleno()
+      const [izq, arriba] = r.paddingTopLeft as [number, number]
+      const [der, abajo] = r.paddingBottomRight as [number, number]
+      encuadreRef.current.zoom = map.getBoundsZoom(L.latLngBounds(puntos), false, L.point(izq + der, arriba + abajo))
+      map.setMinZoom(Math.max(0, encuadreRef.current.zoom - 1))
+    }
     const encuadrar = () => {
       // Sin nada dibujado todavía, el satélite de la zona del campo (su localidad) y no un fondo vacío (25/11).
       if (!puntos.length) {
@@ -97,6 +108,7 @@ export function MapaCampo({
         return
       }
       map.fitBounds(L.latLngBounds(puntos), relleno())
+      limitar()
     }
     const desde = entrando ? vistaGeneral() : null
     if (desde && puntos.length) {
@@ -118,6 +130,7 @@ export function MapaCampo({
           capaPotreros.style.opacity = '1'
           capaAfuera.style.opacity = '1'
           capaNombres.style.opacity = '1'
+          limitar()
         })
         map.flyToBounds(destino, { ...r, duration: VIAJE, easeLinearity: 0.1 })
       })
@@ -206,19 +219,39 @@ export function MapaCampo({
       for (const n of [...nombres].sort((a, b) => Number(b.si) - Number(a.si) || b.area - a.area)) {
         const el = n.el()
         if (!el) continue
-        el.classList.remove('tropero-nombre--oculto')
-        const r = el.getBoundingClientRect()
-        const choca = puestos.some((q) => r.left < q.right + 2 && r.right > q.left - 2 && r.top < q.bottom + 2 && r.bottom > q.top - 2)
-        // Lo que ocupa el potrero en pantalla: si el nombre no entra holgado, se sale sobre los vecinos.
+        el.classList.remove('tropero-nombre--oculto', 'tropero-nombre--corto', 'tropero-nombre--chico')
+        // Lo que ocupa el potrero en pantalla.
         const pts = map ? n.poligono.map((ll) => map.latLngToContainerPoint(ll)) : []
         const areaPx = Math.abs(pts.reduce((t, p, i) => t + p.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * p.y, 0)) / 2
-        const noEntra = pts.length > 2 && areaPx < r.width * r.height * 2.5
-        // El elegido, si es chico, también va a su botón (resaltado): su nombre grande taparía a los vecinos.
-        if ((choca || noEntra) && (!n.si || noEntra)) {
+        const nombre = el.querySelector('b')?.getBoundingClientRect()
+        // Muy chico (Lau, 14/12): ni el nombre solo entra. Sólo ésos salen al costado; los demás quedan adentro.
+        const muyChico = pts.length > 2 && !!nombre && areaPx < nombre.width * nombre.height * 1.4
+        if (muyChico) {
+          el.classList.add('tropero-nombre--oculto')
+          chicos.push(n)
+          continue
+        }
+        const choca = (r: DOMRect) => puestos.some((q) => r.left < q.right + 2 && r.right > q.left - 2 && r.top < q.bottom + 2 && r.bottom > q.top - 2)
+        let r = el.getBoundingClientRect()
+        // Si con las hectáreas no entra o se pisa, sólo el nombre.
+        if (choca(r) || areaPx < r.width * r.height * 2.2) {
+          el.classList.add('tropero-nombre--corto')
+          r = el.getBoundingClientRect()
+        }
+        // Si aun así se pisa, letra más chica, todavía adentro.
+        if (choca(r)) {
+          el.classList.add('tropero-nombre--chico')
+          r = el.getBoundingClientRect()
+        }
+        if (choca(r) && !n.si) {
+          // Se pisa aun con sólo el nombre: también va al costado (si queda lugar).
           el.classList.add('tropero-nombre--oculto')
           chicos.push(n)
         } else puestos.push(r)
       }
+      // Al costado sólo con el campo encuadrado o más cerca, y como mucho 5: alejado, las líneas
+      // cruzan todo y no ayudan (Lau, 14/12). Acercando, aparecen.
+      if (!map || chicos.length > 5 || map.getZoom() < encuadreRef.current.zoom - 0.25) return
       if (!map || !chicos.length) return
       const tam = map.getSize()
       const todos = nombres.flatMap((n) => n.poligono.map((ll) => map.latLngToContainerPoint(ll)))
