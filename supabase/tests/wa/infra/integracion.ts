@@ -1531,7 +1531,7 @@ await test('WhatsApp completo: ubicación, tanque, guardar una sola vez, eléctr
         // Algo nuevo: antes de entenderlo en una cuenta, la pregunta; ninguna marcada, en orden.
         interpretarComo = { intent: 'lluvia', mm: 20, fecha: hoy, campo: 'Campo Ajeno' }
         let out = await texto(v1, 'llovieron 20')
-        let opciones = cuentasDe(out)
+        const opciones = cuentasDe(out)
         assert(textos(out).includes('¿De qué cuenta es «llovieron 20»?') && opciones.length === 2, 'No preguntó la cuenta: ' + textos(out))
         assert(opciones[0]!.startsWith(`cta:${E2}`) && opciones[1]!.startsWith(`cta:${E1}`), 'Las cuentas no van en orden alfabético')
         assert(!(await admin`select 1 from lluvia where mm=20`).length, 'Cargó antes de saber la cuenta')
