@@ -20,6 +20,25 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      suscripcion: {
+        Row: {
+          actualizado_at: string
+          cancelada_at: string | null
+          created_at: string
+          descuento_pct: number
+          empresa_id: string
+          exenta: boolean
+          monto: number | null
+          mp_estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
+          mp_preapproval_id: string | null
+          pagado_hasta: string | null
+          payer_email: string | null
+          prueba_hasta: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       aceptacion_legal: {
         Row: { aceptado_at: string; dispositivo: string | null; id: number; ip: string | null; user_id: string; version: string; via: string }
         Insert: never
@@ -1944,6 +1963,11 @@ export type Database = {
       terminar_mapa: { Args: never; Returns: string }
       pedir_baja: { Args: never; Returns: { borrar_desde: string; deshecha_at: string | null; empresa_id: string; id: number; pedida_at: string; pedida_por: string } }
       deshacer_baja: { Args: never; Returns: undefined }
+      estado_cuenta: {
+        Args: { p_empresa: string }
+        Returns: 'baja' | 'exenta' | 'al_dia' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada' | null
+      }
+      cuenta_habilitada: { Args: { p_empresa: string }; Returns: boolean }
       nombres_de_empresa: { Args: never; Returns: { user_id: string; nombre: string; rol: string }[] }
       aceptar_legales: { Args: { p_version: string; p_via: string }; Returns: undefined }
       crear_invitacion: {

@@ -37,6 +37,9 @@ insert into auth.identities (
 insert into public.empresa (id, nombre, onboarding_completo_at, mapa_completo_at)
 values ('e2e00000-0000-4000-8000-0000000000e1', 'E2E Pruebas', now(), now());
 
+-- La cuenta de los tests no paga nunca: si no, a los 30 días se pausa (COB-01).
+update public.suscripcion set exenta = true where empresa_id = 'e2e00000-0000-4000-8000-0000000000e1';
+
 insert into public.miembro_empresa (user_id, empresa_id, rol)
 values ('e2e00000-0000-4000-8000-000000000001', 'e2e00000-0000-4000-8000-0000000000e1', 'dueno');
 
