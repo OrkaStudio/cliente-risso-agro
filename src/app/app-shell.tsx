@@ -29,6 +29,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { cn } from '@/lib/utils'
 import { ICONO_PILDORA, PILDORA } from '@/features/cotizaciones/pildora'
 import { SeccionCargando } from '@/components/tropero/cargando'
+import { usePermiso } from '@/features/empresa/use-permiso'
+import { precargarPlata } from '@/features/analitica/precargar'
 import { BarraLateral } from './barra-lateral'
 import { useCuantasHoy } from '@/features/inicio/tropero/use-dia'
 
@@ -136,6 +138,10 @@ export function AppShell() {
   // Precarga los chunks de las secciones en reposo → navegar entre Hacienda/
   // Campos/Analítica/Agenda es instantáneo (sin flash de "Cargando…").
   useEffect(() => prefetchEnReposo(Object.values(CHUNKS_OFICINA)), [])
+  // Y los datos de Plata, que es la que más espera (movimientos, pendientes y el dólar histórico).
+  const qc = useQueryClient()
+  const vePlata = usePermiso('plata').ve
+  useEffect(() => (vePlata ? prefetchEnReposo([precargarPlata(qc)]) : undefined), [qc, vePlata])
   return (
     <div className="flex h-full overflow-hidden bg-fondo">
       {/* ===== Barra lateral (página 35, «Barra lateral · Oficina») ===== */}
