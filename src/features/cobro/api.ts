@@ -108,3 +108,16 @@ export function usePagos(abierto: boolean) {
     },
   })
 }
+
+/**
+ * Cancela la suscripción de la cuenta propia en Mercado Pago (mp-cancelar, COB-08). Sigue
+ * andando hasta el final del mes pagado. Si no hay suscripción, no hace nada.
+ */
+export async function cancelarSuscripcion(): Promise<{ ok: true } | { error: string }> {
+  const { error } = await supabase.functions.invoke('mp-cancelar', { body: {} })
+  if (error) {
+    const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null)
+    return { error: cuerpo?.error ?? 'No salió. Probá de nuevo en un rato.' }
+  }
+  return { ok: true }
+}
