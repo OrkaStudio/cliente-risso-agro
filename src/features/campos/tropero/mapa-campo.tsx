@@ -67,6 +67,8 @@ export function MapaCampo({
     // Los potreros en su capa: durante el viaje no se ven (estirados se ven borrosos) y al llegar aparecen.
     const capaPotreros = map.createPane('potreros')
     capaPotreros.style.transition = 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)'
+    // Los botones de los potreros chicos, arriba de todo (si no, el sombreado de afuera los tapa).
+    map.createPane('afuera').style.zIndex = '640'
     capa.current = L.layerGroup().addTo(map)
     map.on('click', () => fondo.current?.())
     const puntos = [...partesDe(campo).flat(), ...campo.potreros.flatMap((p) => p.poligono ?? [])]
@@ -150,7 +152,7 @@ export function MapaCampo({
     // Los nombres de potreros chicos se pisan: el que no entra en su potrero o choca con
     // uno ya puesto (de mayor a menor) se esconde hasta acercarse. El potrero sigue
     // tocándose; el nombre del elegido se ve siempre.
-    const nombres: { el: () => HTMLElement | undefined; area: number; si: boolean; poligono: L.LatLng[] }[] = []
+    const nombres: { id: string; nombre: string; dato: string | null; color: string | null; el: () => HTMLElement | undefined; area: number; si: boolean; poligono: L.LatLng[] }[] = []
     for (const p of campo.potreros) {
       if (!p.poligono) continue
       const si = p.id === elegido
@@ -175,12 +177,17 @@ export function MapaCampo({
         .bindTooltip(`<b>${esc(p.nombre)}</b>${d ? `<span>${esc(d)}</span>` : ''}`, { pane: 'potreros', permanent: true, direction: 'center', className: si ? 'tropero-nombre tropero-nombre--si' : otro ? 'tropero-nombre tropero-nombre--otro' : 'tropero-nombre' })
         .openTooltip()
       const b = pol.getBounds()
-      nombres.push({ el: () => pol.getTooltip()?.getElement(), area: (b.getNorth() - b.getSouth()) * (b.getEast() - b.getWest()), si, poligono: (pol.getLatLngs() as L.LatLng[][])[0] ?? [] })
+      nombres.push({ id: p.id, nombre: p.nombre, dato: d ?? null, color: c ?? null, el: () => pol.getTooltip()?.getElement(), area: (b.getNorth() - b.getSouth()) * (b.getEast() - b.getWest()), si, poligono: (pol.getLatLngs() as L.LatLng[][])[0] ?? [] })
       if (si) pol.bringToFront()
     }
     const map = mapa.current
+    // Los que no entran (muestra C, Lau 14/12): en una columna al costado del campo, cada uno
+    // con su línea hasta el potrero y con forma de botón, para tocarlos sin acercar.
+    const afuera = L.layerGroup().addTo(g)
     const acomodar = () => {
+      afuera.clearLayers()
       const puestos: DOMRect[] = []
+      const chicos: typeof nombres = []
       for (const n of [...nombres].sort((a, b) => Number(b.si) - Number(a.si) || b.area - a.area)) {
         const el = n.el()
         if (!el) continue
@@ -191,8 +198,41 @@ export function MapaCampo({
         const pts = map ? n.poligono.map((ll) => map.latLngToContainerPoint(ll)) : []
         const areaPx = Math.abs(pts.reduce((t, p, i) => t + p.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * p.y, 0)) / 2
         const noEntra = pts.length > 2 && areaPx < r.width * r.height * 2.5
-        if ((choca || noEntra) && !n.si) el.classList.add('tropero-nombre--oculto')
-        else puestos.push(r)
+        // El elegido, si es chico, también va a su botón (resaltado): su nombre grande taparía a los vecinos.
+        if ((choca || noEntra) && (!n.si || noEntra)) {
+          el.classList.add('tropero-nombre--oculto')
+          chicos.push(n)
+        } else puestos.push(r)
+      }
+      if (!map || !chicos.length) return
+      const tam = map.getSize()
+      const todos = nombres.flatMap((n) => n.poligono.map((ll) => map.latLngToContainerPoint(ll)))
+      const izq = Math.min(...todos.map((p) => p.x))
+      const der = Math.max(...todos.map((p) => p.x))
+      const ALTO = 40
+      const ancho = (n: (typeof nombres)[number]) => Math.round(34 + n.nombre.length * 9 + (n.dato ? n.dato.length * 6.6 + 8 : 0))
+      const mas = Math.max(...chicos.map(ancho))
+      // A la izquierda del campo; si no entra en la pantalla, a la derecha.
+      const lado = izq - 28 - mas >= 8 ? -1 : 1
+      const x = lado < 0 ? izq - 28 : Math.min(der + 28, tam.x - 8 - mas)
+      const centro = (n: (typeof nombres)[number]) => map.latLngToContainerPoint(L.latLngBounds(n.poligono).getCenter())
+      const orden = chicos.map((n) => ({ n, c: centro(n) })).sort((a, b) => a.c.y - b.c.y)
+      // En columna, sin pisarse, centrada en los potreros que nombra.
+      const medio = orden.reduce((t, o) => t + o.c.y, 0) / orden.length
+      let y = Math.max(8 + ALTO / 2, Math.min(tam.y - 8 - (orden.length - 0.5) * (ALTO + 8), medio - ((orden.length - 1) * (ALTO + 8)) / 2))
+      for (const { n, c } of orden) {
+        const w = ancho(n)
+        const cx = lado < 0 ? x - w / 2 : x + w / 2
+        L.polyline([map.containerPointToLatLng([c.x, c.y]), map.containerPointToLatLng([x, y])], { pane: 'potreros', color: '#fbfaf6', weight: 1.5, opacity: 0.9, interactive: false }).addTo(afuera)
+        L.circleMarker(map.containerPointToLatLng([c.x, c.y]), { pane: 'potreros', radius: 3.5, stroke: false, fillColor: '#fbfaf6', fillOpacity: 1, interactive: false }).addTo(afuera)
+        const html = `<span class="tropero-afuera__color" style="background:${n.color ?? 'transparent'}"></span><b>${esc(n.nombre)}</b>${n.dato ? `<small>${esc(n.dato)}</small>` : ''}`
+        L.marker(map.containerPointToLatLng([cx, y]), { pane: 'afuera', keyboard: true, title: `Elegir ${n.nombre}`, icon: L.divIcon({ className: n.si ? 'tropero-afuera tropero-afuera--si' : 'tropero-afuera', html, iconSize: [w, ALTO], iconAnchor: [w / 2, ALTO / 2] }) })
+          .on('click', (e) => {
+            L.DomEvent.stopPropagation(e)
+            elegir.current(n.id)
+          })
+          .addTo(afuera)
+        y += ALTO + 8
       }
     }
     // Después de que el mapa ubica los nombres (al terminar de moverse o de acercarse).

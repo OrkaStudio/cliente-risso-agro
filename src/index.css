@@ -1007,7 +1007,8 @@
 }
 /* Un nombre que se pisaría con otro (potreros chicos): se esconde hasta acercarse. */
 .tropero-nombre.tropero-nombre--oculto {
-  opacity: 0;
+  /* Leaflet le pone opacity 0.9 en línea al tooltip: sin !important no se escondía y los nombres se pisaban (14/12). */
+  opacity: 0 !important;
 }
 .tropero-nombre b {
   font-family: var(--font-heading);
@@ -1044,6 +1045,29 @@
 }
 .tropero-nombre--si b { font-size: 30px; }
 .tropero-nombre--otro { opacity: 0.6; }
+
+/* Potreros chicos (14/12): su nombre afuera del campo, como botón de 40 px que se toca sin acercar. */
+.leaflet-marker-icon.tropero-afuera {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px 0 10px;
+  border-radius: 12px;
+  background: #fbfaf6;
+  color: #131b16;
+  box-shadow: 0 2px 10px rgb(19 27 22 / 0.35);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.tropero-afuera:hover { transform: translateY(-1px); }
+.tropero-afuera:active { transform: scale(0.97); }
+.tropero-afuera:focus-visible { outline: 3px solid var(--color-principal, #a9552c); outline-offset: 2px; }
+.tropero-afuera b { font-family: var(--font-heading); font-weight: 800; font-size: 15px; line-height: 1; }
+.tropero-afuera small { font-size: 12.5px; font-weight: 600; color: #5d625c; }
+.leaflet-marker-icon.tropero-afuera--si { background: #131b16; color: #fbfaf6; box-shadow: 0 0 0 2px #fbfaf6, 0 4px 14px rgb(19 27 22 / 0.45); }
+.tropero-afuera--si small { color: #c9cbc6; }
+.tropero-afuera__color { width: 10px; height: 10px; flex: none; border-radius: 3px; box-shadow: inset 0 0 0 1.5px rgb(19 27 22 / 0.25); }
 
 /* Lo que el asistente pide tocar (acompanante.tsx): el propio botón, con un anillo sobrio que respira. */
 [data-resaltado] {
