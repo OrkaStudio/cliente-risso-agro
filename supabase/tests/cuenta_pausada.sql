@@ -115,7 +115,7 @@ begin
   from information_schema.columns c
   join information_schema.tables t using (table_schema, table_name)
   where c.table_schema = 'public' and c.column_name = 'empresa_id' and t.table_type = 'BASE TABLE'
-    and c.table_name not in ('suscripcion', 'baja', 'miembro_empresa', 'acceso_quitado', 'aviso_preferencia', 'pago')
+    and c.table_name not in ('suscripcion', 'baja', 'miembro_empresa', 'acceso_quitado', 'aviso_preferencia', 'pago', 'pedido_datos')
     and c.table_name not like 'wa\_%'
     and not exists (
       select 1 from pg_trigger g

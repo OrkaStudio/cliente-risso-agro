@@ -9,6 +9,7 @@ import { fechaLarga } from '@/features/configuracion/fecha-alta'
 import { cn } from '@/lib/utils'
 import { cancelarSuscripcion, suscribirme, useMiPlan, usePagos } from './api'
 import { diasQueQuedan, estadoDelPago, finDeLaGracia, pesos } from './reglas'
+import { PedirCopia } from './pedir-copia'
 
 /**
  * La tarjeta de arriba del Plan, según el estado de la cuenta (COB-07, TRO-100; Lau, 14/12:
@@ -100,6 +101,7 @@ export function TarjetaPlan({ celular, desde, baja, whatsapp }: { celular: boole
       </div>
       <div className="relative flex flex-wrap items-center gap-2.5">
         {pagar && !confirmando && <Pagar texto={pagar} celular={celular} emailConocido={plan?.payer_email ?? null} />}
+        {estado === 'pausada' && <PedirCopia seccion="Configuración, el plan" className={celular ? 'h-10 px-4 text-[14px]' : 'h-12 px-5 text-[15.5px]'} />}
         {(suscripto || plan?.mp_estado === 'cancelled') && (
           <button type="button" onClick={() => setVerPagos(true)} className={cn('inline-flex items-center rounded-full border-[1.5px] border-principal-texto/40 font-bold hover:border-principal-texto', celular ? 'h-10 px-4 text-[14px]' : 'h-12 px-5 text-[15.5px]')}>
             Ver mis pagos

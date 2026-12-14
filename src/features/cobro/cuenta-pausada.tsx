@@ -4,11 +4,10 @@ import { useAuth } from '@/features/auth/auth-context'
 import { ListaCambiarCuenta } from '@/features/empresa/elegir-cuenta'
 import { esDueno } from '@/features/empresa/secciones'
 import { useCuentas, useEmpresa } from '@/features/empresa/use-empresa'
-import { nombreDe } from '@/features/guia/nombre-usuario'
-import { linkWhatsapp } from '@/features/guia/whatsapp'
 import { useIsMobile } from '@/lib/use-is-mobile'
 import { useNombreDelDueno, useSinSubir, useSuscripcion } from './api'
 import { textoSinSubirPausada } from './reglas'
+import { PedirCopia } from './pedir-copia'
 
 /**
  * La cuenta está pausada (COB-03, TRO-96; Lau, 14/12: «se bloquea con el call
@@ -21,7 +20,7 @@ import { textoSinSubirPausada } from './reglas'
 export function CuentaPausada() {
   const navigate = useNavigate()
   const movil = useIsMobile()
-  const { user, signOut } = useAuth()
+  const { signOut } = useAuth()
   const { data: membresia } = useEmpresa()
   const { data: cuentas } = useCuentas()
   const { data: suscripcion } = useSuscripcion()
@@ -33,7 +32,6 @@ export function CuentaPausada() {
   if (esDueno(membresia)) {
     // Nunca pagó: terminó la prueba. Si ya había pagado, se cortó el pago.
     const terminoLaPrueba = !suscripcion?.pagado_hasta
-    const copia = linkWhatsapp({ nombre: nombreDe(user?.user_metadata), empresa, seccion: 'la cuenta pausada', consulta: 'Quiero la copia de mis datos.' })
     return (
       <PantallaAviso
         pantallaEntera
@@ -45,9 +43,13 @@ export function CuentaPausada() {
         accion="Ver el plan y suscribirme"
         icono="Comprobante"
         onAccion={() => navigate(plan)}
-        whatsapp={copia ? { texto: 'Pedir la copia de mis datos', href: copia } : undefined}
         secundaria={{ texto: 'Salir', onClick: () => void signOut() }}
-        detalle={sinSubir ? <Nota>{sinSubir}</Nota> : undefined}
+        detalle={
+          <div className="flex flex-col gap-3 text-left">
+            {sinSubir && <Nota>{sinSubir}</Nota>}
+            <PedirCopia seccion="la cuenta pausada" className="w-full" />
+          </div>
+        }
       />
     )
   }
