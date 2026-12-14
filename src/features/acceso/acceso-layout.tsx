@@ -124,6 +124,15 @@ export function Legales({ aceptas = false, sobreFoto = false }: { aceptas?: bool
         Política de privacidad
       </a>
       {aceptas && '.'}
+      {/* Disposición 954/2025 (COB-12): a la vista desde la primera pantalla, sin entrar. */}
+      <br />
+      <a href="/arrepentimiento" className={link}>
+        Botón de arrepentimiento
+      </a>
+      {' · '}
+      <a href="/baja-de-servicio" className={link}>
+        Botón de baja
+      </a>
     </p>
   )
 }

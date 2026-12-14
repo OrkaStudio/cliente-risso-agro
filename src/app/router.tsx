@@ -9,6 +9,7 @@ import { SeccionPermitida } from '@/app/seccion-permitida'
 import { CodigoPage } from '@/features/acceso/codigo-page'
 import { CrearCuentaPage } from '@/features/acceso/crear-cuenta-page'
 import { CambieDeNumeroPage } from '@/features/acceso/cambie-de-numero-page'
+import { PedidoConsumidorPage } from '@/features/acceso/pedido-consumidor-page'
 import { EntrarPage } from '@/features/acceso/entrar-page'
 import { FondoAcceso } from '@/features/acceso/fondo-acceso'
 import { TeInvitaronPage } from '@/features/acceso/te-invitaron-page'
@@ -146,6 +147,9 @@ export const router = createBrowserRouter([
       { path: '/invitacion/:token', element: <TeInvitaronPage /> },
       // A5 (afuera): qué hacer si cambiaste de número.
       { path: '/cambie-de-numero', element: <CambieDeNumeroPage /> },
+      // Botones de arrepentimiento y de baja (COB-12): sin sesión, por ley.
+      { path: '/arrepentimiento', element: <PedidoConsumidorPage tipo="arrepentimiento" /> },
+      { path: '/baja-de-servicio', element: <PedidoConsumidorPage tipo="baja" /> },
     ],
   },
   // Términos, privacidad y su resumen: abiertos, sin sesión.
