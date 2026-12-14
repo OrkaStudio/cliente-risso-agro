@@ -255,4 +255,32 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await captura(page, 'corregir-4-dibujar')
   await page.getByRole('button', { name: 'Cancelar dibujo' }).click()
   await expect(panel).toBeVisible()
+
+  // Achicar el borde: se avisa que mide menos que lo cargado y que el 2 queda con una parte afuera.
+  await panel.getByRole('button', { name: 'Corregir el borde' }).click()
+  await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
+  await page.waitForTimeout(1200)
+  const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
+  const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
+  const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
+  const se = cajas.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
+  for (const c of [ne, se]) {
+    await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(c.x - 50, c.y + c.height / 2, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+  }
+  await expect(page.getByTestId('borde-distinto')).toContainText('Tenías cargadas 100 ha')
+  await expect(page.getByTestId('borde-recortes')).toContainText(/el 2\w* pasa de 48 a \d+ ha/)
+  await captura(page, 'corregir-5-borde-chico')
+  await page.getByRole('button', { name: /^Guardar: el campo pasa a \d+ ha$/ }).click()
+  await expect(panel).toBeVisible()
+  const [c] = await rest(token, `campo?id=eq.${campoId}&select=hectareas`, 'GET')
+  expect(Number(c!.hectareas)).toBeLessThan(96)
+  const ps = await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas&order=nombre`, 'GET')
+  expect(Number(ps[1]!.hectareas)).toBeLessThan(48)
+  // El total nuevo coincide con los potreros recortados.
+  await expect(cruce).toContainText('Coincide')
+  await captura(page, 'corregir-6-despues')
 })

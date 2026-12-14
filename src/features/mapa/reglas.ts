@@ -114,6 +114,30 @@ export function fueraDelBorde(dibujo: LatLng[], partes: LatLng[][]): number {
   return Math.max(0, 1 - partes.reduce((s, p) => s + compartidas(dibujo, p), 0) / ha)
 }
 
+/**
+ * Lo que queda de un dibujo adentro del borde del campo (la parte más grande), o null si
+ * queda entero afuera. Al achicar el borde, los potreros que se salen se recortan (Lau, 14/12).
+ */
+export function recortarAlBorde(dibujo: LatLng[], partes: LatLng[][]): LatLng[] | null {
+  let mejor: number[][] | null = null
+  let mejorHa = 0
+  for (const parte of partes) {
+    try {
+      const i = intersect(featureCollection([turfPolygon([anillo(dibujo)]), turfPolygon([anillo(parte)])]))
+      if (!i) continue
+      const anillos = i.geometry.type === 'Polygon' ? [i.geometry.coordinates[0]!] : i.geometry.coordinates.map((c) => c[0]!)
+      for (const r of anillos) {
+        const ha = area(turfPolygon([r])) / 10_000
+        if (ha > mejorHa) [mejor, mejorHa] = [r, ha]
+      }
+    } catch {
+      continue
+    }
+  }
+  if (!mejor) return null
+  return mejor.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng)
+}
+
 /** La esquina de más arriba a la izquierda del borde: ahí señala la mano. */
 export function esquinaDe(p: LatLng[]): LatLng {
   return p.reduce((a, b) => (b[0] - b[1] > a[0] - a[1] ? b : a))

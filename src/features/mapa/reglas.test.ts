@@ -7,6 +7,7 @@ import {
   compararBorde,
   estadoDe,
   fueraDelBorde,
+  recortarAlBorde,
   haRedondo,
   hectareasDe,
   nadaUbicado,
@@ -206,5 +207,18 @@ describe('una parte sumada sin potreros (Lau, 10/12)', () => {
   })
   it('con una sola parte no cuenta', () => {
     expect(partesSinPotreros(campo({ contorno: principal, potreros: [potrero('1E', 100, { poligono: principal })] }))).toEqual([])
+  })
+})
+
+describe('recortarAlBorde', () => {
+  const borde: LatLng[] = [[-36, -59.1], [-36, -59.09], [-36.01, -59.09], [-36.01, -59.1]]
+  it('lo que sobresale se corta y queda adentro', () => {
+    const potrero: LatLng[] = [[-36, -59.095], [-36, -59.085], [-36.01, -59.085], [-36.01, -59.095]]
+    const r = recortarAlBorde(potrero, [borde])!
+    expect(hectareasDe(r)).toBeCloseTo(hectareasDe(potrero) / 2, 0)
+    expect(fueraDelBorde(r, [borde])).toBeLessThan(0.01)
+  })
+  it('entero afuera no queda nada', () => {
+    expect(recortarAlBorde([[-36, -59.08], [-36, -59.07], [-36.01, -59.07], [-36.01, -59.08]], [borde])).toBeNull()
   })
 })

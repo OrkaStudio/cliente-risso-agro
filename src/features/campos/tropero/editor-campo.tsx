@@ -26,6 +26,7 @@ import {
   estadoDe,
   fueraDelBorde,
   haRedondo,
+  recortarAlBorde,
   hectareasDelBorde,
   partesDe,
   pisaParte,
@@ -303,7 +304,7 @@ export default function EditorCampo({
     try {
       await fn()
       await Promise.all(
-        [['mapa'], ['campo-mapa', campo.id], ['campos-con-potreros'], ['potreros-campo', campo.id], ['potreros'], ['panorama-inicio'], ['potrero-detalle'], ['asistente-checklist']].map((queryKey) =>
+        [['mapa'], ['campos'], ['campo-mapa', campo.id], ['campos-con-potreros'], ['potreros-campo', campo.id], ['potreros'], ['panorama-inicio'], ['potrero-detalle'], ['asistente-checklist']].map((queryKey) =>
           qc.invalidateQueries({ queryKey }),
         ),
       )
@@ -553,6 +554,17 @@ export default function EditorCampo({
   }, [mapa])
   /** Todo el campo, para encuadrar: todas sus partes. */
   const todoElCampo = partesDe(mapa).flat()
+  // Corrigiendo el borde de un campo hecho: los potreros que el borde nuevo deja con una parte
+  // afuera se recortan al guardar (Lau, 14/12: «el dibujo se ve mal»). Se avisa antes.
+  const recortes = useMemo(() => {
+    if (paso.e !== 'borde-listo' || !paso.corrigiendo) return []
+    const partes = [paso.borde, ...paso.otras]
+    return dibujados.flatMap((p) => {
+      if (!p.poligono || fueraDelBorde(p.poligono, partes) < 0.02) return []
+      const queda = recortarAlBorde(p.poligono, partes)
+      return [{ id: p.id, nombre: p.nombre, antes: haRedondo(hectareasDe(p.poligono)), poligono: queda, ha: queda ? haRedondo(hectareasDe(queda)) : 0 }]
+    })
+  }, [paso, dibujados])
   const borrador = paso.e === 'confirmar' || paso.e === 'nuevo' || paso.e === 'cual' ? paso.dibujo : null
   const nombreNuevo = numeroSiguiente(mapa.potreros.map((p) => p.nombre))
   const conHa = (poligono: LatLng[], nombre: string) => ({ poligono, nombre, que: `${haTexto(haRedondo(hectareasDe(poligono)))} ha` })
@@ -929,9 +941,19 @@ export default function EditorCampo({
             onAjustar={(si) => setPaso({ ...paso, ajustando: si })}
             onOtro={() => ir(esBA ? { e: 'tocar', buscando: false } : { e: 'marcar' })}
             onCorregirAlta={() => void intentar(() => corregirHectareasCampo(campo.id, haRedondo(hectareasDelBorde([paso.borde, ...paso.otras]))), () => setPaso({ ...paso, altaCorregida: true }))}
-            onGuardar={() =>
+            cargadas={paso.corrigiendo ? mapa.hectareas : null}
+            recortes={recortes}
+            onGuardar={(conHa) =>
               void intentar(
-                () => guardarBorde(campo.id, paso.borde, { otrasPartes: paso.otras, partidas: paso.partidas }),
+                async () => {
+                  await guardarBorde(campo.id, paso.borde, { otrasPartes: paso.otras, partidas: paso.partidas })
+                  for (const r of recortes) {
+                    if (!r.poligono) continue
+                    await asignarDibujo(r.id, r.poligono)
+                    await corregirHectareasPotrero(r.id, r.ha)
+                  }
+                  if (conHa) await corregirHectareasCampo(campo.id, haRedondo(hectareasDelBorde([paso.borde, ...paso.otras])))
+                },
                 () => {
                   // Con potreros, la parte recién dibujada no tiene ninguno: se piden (Lau, 10/12).
                   const nueva = paso.nuevas ? paso.otras[paso.otras.length - paso.nuevas] : undefined
@@ -1783,6 +1805,8 @@ function BordeListo({
   onSumarParte,
   sacable,
   onSacarParte,
+  cargadas,
+  recortes,
 }: {
   nombre: string
   borde: LatLng[]
@@ -1798,7 +1822,8 @@ function BordeListo({
   onAjustar: (si: boolean) => void
   onOtro: () => void
   onCorregirAlta: () => void
-  onGuardar: () => void
+  /** `conHa`: el total del campo pasa a lo que mide el borde. */
+  onGuardar: (conHa: boolean) => void
   onCancelar: (() => void) | null
   /** Corrigiendo un campo de Buenos Aires: sumarle otra partida del catastro. */
   onSumarPartida?: (() => void) | null
@@ -1807,15 +1832,40 @@ function BordeListo({
   /** Si la parte `i` (0 = la principal) se puede sacar antes de guardar. */
   sacable: (i: number) => boolean
   onSacarParte: (i: number) => void
+  /** Corrigiendo un campo hecho: las hectáreas cargadas, para decir si el borde nuevo da otra cosa. */
+  cargadas: number | null
+  /** Los potreros que el borde nuevo deja con una parte afuera: se recortan al guardar. */
+  recortes: { id: string; nombre: string; antes: number; poligono: LatLng[] | null; ha: number }[]
 }) {
   const partes = [borde, ...otras]
   const ha = haRedondo(hectareasDelBorde(partes))
   const comp = compararBorde(ha, alta)
   const trabado = comp === 'muy-distinto'
   const lejos = trabado && lejosDelAlta(ha, alta)
+  // Corrigiendo: el borde nuevo mide distinto de lo cargado. Se dice y se elige con qué queda el campo.
+  const distinto = corrigiendo && cargadas != null && Math.abs(ha - cargadas) >= 0.5 ? cargadas : null
   return (
     <Tarjeta titulo={`${nombre} mide unas ${haTexto(ha)} ha`}>
-      {ajustando ? (
+      {corrigiendo ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
+          {distinto != null && (
+            <p data-testid="borde-distinto" className="flex items-start gap-2 rounded-[14px] bg-estado-aviso-suave px-3 py-2.5 text-[14px] leading-snug text-estado-aviso-texto">
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-current" />
+              Tenías cargadas {haTexto(distinto)} ha. El borde nuevo mide {haTexto(ha)} ha: {ha < distinto ? `${haTexto(haRedondo(distinto - ha))} ha menos` : `${haTexto(haRedondo(ha - distinto))} ha más`}.
+            </p>
+          )}
+          {recortes.length > 0 && (
+            <p data-testid="borde-recortes" className="flex items-start gap-2 rounded-[14px] bg-estado-aviso-suave px-3 py-2.5 text-[14px] leading-snug text-estado-aviso-texto">
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-current" />
+              <span>
+                {recortes.length === 1 ? 'Un potrero queda con una parte afuera' : `${recortes.length} potreros quedan con una parte afuera`}. Al guardar se recortan al borde:{' '}
+                {recortes.map((r) => (r.poligono ? `el ${r.nombre} pasa de ${haTexto(r.antes)} a ${haTexto(r.ha)} ha` : `el ${r.nombre} queda afuera (después lo dibujás)`)).join(', ')}.
+              </span>
+            </p>
+          )}
+        </div>
+      ) : ajustando ? (
         <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
       ) : (
         <Comparacion compacta medido={ha} alta={alta} comp={comp} />
@@ -1856,8 +1906,17 @@ function BordeListo({
         <BotonPrincipal icono="Siguiente" data-acompana="corregir-alta" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={onCorregirAlta}>
           Sí, mide {haTexto(ha)} ha: lo corrijo
         </BotonPrincipal>
+      ) : distinto != null ? (
+        <>
+          <BotonPrincipal icono="Siguiente" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={() => onGuardar(true)}>
+            {ocupado ? 'Guardando…' : `Guardar: el campo pasa a ${haTexto(ha)} ha`}
+          </BotonPrincipal>
+          <BotonChico type="button" className="self-start" disabled={ocupado} onClick={() => onGuardar(false)}>
+            Guardar el borde y dejar {haTexto(distinto)} ha
+          </BotonChico>
+        </>
       ) : (
-        <BotonPrincipal icono="Siguiente" data-acompana="seguir-potreros" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={onGuardar}>
+        <BotonPrincipal icono="Siguiente" data-acompana="seguir-potreros" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={() => onGuardar(false)}>
           {ocupado ? 'Guardando…' : corrigiendo ? 'Guardar el borde' : 'Seguir con los potreros'}
         </BotonPrincipal>
       )}
