@@ -26,6 +26,7 @@ import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
 import { PESTANAS, type Pestana } from './pestanas'
 import { Avisos } from './avisos'
+import { TarjetaPlan } from '@/features/cobro/tarjeta-plan'
 import { EditarPanel, InvitarPanel } from './personas-paneles'
 
 const meta = (partes: (string | null | false | undefined)[]) => partes.filter(Boolean).join(' · ')
@@ -327,46 +328,21 @@ export function Plan({ celular = false }: { celular?: boolean } = {}) {
   // Cada número con lo que lo explica (Lau, 25/11: más detalle), sólo con datos que hay.
   const campos = useCamposConPotreros()
   const ha = (campos.data ?? []).reduce((t, c) => t + (c.hectareas ?? 0), 0)
-  const nPotreros = (campos.data ?? []).reduce((t, c) => t + c.potreros.length, 0)
-  const conHacienda = (campos.data ?? []).reduce((t, c) => t + c.potreros.filter((p) => p.cabezas > 0).length, 0)
   const gente = (personas.data ?? []).filter((p) => p.userId)
   const porWa = gente.filter((p) => p.acceso === 'whatsapp').length
   const uso: { titulo: string; valor: string; icono: NombreIcono; detalle: string | null }[] = [
-    { titulo: 'Campos', valor: String(mapa.data?.length ?? '—'), icono: 'Campos', detalle: meta([ha > 0 ? `${Math.round(ha).toLocaleString('es-AR')} ha` : null, nPotreros ? `${nPotreros} potreros` : null]) || null },
-    { titulo: 'Cabezas', valor: animales.data ? cabezas.toLocaleString('es-AR') : '—', icono: 'Hacienda', detalle: conHacienda ? `en ${conHacienda} ${conHacienda === 1 ? 'potrero' : 'potreros'}` : null },
+    // El precio es fijo por cuenta (Lau, 14/12): esto es lo que tiene, no lo que paga. Sin el detalle de potreros.
+    { titulo: 'Campos', valor: String(mapa.data?.length ?? '—'), icono: 'Campos', detalle: ha > 0 ? `${Math.round(ha).toLocaleString('es-AR')} ha` : null },
+    { titulo: 'Cabezas', valor: animales.data ? cabezas.toLocaleString('es-AR') : '—', icono: 'Hacienda', detalle: null },
     { titulo: 'Personas', valor: String(personas.data ? gente.length : '—'), icono: 'Usuario', detalle: personas.data ? meta([`${gente.length - porWa} en la app`, porWa ? `${porWa} por WhatsApp` : null]) : null },
   ]
   return (
     <div className={cn('flex flex-col', celular ? 'gap-4' : 'gap-5')}>
-      {/* El plan, como una tarjeta: qué tenés y desde cuándo. */}
-      <section aria-label="Tu plan" className={cn('relative flex flex-wrap items-end justify-between overflow-hidden bg-principal text-principal-texto', celular ? 'gap-4 rounded-[20px] p-5' : 'gap-6 rounded-[24px] p-8')}>
-        <Logo soloIsotipo tono="hueso" alto={celular ? 150 : 220} className="pointer-events-none absolute -top-6 -right-8 opacity-[0.12]" />
-        <div className="relative">
-          {baja.data ? (
-            <span className="inline-flex items-center gap-2 rounded-full bg-superficie px-3 py-1 text-[13.5px] font-bold text-estado-problema-texto">
-              <span className="size-2 rounded-full bg-estado-problema" />
-              Baja pedida
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-2 rounded-full bg-superficie px-3 py-1 text-[13.5px] font-bold text-estado-bien-texto">
-              <span className="size-2 rounded-full bg-estado-bien" />
-              Activo
-            </span>
-          )}
-          <p className={cn('text-principal-texto/80', celular ? 'mt-3 text-[13.5px]' : 'mt-4 text-[15px]')}>Tu plan</p>
-          <p className={celular ? 't-seccion' : 't-pagina'}>Piloto, sin cargo</p>
-          {desde && <p className={cn('text-principal-texto/85', celular ? 'mt-1.5 text-[13.5px]' : 'mt-3 text-[15.5px]')}>Usás Troppero desde el {desde}.</p>}
-        </div>
-        {whatsapp && (
-          <a href={whatsapp} target="_blank" rel="noreferrer" className={cn('relative inline-flex items-center gap-2 rounded-full bg-acento font-bold text-acento-texto hover:bg-trigo-300', celular ? 'h-10 px-4 text-[14px]' : 'h-12 px-5 text-[15.5px]')}>
-            <Icono nombre="Celular" tamano={16} />
-            Hablar con nosotros
-          </a>
-        )}
-      </section>
+      {/* El plan, como una tarjeta: según el estado de la cuenta y el cobro (COB-07). */}
+      <TarjetaPlan celular={celular} desde={desde} baja={!!baja.data} whatsapp={whatsapp} />
 
-      <section aria-label="Lo que usás">
-        <h2 className={cn('t-tarjeta text-texto', celular ? 'mb-2 px-1 !text-[16px]' : 'mb-3')}>Lo que usás</h2>
+      <section aria-label="Lo que tenés">
+        <h2 className={cn('t-tarjeta text-texto', celular ? 'mb-2 px-1 !text-[16px]' : 'mb-3')}>Lo que tenés</h2>
         {/* En el celular, los tres números en una sola fila. */}
         {celular ? (
           <dl className="grid grid-cols-3 divide-x divide-borde rounded-[20px] bg-superficie py-3.5 shadow-[inset_0_0_0_1px_var(--borde)]">
@@ -400,7 +376,7 @@ export function Plan({ celular = false }: { celular?: boolean } = {}) {
 
       <section aria-label="Qué incluye" className={cn('border border-borde bg-superficie', celular ? 'rounded-[20px] p-4' : 'rounded-[24px] p-6')}>
         <h2 className={cn('t-tarjeta text-texto', celular && '!text-[16px]')}>Qué incluye</h2>
-        <p className={cn('mt-1 text-texto-suave', celular ? 'text-[13.5px]' : 'text-[15px]')}>En el piloto usás Troppero entero.</p>
+        <p className={cn('mt-1 text-texto-suave', celular ? 'text-[13.5px]' : 'text-[15px]')}>Todo Troppero, para toda tu gente.</p>
         {/* Cada sección con su ícono, su nombre y qué tiene (Lau, 25/11). */}
         <ul className={cn('grid sm:grid-cols-2', celular ? 'mt-3 gap-2' : 'mt-5 gap-x-6 gap-y-4 lg:grid-cols-3')}>
           {[...SECCIONES.map((s) => ({ icono: s.icono, texto: s.texto, que: s.queVe })), { icono: 'Asistente' as NombreIcono, texto: 'El asistente', que: 'Para tus dudas, en cada pantalla' }].map((t) => (

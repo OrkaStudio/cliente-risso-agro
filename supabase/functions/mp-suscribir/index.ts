@@ -50,11 +50,14 @@ Deno.serve(async (req) => {
   if (!emailValido(email)) return json({ error: 'Necesitamos un mail para Mercado Pago.', falta: 'email' }, 400)
 
   try {
-    const [c] = await sql<{ empresa_id: string; nombre: string; monto: string; prueba_hasta: string | null; exenta: boolean; mp_preapproval_id: string | null; mp_estado: string | null }[]>`
-      select * from interno.preparar_suscripcion(${quien.id}::uuid)`
+    const [c] = await sql<{ empresa_id: string; nombre: string; monto: string; prueba_hasta: string | null; exenta: boolean; mp_preapproval_id: string | null; mp_estado: string | null; estado: string }[]>`
+      select p.*, interno.estado_de_cuenta(p.empresa_id) as estado from interno.preparar_suscripcion(${quien.id}::uuid) p`
     if (!c) return json({ error: 'Sólo el dueño de la cuenta se puede suscribir.' }, 403)
     if (c.exenta) return json({ error: 'Esta cuenta no paga: no hace falta suscribirse.' }, 409)
-    if (c.mp_estado === 'authorized') return json({ error: 'Ya tenés la suscripción activa.' }, 409)
+    // Con la suscripción activa y al día no hace falta otra. Si el cobro no sale (pago pendiente o
+    // pausada), suscribirse de nuevo es pagar con otra tarjeta: la vieja se cancela abajo.
+    const reemplaza = c.estado === 'pago_pendiente' || c.estado === 'pausada'
+    if (c.mp_estado === 'authorized' && !reemplaza) return json({ error: 'Ya tenés la suscripción activa.' }, 409)
 
     const cuerpoMp = armarPreapproval({
       empresaId: c.empresa_id, nombre: c.nombre, email, monto: Number(c.monto),
@@ -71,8 +74,9 @@ Deno.serve(async (req) => {
       return json({ error: 'Mercado Pago no respondió bien. Probá de nuevo en un rato.' }, 502)
     }
 
-    // Una pendiente anterior (tocó «Suscribirme» y no terminó) se cancela: queda una sola.
-    if (c.mp_preapproval_id && c.mp_preapproval_id !== mp.id && c.mp_estado === 'pending') {
+    // La anterior se cancela, así queda una sola: una pendiente (tocó «Suscribirme» y no terminó)
+    // o la que no cobraba (pagar con otra tarjeta).
+    if (c.mp_preapproval_id && c.mp_preapproval_id !== mp.id && (c.mp_estado === 'pending' || (reemplaza && c.mp_estado !== 'cancelled'))) {
       await fetch(`${API_MP}/preapproval/${encodeURIComponent(c.mp_preapproval_id)}`, {
         method: 'PUT',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
