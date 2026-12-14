@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
+import { puntoAdentro } from '@/features/mapa/punto-adentro'
 import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { ponerSatelite, precargarVista } from '@/features/mapa/satelite'
@@ -68,6 +69,11 @@ export function MapaCampo({
     const capaPotreros = map.createPane('potreros')
     capaPotreros.style.transition = 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)'
     // Los botones de los potreros chicos, arriba de todo (si no, el sombreado de afuera los tapa).
+    // Los nombres arriba de los potreros: debajo, el relleno semitransparente los lavaba (Lau, 14/12).
+    const capaNombres = map.createPane('nombres')
+    capaNombres.style.zIndex = '630'
+    capaNombres.style.pointerEvents = 'none'
+    capaNombres.style.transition = capaPotreros.style.transition
     const capaAfuera = map.createPane('afuera')
     capaAfuera.style.zIndex = '640'
     capaAfuera.style.transition = capaPotreros.style.transition
@@ -98,6 +104,7 @@ export function MapaCampo({
       // Los potreros y sus botones recién al llegar (Lau, 14/12: se veían en el camino, armados de lejos).
       capaPotreros.style.opacity = '0'
       capaAfuera.style.opacity = '0'
+      capaNombres.style.opacity = '0'
       map.setView([desde.lat, desde.lng], desde.zoom, { animate: false })
       const destino = L.latLngBounds(puntos)
       const r = relleno()
@@ -110,6 +117,7 @@ export function MapaCampo({
         map.once('moveend', () => {
           capaPotreros.style.opacity = '1'
           capaAfuera.style.opacity = '1'
+          capaNombres.style.opacity = '1'
         })
         map.flyToBounds(destino, { ...r, duration: VIAJE, easeLinearity: 0.1 })
       })
@@ -181,8 +189,8 @@ export function MapaCampo({
       })
       const d = dato(p)
       pol
-        .bindTooltip(`<b>${esc(p.nombre)}</b>${d ? `<span>${esc(d)}</span>` : ''}`, { pane: 'potreros', permanent: true, direction: 'center', className: si ? 'tropero-nombre tropero-nombre--si' : otro ? 'tropero-nombre tropero-nombre--otro' : 'tropero-nombre' })
-        .openTooltip()
+        .bindTooltip(`<b>${esc(p.nombre)}</b>${d ? `<span>${esc(d)}</span>` : ''}`, { pane: 'nombres', permanent: true, direction: 'center', className: si ? 'tropero-nombre tropero-nombre--si' : otro ? 'tropero-nombre tropero-nombre--otro' : 'tropero-nombre' })
+        .openTooltip(puntoAdentro(p.poligono as [number, number][]))
       const b = pol.getBounds()
       nombres.push({ id: p.id, nombre: p.nombre, dato: d ?? null, color: c ?? null, el: () => pol.getTooltip()?.getElement(), area: (b.getNorth() - b.getSouth()) * (b.getEast() - b.getWest()), si, poligono: (pol.getLatLngs() as L.LatLng[][])[0] ?? [] })
       if (si) pol.bringToFront()
