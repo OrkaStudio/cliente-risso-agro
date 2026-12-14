@@ -443,6 +443,10 @@ enabled = true
 [functions.enviar-codigo]
 verify_jwt = false
 
+# Suscribirse con Mercado Pago (COB-05): la llama la app con la sesión del dueño.
+[functions.mp-suscribir]
+verify_jwt = true
+
 # El bot de WhatsApp: lo llama Meta (firmado con su secreto), no el navegador.
 [functions.wa-webhook]
 verify_jwt = false

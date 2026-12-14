@@ -20,6 +20,12 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      precio_plan: {
+        Row: { desde: string; monto: number; nota: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       suscripcion: {
         Row: {
           actualizado_at: string
@@ -1968,6 +1974,21 @@ export type Database = {
         Returns: 'baja' | 'exenta' | 'al_dia' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada' | null
       }
       cuenta_habilitada: { Args: { p_empresa: string }; Returns: boolean }
+      precio_de_lista: { Args: never; Returns: number | null }
+      mi_plan: {
+        Args: never
+        Returns: {
+          empresa_id: string
+          estado: 'baja' | 'exenta' | 'al_dia' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada'
+          precio_lista: number | null
+          descuento_pct: number
+          precio: number | null
+          prueba_hasta: string | null
+          pagado_hasta: string | null
+          mp_estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
+          payer_email: string | null
+        }[]
+      }
       nombres_de_empresa: { Args: never; Returns: { user_id: string; nombre: string; rol: string }[] }
       aceptar_legales: { Args: { p_version: string; p_via: string }; Returns: undefined }
       crear_invitacion: {
