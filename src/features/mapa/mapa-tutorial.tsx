@@ -63,6 +63,10 @@ export const MapaTutorial = forwardRef<
     borrador?: LatLng[] | null
     borradorNombre?: string
     borradorQue?: string
+    /** Qué va a tener el potrero dibujado: lo pinta de ese color. Sin tipo, sólo el contorno. */
+    borradorTipo?: PotreroMapa['tipo']
+    /** Al corregir viene un acercamiento: los puntos esperan a que termine (si no, aparecen y se corren). */
+    encuadreEnCamino?: boolean
     /** Lo de afuera del borde se apaga: la vista va al campo. */
     foco?: boolean
     /** Compu: lo que dice la pastilla que sigue al mouse mientras se dibuja. */
@@ -110,6 +114,8 @@ export const MapaTutorial = forwardRef<
     borrador,
     borradorNombre,
     borradorQue,
+    borradorTipo,
+    encuadreEnCamino,
     foco,
     pistaCursor,
     pueblo,
@@ -136,6 +142,8 @@ export const MapaTutorial = forwardRef<
 ) {
   const host = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
+  // Qué se está corrigiendo ahora (campo o potrero), para no esperar de nuevo tras cada punto movido.
+  const ajusteVivo = useRef<string | null>(null)
   const capas = useRef<L.LayerGroup | null>(null)
   const cb = useRef({ onDibujo, onPuntos, onAjuste, onAjustando, onToque, onLinea, onArrastre, onMovio })
   cb.current = { onDibujo, onPuntos, onAjuste, onAjustando, onToque, onLinea, onArrastre, onMovio }
@@ -345,7 +353,15 @@ export const MapaTutorial = forwardRef<
       etiquetas.push({ l: lz, ha: Infinity })
     }
     if (borrador) {
-      const l = L.polygon(borrador, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.88, interactive: false }).addTo(g)
+      // Del color de lo que va a tener (Lau, 15/12: «no me gusta ese naranja»); sin saberlo, sólo el contorno en trigo.
+      const c = borradorTipo ? COLOR[borradorTipo] : null
+      const l = L.polygon(borrador, {
+        color: c ? HUESO : TRIGO,
+        weight: c ? 2.5 : 3,
+        fillColor: c?.fill ?? TRIGO,
+        fillOpacity: c ? Math.max(c.op, 0.7) : 0.18,
+        interactive: false,
+      }).addTo(g)
       if (borradorNombre)
         l.bindTooltip(`<b>${borradorNombre}</b>${borradorQue ? `<span>${borradorQue}</span>` : ''}`, {
           permanent: true,
@@ -378,7 +394,7 @@ export const MapaTutorial = forwardRef<
       cancelAnimationFrame(cuadro)
       map?.off('zoomend', acomodar)
     }
-  }, [contorno, otrasPartes, nombresPartes, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
+  }, [contorno, otrasPartes, nombresPartes, potreros, borrador, borradorNombre, borradorQue, borradorTipo, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
 
   // El modo: dibujar el borde o un potrero, o ajustar el borde arrastrando puntos.
   useEffect(() => {
@@ -399,12 +415,42 @@ export const MapaTutorial = forwardRef<
       return () => map.pm.disableDraw()
     }
     const objetivo = editable ?? contorno
+    // Sólo la primera vez de cada corrección se espera al mapa quieto: después de mover un punto
+    // el efecto se rehace y los puntos tienen que seguir ahí, sin apagarse.
+    const sesion = modo === 'ajustar' && objetivo ? (editable ? 'potrero' : 'campo') : null
+    // «Ya se estaba corrigiendo» sólo si los puntos llegaron a aparecer: React corre el efecto dos
+    // veces al montar en desarrollo, y la segunda no tiene que saltearse la espera.
+    const seguido = sesion !== null && ajusteVivo.current === sesion
+    if (sesion === null) ajusteVivo.current = null
     if (modo === 'ajustar' && objetivo) {
       // Un potrero se corrige en trigo: el terracota es el borde del campo, que queda atrás.
       const tono = editable ? TRIGO : TERRACOTA
       const l = L.polygon(objetivo, { color: tono, weight: 3, fillColor: tono, fillOpacity: editable ? 0.22 : 0.12 }).addTo(map)
-      // Un potrero se engancha a los vecinos: el alambrado es el mismo.
-      l.pm.enable({ allowSelfIntersection: false, snappable: !!editable })
+      // Los puntos aparecen con el mapa quieto: si salían mientras se acercaba, quedaban
+      // amontonados en el lugar viejo y saltaban (Lau, 15/12). Un potrero se engancha a los vecinos.
+      let encendido = false
+      let moviendo = false
+      const encender = () => {
+        if (encendido || moviendo) return
+        encendido = true
+        ajusteVivo.current = sesion
+        l.pm.enable({ allowSelfIntersection: false, snappable: !!editable })
+      }
+      // Recién cuando el mapa lleva un rato quieto: el acercamiento puede empezar después de
+      // abrirse el paso, o venir en dos tramos.
+      let espera = setTimeout(encender, seguido ? 0 : encuadreEnCamino ? 2500 : 300)
+      const empieza = () => {
+        moviendo = true
+        clearTimeout(espera)
+      }
+      const termina = () => {
+        moviendo = false
+        clearTimeout(espera)
+        if (!encendido) espera = setTimeout(encender, 220)
+      }
+      map.on('movestart zoomstart', empieza)
+      map.on('moveend', termina)
+      if (seguido) encender()
       // En vivo, una vez por cuadro: el número sigue al dedo sin trabar el arrastre.
       let cuadro = 0
       const enVivo = () => {
@@ -424,11 +470,15 @@ export const MapaTutorial = forwardRef<
       l.on('pm:edit', avisar)
       l.on('pm:markerdragend', avisar)
       return () => {
+        clearTimeout(espera)
+        map.off('movestart zoomstart', empieza)
+        map.off('moveend', termina)
         cancelAnimationFrame(cuadro)
-        l.pm.disable()
+        if (encendido) l.pm.disable()
         map.removeLayer(l)
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- encuadreEnCamino sólo cuenta al abrir
   }, [modo, contorno, editable])
 
   useImperativeHandle(api, () => ({
@@ -462,7 +512,7 @@ export const MapaTutorial = forwardRef<
       return { x: pt.x, y: pt.y }
     },
     encuadrar(p) {
-      mapa.current?.flyToBounds(L.latLngBounds(p), { ...margen(), duration: 0.8 })
+      mapa.current?.flyToBounds(L.latLngBounds(p), { ...margen(), duration: 0.9, easeLinearity: 0.2 })
     },
   }))
 

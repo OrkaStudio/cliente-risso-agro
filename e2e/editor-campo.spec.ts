@@ -147,8 +147,10 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   await panel.getByRole('region', { name: 'Potreros', exact: true }).getByRole('button', { name: new RegExp(`^${dos!.nombre} `) }).click()
   await page.getByRole('dialog', { name: `Corregir el ${dos!.nombre}` }).getByRole('button', { name: 'Corregir el borde' }).click()
   await expect(page.getByRole('heading', { name: `Corregí el borde del ${dos!.nombre}` })).toBeVisible()
-  await page.waitForTimeout(1200)
+  // Los puntos aparecen recién con el mapa quieto (Lau, 15/12).
   const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
+  await expect(esquinas.first()).toBeVisible({ timeout: 5000 })
+  await page.waitForTimeout(400)
   await expect(esquinas.first()).toBeVisible()
   const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
   const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
@@ -268,8 +270,10 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   // Achicar el borde: se avisa que mide menos que lo cargado y que el 2 queda con una parte afuera.
   await panel.getByRole('button', { name: 'Corregir el borde', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
-  await page.waitForTimeout(1200)
+  // Los puntos aparecen recién con el mapa quieto (Lau, 15/12).
   const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
+  await expect(esquinas.first()).toBeVisible({ timeout: 5000 })
+  await page.waitForTimeout(400)
   const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
   const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
   const se = cajas.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
@@ -319,8 +323,10 @@ test('agrandar el borde: la franja nueva se suma al potrero de al lado, se desha
   const agrandar = async () => {
     await panel.getByRole('button', { name: 'Corregir el borde', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
-    await page.waitForTimeout(1200)
+    // Los puntos aparecen recién con el mapa quieto (Lau, 15/12).
     const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
+    await expect(esquinas.first()).toBeVisible({ timeout: 5000 })
+    await page.waitForTimeout(400)
     const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
     const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
     const se = cajas.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
@@ -385,13 +391,16 @@ test('corregir el borde de un potrero mueve el alambrado con el vecino: lo libre
     await panel.getByRole('region', { name: 'Potreros', exact: true }).getByRole('button', { name: /^1\w* / }).click()
     await page.getByRole('dialog', { name: /^Corregir el 1\w*$/ }).getByRole('button', { name: 'Corregir el borde' }).click()
     await expect(page.getByRole('heading', { name: /^Corregí el borde del 1\w*$/ })).toBeVisible()
-    await page.waitForTimeout(1200)
+    // Los puntos aparecen recién con el mapa quieto (Lau, 15/12).
     const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
+    await expect(esquinas.first()).toBeVisible({ timeout: 5000 })
+    await page.waitForTimeout(400)
     const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
     const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
     const se = cajas.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
     for (const c of [ne, se]) {
       await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+
       await page.mouse.down()
       await page.mouse.move(c.x + c.width / 2 + dx, c.y + c.height / 2, { steps: 8 })
       await page.mouse.up()
@@ -409,7 +418,8 @@ test('corregir el borde de un potrero mueve el alambrado con el vecino: lo libre
   let h = await ha()
   expect(h['1']).toBeLessThan(47)
   expect(h['2']).toBeGreaterThan(49)
-  expect(h['1']! + h['2']!).toBeCloseTo(96, 0)
+  // Cada potrero se guarda redondeado a la hectárea: la suma puede correrse en 1.
+  expect(Math.abs(h['1']! + h['2']! - 96)).toBeLessThanOrEqual(1)
 
   // Deshacer deja los dos como estaban.
   await page.getByRole('button', { name: 'Deshacer' }).click()
@@ -427,7 +437,8 @@ test('corregir el borde de un potrero mueve el alambrado con el vecino: lo libre
   h = await ha()
   expect(h['1']).toBeGreaterThan(49)
   expect(h['2']).toBeLessThan(47)
-  expect(h['1']! + h['2']!).toBeCloseTo(96, 0)
+  // Cada potrero se guarda redondeado a la hectárea: la suma puede correrse en 1.
+  expect(Math.abs(h['1']! + h['2']! - 96)).toBeLessThanOrEqual(1)
 })
 
 // Las herramientas de los potreros, a la vista en «Corregir el campo» (Lau, 15/12): dividir estaba escondido adentro de
@@ -504,6 +515,8 @@ test('herramientas de los potreros desde el panel y otra parte adentro del campo
   await expect(page.getByRole('radio', { name: /^Otro potrero, el \d+\w*$/ })).toHaveAttribute('aria-checked', 'true')
   await captura(page, 'herramientas-4-partido')
   await page.getByRole('radiogroup', { name: 'Qué hay' }).getByRole('radio', { name: 'Sembrado' }).click()
+  await page.waitForTimeout(300)
+  await captura(page, 'herramientas-4b-sembrado')
   await page.getByRole('button', { name: /^Guardar el / }).click()
   const leer = async () => (await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas,estado_ciclo`, 'GET')) as { nombre: string; hectareas: number; estado_ciclo: string }[]
   await expect.poll(async () => (await leer()).length).toBe(5)
@@ -521,4 +534,13 @@ test('herramientas de los potreros desde el panel y otra parte adentro del campo
   await expect(page.getByRole('heading', { name: /listos$/ })).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Corregir el campo' })).toBeVisible()
   await captura(page, 'herramientas-6-deshecho')
+
+  // Achicar o agrandar desde el panel: el panel se va, el mapa se acerca y recién ahí aparecen los puntos (Lau, 15/12).
+  await page.getByRole('region', { name: 'Los potreros' }).getByRole('button', { name: 'Achicar o agrandar' }).click()
+  await page.getByTestId('elegir-potrero').getByRole('button', { name: /^1\w*/ }).click()
+  for (const ms of [150, 500, 900, 1800]) {
+    await page.waitForTimeout(ms === 150 ? 150 : ms - [150, 500, 900, 1800][[150, 500, 900, 1800].indexOf(ms) - 1]!)
+    await captura(page, `herramientas-7-transicion-${ms}`)
+  }
+  await expect(page.locator('.leaflet-marker-icon.marker-icon').first()).toBeVisible()
 })

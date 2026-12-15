@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BotonPrincipal, BotonChico } from '@/components/tropero/boton'
+import { BotonPrincipal, BotonChico, SUAVE } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
@@ -238,7 +238,7 @@ export function CamposPage() {
       <section data-guia="campos-mapa" className={cn('relative isolate min-h-[560px] flex-1 overflow-hidden rounded-[24px] border border-borde bg-tinta', editando && 'max-lg:h-[calc(100dvh-190px)]')}>
         {/* Volver a la vista de todos: el mapa se aleja desde este campo (el zoom al revés). */}
         {campos.length > 1 && !pendienteMapa && !editando && (
-          <button type="button" onClick={() => (setEntrando(null), identidad.elegir(null))} className="absolute top-4 left-4 z-[600] inline-flex h-11 items-center gap-2 rounded-full bg-superficie py-1 pr-5 pl-1.5 text-[15px] font-bold text-texto shadow-[0_8px_24px_-6px_rgba(19,27,22,0.4)] transition-colors hover:text-principal">
+          <button type="button" onClick={() => (setEntrando(null), identidad.elegir(null))} className={cn('absolute top-4 left-4 z-[600] inline-flex h-11 items-center gap-2 rounded-full bg-superficie py-1 pr-5 pl-1.5 text-[15px] font-bold text-texto shadow-[0_8px_24px_-6px_rgba(19,27,22,0.4)] hover:text-principal', SUAVE)}>
             <span className="grid size-8 place-items-center rounded-full bg-principal text-principal-texto">
               <Icono nombre="Atrás" tamano={16} />
             </span>
@@ -356,7 +356,7 @@ export function CamposPage() {
   )
 }
 
-const BOTON = 'inline-flex h-10 items-center gap-2 rounded-full border-[1.5px] border-principal bg-superficie px-4 text-[14.5px] font-bold text-principal transition-colors hover:bg-principal-suave'
+const BOTON = `inline-flex h-10 items-center gap-2 rounded-full border-[1.5px] border-principal bg-superficie px-4 text-[14.5px] font-bold text-principal hover:bg-principal-suave ${SUAVE}`
 
 function Numero({ n, texto }: { n: string; texto: string }) {
   return (
@@ -505,7 +505,7 @@ function DetallePotrero({
     <button
       type="button"
       onClick={verHistoria ? () => setVerHistoria(false) : onCerrar}
-      className="-mt-1 -ml-1 inline-flex h-9 items-center gap-1.5 self-start rounded-full bg-superficie-hundida pr-3.5 pl-2.5 text-[14px] font-bold text-texto transition-colors hover:bg-borde"
+      className={cn('-mt-1 -ml-1 inline-flex h-9 items-center gap-1.5 self-start rounded-full bg-superficie-hundida pr-3.5 pl-2.5 text-[14px] font-bold text-texto hover:bg-borde', SUAVE)}
     >
       <span className="rotate-180">
         <Icono nombre="Siguiente" tamano={16} />
@@ -717,7 +717,8 @@ function Herramienta({ icono, texto, detalle, activo, onClick }: { icono: Nombre
       aria-description={detalle}
       onClick={onClick}
       className={cn(
-        'flex min-h-[68px] flex-col items-center justify-center gap-0.5 rounded-[16px] border-[1.5px] border-principal px-1.5 py-1.5 text-center transition-colors',
+        'flex min-h-[68px] flex-col items-center justify-center gap-0.5 rounded-[16px] border-[1.5px] border-principal px-1.5 py-1.5 text-center',
+        SUAVE,
         activo ? 'bg-principal text-superficie' : 'bg-superficie text-principal hover:bg-principal-suave',
       )}
     >
@@ -890,8 +891,18 @@ function CorregirCampo({
               </>
             )}
           </div>
+          <AnimatePresence initial={false}>
           {elegir && (
-            <div ref={(el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} data-testid="elegir-potrero" className="flex flex-col gap-2 rounded-[14px] bg-principal-suave/60 p-3">
+            <motion.div
+              key="elegir"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden"
+              onAnimationComplete={(d) => (d as { height?: string }).height === 'auto' && document.querySelector('[data-testid="elegir-potrero"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
+            >
+            <div data-testid="elegir-potrero" className="flex flex-col gap-2 rounded-[14px] bg-principal-suave/60 p-3">
               <p className="text-[14.5px] font-bold text-texto">{elegir === 'dividir' ? '¿Cuál dividís?' : '¿A cuál le movés el alambrado?'}</p>
               <div role="group" aria-label="Elegí el potrero" className="flex flex-wrap gap-2">
                 {potreros
@@ -901,7 +912,7 @@ function CorregirCampo({
                       key={p.id}
                       type="button"
                       onClick={() => (setElegir(null), onAccion(elegir === 'dividir' ? { e: 'dividir', id: p.id } : { e: 'borde-potrero', id: p.id }))}
-                      className="flex min-h-11 min-w-14 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-principal bg-superficie px-3.5 text-[15px] font-bold text-principal transition-colors hover:bg-principal hover:text-superficie"
+                      className={cn('flex min-h-11 min-w-14 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-principal bg-superficie px-3.5 text-[15px] font-bold text-principal hover:bg-principal hover:text-superficie', SUAVE)}
                     >
                       {p.nombre}
                       {p.hectareas ? <span className="text-[13px] font-semibold opacity-70">{ha(p.hectareas)} ha</span> : null}
@@ -909,7 +920,9 @@ function CorregirCampo({
                   ))}
               </div>
             </div>
+            </motion.div>
           )}
+          </AnimatePresence>
         </section>
 
         {potreros.length > 0 && (
@@ -929,7 +942,7 @@ function CorregirCampo({
                       : 'Descansa'
                 return (
                   <li key={p.id} className="border-t border-borde first:border-t-0">
-                    <button type="button" onClick={() => onPotrero(p.id)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[15px] transition-colors hover:bg-principal-suave">
+                    <button type="button" onClick={() => onPotrero(p.id)} className={cn('flex min-h-12 w-full items-center gap-3 px-4 text-left text-[15px] hover:bg-principal-suave', SUAVE)}>
                       <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: COLOR[uso] }} />
                       <span className="min-w-8 font-bold text-texto">{p.nombre}</span>
                       <span className="truncate text-texto-suave">{[p.hectareas ? `${ha(p.hectareas)} ha` : null, que].filter(Boolean).join(' · ')}</span>
@@ -1028,7 +1041,7 @@ function CorregirPotrero({
                 key={x.texto}
                 type="button"
                 onClick={() => onAccion(x.a)}
-                className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[16px] border-[1.5px] border-principal bg-superficie px-1.5 py-2 text-center text-[13.5px] leading-tight font-bold text-principal transition-colors hover:bg-principal-suave"
+                className={cn('flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[16px] border-[1.5px] border-principal bg-superficie px-1.5 py-2 text-center text-[13.5px] leading-tight font-bold text-principal hover:bg-principal-suave', SUAVE)}
               >
                 <Icono nombre={x.icono} tamano={24} />
                 {x.texto}
@@ -1093,7 +1106,7 @@ function VistaGeneral({ campos, identidad, onElegir, desde }: { campos: CampoMap
             const listo = estadoDe(c).tipo === 'listo'
             return (
               <li key={c.id} className="border-b border-borde/70 last:border-b-0">
-                <button type="button" onClick={() => setPedido(c.id)} className="group flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-fondo">
+                <button type="button" onClick={() => setPedido(c.id)} className={cn('group flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-fondo', SUAVE)}>
                   <span className="grid size-[24px] shrink-0 place-items-center rounded-[7px] text-[11.5px] font-extrabold text-white" style={{ background: m?.color }}>
                     {m?.letra}
                   </span>

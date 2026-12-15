@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Aviso } from '@/components/tropero/aviso'
 import { AvisoCorto } from './aviso-corto'
 import { haCorta } from './hectareas'
-import { Boton, BotonChico, BotonPrincipal } from '@/components/tropero/boton'
+import { Boton, BotonChico, BotonPrincipal, SUAVE } from '@/components/tropero/boton'
 import { textoDelMotivo } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono } from '@/components/tropero/icono'
@@ -293,6 +293,8 @@ export default function EditorCampo({
 
   // Los pasos del borde se recuerdan para poder volver (Lau, 02/11: «encontré la partida»).
   const atras = useRef<Paso[]>([])
+  // Lo que va a tener el potrero nuevo: el borrador se pinta de ese color mientras se elige.
+  const [usoNuevo, setUsoNuevo] = useState<'hacienda' | 'sembrado' | 'vacio'>('vacio')
   // El paso de ahora, para que el Deshacer (que corre después) sepa si sigue en «listo».
   const pasoAhora = useRef(paso)
   useEffect(() => {
@@ -306,6 +308,7 @@ export default function EditorCampo({
     setVerNota(false)
     setError(null)
     setPuntos(0)
+    if (p.e === 'nuevo') setUsoNuevo('vacio')
     if (BORDE.includes(paso.e) && p.e !== paso.e) atras.current.push(paso)
     else if (!BORDE.includes(p.e) && p.e !== 'borde-listo' && p.e !== 'otra-parte') atras.current = []
     setPaso(p)
@@ -362,7 +365,8 @@ export default function EditorCampo({
     const lng = pol?.map((p) => p[1]) ?? []
     const [cy, cx] = [(Math.min(...lat) + Math.max(...lat)) / 2, (Math.min(...lng) + Math.max(...lng)) / 2]
     const [dy, dx] = [((Math.max(...lat) - Math.min(...lat)) / 2) * 1.6, ((Math.max(...lng) - Math.min(...lng)) / 2) * 1.6]
-    const t = setTimeout(() => pol && enfocar([[cy - dy, cx - dx], [cy + dy, cx + dx]]), 50)
+    // Después de que se fue el panel (300 ms): las dos cosas juntas se veían bruscas (Lau, 15/12).
+    const t = setTimeout(() => pol && enfocar([[cy - dy, cx - dx], [cy + dy, cx + dx]]), 320)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [potreroEnBorde])
@@ -815,6 +819,7 @@ export default function EditorCampo({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [franjas, destinos, quedan, mapa, letra])
   const borrador = paso.e === 'confirmar' || paso.e === 'nuevo' || paso.e === 'cual' ? paso.dibujo : null
+  const borradorTipo = paso.e === 'nuevo' ? (usoNuevo === 'hacienda' ? 'hacienda' : usoNuevo === 'sembrado' ? 'sembrado' : 'descanso') : undefined
   const nombreNuevo = numeroSiguiente(mapa.potreros.map((p) => p.nombre))
   const conHa = (poligono: LatLng[], nombre: string) => ({ poligono, nombre, que: `${haTexto(haRedondo(hectareasDe(poligono)))} ha` })
   const piezas = useMemo(
@@ -965,6 +970,8 @@ export default function EditorCampo({
       relleno={movil ? {} : { derecha: 400 }}
       modo={modo}
       borrador={borrador}
+      borradorTipo={borradorTipo}
+      encuadreEnCamino={!!potreroEnBorde}
       editable={paso.e === 'borde' ? (sel?.poligono ?? null) : null}
       ocultos={ocultos}
       piezas={piezas}
@@ -1037,7 +1044,7 @@ export default function EditorCampo({
         {(puedeVolver || (etapaBorde && paso.e !== 'bienvenida' && !corrigiendoBorde)) && (
           <div className="flex items-center justify-between gap-3">
             {puedeVolver ? (
-              <button type="button" onClick={volver} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie pr-4 pl-3 text-[14px] font-bold text-texto transition-colors hover:border-principal hover:text-principal">
+              <button type="button" onClick={volver} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie pr-4 pl-3 text-[14px] font-bold text-texto hover:border-principal hover:text-principal', SUAVE)}>
                 <Icono nombre="Siguiente" tamano={16} className="rotate-180" />
                 Volver
               </button>
@@ -1499,6 +1506,7 @@ export default function EditorCampo({
             error={error}
             aviso={<LeSaca tomados={paso.tomados} sueltosA={sueltosA} onSueltos={setSueltosA} siguiente={`${numeroSiguiente([...mapa.potreros.map((p) => p.nombre), `${nombreNuevo}${letra}`])}${letra}`} />}
             onGuardar={(n, uso) => void guardarNuevo(paso.dibujo, n, uso, paso.tomados)}
+            onUso={setUsoNuevo}
             onRedibujar={() => ir({ e: 'dibujar', id: null })}
           />
         )}
@@ -1676,7 +1684,7 @@ function Opcion({ icono, titulo, texto, onClick, ...resto }: { icono: 'Comproban
       type="button"
       onClick={onClick}
       {...resto}
-      className="group flex items-center gap-4 rounded-[18px] border-[1.5px] border-borde bg-superficie p-4 text-left transition-colors hover:border-principal hover:bg-principal-suave/40"
+      className={cn('group flex items-center gap-4 rounded-[18px] border-[1.5px] border-borde bg-superficie p-4 text-left hover:border-principal hover:bg-principal-suave/40', SUAVE)}
     >
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-principal-suave text-principal">
         <Icono nombre={icono} />
@@ -1719,7 +1727,7 @@ function Elegir({ etiqueta, opciones, valor, onElegir, testId }: { etiqueta: str
             aria-checked={si}
             aria-label={o.titulo}
             onClick={() => onElegir(o.clave)}
-            className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2 text-left transition-colors', si ? 'bg-principal-suave/50' : 'hover:bg-superficie-hundida')}
+            className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2', SUAVE, ' text-left', si ? 'bg-principal-suave/50' : 'hover:bg-superficie-hundida')}
           >
             <span aria-hidden className={cn('grid size-5 shrink-0 place-items-center rounded-full border-2', si ? 'border-principal' : 'border-borde')}>
               {si && <span className="size-2.5 rounded-full bg-principal" />}
@@ -1745,7 +1753,7 @@ function Pie({ children, salida }: { children?: React.ReactNode; salida?: { text
           type="button"
           disabled={salida.disabled}
           onClick={salida.onClick}
-          className="ml-auto min-h-11 rounded-full px-3 text-[14.5px] font-semibold text-texto-suave transition-colors hover:bg-superficie-hundida hover:text-texto disabled:opacity-50"
+          className={cn('ml-auto min-h-11 rounded-full px-3 text-[14.5px] font-semibold text-texto-suave hover:bg-superficie-hundida hover:text-texto disabled:opacity-50', SUAVE)}
         >
           {salida.texto}
         </button>
@@ -1756,7 +1764,7 @@ function Pie({ children, salida }: { children?: React.ReactNode; salida?: { text
 
 function Accion({ icono, titulo, texto, onClick }: { icono: 'Editar' | 'Alambrado' | 'Reintentar'; titulo: string; texto: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex items-start gap-3 rounded-[14px] border-[1.5px] border-borde bg-superficie px-4 py-3 text-left transition-colors hover:border-principal">
+    <button type="button" onClick={onClick} className={cn('flex items-start gap-3 rounded-[14px] border-[1.5px] border-borde bg-superficie px-4 py-3 text-left hover:border-principal', SUAVE)}>
       <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-principal-suave text-principal">
         <Icono nombre={icono} />
       </span>
@@ -1770,7 +1778,7 @@ function Accion({ icono, titulo, texto, onClick }: { icono: 'Editar' | 'Alambrad
 
 function FilaPotrero({ p, onClick }: { p: PotreroM; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex items-center gap-3 rounded-[14px] border-[1.5px] border-borde bg-superficie px-4 py-2.5 text-left transition-colors hover:border-principal">
+    <button type="button" onClick={onClick} className={cn('flex items-center gap-3 rounded-[14px] border-[1.5px] border-borde bg-superficie px-4 py-2.5 text-left hover:border-principal', SUAVE)}>
       <span className="font-heading text-[17px] font-extrabold text-texto">{p.nombre}</span>
       <span className="min-w-0 flex-1 truncate text-[13.5px] text-texto-suave">
         {p.hectareas ? `${haTexto(p.hectareas)} ha · ` : ''}
@@ -1803,7 +1811,7 @@ function FilaFalta({ p, onDibujar, onSacar }: { p: PotreroM; onDibujar: () => vo
       <div className="min-w-0 flex-1">
         <FilaPotrero p={p} onClick={onDibujar} />
       </div>
-      <button type="button" onClick={() => setSeguro(true)} aria-label={`El ${p.nombre} ya no existe`} className="shrink-0 inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie px-3.5 text-[14px] font-bold text-texto transition-colors hover:border-principal hover:text-principal">
+      <button type="button" onClick={() => setSeguro(true)} aria-label={`El ${p.nombre} ya no existe`} className={cn('shrink-0 inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie px-3.5 text-[14px] font-bold text-texto hover:border-principal hover:text-principal', SUAVE)}>
         Ya no existe
       </button>
     </div>
@@ -1815,7 +1823,7 @@ function SacarCampo({ nombre, ocupado, onSacar }: { nombre: string; ocupado: boo
   const [seguro, setSeguro] = useState(false)
   if (!seguro)
     return (
-      <button type="button" onClick={() => setSeguro(true)} className="self-start inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie px-3.5 text-[14px] font-bold text-texto transition-colors hover:border-principal hover:text-principal">
+      <button type="button" onClick={() => setSeguro(true)} className={cn('self-start inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie px-3.5 text-[14px] font-bold text-texto hover:border-principal hover:text-principal', SUAVE)}>
         Sumé este campo por error: sacarlo
       </button>
     )
@@ -1997,6 +2005,7 @@ function Nuevo({
   error,
   onGuardar,
   onRedibujar,
+  onUso,
   aviso,
 }: {
   aviso?: React.ReactNode
@@ -2008,6 +2017,7 @@ function Nuevo({
   error: string | null
   onGuardar: (numero: string, uso: Uso) => void
   onRedibujar: () => void
+  onUso?: (uso: Uso) => void
 }) {
   const [numero, setNumero] = useState(sugerido)
   const [uso, setUso] = useState<Uso>('vacio')
@@ -2019,7 +2029,7 @@ function Nuevo({
       <Segmentos
         etiqueta="Qué hay"
         valor={uso}
-        onCambio={setUso}
+        onCambio={(u) => (setUso(u), onUso?.(u))}
         opciones={[
           { valor: 'hacienda', texto: 'Hacienda' },
           { valor: 'sembrado', texto: 'Sembrado' },
@@ -2080,7 +2090,7 @@ function Revisar({
             role="radio"
             aria-checked={queda === i}
             onClick={() => onQueda(i)}
-            className={cn('flex items-center gap-3 rounded-[14px] border-[1.5px] bg-superficie px-4 py-2.5 text-left transition-colors', queda === i ? 'border-principal' : 'border-borde hover:border-texto-suave/50')}
+            className={cn('flex items-center gap-3 rounded-[14px] border-[1.5px] bg-superficie px-4 py-2.5', SUAVE, ' text-left', queda === i ? 'border-principal' : 'border-borde hover:border-texto-suave/50')}
           >
             <span className={cn('min-w-12 font-heading text-[17px] font-extrabold', queda === i ? 'text-principal' : 'text-texto')}>{queda === i ? p.nombre : `${numero || '?'}${letra}`}</span>
             <span className="text-[13.5px] text-texto-suave">
@@ -2388,7 +2398,7 @@ function BordeListo({
                   type="button"
                   onClick={() => onSacarParte(i)}
                   aria-label={`Sacar esta parte (parte ${i + 1})`}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-bold text-texto-suave transition-colors hover:bg-superficie-hundida hover:text-texto"
+                  className={cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-bold text-texto-suave hover:bg-superficie-hundida hover:text-texto', SUAVE)}
                 >
                   <Icono nombre="Cerrar" tamano={16} />
                   Sacar esta parte
@@ -2514,7 +2524,7 @@ function Cual({
               role="radio"
               aria-checked={activo}
               onClick={() => setElegido(c.id)}
-              className={cn('flex items-center gap-3 rounded-[14px] border-[1.5px] bg-superficie px-4 py-2.5 text-left transition-colors', activo ? 'border-principal' : 'border-borde hover:border-texto-suave/50')}
+              className={cn('flex items-center gap-3 rounded-[14px] border-[1.5px] bg-superficie px-4 py-2.5', SUAVE, ' text-left', activo ? 'border-principal' : 'border-borde hover:border-texto-suave/50')}
             >
               <span className={cn('font-heading text-[17px] font-extrabold', activo ? 'text-principal' : 'text-texto')}>{c.nombre}</span>
               <span className="min-w-0 flex-1 truncate text-[13.5px] text-texto-suave">
