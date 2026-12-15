@@ -18,7 +18,7 @@ test('invitar a otro dueño: elige «Dueño, como vos», acepta y queda como due
   await panel.getByLabel('Nombre').fill('Hija Dueña')
   await panel.getByLabel('Celular con WhatsApp').fill(numero)
   await panel.getByRole('radio', { name: 'Otro dueño' }).click()
-  await expect(panel.getByText('Ve y carga todo, e invita gente.')).toBeVisible()
+  await expect(panel.getByText('Lo mismo que vos: ve y carga todo, en la app y por WhatsApp, e invita gente.')).toBeVisible()
   await expect(panel.getByText('Un dueño no se puede sacar.')).toBeVisible()
   await page.screenshot({ path: 'test-results/fotos/invitar-dueno.png' })
   await panel.getByRole('button', { name: /^Invitar a Hija/ }).click()

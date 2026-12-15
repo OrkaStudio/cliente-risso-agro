@@ -25,12 +25,17 @@ export function cambiosDe(antes: Membresia, ahora: Membresia): Cambio[] {
     const a = nivelDe(antes, id)
     const b = nivelDe(ahora, id)
     if (a === b) continue
+    // Dicho por las dos cosas que elige el dueño (Lau, 15/12): si lo ve y si lo manda por WhatsApp.
+    const manda = (n: Nivel) => n === 'solo_manda' || n === 'carga'
+    const art = ARTICULO[id]
+    const dv = ve(a) !== ve(b)
+    const dm = manda(a) !== manda(b)
     const texto =
-      !ve(a) && ve(b) ? `Ahora ves ${ARTICULO[id]}${b === 'carga' ? ' y podés cargar' : ''}.`
-      : ve(a) && !ve(b) ? `Ya no ves ${ARTICULO[id]}.`
-      : a === 've' && b === 'carga' ? `Ahora podés cargar en ${ARTICULO[id]}.`
-      : a === 'carga' && b === 've' ? `En ${ARTICULO[id]} ahora sólo mirás.`
-      : b === 'solo_manda' ? `Lo de ${ARTICULO[id]} ahora lo mandás por WhatsApp.`
+      dv && dm && ve(b) && manda(b) ? `Ahora ves ${art} y podés mandar lo nuevo por WhatsApp.`
+      : dv && dm && !ve(b) && !manda(b) ? `Ya no ves ${art} ni mandás lo nuevo por WhatsApp.`
+      : dv && dm ? (ve(b) ? `Ahora ves ${art}, pero ya no mandás lo nuevo por WhatsApp.` : `Ya no ves ${art}, pero podés mandar lo nuevo por WhatsApp.`)
+      : dv ? (ve(b) ? `Ahora ves ${art}.` : `Ya no ves ${art}.`)
+      : dm ? (manda(b) ? `Ahora podés mandar ${art} por WhatsApp.` : `Ya no mandás ${art} por WhatsApp.`)
       : null
     if (texto) cambios.push({ seccion: id, nivel: b, texto })
   }

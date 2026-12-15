@@ -149,7 +149,7 @@ export function Personas({ empresa }: { empresa: string }) {
       )}
 
       {/* Quién ve qué: tocar a alguien abre su ficha y ahí se cambia (Lau, 19/11, opción A). */}
-      <ListaAccesos personas={adentro} />
+      <ListaAccesos personas={adentro} onEditar={setEditar} />
 
       {invitados.length > 0 && (
         <section aria-label="Invitaciones esperando" className="rounded-[20px] border border-dashed border-borde bg-superficie/60 px-3 py-1 sm:rounded-[24px] sm:px-5 sm:py-2">

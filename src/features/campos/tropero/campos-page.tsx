@@ -455,7 +455,7 @@ function ResumenCampo({
         </div>
       )}
       {/* El borde dibujado no da el total cargado: el mapa muestra una franja sin potrero y hay que decirlo (Lau, 14/12). */}
-      {bordeMide != null && (
+      {bordeMide != null && quien.dueno && (
         <AvisoCorto testId="tarjeta-borde-mide" tono="aviso" fuerte={`El borde dibujado mide ${haCorta(bordeMide)} ha`} accion={{ texto: 'Corregir', onClick: onCorregir }} />
       )}
       {avisos.length > 0 && (

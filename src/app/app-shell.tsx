@@ -22,6 +22,7 @@ import { ClimaSlot } from '@/features/cotizaciones/clima-slot'
 import { GordoSlot } from '@/features/cotizaciones/gordo-slot'
 import { useDolarBlue } from '@/features/cotizaciones/hooks'
 import { useEmpresa } from '@/features/empresa/use-empresa'
+import { SoloMirar } from '@/features/empresa/solo-mirar'
 import { abiertoSinMapa, seccionBloqueada, useMapaPendiente } from '@/features/mapa/bloqueo'
 import { MARCA } from '@/lib/marca'
 import { useIsMobile } from '@/lib/use-is-mobile'
@@ -181,6 +182,7 @@ export function AppShell() {
             className="w-full px-4 pb-28 pt-7 sm:px-10 sm:pt-8"
             style={bienvenida && !contenidoListo ? { opacity: 0 } : undefined}
           >
+            <SoloMirar className="mb-5" />
             <Suspense fallback={<SeccionCargando />}>
               <Outlet />
             </Suspense>

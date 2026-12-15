@@ -6,84 +6,29 @@ import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono } from '@/components/tropero/icono'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { CampoCelular } from '@/features/acceso/campo-celular'
-import { NIVELES, ROLES, SECCIONES_CON_PERMISO, accesoDeNiveles, nombreRol, resumenNiveles, type Niveles, type Rol, type RolConocido } from '@/features/empresa/secciones'
+import { ROLES, SECCIONES_CON_PERMISO, accesoDeNiveles, nombreRol, resumenNiveles, veNivel, mandaNivel, type Niveles, type Rol, type RolConocido } from '@/features/empresa/secciones'
 import { normalizarCelularAR } from '@/lib/telefono'
 import { nombrePropio, primeraMayuscula } from '@/lib/texto'
 import { cn } from '@/lib/utils'
 import { celularLindo, linkInvitacion, useCambiarNiveles, useInvitar, whatsappInvitacionBot, useQuitarPersona, whatsappInvitacion, type Persona } from './api'
 import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
-import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
-import { Leyenda, TablaNiveles } from './accesos'
-
-/**
- * Qué puede hacer en cada sección (permisos, 13/11): una fila por sección, con
- * lo que hay adentro, y los cuatro niveles. Nada viene elegido: decide el dueño.
- * Debajo, en palabras simples, qué significa lo elegido.
- */
-function ElegirNiveles({ niveles, onCambiar, soloWhatsapp = false }: { niveles: Niveles; onCambiar: (n: Niveles) => void; soloWhatsapp?: boolean }) {
-  // Por WhatsApp no se ve nada: se manda (Lau, 13/11).
-  const opciones = soloWhatsapp ? NIVELES.filter((n) => n.id === 'no' || n.id === 'solo_manda') : NIVELES
-  return (
-    <div className="flex flex-col gap-3">
-      {SECCIONES_CON_PERMISO.map((s) => {
-        const elegido = niveles[s.id]
-        return (
-          <div key={s.id} className="rounded-[18px] border border-borde bg-superficie px-4 py-3.5">
-            <div className="flex items-center gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-superficie-hundida text-texto">
-                <Icono nombre={s.icono} tamano={16} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[16px] font-semibold text-texto">{s.texto}</span>
-                <span className="block text-[13.5px] text-texto-suave">{s.queHay}</span>
-              </span>
-            </div>
-            <div role="radiogroup" aria-label={`Qué puede hacer en ${s.texto}`} className={cn('mt-3 grid grid-cols-2 gap-1.5', !soloWhatsapp && 'sm:grid-cols-4')}>
-              {opciones.map((n) => {
-                const si = elegido === n.id
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={si}
-                    onClick={() => onCambiar({ ...niveles, [s.id]: n.id })}
-                    className={cn(
-                      'h-10 rounded-full border-[1.5px] px-3 text-[14px] font-semibold transition-colors',
-                      si ? 'border-acento bg-acento text-acento-texto' : 'border-borde bg-superficie text-texto hover:border-neutro-300',
-                    )}
-                  >
-                    {n.texto}
-                  </button>
-                )
-              })}
-            </div>
-            {elegido && <p className="mt-2 text-[13.5px] text-texto-suave">{NIVELES.find((n) => n.id === elegido)!.explica}</p>}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
+import { ComoEntraEtiqueta, TablaPermisos } from './tabla-permisos'
+import { cambiado, propuestoDe, vacios } from './permisos-propuestos'
 
 const TODO: Niveles = { hacienda: 'carga', campos: 'carga', plata: 'carga' }
-const SIN_ELEGIR = 'Elegí qué puede hacer en cada sección.'
-const SIN_NADA = 'Tiene que poder ver o cargar al menos una sección.'
+const SIN_NADA = 'Marcá al menos una cosa: si no ve ni manda nada, no tiene sentido invitarlo.'
 
-/** Falta elegir alguna sección, o todo quedó en «No ve». */
-function faltaElegir(n: Niveles): string | null {
-  if (SECCIONES_CON_PERMISO.some((s) => !n[s.id])) return SIN_ELEGIR
-  if (SECCIONES_CON_PERMISO.every((s) => n[s.id] === 'no')) return SIN_NADA
-  return null
-}
+/** Todo quedó sin marcar. */
+const faltaElegir = (n: Niveles): string | null => (vacios(n) ? SIN_NADA : null)
 
 /** Un paso del formulario: su número y qué se elige. */
-function Paso({ n, titulo, children }: { n: number; titulo: string; children: React.ReactNode }) {
+function Paso({ n, titulo, extra, children }: { n: number; titulo: string; extra?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="mt-6">
       <p className="mb-2.5 flex items-center gap-2 text-[14.5px] font-bold text-texto">
         <span className="grid size-6 place-items-center rounded-full bg-trigo-100 text-[12.5px] font-bold text-trigo-800">{n}</span>
         {titulo}
+        {extra && <span className="ml-auto">{extra}</span>}
       </p>
       {children}
     </section>
@@ -158,7 +103,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
       abierto={abierto}
       onCerrar={onCerrar}
       titulo="Invitar a alguien"
-      bajada="Le llega por WhatsApp. Lo que elijas acá lo cambiás cuando quieras."
+      bajada="Le llega por WhatsApp. Lo podés cambiar cuando quieras."
       ancho
       pie={
         <>
@@ -180,7 +125,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
       </div>
 
       {/* 2. Qué hace: sólo lo nombra, no trae permisos armados (Lau, 13/11). */}
-      <Paso n={2} titulo="Qué hace en el campo">
+      <Paso n={2} titulo="Qué hace en el campo" extra={!dueno && tipoRol && cambiado(tipoRol, elegidos) ? <span className="rounded-full bg-superficie-hundida px-2.5 py-0.5 text-[12.5px] font-semibold text-texto-suave">Cambiaste lo de {nombreRol(tipoRol).toLowerCase()}</span> : null}>
         <div role="radiogroup" aria-label="Qué hace" className="flex flex-wrap gap-1.5">
           {(soloDueno ? [{ valor: 'dueno' as const, texto: 'Otro dueño' }] : [{ valor: 'dueno' as const, texto: 'Otro dueño' }, ...ROLES, { valor: 'otro' as const, texto: 'Otro' }]).map((r) => {
             const si = tipoRol === r.valor
@@ -190,8 +135,12 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
                 type="button"
                 role="radio"
                 aria-checked={si}
-                onClick={() => setTipoRol(r.valor)}
-                className={cn('h-9 rounded-full px-3.5 text-[14px] font-semibold transition-colors', si ? 'bg-principal text-principal-texto' : 'bg-superficie text-texto shadow-[inset_0_0_0_1px_var(--borde)] hover:shadow-[inset_0_0_0_1px_var(--color-neutro-300)]')}
+                onClick={() => {
+                  setTipoRol(r.valor)
+                  // Cada rol trae propuesto lo que suele hacer (Lau, 15/12); el dueño lo cambia en la tabla.
+                  if (r.valor !== 'dueno' && r.valor !== 'otro') setNiveles(propuestoDe(r.valor))
+                }}
+                className={cn('h-9 rounded-full px-3.5 text-[14px] font-semibold transition-colors duration-300', si ? 'bg-principal text-principal-texto' : 'bg-superficie text-texto shadow-[inset_0_0_0_1px_var(--borde)] hover:shadow-[inset_0_0_0_1px_var(--color-neutro-300)]')}
               >
                 {r.texto}
               </button>
@@ -199,7 +148,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
           })}
         </div>
         {tipoRol === 'otro' && (
-          <CampoTexto className="mt-3" etiqueta="Qué hace" placeholder="Contador, ingeniero agrónomo…" value={otroRol} onChange={(e) => setOtroRol(primeraMayuscula(e.target.value))} autoFocus maxLength={40} />
+          <CampoTexto className="mt-3" etiqueta="Qué hace" placeholder="Ingeniero agrónomo, tractorista…" value={otroRol} onChange={(e) => setOtroRol(primeraMayuscula(e.target.value))} autoFocus maxLength={40} />
         )}
       </Paso>
 
@@ -210,7 +159,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
           <ul className="flex flex-col gap-2.5 text-[15px] text-texto">
             <li className="flex items-center gap-2.5">
               <Icono nombre="Guardar" tamano={16} className="shrink-0 text-estado-bien-texto" />
-              Ve y carga todo, e invita gente.
+              Lo mismo que vos: ve y carga todo, en la app y por WhatsApp, e invita gente.
             </li>
             <li className="flex items-center gap-2.5 text-estado-atencion-texto">
               <Icono nombre="Candado" tamano={16} className="shrink-0" />
@@ -219,22 +168,8 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
           </ul>
         </Paso>
       ) : (
-      <Paso n={3} titulo="Qué puede hacer en cada sección">
-        <div className="flex flex-col gap-3">
-          <TablaNiveles etiqueta="Qué puede hacer en cada sección" niveles={niveles} onElegir={(sec, n) => setNiveles((v) => ({ ...v, [sec]: n }))} />
-          <Leyenda />
-        </div>
-        {!faltaElegir(niveles) && (
-          <p className="mt-4 flex items-start gap-2.5 rounded-[16px] bg-superficie px-4 py-3 text-[14.5px] text-texto shadow-[inset_0_0_0_1px_var(--borde)]">
-            {acceso === 'app' ? <Icono nombre="Celular" tamano={16} className="mt-0.5 shrink-0 text-principal" /> : <LogoWhatsapp className="mt-0.5 size-4 shrink-0 text-[#1fae55]" />}
-            <span>
-              {acceso === 'app'
-                ? 'Va a usar la app: le llega un link por WhatsApp para entrar con su celular.'
-                : 'Va sólo por WhatsApp: no se baja nada, te manda lo que pasa. Si después le das «Mira» o «Anota», pasa a usar la app.'}
-            </span>
-          </p>
-        )}
-        <Resumen niveles={niveles} nombre={nombre} />
+      <Paso n={3} titulo="Qué puede hacer" extra={<ComoEntraEtiqueta niveles={niveles} />}>
+        <TablaPermisos niveles={niveles} onCambiar={setNiveles} nombre={nombre.trim().split(' ')[0] || undefined} />
       </Paso>
       )}
     </PanelLateral>
@@ -245,9 +180,16 @@ export function EditarPanel({ persona, empresa, onCerrar }: { persona: Persona |
   // La última abierta queda mientras el panel sale.
   const [ultima, setUltima] = useState(persona)
   if (persona && persona !== ultima) setUltima(persona)
+  // Cada vez que se abre arranca de lo guardado: lo tocado sin guardar no queda.
+  const [abierta, setAbierta] = useState(!!persona)
+  const [vez, setVez] = useState(0)
+  if (!!persona !== abierta) {
+    setAbierta(!!persona)
+    if (persona) setVez((v) => v + 1)
+  }
   const p = persona ?? ultima
   if (!p) return null
-  return <Editar key={p.userId ?? p.invitacionId} p={p} empresa={empresa} abierto={!!persona} onCerrar={onCerrar} />
+  return <Editar key={`${p.userId ?? p.invitacionId}-${vez}`} p={p} empresa={empresa} abierto={!!persona} onCerrar={onCerrar} />
 }
 
 function Editar({ p, empresa, abierto, onCerrar }: { p: Persona; empresa: string; abierto: boolean; onCerrar: () => void }) {
@@ -259,12 +201,24 @@ function Editar({ p, empresa, abierto, onCerrar }: { p: Persona; empresa: string
   const pendiente = !!p.invitacionId
   const vencida = pendiente && !!p.venceAt && new Date(p.venceAt) < new Date()
   const venceEl = p.venceAt ? new Date(p.venceAt).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }) : ''
-  const nombre = p.nombre.split(' ')[0]
+  // «Dra. Paula Ríos» → «Paula»: el título no saluda al tratamiento.
+  const nombre = (p.nombre.split(' ').find((x) => !/^(Dra?|Ing|Sr|Sra)\.?$/i.test(x)) ?? p.nombre).trim()
+  // Qué cambió, dicho en palabras: «Ahora ve la Plata y la Agenda · Ya no te manda los Campos».
+  const art: Record<string, string> = { hacienda: 'la Hacienda', campos: 'los Campos', plata: 'la Plata y la Agenda' }
+  const antes = p.niveles ?? {}
+  const cambios = SECCIONES_CON_PERMISO.flatMap((s) => {
+    const a = antes[s.id] ?? 'no'
+    const d = niveles[s.id] ?? 'no'
+    return [
+      veNivel(a) !== veNivel(d) ? `${veNivel(d) ? 'Ahora ve' : 'Ya no ve'} ${art[s.id]}` : null,
+      mandaNivel(a) !== mandaNivel(d) ? `${mandaNivel(d) ? 'Ahora te manda' : 'Ya no te manda'} ${art[s.id]}` : null,
+    ].filter((x): x is string => !!x)
+  })
 
   async function guardar() {
     setError(null)
     const falta = faltaElegir(niveles)
-    if (falta) { setError(falta === SIN_NADA ? `${falta} Para que no entre más, sacale el acceso.` : falta); return 'falta' }
+    if (falta) { setError('Si no ve ni manda nada, sacale el acceso.'); return 'falta' }
     {
       await cambiar.mutateAsync({ userId: p.userId!, niveles })
       return () => toast.success(`Listo: cambiaste lo que puede hacer ${nombre}`, { description: `${resumenNiveles(niveles)} Le llega al instante.` })
@@ -302,8 +256,8 @@ function Editar({ p, empresa, abierto, onCerrar }: { p: Persona; empresa: string
             </a>
           )}
           {!pendiente && (
-            <BotonPrincipal icono="Siguiente" accion={guardarAccion}>
-              Guardar
+            <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={!cambios.length}>
+              {cambios.length > 1 ? `Guardar los ${cambios.length} cambios` : cambios.length ? 'Guardar el cambio' : 'Guardar'}
             </BotonPrincipal>
           )}
           {seguro ? (
@@ -333,8 +287,12 @@ function Editar({ p, empresa, abierto, onCerrar }: { p: Persona; empresa: string
         </>
       ) : (
         <>
-          <ElegirNiveles niveles={niveles} onCambiar={setNiveles} soloWhatsapp={p.acceso === 'whatsapp'} />
-          <Resumen niveles={niveles} nombre={p.nombre} />
+          <p className="mb-2.5 flex items-center gap-2 text-[14.5px] font-bold text-texto">
+            Qué puede hacer
+            <span className="ml-auto"><ComoEntraEtiqueta niveles={niveles} /></span>
+          </p>
+          <TablaPermisos niveles={niveles} onCambiar={setNiveles} nombre={nombre} />
+          {cambios.length > 0 && <p className="mt-3 text-[14px] font-semibold text-texto">{cambios.join(' · ')}.</p>}
         </>
       )}
     </PanelLateral>
@@ -360,15 +318,5 @@ function TarjetaPersona({ nombre, rol, celular, niveles, pendiente = false }: { 
         <p className="mt-1.5 text-[15px] text-texto">{resumenNiveles(niveles)}</p>
       </div>
     </div>
-  )
-}
-
-/** En una frase, lo que va a poder hacer, para confirmar antes de invitar o guardar. */
-function Resumen({ niveles, nombre }: { niveles: Niveles; nombre: string }) {
-  if (faltaElegir(niveles)) return <p className="mt-4 text-[14px] text-texto-suave">Configuración (las personas, el plan y la baja) sólo la ves vos.</p>
-  return (
-    <p className="mt-4 rounded-[16px] bg-principal-suave/60 px-4 py-3 text-[15px] text-texto">
-      <b>{nombre.trim().split(' ')[0] || 'Esta persona'}:</b> {resumenNiveles(niveles)}
-    </p>
   )
 }
