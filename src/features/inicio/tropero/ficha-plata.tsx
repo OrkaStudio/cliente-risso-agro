@@ -4,32 +4,33 @@ import { datosDe } from '@/features/agenda/tropero/agenda'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { cn } from '@/lib/utils'
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-/** «14 de mayo» (y el año si no es este). La fecha llega como «2026-05-14»: se lee tal cual, sin pasar por zona horaria. */
-function fecha(iso: string, hoy: string): string {
-  const [a, m, d] = iso.slice(0, 10).split('-').map(Number)
-  return `${d} de ${MESES[(m ?? 1) - 1]}${a !== Number(hoy.slice(0, 4)) ? ` de ${a}` : ''}`
-}
 
-/** Días entre dos fechas «aaaa-mm-dd» (b − a). */
-function entre(a: string, b: string): number {
-  return Math.round((Date.parse(`${b.slice(0, 10)}T12:00:00Z`) - Date.parse(`${a.slice(0, 10)}T12:00:00Z`)) / 86_400_000)
-}
 
-function cuandoVence(v: { fechaVencimiento: string | null; fechaCobroPago: string | null; estado: string; tipo: string | null }, hoy: string): [string, string] | null {
+
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+
+type Hito = { fecha: string; texto: string; tono?: 'problema'; hoy?: boolean }
+
+/** La línea de tiempo corta (muestra C, Lau 15/12): cuándo se cargó, cuándo vence o venció o se pagó, y hoy, en orden. */
+function hitos(v: { createdAt: string | null; fechaVencimiento: string | null; fechaCobroPago: string | null; estado: string; tipo: string | null }, hoy: string): Hito[] {
   const cobro = v.tipo === 'ingreso'
-  if (v.estado === 'liquidado' && v.fechaCobroPago) return [cobro ? 'Se cobró' : 'Se pagó', fecha(v.fechaCobroPago, hoy)]
-  if (!v.fechaVencimiento) return null
-  const d = entre(hoy, v.fechaVencimiento)
-  const cuanto = d < 0 ? `hace ${-d === 1 ? 'un día' : `${-d} días`}` : d === 0 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`
-  return [d < 0 ? 'Venció' : 'Vence', `${fecha(v.fechaVencimiento, hoy)} · ${cuanto}`]
+  const xs: Hito[] = []
+  const cargado = v.createdAt ? new Date(v.createdAt).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }) : null
+  if (cargado) xs.push({ fecha: cargado, texto: `Cargado ${ddmm(cargado)}` })
+  if (v.estado === 'liquidado' && v.fechaCobroPago) xs.push({ fecha: v.fechaCobroPago.slice(0, 10), texto: `${cobro ? 'Se cobró' : 'Se pagó'} ${ddmm(v.fechaCobroPago)}` })
+  else if (v.fechaVencimiento) {
+    const f = v.fechaVencimiento.slice(0, 10)
+    xs.push({ fecha: f, texto: `${f < hoy ? 'Venció' : 'Vence'} ${ddmm(f)}`, tono: f < hoy ? 'problema' : undefined })
+  }
+  if (!xs.some((x) => x.fecha === hoy)) xs.push({ fecha: hoy, texto: `Hoy ${ddmm(hoy)}`, hoy: true })
+  return xs.sort((a, b) => a.fecha.localeCompare(b.fecha))
 }
 
 /**
- * Lo que se ve al abrir una fila de plata en el Inicio y en Hoy (Lau, 15/12: «lo siento muy pobre, no hay ningún
- * tipo de información»): cuándo vence, en qué, de qué campo, a quién, la cuota, cómo se paga, quién lo cargó y por
- * dónde, y si tiene comprobante. Se trae recién al abrir.
+ * Lo que se ve al abrir una fila de plata en el Inicio y en Hoy (Lau eligió la muestra C, 15/12): una línea de tiempo
+ * corta y los datos en cajitas (en qué, de qué campo, a quién, la cuota, cómo se paga, quién lo cargó donde la fila no
+ * lo dice, y si tiene comprobante). Se trae recién al abrir.
  */
 export function FichaPlata({ id, className, conAutor = true }: { id: string; className?: string; /** false donde la fila ya lleva el sello de quién lo cargó. */ conAutor?: boolean }) {
   const q = useVencimiento(id)
@@ -38,28 +39,40 @@ export function FichaPlata({ id, className, conAutor = true }: { id: string; cla
   if (q.isLoading)
     return (
       <div className={cn('flex w-full flex-col gap-2', className)} aria-busy>
-        {[0, 1, 2].map((i) => <span key={i} className="h-4 w-2/3 animate-pulse rounded bg-superficie-hundida" />)}
+        <span className="h-4 w-2/3 animate-pulse rounded bg-superficie-hundida" />
+        <span className="h-14 w-full animate-pulse rounded-[12px] bg-superficie-hundida" />
       </div>
     )
   const v = q.data
   if (!v) return null
   const a = autor(v.createdBy, v.canal, v.createdAt)
-  const vence = cuandoVence(v, hoy)
-  const filas: [string, React.ReactNode][] = [
-    ...(vence ? [vence] : []),
+  const datos: [string, React.ReactNode][] = [
     // Sin repetir la palabra («Cuota · 1 de 4») ni la cuota adentro de lo pactado.
     ...datosDe(v).map(([k, val]): [string, string] => [k, k === 'Cuota' ? val.replace(/^cuota\s+/i, '') : k === 'Pactado' ? val.replace(/\s*\(cuota [^)]*\)/i, '') : val]),
     ...(a && conAutor ? [['Lo cargó', <Autor key="a" {...a} />] as [string, React.ReactNode]] : []),
-    ['Comprobante', v.conComprobante ? 'Con foto' : 'Sin foto todavía'],
+    ['Comprobante', v.conComprobante ? 'Con foto' : 'Sin foto'],
   ]
+  const linea = hitos(v, hoy)
   return (
-    <dl data-testid="ficha-plata" className={cn('grid w-full grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-[12px] bg-superficie-hundida/60 px-3.5 py-3 text-[14px]', className)}>
-      {filas.map(([k, val]) => (
-        <div key={k} className="contents">
-          <dt className="text-texto-suave">{k}</dt>
-          <dd className="min-w-0 font-semibold text-texto">{val}</dd>
-        </div>
-      ))}
-    </dl>
+    <div data-testid="ficha-plata" className={cn('flex w-full flex-col gap-2', className)}>
+      <ol aria-label="Cuándo" className="flex items-center gap-2 text-[13px] text-texto-suave">
+        {linea.map((h, i) => (
+          // En el celular no entra: «Hoy» se saca (la fila ya dice «venció hace» o «vence en»).
+          <li key={h.texto} className={cn('flex min-w-0 items-center gap-2', i > 0 && 'flex-1', h.hoy && 'max-sm:hidden')}>
+            {i > 0 && <span aria-hidden className="h-[2px] min-w-4 flex-1 rounded bg-borde" />}
+            <span aria-hidden className={cn('size-2 shrink-0 rounded-full', h.tono === 'problema' ? 'bg-estado-problema' : 'bg-neutro-300')} />
+            <span className={cn('whitespace-nowrap', h.tono === 'problema' && 'font-semibold text-estado-problema-texto')}>{h.texto}</span>
+          </li>
+        ))}
+      </ol>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {datos.map(([k, val]) => (
+          <div key={k} className="min-w-0 rounded-[12px] bg-fondo px-3 py-2">
+            <dt className="text-[12px] text-texto-suave">{k}</dt>
+            <dd className="mt-0.5 truncate text-[14px] font-semibold text-texto">{val}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }

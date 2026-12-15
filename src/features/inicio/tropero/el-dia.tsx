@@ -23,6 +23,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { LoQueMandaste } from './lo-que-mandaste'
 import { LoQueSeCargo } from './lo-que-se-cargo'
 import { botonFila } from './boton-fila'
+import { ALTO_LISTA } from './alto-lista'
 import { FichaPlata } from './ficha-plata'
 import { FilaPlegable, Paginada } from './fila-plegable'
 import { FraseEnPastillas } from './frase-celu'
@@ -197,8 +198,17 @@ export function ElDia() {
           {(veCampos || plata || tareas.length > 0) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} hoy={hoy} />}
           <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie', !(veCampos || plata) && 'lg:col-span-2')}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
-              <h2 id="lo-cargado-titulo" className={T.titulo}>Lo que se cargó</h2>
-              <span className={T.bajada}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</span>
+              <h2 id="lo-cargado-titulo" className={cn(T.titulo, 'flex items-center gap-2.5')}>
+                Lo que se cargó
+                <span className="rounded-full bg-superficie-hundida px-2.5 py-0.5 font-sans text-[13px] font-bold text-texto-suave">7 días</span>
+              </h2>
+              <span className={cn(T.bajada, 'basis-full')}>
+                Lo que anotaron vos y tu equipo
+                {(() => {
+                  const b = bajadaCargado(cargado.filas, anterior, user?.id ?? null)
+                  return /últimos 7 días/i.test(b) ? '' : ` · ${b.replace(/^./, (x) => x.toLowerCase())}`
+                })()}
+              </span>
             </div>
             <LoQueSeCargo filas={cargado.filas} anterior={anterior} yo={user?.id ?? null} onIr={irA} cargando={cargado.isLoading} />
           </section>
@@ -512,11 +522,13 @@ const TONO = {
 function ParaAtenderHoy({ cosas, empresaId, hoy }: { cosas: Cosa[]; empresaId: string; hoy: string }) {
   return (
     <section id="para-atender" aria-labelledby="atender-hoy" className="flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
-        <h2 id="atender-hoy" className={T.titulo}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde bg-gradient-to-t from-superficie to-principal-suave/40 px-6 py-4">
+        <h2 id="atender-hoy" className={cn(T.titulo, 'flex items-center gap-2.5')}>
           Para atender
+          {cosas.length > 0 && <span className="rounded-full bg-estado-problema px-2.5 py-0.5 font-sans text-[13px] font-bold text-superficie tabular-nums">{cosas.length}</span>}
         </h2>
-        {cosas.length > 1 && <span className={T.bajada}>De lo más urgente a lo que puede esperar</span>}
+        {/* Qué es esta tarjeta, para no confundirla con la de al lado (Lau, 15/12). */}
+        <span className={cn(T.bajada, 'basis-full')}>Lo que te pide hacer algo, lo más urgente primero</span>
       </div>
       {cosas.length === 0 ? (
         <div className="flex items-center gap-4 px-6 py-5">
@@ -529,7 +541,7 @@ function ParaAtenderHoy({ cosas, empresaId, hoy }: { cosas: Cosa[]; empresaId: s
           </div>
         </div>
       ) : (
-        <Paginada items={cosas} minAlto="min-h-[300px]" render={(c) => (c.tarea ? <FilaTareaInicio key={c.key} t={c.tarea} hoy={hoy} /> : <FilaCosa key={c.key} c={c} empresaId={empresaId} />)} />
+        <Paginada items={cosas} minAlto={ALTO_LISTA} render={(c) => (c.tarea ? <FilaTareaInicio key={c.key} t={c.tarea} hoy={hoy} /> : <FilaCosa key={c.key} c={c} empresaId={empresaId} />)} />
       )}
     </section>
   )
@@ -543,6 +555,7 @@ function FilaCosa({ c, empresaId }: { c: Cosa; empresaId: string }) {
   return (
     <li>
       <FilaPlegable
+        franja={c.tono}
         icono={<Icono nombre={c.icono} />}
         iconoClase={t.icono}
         titulo={c.plata ? mayuscula(c.que) : <><b className="font-heading font-extrabold">{c.lugar}</b> · {c.que}</>}

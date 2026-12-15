@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Autor } from '@/components/tropero/autor'
 import { Icono } from '@/components/tropero/icono'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { porDia, type Cargado, type Destino, type Tono } from '../lo-cargado'
 import { botonFila } from './boton-fila'
 import { FichaPlata } from './ficha-plata'
+import { ALTO_LISTA } from './alto-lista'
 import { Flecha, Paginador } from './fila-plegable'
 
 const TONO: Record<Tono, string> = {
@@ -43,20 +44,27 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
         <p className="text-[14px] text-texto-suave">Lo que se mande por WhatsApp o se cargue en la app aparece acá, con quién lo cargó.</p>
       </div>
     )
-  // En la compu, sin títulos de día: la fecha ya va en el sello y así cada fila queda a la par de «Para atender» (Lau, 11/12).
-  const grupos = celu ? porDia(visibles, hoy) : [{ dia: 'todas', nombre: '', filas: visibles }]
+  // Por día también en la compu (muestra C, Lau 15/12): es un registro, no una lista de cosas para hacer. El alto es fijo:
+  // lo abierto se desliza adentro y «Para atender» no se mueve.
+  const grupos = porDia(visibles, hoy)
   return (
     <div className="flex flex-1 flex-col">
+      <div className={cn(!celu && ALTO_LISTA)}>
       {grupos.map((g) => (
         <div key={g.dia}>
-          {celu && <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>}
-          <ul className={cn('divide-y divide-borde', !celu && 'min-h-[300px]')}>
+          {celu ? (
+            <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>
+          ) : (
+            <p className="border-b border-borde bg-fondo px-6 py-1.5 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase">{g.nombre}</p>
+          )}
+          <ul className="divide-y divide-borde">
             {g.filas.map((x) => (
               <FilaCargada key={x.key} x={x} nueva={!!anterior && x.cuando > anterior && x.createdBy !== yo} a={autor(x.createdBy, x.canal, x.cuando)} celu={celu} onIr={onIr} />
             ))}
           </ul>
         </div>
       ))}
+      </div>
       {paginas > 1 && <Paginador actual={actual} paginas={paginas} onIr={setPagina} />}
     </div>
   )
@@ -73,8 +81,15 @@ const IR: Record<Destino['a'], string> = { animal: 'Ver el animal', potrero: 'Ve
 function FilaCargada({ x, nueva, a, celu, onIr }: { x: Cargado; nueva: boolean; a: ReturnType<ReturnType<typeof useNombres>['autor']>; celu: boolean; onIr: (d: Destino) => void }) {
   const [abierta, setAbierta] = useState(false)
   const id = useId()
+  const fila = useRef<HTMLLIElement>(null)
+  // Al abrir, si queda cortada dentro de la lista de alto fijo, la lista se corre para mostrarla entera.
+  useEffect(() => {
+    if (!abierta) return
+    const r = requestAnimationFrame(() => fila.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    return () => cancelAnimationFrame(r)
+  }, [abierta])
   return (
-    <li>
+    <li ref={fila} className={cn(abierta && 'bg-superficie-hundida/40')}>
       <button
         type="button"
         aria-expanded={abierta}

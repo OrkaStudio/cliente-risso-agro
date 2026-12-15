@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { numerosDePagina } from './paginas'
@@ -17,6 +17,7 @@ export function FilaPlegable({
   monto,
   montoClase,
   celu = false,
+  franja,
   children,
 }: {
   icono: ReactNode
@@ -27,11 +28,20 @@ export function FilaPlegable({
   monto?: string | null
   montoClase?: string
   celu?: boolean
+  /** La raya de la izquierda en «Para atender»: qué tan urgente es (muestra C, Lau 15/12). */
+  franja?: 'problema' | 'atencion' | 'aviso'
   /** Lo que se hace, adentro. Sin nada que hacer, la fila no se abre. */
   children?: ReactNode
 }) {
   const [abierta, setAbierta] = useState(false)
   const id = useId()
+  const fila = useRef<HTMLDivElement>(null)
+  // Al abrir, si la fila queda cortada dentro de la lista de alto fijo, la lista se corre para mostrarla entera.
+  useEffect(() => {
+    if (!abierta) return
+    const r = requestAnimationFrame(() => fila.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    return () => cancelAnimationFrame(r)
+  }, [abierta])
   const cabeza = (
     <>
       <span className={cn('relative grid shrink-0 place-items-center', celu ? 'size-9 rounded-full' : 'size-10 rounded-[12px]', iconoClase)}>{icono}</span>
@@ -47,9 +57,13 @@ export function FilaPlegable({
     </>
   )
   // En la compu, todas las filas con el mismo alto: las de «Para atender» quedan a la par de «Lo que se cargó» (Lau, 11/12).
-  if (!children) return <div className={cn('flex items-center gap-3', celu ? 'min-h-11 py-3' : 'min-h-[74px] px-5 py-3')}>{cabeza}</div>
+  const raya = franja && (
+    <span aria-hidden className={cn('absolute top-2.5 bottom-2.5 left-1.5 w-1 rounded-full', franja === 'problema' ? 'bg-estado-problema' : franja === 'atencion' ? 'bg-estado-atencion' : 'bg-borde')} />
+  )
+  if (!children) return <div className={cn('relative flex items-center gap-3', celu ? 'min-h-11 py-3' : 'min-h-[74px] px-5 py-3')}>{raya}{cabeza}</div>
   return (
-    <div>
+    <div ref={fila} className={cn('relative', abierta && 'bg-superficie-hundida/40')}>
+      {raya}
       <button
         type="button"
         aria-expanded={abierta}
@@ -106,6 +120,7 @@ export function Paginada<T>({ items, porPagina = 4, render, className, minAlto }
   const actual = Math.min(pagina, paginas - 1)
   return (
     <div className="flex flex-1 flex-col">
+      {/* El alto no cambia al abrir una fila: lo abierto se desliza adentro y la tarjeta de al lado no se mueve (Lau, 15/12). */}
       <ul className={cn('divide-y divide-borde', minAlto, className)}>{items.slice(actual * porPagina, actual * porPagina + porPagina).map(render)}</ul>
       {paginas > 1 && <Paginador actual={actual} paginas={paginas} onIr={setPagina} />}
     </div>
