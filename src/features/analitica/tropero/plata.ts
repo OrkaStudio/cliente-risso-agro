@@ -250,12 +250,15 @@ export function avisosParaMejorar(x: {
   const peor = x.campos.filter((c) => c.resultado < 0).sort((a, b) => a.resultado - b.resultado)[0]
   if (peor) {
     const porHa = peor.hectareas ? Math.round(peor.resultado / peor.hectareas) : null
+    // Los kilos por hectárea, sólo si llegan a uno: «0 kg de gordo por ha» no dice nada (PLA-12).
+    const kgHa = porHa && x.gordo ? Math.round(Math.abs(porHa) / x.gordo) : 0
+    const enKilos = kgHa >= 2 ? `, unos ${kgHa} kg de gordo por ha` : kgHa === 1 ? ', cerca de 1 kg de gordo por ha' : ''
     avisos.push({
       id: 'campo',
       tono: 'atencion',
       tema: peor.nombre,
       titulo: 'Pierde plata',
-      detalle: porHa ? `${pesos(porHa)} por hectárea${x.gordo ? `, unos ${Math.round(Math.abs(porHa) / x.gordo)} kg de gordo por ha` : ''}.` : peor.ingresos ? 'Salió más de lo que entró.' : 'Todavía no entró nada.',
+      detalle: porHa ? `${pesos(porHa)} por hectárea${enKilos}.` : peor.ingresos ? 'Salió más de lo que entró.' : 'Todavía no entró nada.',
       barras: [
         { texto: 'Entró', valor: peor.ingresos, muestra: pesos(peor.ingresos), tono: 'entra' },
         { texto: 'Salió', valor: peor.gastos, muestra: pesos(peor.gastos), tono: 'sale' },
