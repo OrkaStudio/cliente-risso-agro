@@ -361,3 +361,69 @@ test('agrandar el borde: la franja nueva se suma al potrero de al lado, se desha
   await expect(panel.getByTestId('cruce-hectareas')).toContainText('suman lo mismo')
   await captura(page, 'agrandar-3-despues')
 })
+
+test('corregir el borde de un potrero mueve el alambrado con el vecino: lo libre se le suma, lo tomado se le descuenta', async ({ page }) => {
+  const token = (await sesionDePrueba()).access_token as string
+  const nombre = `E2E Alambrado ${Date.now()}`
+  creados.push(nombre)
+  const [campo] = await rest(token, 'campo', 'POST', { empresa_id: EMPRESA, nombre, tipo: 'propio', hectareas: 96, lat: (N + S) / 2, lon: M, contorno: [[N, O], [N, E], [S, E], [S, O]] })
+  const campoId = campo!.id as string
+  await rest(token, 'potrero', 'POST', [
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '1', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, O], [N, M], [S, M], [S, O]] },
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '2', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, M], [N, E], [S, E], [S, M]] },
+  ])
+  const ha = async () => Object.fromEntries(((await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas`, 'GET')) as { nombre: string; hectareas: number }[]).map((p) => [p.nombre[0], Number(p.hectareas)]))
+
+  await entrar(page)
+  await page.goto(`/campos?campo=${campoId}`)
+  const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
+  // Corre el lado este del 1 (el alambrado con el 2) `dx` píxeles.
+  const moverAlambrado = async (dx: number) => {
+    if (!(await panel.isVisible())) await page.getByRole('button', { name: 'Corregir el campo' }).click()
+    await panel.getByRole('region', { name: 'Potreros' }).getByRole('button', { name: /^1\w* / }).click()
+    await page.getByRole('dialog', { name: /^Corregir el 1\w*$/ }).getByRole('button', { name: 'Corregir el borde' }).click()
+    await expect(page.getByRole('heading', { name: /^Corregí el borde del 1\w*$/ })).toBeVisible()
+    await page.waitForTimeout(1200)
+    const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
+    const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
+    const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
+    const se = cajas.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
+    for (const c of [ne, se]) {
+      await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(c.x + c.width / 2 + dx, c.y + c.height / 2, { steps: 8 })
+      await page.mouse.up()
+    }
+  }
+
+  // Achicarlo: lo que deja libre se le suma al 2 (lo que viene marcado).
+  await moverAlambrado(-60)
+  const libre = page.getByTestId('libre')
+  await expect(libre).toContainText('quedan sin potrero')
+  await expect(libre.getByRole('radio', { name: /^Sumarlas al 2\w*$/ })).toHaveAttribute('aria-checked', 'true')
+  await captura(page, '8-alambrado-libre')
+  await page.getByRole('button', { name: 'Guardar el borde' }).click()
+  await expect(page.getByRole('heading', { name: /^1\w* y 2\w* listos$/ })).toBeVisible()
+  let h = await ha()
+  expect(h['1']).toBeLessThan(47)
+  expect(h['2']).toBeGreaterThan(49)
+  expect(h['1']! + h['2']!).toBeCloseTo(96, 0)
+
+  // Deshacer deja los dos como estaban.
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(page.getByText(/^Listo: el 1\w* volvió a como estaba$/)).toBeVisible()
+  h = await ha()
+  expect([h['1'], h['2']]).toEqual([48, 48])
+
+  // Agrandarlo: le saca al 2, y se avisa antes.
+  await page.getByRole('button', { name: 'Volver al campo' }).click()
+  await moverAlambrado(60)
+  await expect(page.getByTestId('le-saca')).toContainText(/al 2\w*/)
+  await captura(page, '9-alambrado-saca')
+  await page.getByRole('button', { name: 'Guardar el borde' }).click()
+  await expect(page.getByRole('heading', { name: /^1\w* y 2\w* listos$/ })).toBeVisible()
+  h = await ha()
+  expect(h['1']).toBeGreaterThan(49)
+  expect(h['2']).toBeLessThan(47)
+  expect(h['1']! + h['2']!).toBeCloseTo(96, 0)
+})

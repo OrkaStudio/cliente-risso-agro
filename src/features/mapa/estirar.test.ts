@@ -27,3 +27,22 @@ describe('estirar los potreros hasta el borde nuevo (Lau, 15/12)', () => {
     expect([...estirados.keys()]).toEqual(['b'])
   })
 })
+
+describe('corregir el borde de un potrero mueve el alambrado con los vecinos (Lau, 15/12)', () => {
+  const a = { id: 'a', nombre: '1C', poligono: caja(-60.02, -60.01, -35, -35.01) }
+  const b = { id: 'b', nombre: '4C', poligono: caja(-60.01, -60, -35, -35.01) }
+  it('achicarlo le devuelve lo libre al de al lado', async () => {
+    const { cambioDePotrero } = await import('./estirar')
+    const c = cambioDePotrero(caja(-60.02, -60.012, -35, -35.01), a.poligono, [b])
+    expect(c.libres).toHaveLength(1)
+    expect(hectareasDe(c.devueltos.get('b')!)).toBeCloseTo(hectareasDe(caja(-60.012, -60, -35, -35.01)), 0)
+    expect(c.tomados).toEqual([])
+  })
+  it('agrandarlo le descuenta al vecino', async () => {
+    const { cambioDePotrero } = await import('./estirar')
+    const c = cambioDePotrero(caja(-60.02, -60.008, -35, -35.01), a.poligono, [b])
+    expect(c.libres).toEqual([])
+    expect(c.tomados.map((t) => t.nombre)).toEqual(['4C'])
+    expect(hectareasDe(c.tomados[0]!.queda!)).toBeCloseTo(hectareasDe(caja(-60.008, -60, -35, -35.01)), 0)
+  })
+})

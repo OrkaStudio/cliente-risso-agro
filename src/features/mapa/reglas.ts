@@ -127,7 +127,7 @@ function anillosDe(g: { type: string; coordinates: unknown } | null | undefined)
 }
 
 /** `a` menos todos los `b`, en pedazos. */
-function restar(a: LatLng[], bs: LatLng[][]): LatLng[][] {
+export function restar(a: LatLng[], bs: LatLng[][]): LatLng[][] {
   let queda: LatLng[][] = [a]
   for (const b of bs) {
     if (b.length < 3) continue

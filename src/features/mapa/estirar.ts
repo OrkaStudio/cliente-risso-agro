@@ -2,7 +2,7 @@
 // no va entera a un potrero. Se corta prolongando las divisiones entre potreros hasta el borde, y cada pedazo
 // va al potrero que tiene al lado. Sin React ni red.
 import { dividir } from '@/features/campos/tropero/dividir'
-import { adentroDe, hectareasDe, unirAParte, votos, type LatLng } from './reglas'
+import { adentroDe, hectareasDe, restar, unirAParte, votos, type LatLng } from './reglas'
 
 type Potrero = { id: string; nombre: string; poligono: LatLng[] }
 
@@ -114,4 +114,36 @@ export function estirarHastaElBorde(franja: LatLng[], potreros: Potrero[], vieja
     if (!puesto) sobra.push(pieza)
   }
   return { estirados, sobra }
+}
+
+export type CambioDePotrero = {
+  /** Lo que el potrero deja libre: si se devuelve, a quién va cada pedazo; si no, queda sin potrero. */
+  libres: LatLng[][]
+  devueltos: Map<string, LatLng[]>
+  /** A qué vecinos les saca lugar, cuánto, y cómo les queda (null: los tapa o los parte, no se puede). */
+  tomados: { id: string; nombre: string; ha: number; queda: LatLng[] | null }[]
+}
+
+/**
+ * Corregir el borde de un potrero mueve el alambrado con sus vecinos (Lau, 15/12): lo que deja libre se les
+ * devuelve a los de al lado (o queda sin potrero) y lo que les saca se les descuenta. Sin React ni red.
+ */
+export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero[]): CambioDePotrero {
+  const libres = restar(viejo, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.05)
+  const tomados = otros.flatMap((o) => {
+    const resto = restar(o.poligono, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.01)
+    const ha = hectareasDe(o.poligono) - resto.reduce((a, x) => a + hectareasDe(x), 0)
+    if (ha < 0.05) return []
+    return [{ id: o.id, nombre: o.nombre, ha, queda: resto.length === 1 ? resto[0]! : null }]
+  })
+  // Los que reciben: los vecinos tal como quedan después de lo que se les saca.
+  const vecinos = otros.map((o) => ({ ...o, poligono: tomados.find((t) => t.id === o.id)?.queda ?? o.poligono }))
+  const devueltos = new Map<string, LatLng[]>()
+  for (const l of libres) {
+    const cerca = vecinos.filter((v) => unirAParte(l, devueltos.get(v.id) ?? v.poligono))
+    if (!cerca.length) continue
+    const r = estirarHastaElBorde(l, cerca.map((v) => ({ ...v, poligono: devueltos.get(v.id) ?? v.poligono })), [viejo])
+    for (const [id, u] of r.estirados) devueltos.set(id, u)
+  }
+  return { libres, devueltos, tomados }
 }
