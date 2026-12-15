@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estirarHastaElBorde } from './estirar'
+import { cambioDePotrero, estirarHastaElBorde } from './estirar'
 import { franjasNuevas, hectareasDe, type LatLng } from './reglas'
 
 const caja = (o: number, e: number, n: number, s: number): LatLng[] => [[n, o], [n, e], [s, e], [s, o]]
@@ -44,5 +44,28 @@ describe('corregir el borde de un potrero mueve el alambrado con los vecinos (La
     expect(c.libres).toEqual([])
     expect(c.tomados.map((t) => t.nombre)).toEqual(['4C'])
     expect(hectareasDe(c.tomados[0]!.queda!)).toBeCloseTo(hectareasDe(caja(-60.008, -60, -35, -35.01)), 0)
+  })
+})
+
+describe('un potrero dibujado encima de otros', () => {
+  // Dos potreros de 0,01° × 0,01° lado a lado, como en las otras pruebas.
+  const izq: LatLng[] = [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]]
+  const der: LatLng[] = [[0, 0.01], [0.01, 0.01], [0.01, 0.02], [0, 0.02]]
+  const otros = [
+    { id: 'a', nombre: '1', poligono: izq },
+    { id: 'b', nombre: '2', poligono: der },
+  ]
+  it('le saca a cada uno lo que pisa', () => {
+    // Una franja de norte a sur que toma el borde este del 1 y el oeste del 2.
+    const nuevo: LatLng[] = [[0, 0.008], [0.01, 0.008], [0.01, 0.012], [0, 0.012]]
+    const { tomados } = cambioDePotrero(nuevo, nuevo, otros)
+    expect(tomados.map((t) => t.id).sort()).toEqual(['a', 'b'])
+    for (const t of tomados) expect(t.queda).not.toBeNull()
+  })
+  it('entero adentro de uno no va: sería un agujero', () => {
+    const nuevo: LatLng[] = [[0.003, 0.003], [0.007, 0.003], [0.007, 0.007], [0.003, 0.007]]
+    const { tomados } = cambioDePotrero(nuevo, nuevo, otros)
+    expect(tomados).toHaveLength(1)
+    expect(tomados[0]!.queda).toBeNull()
   })
 })

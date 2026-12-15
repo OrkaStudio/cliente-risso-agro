@@ -74,7 +74,7 @@ export function haRedondo(n: number): number {
 export const haTexto = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 
 /** Hectáreas que dos dibujos comparten. */
-function compartidas(a: LatLng[], b: LatLng[]): number {
+export function compartidas(a: LatLng[], b: LatLng[]): number {
   try {
     const i = intersect(featureCollection([turfPolygon([anillo(a)]), turfPolygon([anillo(b)])]))
     return i ? area(i) / 10_000 : 0

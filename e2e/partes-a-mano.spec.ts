@@ -160,8 +160,8 @@ async function sumarParteAUnCampoHecho(page: Page, nombre: string, capturar = fa
   await expect(panel.getByRole('button', { name: 'Corregir el borde', exact: true })).toBeVisible()
   await page.waitForTimeout(800)
   if (capturar) await captura(page, 'partes-2-campo-hecho')
-  await panel.getByRole('button', { name: 'Sumar otra parte' }).click()
-  await expect(page.getByRole('heading', { name: 'Sumá otra parte' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Agrandar el campo' }).click()
+  await expect(page.getByRole('heading', { name: 'Agrandá el campo' })).toBeVisible()
   // En Misiones no hay catastro: la otra parte sólo se dibuja.
   await expect(page.getByRole('button', { name: 'Buscarla por número de partida' })).toHaveCount(0)
   await page.waitForTimeout(1200) // el encuadre del campo

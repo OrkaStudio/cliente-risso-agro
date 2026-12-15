@@ -221,7 +221,7 @@ test('a un campo con borde se le suma otra partida', async ({ page }) => {
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
 
   // «Sumar otra parte» ofrece buscarla por número de partida (Lau, 14/12: una sola acción, dos caminos).
-  await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('button', { name: 'Sumar otra parte' }).click()
+  await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('button', { name: 'Agrandar el campo' }).click()
   await page.getByRole('button', { name: 'Buscarla por número de partida' }).click()
   await expect(page.getByRole('heading', { name: 'Tocá la otra partida' })).toBeVisible()
 

@@ -2,7 +2,7 @@
 // no va entera a un potrero. Se corta prolongando las divisiones entre potreros hasta el borde, y cada pedazo
 // va al potrero que tiene al lado. Sin React ni red.
 import { dividir } from '@/features/campos/tropero/dividir'
-import { adentroDe, hectareasDe, restar, unirAParte, votos, type LatLng } from './reglas'
+import { adentroDe, compartidas, hectareasDe, restar, unirAParte, votos, type LatLng } from './reglas'
 
 type Potrero = { id: string; nombre: string; poligono: LatLng[] }
 
@@ -162,6 +162,10 @@ export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero
   const tomados = otros.flatMap((o) => {
     const resto = restar(o.poligono, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.01)
     const ha = hectareasDe(o.poligono) - resto.reduce((a, x) => a + hectareasDe(x), 0)
+    // Lo que de verdad se pisan: si el dibujo cae entero adentro, el resto tiene un agujero que no se puede
+    // guardar (sólo queda el anillo de afuera y parecería que no le saca nada). Eso es partirlo: no va.
+    const pisa = compartidas(nuevo, o.poligono)
+    if (pisa - ha > 0.05) return [{ id: o.id, nombre: o.nombre, ha: pisa, queda: null }]
     if (ha < 0.05) return []
     return [{ id: o.id, nombre: o.nombre, ha, queda: resto.length === 1 ? resto[0]! : null }]
   })

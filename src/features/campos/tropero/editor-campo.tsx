@@ -110,10 +110,10 @@ type Paso =
   | { e: 'potrero'; id: string }
   /** `id`: el elegido de la lista; null: se dibuja y después se dice cuál es. */
   /** `parte`: se dibuja adentro de esa parte del campo (la que se sumó sin potreros). */
-  | { e: 'dibujar'; id: string | null; aviso?: string; parte?: LatLng[] }
-  | { e: 'cual'; dibujo: LatLng[] }
+  | { e: 'dibujar'; id: string | null; aviso?: string; parte?: LatLng[]; afuera?: boolean }
+  | { e: 'cual'; dibujo: LatLng[]; tomados?: Tomado[] }
   | { e: 'confirmar'; id: string; dibujo: LatLng[] }
-  | { e: 'nuevo'; dibujo: LatLng[] }
+  | { e: 'nuevo'; dibujo: LatLng[]; tomados?: Tomado[] }
   /** Lo recién guardado: uno, o las dos partes de una división. */
   | { e: 'listo'; id: string; nombre: string; piezas: { id: string; nombre: string; poligono: LatLng[] }[] }
   | { e: 'borde'; id: string; pts: LatLng[] | null; aviso?: string }
@@ -135,6 +135,9 @@ const ordenar = (ps: PotreroM[]) => [...ps].sort((a, b) => a.nombre.localeCompar
  * Lo que se eligió en «Corregir el campo» (Lau, 14/12: todo desde ese panel). El editor
  * arranca en esa acción y, al terminar, vuelve al panel en vez de mostrar el menú de antes.
  */
+/** Lo que un potrero nuevo le saca a uno que ya estaba: con cuántas hectáreas y cómo queda. */
+type Tomado = { id: string; nombre: string; ha: number; queda: LatLng[] }
+
 export type EntradaEditor =
   | { e: 'dibujar' }
   | { e: 'borde-campo' }
@@ -433,10 +436,23 @@ export default function EditorCampo({
     // Un dibujo rechazado no termina el paso: se avisa y el mapa ya está listo para el siguiente.
     const rechazar = (aviso: string) => (setPuntos(0), setPaso({ ...paso, aviso }))
     if (paso.parte && fueraDelBorde(p, [paso.parte]) > 0.3) return rechazar('Ese dibujo se sale de la parte nueva. Dibujalo adentro.')
-    if (mapa.contorno && fueraDelBorde(p, partesDe(mapa)) > 0.3) return rechazar('Ese dibujo se sale del borde del campo. Dibujalo adentro.')
+    if (mapa.contorno && fueraDelBorde(p, partesDe(mapa)) > 0.3) {
+      // Afuera del campo no hay potrero posible: se ofrece agrandar el campo primero (Lau, 15/12).
+      setPuntos(0)
+      return setPaso({ ...paso, aviso: 'Ese dibujo se sale del campo.', afuera: !paso.parte })
+    }
+    // Un potrero nuevo se puede dibujar encima de los que ya están: les saca ese lugar (Lau, 15/12).
+    // Si tapa uno entero o lo parte en dos, no: eso es dividir.
+    if (!paso.id) {
+      const otros = dibujados.filter((x) => x.poligono).map((x) => ({ id: x.id, nombre: x.nombre, poligono: x.poligono! }))
+      const { tomados } = cambioDePotrero(p, p, otros)
+      const roto = tomados.find((t) => !t.queda)
+      if (roto) return rechazar(`Así tapa entero o parte en dos al ${roto.nombre}. Para partirlo usá «Dividir en dos».`)
+      const t = tomados.map((x) => ({ ...x, queda: x.queda! }))
+      return ir(faltan.length ? { e: 'cual', dibujo: p, tomados: t } : { e: 'nuevo', dibujo: p, tomados: t })
+    }
     const pisado = pisaA(p, dibujados.filter((x) => x.id !== paso.id))
     if (pisado) return rechazar(`Se pisa con el ${pisado.nombre}. Dibujalo al lado.`)
-    if (!paso.id) return ir(faltan.length ? { e: 'cual', dibujo: p } : { e: 'nuevo', dibujo: p })
     const pot = de(paso.id)
     if (pot?.hectareas && compararBorde(hectareasDe(p), pot.hectareas) === 'muy-distinto') return ir({ e: 'confirmar', id: paso.id, dibujo: p })
     void guardarDibujo(paso.id, p, !pot?.hectareas)
@@ -483,25 +499,67 @@ export default function EditorCampo({
   // ===== Guardar =====
 
   /** `conMedida`: el dibujo manda en las hectáreas (no había alta, o se confirmó que estaba mal). */
-  function guardarDibujo(id: string, p: LatLng[], conMedida: boolean) {
+  /** Les saca a los vecinos lo que ocupa el potrero nuevo. Devuelve cómo estaban, para deshacer. */
+  async function recortarVecinos(tomados: Tomado[]) {
+    const antes = tomados.map((t) => ({ id: t.id, poligono: de(t.id)?.poligono ?? [], hectareas: fino(t.id)?.hectareas ?? null }))
+    for (const t of tomados) {
+      await asignarDibujo(t.id, t.queda)
+      await corregirHectareasPotrero(t.id, haRedondo(hectareasDe(t.queda)))
+    }
+    return antes
+  }
+
+  /** El aviso con lo que se les sacó a los vecinos, y Deshacer (que también borra el potrero si era nuevo). */
+  function avisarVecinos(nombre: string, tomados: Tomado[], antes: { id: string; poligono: LatLng[]; hectareas: number | null }[], deshacerNuevo?: () => Promise<void>) {
+    if (!tomados.length) return
+    toast.success(`Listo: el ${nombre} quedó en el mapa`, {
+      description: `${tomados.map((t) => `${t.nombre} ${haTexto(haRedondo(hectareasDe(de(t.id)?.poligono ?? [])))} → ${haTexto(haRedondo(hectareasDe(t.queda)))} ha`).join(' · ')}.`,
+      action: {
+        label: 'Deshacer',
+        onClick: () =>
+          void (async () => {
+            if (deshacerNuevo) await deshacerNuevo()
+            for (const t of antes) {
+              await asignarDibujo(t.id, t.poligono)
+              if (t.hectareas != null) await corregirHectareasPotrero(t.id, t.hectareas)
+            }
+            await refrescar()
+            toast.success('Listo: los potreros volvieron a como estaban')
+          })().catch(() => toast.error('No se pudo deshacer. Corregí los bordes a mano.')),
+      },
+    })
+  }
+
+  function guardarDibujo(id: string, p: LatLng[], conMedida: boolean, tomados: Tomado[] = []) {
     const nombre = de(id)?.nombre ?? ''
+    let antes: Awaited<ReturnType<typeof recortarVecinos>> = []
     return intentar(
       async () => {
         await asignarDibujo(id, p)
         if (conMedida) await corregirHectareasPotrero(id, haRedondo(hectareasDe(p)))
+        antes = await recortarVecinos(tomados)
       },
-      () => ir({ e: 'listo', id, nombre, piezas: [{ id, nombre, poligono: p }] }),
+      () => {
+        avisarVecinos(nombre, tomados, antes)
+        ir({ e: 'listo', id, nombre, piezas: [{ id, nombre, poligono: p }, ...tomados.map((t) => ({ id: t.id, nombre: t.nombre, poligono: t.queda }))] })
+      },
     )
   }
 
-  function guardarNuevo(dibujo: LatLng[], numero: string, uso: Uso) {
+  function guardarNuevo(dibujo: LatLng[], numero: string, uso: Uso, tomados: Tomado[] = []) {
     let creado = { id: '', nombre: '' }
+    let antes: Awaited<ReturnType<typeof recortarVecinos>> = []
     return intentar(
       async () => {
         creado = await crearPotrero({ empresaId, campoId: campo.id, nombre: `${numero}${letra}`, estadoCiclo: ESTADO[uso], hectareas: haRedondo(hectareasDe(dibujo)) })
         await asignarDibujo(creado.id, dibujo)
+        antes = await recortarVecinos(tomados)
       },
-      () => ir({ e: 'listo', id: creado.id, nombre: creado.nombre, piezas: [{ id: creado.id, nombre: creado.nombre, poligono: dibujo }] }),
+      () => {
+        const nuevo = creado
+        avisarVecinos(nuevo.nombre, tomados, antes, () => eliminarPotrero(nuevo.id))
+        ir({ e: 'listo', id: nuevo.id, nombre: nuevo.nombre, piezas: [{ id: nuevo.id, nombre: nuevo.nombre, poligono: dibujo }, ...tomados.map((t) => ({ id: t.id, nombre: t.nombre, poligono: t.queda }))] })
+      },
     )
   }
 
@@ -1176,13 +1234,16 @@ export default function EditorCampo({
         )}
 
         {paso.e === 'otra-parte' && (
-          <Tarjeta titulo="Sumá otra parte" texto="Dibujá la otra parte del campo. Queda en el mismo campo aunque esté separada.">
+          <Tarjeta
+            titulo={paso.vuelta.corrigiendo ? 'Agrandá el campo' : 'Sumá otra parte'}
+            texto={paso.vuelta.corrigiendo ? 'Dibujá la tierra que falta: pegada al borde o separada. Queda en el mismo campo.' : 'Dibujá la otra parte del campo. Queda en el mismo campo aunque esté separada.'}
+          >
             {paso.aviso && (
               <div data-testid="otra-parte-adentro" className="flex flex-col gap-2.5 rounded-[14px] border-[1.5px] border-estado-atencion bg-estado-atencion-suave p-3.5 text-estado-atencion-texto">
                 <p className="text-[15px] font-bold">{paso.aviso}</p>
                 {paso.adentro !== undefined && (
                   <>
-                    <p className="text-[14px]">«Sumar otra parte» es para tierra que todavía no está en el campo. ¿Querías hacer un potrero?</p>
+                    <p className="text-[14px]">Agrandar el campo es para tierra que todavía no está en él. ¿Querías hacer un potrero?</p>
                     <div className="flex flex-wrap gap-2">
                       {paso.adentro && (
                         <BotonChico type="button" icono="Alambrado" onClick={() => ir({ e: 'dividir', id: paso.adentro!.id, puntos: 0 })}>
@@ -1302,7 +1363,23 @@ export default function EditorCampo({
             {!sel && faltan.length > 0 && <Progreso n={3} texto={dibujados.length ? `${dibujados.length} de ${mapa.potreros.length} potreros` : 'dibujar los potreros'} />}
             <ComoSeDibuja puntos={puntos} movil={movil} que={sel ? `del ${sel.nombre}` : 'de un potrero, el que quieras'} />
             {sel?.poligono && <p className="text-[14px] text-texto-suave">El dibujo de antes sigue hasta que guardes el nuevo.</p>}
+            {!sel && dibujados.length > 0 && (
+              <p className="text-[14px] text-texto-suave">Podés dibujarlo encima de los que ya están: antes de guardar te digo cuánto les saca.</p>
+            )}
             {paso.aviso && <Aviso tipo="atencion" icono="Ayuda" titulo={paso.aviso} />}
+            {paso.afuera && (
+              <BotonChico
+                type="button"
+                icono="Agregar"
+                className="self-start"
+                onClick={() => {
+                  const otra = pasoDeAccion(mapa, { e: 'otra-parte' })
+                  if (otra) ir(otra)
+                }}
+              >
+                Esa tierra es del campo: agrandar el campo
+              </BotonChico>
+            )}
             {problema}
             <Pie
               salida={{
@@ -1328,8 +1405,9 @@ export default function EditorCampo({
             ocupado={ocupado}
             problema={null}
             fallo={error}
-            onEs={(id, corregir) => void guardarDibujo(id, paso.dibujo, corregir || !de(id)?.hectareas)}
-            onNuevo={() => ir({ e: 'nuevo', dibujo: paso.dibujo })}
+            aviso={<LeSaca tomados={paso.tomados} />}
+            onEs={(id, corregir) => void guardarDibujo(id, paso.dibujo, corregir || !de(id)?.hectareas, paso.tomados)}
+            onNuevo={() => ir({ e: 'nuevo', dibujo: paso.dibujo, tomados: paso.tomados })}
             onRedibujar={() => ir({ e: 'dibujar', id: null })}
           />
         )}
@@ -1367,7 +1445,8 @@ export default function EditorCampo({
             usados={mapa.potreros.map((p) => p.nombre)}
             ocupado={ocupado}
             error={error}
-            onGuardar={(n, uso) => void guardarNuevo(paso.dibujo, n, uso)}
+            aviso={<LeSaca tomados={paso.tomados} />}
+            onGuardar={(n, uso) => void guardarNuevo(paso.dibujo, n, uso, paso.tomados)}
             onRedibujar={() => ir({ e: 'dibujar', id: null })}
           />
         )}
@@ -1809,6 +1888,20 @@ function Numero({ letra, valor, usados, onCambio }: { letra: string; valor: stri
   )
 }
 
+/** Lo que el potrero dibujado les saca a los que ya estaban: se dice antes de guardar. */
+function LeSaca({ tomados }: { tomados?: Tomado[] }) {
+  const ts = (tomados ?? []).filter((t) => t.ha >= 0.1)
+  if (!ts.length) return null
+  return (
+    <AvisoCorto
+      testId="le-saca"
+      tono="aviso"
+      fuerte={`Le saca ${listaY(ts.map((t) => `${haCorta(t.ha)} ha al ${t.nombre}`))}`}
+      detalle={ts.map((t) => `${t.nombre} ${haCorta(hectareasDe(t.queda) + t.ha)} → ${haCorta(hectareasDe(t.queda))} ha`).join(' · ')}
+    />
+  )
+}
+
 function Nuevo({
   ha,
   letra,
@@ -1818,7 +1911,9 @@ function Nuevo({
   error,
   onGuardar,
   onRedibujar,
+  aviso,
 }: {
+  aviso?: React.ReactNode
   ha: number
   letra: string
   sugerido: string
@@ -1833,6 +1928,7 @@ function Nuevo({
   const repetido = usados.includes(`${numero}${letra}`)
   return (
     <Tarjeta titulo={`Potrero nuevo: ${haTexto(ha)} ha`}>
+      {aviso}
       <Numero letra={letra} valor={numero} usados={usados} onCambio={setNumero} />
       <Segmentos
         etiqueta="Qué hay"
@@ -2297,7 +2393,9 @@ function Cual({
   onEs,
   onNuevo,
   onRedibujar,
+  aviso,
 }: {
+  aviso?: React.ReactNode
   dibujo: LatLng[]
   faltan: PotreroM[]
   ocupado: boolean
@@ -2319,6 +2417,7 @@ function Cual({
   const lejos = noCuadra && lejosDelAlta(ha, sel?.hectareas ?? null)
   return (
     <Tarjeta titulo="¿Cuál de estos es?" texto={`Lo que dibujaste mide unas ${haTexto(ha)} ha.${dos ? ' Hay dos de tamaño parecido: mirá qué tiene cada uno.' : ''}`}>
+      {aviso}
       <div role="radiogroup" aria-label="Qué potrero es" className="flex flex-col gap-2" data-acompana={sel ? undefined : 'cual'}>
         {cs.slice(0, 6).map((c) => {
           const activo = c.id === elegido

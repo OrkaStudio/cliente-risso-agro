@@ -874,7 +874,7 @@ function CorregirCampo({
             <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">El campo entero</h3>
             <div className="grid grid-cols-2 gap-2">
               <Herramienta icono="Editar" texto="Corregir el borde" detalle="Mover el alambrado de afuera" onClick={() => onAccion({ e: 'borde-campo' })} />
-              <Herramienta icono="Agregar" texto="Sumar otra parte" detalle="Tierra que todavía no está" onClick={() => onAccion({ e: 'otra-parte' })} />
+              <Herramienta icono="Agregar" texto="Agrandar el campo" detalle="Tierra que todavía no está" onClick={() => onAccion({ e: 'otra-parte' })} />
             </div>
           </section>
         )}
@@ -882,7 +882,7 @@ function CorregirCampo({
         <section className="flex flex-col gap-2" aria-label="Los potreros">
           <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">Los potreros</h3>
           <div className={cn('grid gap-2', dibujadosIds.length ? 'grid-cols-3' : 'grid-cols-1')}>
-            <Herramienta icono="Agregar" texto="Dibujar un potrero" detalle="Uno nuevo" onClick={() => onAccion({ e: 'dibujar' })} />
+            <Herramienta icono="Agregar" texto="Dibujar un potrero" detalle="Adentro del campo" onClick={() => onAccion({ e: 'dibujar' })} />
             {dibujadosIds.length > 0 && (
               <>
                 <Herramienta icono="Editar" texto="Achicar o agrandar" detalle="Mover su alambrado" activo={elegir === 'borde-potrero'} onClick={() => setElegir(elegir === 'borde-potrero' ? null : 'borde-potrero')} />

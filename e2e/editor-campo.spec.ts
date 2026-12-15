@@ -214,7 +214,7 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await expect(total).toHaveValue('96')
   await expect(cruce).toContainText('Los 2 potreros suman lo mismo · 96 ha')
   // Las tres acciones del dibujo, sin bajar.
-  for (const a of ['Corregir el borde', 'Sumar otra parte', 'Dibujar un potrero', 'Achicar o agrandar', 'Dividir en dos']) await expect(panel.getByRole('button', { name: a })).toBeInViewport()
+  for (const a of ['Corregir el borde', 'Agrandar el campo', 'Dibujar un potrero', 'Achicar o agrandar', 'Dividir en dos']) await expect(panel.getByRole('button', { name: a })).toBeInViewport()
   await captura(page, 'corregir-1-panel')
 
   // Una equivocación en el total: se corrige y el cruce lo dice al momento.
@@ -255,8 +255,8 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(panel).toBeVisible()
-  await panel.getByRole('button', { name: 'Sumar otra parte' }).click()
-  await expect(page.getByRole('heading', { name: 'Sumá otra parte' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Agrandar el campo' }).click()
+  await expect(page.getByRole('heading', { name: 'Agrandá el campo' })).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(panel).toBeVisible()
   await panel.getByRole('button', { name: 'Dibujar un potrero' }).click()
@@ -458,7 +458,7 @@ test('herramientas de los potreros desde el panel y otra parte adentro del campo
 
   // Cancelar vuelve al panel. Otra parte dibujada adentro: ofrece dividir ese potrero o dibujar uno.
   await expect(panel).toBeVisible()
-  await panel.getByRole('button', { name: 'Sumar otra parte' }).click()
+  await panel.getByRole('button', { name: 'Agrandar el campo' }).click()
   await page.waitForTimeout(1200)
   // Un cuadrado chico entero adentro del 1 (la mitad oeste del campo).
   // La caja del campo se mide una vez: el trazo en curso usa el mismo color y la correría.
@@ -473,4 +473,21 @@ test('herramientas de los potreros desde el panel y otra parte adentro del campo
   await expect(adentro.getByRole('button', { name: /^Dividir el 1\w*$/ })).toBeVisible()
   await adentro.getByRole('button', { name: 'Dibujar un potrero' }).click()
   await expect(page.getByRole('heading', { name: /Dibujá/ }).first()).toBeVisible()
+
+  // Un potrero nuevo encima de los dos, contra el alambrado norte: les saca ese lugar a cada uno (Lau, 15/12).
+  await page.waitForTimeout(800)
+  for (const [fx, fy] of [[0.4, 0.02], [0.6, 0.02], [0.6, 0.3], [0.4, 0.3], [0.4, 0.02]] as const) {
+    await page.mouse.click(caja.x + caja.width * fx, caja.y + caja.height * fy)
+    await page.waitForTimeout(150)
+  }
+  const saca = page.getByTestId('le-saca')
+  await expect(saca).toContainText(/Le saca .* al 1\w* y .* al 2\w*/)
+  await captura(page, 'herramientas-3-le-saca')
+  await page.getByRole('button', { name: /^Guardar el / }).click()
+  await expect(page.getByText('Deshacer')).toBeVisible()
+  // En la base: los tres suman lo que el campo (96 ha; cada uno redondeado a la hectárea) y los de antes quedaron más chicos.
+  const ps = (await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas`, 'GET')) as { nombre: string; hectareas: number }[]
+  expect(ps).toHaveLength(3)
+  expect(Math.abs(ps.reduce((t, p) => t + Number(p.hectareas), 0) - 96)).toBeLessThanOrEqual(1)
+  for (const p of ps.filter((x) => x.nombre === '1' || x.nombre === '2')) expect(Number(p.hectareas)).toBeLessThan(48)
 })
