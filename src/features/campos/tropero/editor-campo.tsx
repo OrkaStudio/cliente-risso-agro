@@ -293,6 +293,11 @@ export default function EditorCampo({
 
   // Los pasos del borde se recuerdan para poder volver (Lau, 02/11: «encontré la partida»).
   const atras = useRef<Paso[]>([])
+  // El paso de ahora, para que el Deshacer (que corre después) sepa si sigue en «listo».
+  const pasoAhora = useRef(paso)
+  useEffect(() => {
+    pasoAhora.current = paso
+  }, [paso])
   const BORDE = ['bienvenida', 'pregunta', 'encontrar', 'tocar', 'parcela', 'boleta', 'marcar']
   function ir(p: Paso) {
     // Desde «Corregir el campo», el menú de antes y la tarjeta del potrero no existen: se vuelve
@@ -545,7 +550,9 @@ export default function EditorCampo({
   /** El aviso con lo que se les sacó a los vecinos, y Deshacer (que también borra el potrero si era nuevo). */
   function avisarVecinos(nombre: string, tomados: Tomado[], antes: { id: string; poligono: LatLng[]; hectareas: number | null }[], deshacerNuevo?: () => Promise<void>) {
     if (!tomados.length) return
+    // Un solo Deshacer a la vez: el de un cambio anterior pisaría lo que se hizo después.
     toast.success(`Listo: el ${nombre} quedó en el mapa`, {
+      id: 'deshacer-potreros',
       description: `${tomados.map((t) => `${t.nombre} ${haTexto(haRedondo(hectareasDe(de(t.id)?.poligono ?? [])))} → ${haTexto(haRedondo(hectareasDe(t.queda)))} ha`).join(' · ')}.`,
       action: {
         label: 'Deshacer',
@@ -557,6 +564,8 @@ export default function EditorCampo({
               if (t.hectareas != null) await corregirHectareasPotrero(t.id, t.hectareas)
             }
             await refrescar()
+            // Si seguía en «X listos», vuelve al panel: esa tarjeta ya no es cierta (Lau, 15/12).
+            if (pasoAhora.current.e === 'listo') ir({ e: 'inicio' })
             toast.success('Listo: los potreros volvieron a como estaban')
           })().catch(() => toast.error('No se pudo deshacer. Corregí los bordes a mano.')),
       },
@@ -823,14 +832,12 @@ export default function EditorCampo({
           ]
         : paso.e === 'revisar'
         ? paso.piezas.map((poligono, i) => conHa(poligono, i === paso.queda ? (de(paso.id)?.nombre ?? '') : `${nombreNuevo}${letra}`))
-        : paso.e === 'listo'
-          ? paso.piezas.map((x) => conHa(x.poligono, x.nombre))
-          : undefined,
+        : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [paso, nombreNuevo, letra, franjas, conFranjas, cambio, vecinosCambiados, devolver],
   )
   const ocultos = useMemo(
-    () => (franjas.length ? [...conFranjas.sumados.keys()] : paso.e === 'borde' ? [paso.id, ...vecinosCambiados.keys()] : paso.e === 'listo' ? paso.piezas.map((x) => x.id) : paso.e === 'revisar' || paso.e === 'confirmar' ? [paso.id] : undefined),
+    () => (franjas.length ? [...conFranjas.sumados.keys()] : paso.e === 'borde' ? [paso.id, ...vecinosCambiados.keys()] : paso.e === 'revisar' || paso.e === 'confirmar' ? [paso.id] : undefined),
     [paso, franjas, conFranjas, vecinosCambiados],
   )
   const esquina = mapa.contorno ? esquinaDe(mapa.contorno) : null

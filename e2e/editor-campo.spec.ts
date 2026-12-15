@@ -503,11 +503,22 @@ test('herramientas de los potreros desde el panel y otra parte adentro del campo
   await expect(page.getByTestId('sueltos')).toContainText(/El 1\w* queda partido/)
   await expect(page.getByRole('radio', { name: /^Otro potrero, el \d+\w*$/ })).toHaveAttribute('aria-checked', 'true')
   await captura(page, 'herramientas-4-partido')
+  await page.getByRole('radiogroup', { name: 'Qué hay' }).getByRole('radio', { name: 'Sembrado' }).click()
   await page.getByRole('button', { name: /^Guardar el / }).click()
-  const leer = async () => (await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas`, 'GET')) as { nombre: string; hectareas: number }[]
+  const leer = async () => (await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas,estado_ciclo`, 'GET')) as { nombre: string; hectareas: number; estado_ciclo: string }[]
   await expect.poll(async () => (await leer()).length).toBe(5)
   const todos = await leer()
   await expect(page.getByRole('heading', { name: /^4\w*, 5\w* y 1\w* listos$/ })).toBeVisible()
   await captura(page, 'herramientas-5-partido-listo')
   expect(Math.abs(todos.reduce((t, p) => t + Number(p.hectareas), 0) - 96)).toBeLessThanOrEqual(2)
+  // Elegido «Sembrado», queda sembrado; y el mapa de «listos» muestra los potreros reales, no un relleno propio (Lau, 15/12).
+  expect(todos.find((p) => /^4/.test(p.nombre))?.estado_ciclo).toBe('cultivo')
+
+  // Deshacer: vuelven los tres de antes y la tarjeta «listos» se va (Lau, 15/12: «toqué deshacer y no funcionó»).
+  await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect.poll(async () => (await leer()).length).toBe(3)
+  await expect(page.getByRole('heading', { name: /listos$/ })).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Corregir el campo' })).toBeVisible()
+  await captura(page, 'herramientas-6-deshecho')
 })
