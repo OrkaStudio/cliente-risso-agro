@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cambioDePotrero, estirarHastaElBorde } from './estirar'
+import { cambioDePotrero, estirarHastaElBorde, pegarAlAlambrado } from './estirar'
 import { franjasNuevas, hectareasDe, type LatLng } from './reglas'
 
 const caja = (o: number, e: number, n: number, s: number): LatLng[] => [[n, o], [n, e], [s, e], [s, o]]
@@ -67,5 +67,26 @@ describe('un potrero dibujado encima de otros', () => {
     const { tomados } = cambioDePotrero(nuevo, nuevo, otros)
     expect(tomados).toHaveLength(1)
     expect(tomados[0]!.queda).toBeNull()
+  })
+})
+
+describe('un potrero dibujado cerca del alambrado', () => {
+  const grande: LatLng[] = [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]]
+  const otros = [{ id: 'g', nombre: '4', poligono: grande }]
+  it('a 10 m del alambrado se pega y le saca ese lugar (no queda en el medio)', () => {
+    // Un cuadrado en la esquina noroeste, con los puntos a ~10 m (0,00009°) de los alambrados.
+    const d = 0.00009
+    const dibujo: LatLng[] = [[0.01 - d, d], [0.01 - d, 0.004], [0.006, 0.004], [0.006, d]]
+    expect(cambioDePotrero(dibujo, dibujo, otros).tomados[0]!.queda).toBeNull()
+    const q = pegarAlAlambrado(dibujo, [grande])
+    const t = cambioDePotrero(q, q, otros).tomados[0]!
+    expect(t.queda).not.toBeNull()
+    expect(hectareasDe(t.queda!)).toBeLessThan(hectareasDe(grande) - 1)
+  })
+  it('una franja de lado a lado lo parte: el pedazo más grande primero', () => {
+    const franja: LatLng[] = [[0.006, 0], [0.006, 0.01], [0.004, 0.01], [0.004, 0]]
+    const t = cambioDePotrero(franja, franja, otros).tomados[0]!
+    expect(t.queda).toBeNull()
+    expect(t.partes).toHaveLength(2)
   })
 })

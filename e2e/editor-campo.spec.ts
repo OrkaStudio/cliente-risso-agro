@@ -490,4 +490,24 @@ test('herramientas de los potreros desde el panel y otra parte adentro del campo
   expect(ps).toHaveLength(3)
   expect(Math.abs(ps.reduce((t, p) => t + Number(p.hectareas), 0) - 96)).toBeLessThanOrEqual(1)
   for (const p of ps.filter((x) => x.nombre === '1' || x.nombre === '2')) expect(Number(p.hectareas)).toBeLessThan(48)
+
+  // Una franja de lado a lado del 1, con los puntos cerca (no encima) de los alambrados: se pegan a ellos,
+  // el 1 queda partido y el pedazo de abajo pasa a ser otro potrero (Lau, 15/12).
+  await page.getByRole('button', { name: 'Listo', exact: true }).click()
+  await panel.getByRole('button', { name: 'Dibujar un potrero' }).click()
+  await page.waitForTimeout(1000)
+  for (const [fx, fy] of [[0.01, 0.6], [0.49, 0.6], [0.49, 0.7], [0.01, 0.7], [0.01, 0.6]] as const) {
+    await page.mouse.click(caja.x + caja.width * fx, caja.y + caja.height * fy)
+    await page.waitForTimeout(150)
+  }
+  await expect(page.getByTestId('sueltos')).toContainText(/El 1\w* queda partido/)
+  await expect(page.getByRole('radio', { name: /^Otro potrero, el \d+\w*$/ })).toHaveAttribute('aria-checked', 'true')
+  await captura(page, 'herramientas-4-partido')
+  await page.getByRole('button', { name: /^Guardar el / }).click()
+  const leer = async () => (await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas`, 'GET')) as { nombre: string; hectareas: number }[]
+  await expect.poll(async () => (await leer()).length).toBe(5)
+  const todos = await leer()
+  await expect(page.getByRole('heading', { name: /^4\w*, 5\w* y 1\w* listos$/ })).toBeVisible()
+  await captura(page, 'herramientas-5-partido-listo')
+  expect(Math.abs(todos.reduce((t, p) => t + Number(p.hectareas), 0) - 96)).toBeLessThanOrEqual(2)
 })

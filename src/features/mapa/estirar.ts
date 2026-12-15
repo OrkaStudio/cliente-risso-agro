@@ -150,16 +150,40 @@ export type CambioDePotrero = {
   libres: LatLng[][]
   devueltos: Map<string, LatLng[]>
   /** A qué vecinos les saca lugar, cuánto, y cómo les queda (null: los tapa o los parte, no se puede). */
-  tomados: { id: string; nombre: string; ha: number; queda: LatLng[] | null }[]
+  tomados: { id: string; nombre: string; ha: number; queda: LatLng[] | null; partes?: LatLng[][] }[]
 }
 
 /**
  * Corregir el borde de un potrero mueve el alambrado con sus vecinos (Lau, 15/12): lo que deja libre se les
  * devuelve a los de al lado (o queda sin potrero) y lo que les saca se les descuenta. Sin React ni red.
  */
+/**
+ * Acerca al alambrado los puntos de un dibujo que quedaron a menos de `tope` metros (Lau, 15/12: nadie
+ * hace clic justo sobre el alambrado, y un potrero a 10 m del borde quedaba «en el medio» del otro).
+ * Primero a una esquina cercana; si no, al lado más cercano.
+ */
+export function pegarAlAlambrado(dibujo: LatLng[], anillos: LatLng[][], tope = 30): LatLng[] {
+  return dibujo.map((pt) => {
+    let mejor: { d: number; a: LatLng } | null = null
+    for (const r of anillos)
+      for (const v of r) {
+        const d = metros(pt, v)
+        if (d <= tope && (!mejor || d < mejor.d)) mejor = { d, a: v }
+      }
+    if (mejor) return mejor.a
+    for (const r of anillos)
+      for (let i = 0; i < r.length; i++) {
+        const [p, q] = [r[i]!, r[(i + 1) % r.length]!]
+        const d = aLado(pt, p, q)
+        if (d <= tope && (!mejor || d < mejor.d)) mejor = { d, a: alPie(pt, p, q) }
+      }
+    return mejor?.a ?? pt
+  }).filter((pt, i, xs) => i === 0 || metros(pt, xs[i - 1]!) > 0.5)
+}
+
 export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero[]): CambioDePotrero {
   const libres = restar(viejo, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.05)
-  const tomados = otros.flatMap((o) => {
+  const tomados = otros.flatMap((o): CambioDePotrero['tomados'] => {
     const resto = restar(o.poligono, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.01)
     const ha = hectareasDe(o.poligono) - resto.reduce((a, x) => a + hectareasDe(x), 0)
     // Lo que de verdad se pisan: si el dibujo cae entero adentro, el resto tiene un agujero que no se puede
@@ -167,7 +191,9 @@ export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero
     const pisa = compartidas(nuevo, o.poligono)
     if (pisa - ha > 0.05) return [{ id: o.id, nombre: o.nombre, ha: pisa, queda: null }]
     if (ha < 0.05) return []
-    return [{ id: o.id, nombre: o.nombre, ha, queda: resto.length === 1 ? resto[0]! : null }]
+    // Partido en pedazos: no hay un «cómo queda», pero se dicen los pedazos (el más grande primero).
+    const partes = resto.length > 1 ? [...resto].sort((a, b) => hectareasDe(b) - hectareasDe(a)) : undefined
+    return [{ id: o.id, nombre: o.nombre, ha, queda: resto.length === 1 ? resto[0]! : null, partes }]
   })
   // Los que reciben: los vecinos tal como quedan después de lo que se les saca.
   const vecinos = otros.map((o) => ({ ...o, poligono: tomados.find((t) => t.id === o.id)?.queda ?? o.poligono }))

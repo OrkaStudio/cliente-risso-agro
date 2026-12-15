@@ -16,7 +16,7 @@ import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
 import { enBuenosAires, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
 import { asignarDibujo, campoDeUnSoloPotrero, parteDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
-import { cambioDePotrero, estirarHastaElBorde } from '@/features/mapa/estirar'
+import { cambioDePotrero, pegarAlAlambrado, estirarHastaElBorde } from '@/features/mapa/estirar'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
 import { abrirSoporte } from '@/features/mapa/soporte'
@@ -136,7 +136,7 @@ const ordenar = (ps: PotreroM[]) => [...ps].sort((a, b) => a.nombre.localeCompar
  * arranca en esa acción y, al terminar, vuelve al panel en vez de mostrar el menú de antes.
  */
 /** Lo que un potrero nuevo le saca a uno que ya estaba: con cuántas hectáreas y cómo queda. */
-type Tomado = { id: string; nombre: string; ha: number; queda: LatLng[] }
+type Tomado = { id: string; nombre: string; ha: number; queda: LatLng[]; sueltos?: LatLng[][] }
 
 export type EntradaEditor =
   | { e: 'dibujar' }
@@ -238,6 +238,7 @@ export default function EditorCampo({
   const dibujados = ordenar(vistos.filter((p) => p.poligono))
   // El borde de un potrero, con sus vecinos: lo libre se devuelve (de entrada) y lo tomado se descuenta (Lau, 15/12).
   const [devolver, setDevolver] = useState(true)
+  const [sueltosA, setSueltosA] = useState<'otro' | 'sumar'>('otro')
   const de = (id: string) => mapa.potreros.find((p) => p.id === id)
   const fino = (id: string) => campo.potreros.find((p) => p.id === id)
   const esBA = mapa.provincia.includes('Buenos Aires')
@@ -445,11 +446,21 @@ export default function EditorCampo({
     // Si tapa uno entero o lo parte en dos, no: eso es dividir.
     if (!paso.id) {
       const otros = dibujados.filter((x) => x.poligono).map((x) => ({ id: x.id, nombre: x.nombre, poligono: x.poligono! }))
-      const { tomados } = cambioDePotrero(p, p, otros)
-      const roto = tomados.find((t) => !t.queda)
-      if (roto) return rechazar(`Así tapa entero o parte en dos al ${roto.nombre}. Para partirlo usá «Dividir en dos».`)
-      const t = tomados.map((x) => ({ ...x, queda: x.queda! }))
-      return ir(faltan.length ? { e: 'cual', dibujo: p, tomados: t } : { e: 'nuevo', dibujo: p, tomados: t })
+      // Los puntos cerca de un alambrado (del campo o de otro potrero) se pegan a él.
+      const q = pegarAlAlambrado(p, [...partesDe(mapa), ...otros.map((o) => o.poligono)])
+      const { tomados } = cambioDePotrero(q, q, otros)
+      const tapa = tomados.find((t) => !t.queda && !t.partes)
+      if (tapa) {
+        const entero = hectareasDe(q) >= (hectareasDe(de(tapa.id)?.poligono ?? []) - 0.05)
+        return rechazar(
+          entero
+            ? `Así tapa entero al ${tapa.nombre}. Si es ese potrero, corregí su borde.`
+            : `Quedó en el medio del ${tapa.nombre}, sin tocar su alambrado. Llevá un lado del dibujo hasta el alambrado.`,
+        )
+      }
+      // Partido en pedazos: el más grande sigue siendo ese potrero; el resto se decide antes de guardar.
+      const t = tomados.map((x) => ({ ...x, queda: x.queda ?? x.partes![0]!, sueltos: x.partes?.slice(1) }))
+      return ir(faltan.length ? { e: 'cual', dibujo: q, tomados: t } : { e: 'nuevo', dibujo: q, tomados: t })
     }
     const pisado = pisaA(p, dibujados.filter((x) => x.id !== paso.id))
     if (pisado) return rechazar(`Se pisa con el ${pisado.nombre}. Dibujalo al lado.`)
@@ -509,6 +520,26 @@ export default function EditorCampo({
     return antes
   }
 
+  /** Los pedazos sueltos de un potrero partido: otro potrero cada uno, o sumados al dibujo (Lau, 15/12). */
+  async function guardarSueltos(tomados: Tomado[], dibujo: LatLng[], nombres: string[]) {
+    let unido = dibujo
+    const creados: { id: string; nombre: string; poligono: LatLng[] }[] = []
+    for (const t of tomados)
+      for (const x of t.sueltos ?? []) {
+        const junto = sueltosA === 'sumar' ? unirAParte(x, unido) : null
+        if (junto) {
+          unido = junto
+          continue
+        }
+        const nombre = `${numeroSiguiente(nombres)}${letra}`
+        nombres.push(nombre)
+        const c = await crearPotrero({ empresaId, campoId: campo.id, nombre, estadoCiclo: fino(t.id)?.estadoCiclo ?? 'descanso', hectareas: haRedondo(hectareasDe(x)) })
+        await asignarDibujo(c.id, x)
+        creados.push({ id: c.id, nombre: c.nombre, poligono: x })
+      }
+    return { unido, creados }
+  }
+
   /** El aviso con lo que se les sacó a los vecinos, y Deshacer (que también borra el potrero si era nuevo). */
   function avisarVecinos(nombre: string, tomados: Tomado[], antes: { id: string; poligono: LatLng[]; hectareas: number | null }[], deshacerNuevo?: () => Promise<void>) {
     if (!tomados.length) return
@@ -535,13 +566,15 @@ export default function EditorCampo({
     let antes: Awaited<ReturnType<typeof recortarVecinos>> = []
     return intentar(
       async () => {
-        await asignarDibujo(id, p)
-        if (conMedida) await corregirHectareasPotrero(id, haRedondo(hectareasDe(p)))
         antes = await recortarVecinos(tomados)
+        const { unido } = await guardarSueltos(tomados, p, mapa.potreros.map((x) => x.nombre))
+        await asignarDibujo(id, unido)
+        if (conMedida || unido !== p) await corregirHectareasPotrero(id, haRedondo(hectareasDe(unido)))
       },
       () => {
         avisarVecinos(nombre, tomados, antes)
-        ir({ e: 'listo', id, nombre, piezas: [{ id, nombre, poligono: p }, ...tomados.map((t) => ({ id: t.id, nombre: t.nombre, poligono: t.queda }))] })
+        const piezas = [{ id, nombre, poligono: p }, ...tomados.map((t) => ({ id: t.id, nombre: t.nombre, poligono: t.queda }))]
+        ir({ e: 'listo', id, nombre: piezas.length > 1 ? listaY(piezas.map((x) => x.nombre)) : nombre, piezas })
       },
     )
   }
@@ -549,16 +582,26 @@ export default function EditorCampo({
   function guardarNuevo(dibujo: LatLng[], numero: string, uso: Uso, tomados: Tomado[] = []) {
     let creado = { id: '', nombre: '' }
     let antes: Awaited<ReturnType<typeof recortarVecinos>> = []
+    let extra: { id: string; nombre: string; poligono: LatLng[] }[] = []
+    let final = dibujo
     return intentar(
       async () => {
-        creado = await crearPotrero({ empresaId, campoId: campo.id, nombre: `${numero}${letra}`, estadoCiclo: ESTADO[uso], hectareas: haRedondo(hectareasDe(dibujo)) })
-        await asignarDibujo(creado.id, dibujo)
+        const nombre = `${numero}${letra}`
         antes = await recortarVecinos(tomados)
+        const { unido, creados } = await guardarSueltos(tomados, dibujo, [...mapa.potreros.map((p) => p.nombre), nombre])
+        extra = creados
+        final = unido
+        creado = await crearPotrero({ empresaId, campoId: campo.id, nombre, estadoCiclo: ESTADO[uso], hectareas: haRedondo(hectareasDe(unido)) })
+        await asignarDibujo(creado.id, unido)
       },
       () => {
         const nuevo = creado
-        avisarVecinos(nuevo.nombre, tomados, antes, () => eliminarPotrero(nuevo.id))
-        ir({ e: 'listo', id: nuevo.id, nombre: nuevo.nombre, piezas: [{ id: nuevo.id, nombre: nuevo.nombre, poligono: dibujo }, ...tomados.map((t) => ({ id: t.id, nombre: t.nombre, poligono: t.queda }))] })
+        const otros = extra
+        avisarVecinos(nuevo.nombre, tomados, antes, async () => {
+          for (const id of [nuevo.id, ...otros.map((o) => o.id)]) await eliminarPotrero(id)
+        })
+        const piezas = [{ id: nuevo.id, nombre: nuevo.nombre, poligono: final }, ...otros, ...tomados.map((t) => ({ id: t.id, nombre: t.nombre, poligono: t.queda }))]
+        ir({ e: 'listo', id: nuevo.id, nombre: piezas.length > 1 ? listaY(piezas.map((x) => x.nombre)) : nuevo.nombre, piezas })
       },
     )
   }
@@ -1405,7 +1448,7 @@ export default function EditorCampo({
             ocupado={ocupado}
             problema={null}
             fallo={error}
-            aviso={<LeSaca tomados={paso.tomados} />}
+            aviso={<LeSaca tomados={paso.tomados} sueltosA={sueltosA} onSueltos={setSueltosA} siguiente={`${numeroSiguiente([...mapa.potreros.map((p) => p.nombre), `${nombreNuevo}${letra}`])}${letra}`} />}
             onEs={(id, corregir) => void guardarDibujo(id, paso.dibujo, corregir || !de(id)?.hectareas, paso.tomados)}
             onNuevo={() => ir({ e: 'nuevo', dibujo: paso.dibujo, tomados: paso.tomados })}
             onRedibujar={() => ir({ e: 'dibujar', id: null })}
@@ -1445,7 +1488,7 @@ export default function EditorCampo({
             usados={mapa.potreros.map((p) => p.nombre)}
             ocupado={ocupado}
             error={error}
-            aviso={<LeSaca tomados={paso.tomados} />}
+            aviso={<LeSaca tomados={paso.tomados} sueltosA={sueltosA} onSueltos={setSueltosA} siguiente={`${numeroSiguiente([...mapa.potreros.map((p) => p.nombre), `${nombreNuevo}${letra}`])}${letra}`} />}
             onGuardar={(n, uso) => void guardarNuevo(paso.dibujo, n, uso, paso.tomados)}
             onRedibujar={() => ir({ e: 'dibujar', id: null })}
           />
@@ -1889,16 +1932,50 @@ function Numero({ letra, valor, usados, onCambio }: { letra: string; valor: stri
 }
 
 /** Lo que el potrero dibujado les saca a los que ya estaban: se dice antes de guardar. */
-function LeSaca({ tomados }: { tomados?: Tomado[] }) {
+function LeSaca({
+  tomados,
+  sueltosA,
+  onSueltos,
+  siguiente,
+}: {
+  tomados?: Tomado[]
+  sueltosA: 'otro' | 'sumar'
+  onSueltos: (v: 'otro' | 'sumar') => void
+  /** El nombre que tendría el pedazo suelto como potrero aparte. */
+  siguiente: string
+}) {
   const ts = (tomados ?? []).filter((t) => t.ha >= 0.1)
   if (!ts.length) return null
+  const sueltos = ts.flatMap((t) => (t.sueltos ?? []).map((x) => ({ de: t.nombre, ha: hectareasDe(x) })))
+  const antes = (t: Tomado) => hectareasDe(t.queda) + (t.sueltos ?? []).reduce((a, x) => a + hectareasDe(x), 0) + t.ha
   return (
-    <AvisoCorto
-      testId="le-saca"
-      tono="aviso"
-      fuerte={`Le saca ${listaY(ts.map((t) => `${haCorta(t.ha)} ha al ${t.nombre}`))}`}
-      detalle={ts.map((t) => `${t.nombre} ${haCorta(hectareasDe(t.queda) + t.ha)} → ${haCorta(hectareasDe(t.queda))} ha`).join(' · ')}
-    />
+    <div className="flex flex-col gap-2.5">
+      <AvisoCorto
+        testId="le-saca"
+        tono="aviso"
+        fuerte={`Le saca ${listaY(ts.map((t) => `${haCorta(t.ha)} ha al ${t.nombre}`))}`}
+        detalle={ts.map((t) => `${t.nombre} ${haCorta(antes(t))} → ${haCorta(hectareasDe(t.queda))} ha`).join(' · ')}
+      />
+      {sueltos.length > 0 && (
+        <div data-testid="sueltos" className="flex flex-col gap-2">
+          <p className="text-[14.5px] text-texto">
+            <b>
+              El {sueltos[0]!.de} queda partido: {sueltos.length === 1 ? `sobra un pedazo de ${haCorta(sueltos[0]!.ha)} ha` : `sobran ${sueltos.length} pedazos`}.
+            </b>{' '}
+            ¿Qué es?
+          </p>
+          <Elegir
+            etiqueta="El pedazo que sobra"
+            valor={sueltosA}
+            onElegir={(c) => onSueltos(c as 'otro' | 'sumar')}
+            opciones={[
+              { clave: 'otro', titulo: sueltos.length === 1 ? `Otro potrero, el ${siguiente}` : 'Un potrero aparte cada uno', detalle: 'Con el mismo uso que tenía.' },
+              { clave: 'sumar', titulo: 'Parte del potrero nuevo', detalle: 'El potrero nuevo llega hasta el alambrado.' },
+            ]}
+          />
+        </div>
+      )}
+    </div>
   )
 }
 
