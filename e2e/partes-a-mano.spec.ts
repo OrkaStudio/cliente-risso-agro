@@ -88,7 +88,7 @@ test('fuera de Buenos Aires: se marca el borde, se suma otra parte a mano y se g
   const total = Number(/unas ([\d.,]+) ha/.exec(titulo)![1]!.replace(/\./g, '').replace(',', '.'))
   expect(Math.abs(total - (deCada[0]! + deCada[1]!))).toBeLessThanOrEqual(1)
 
-  // Una encima de la otra no es otra parte: se avisa.
+  // Entera adentro de una parte no suma nada: se avisa.
   await sumar.click()
   await page.waitForTimeout(300)
   // Adentro de la parte 1, medida en pantalla (el mapa se encuadró en las dos).
@@ -97,7 +97,18 @@ test('fuera de Buenos Aires: se marca el borde, se suma otra parte a mano y se g
     await page.mouse.click(p1.x + p1.width * x, p1.y + p1.height * y)
     await page.waitForTimeout(150)
   }
-  await expect(page.getByText('Se pisa con la parte 1. Dibujala afuera.')).toBeVisible()
+  await expect(page.getByText('Eso ya es parte del campo. Dibujá lo que falta: pegado al borde o afuera.')).toBeVisible()
+  // Pegada a la parte 1 (se pisa con su borde): la agranda, no es otra parte (Lau, 14/12).
+  const antes = total
+  for (const [x, y] of [[0.8, 0.3], [1.25, 0.3], [1.25, 0.6], [0.8, 0.6], [0.8, 0.3]] as const) {
+    await page.mouse.click(p1.x + p1.width * x, p1.y + p1.height * y)
+    await page.waitForTimeout(150)
+  }
+  await expect(lista.getByRole('listitem')).toHaveCount(2)
+  await expect.poll(async () => Number(/unas ([\d.,]+) ha/.exec(await page.getByRole('heading', { name: /mide unas/ }).innerText())![1]!.replace(/\./g, '').replace(',', '.'))).toBeGreaterThan(antes)
+  await captura(page, 'partes-1b-pegada')
+  await sumar.click()
+  await page.waitForTimeout(300)
   // Una tercera, y se saca antes de guardar.
   // A la derecha de las dos (abajo a la izquierda está el zoom; en la compu, la tarjeta tapa la derecha).
   if (process.env.MOVIL) await dibujar(page, 0.8, 0.06, 0.92, 0.16)
@@ -111,7 +122,8 @@ test('fuera de Buenos Aires: se marca el borde, se suma otra parte a mano y se g
 
   // En la base: el borde principal en `contorno` y la otra en `otras_partes`.
   const [c] = await rest(token, `campo?id=eq.${campoId}&select=contorno,otras_partes,partidas`)
-  expect((c!.contorno as unknown[]).length).toBe(4)
+  // La parte 1 se agrandó con lo dibujado pegado: tiene más esquinas que el rectángulo.
+  expect((c!.contorno as unknown[]).length).toBeGreaterThan(4)
   expect(c!.otras_partes as unknown[]).toHaveLength(1)
   expect((c!.otras_partes as unknown[][])[0]).toHaveLength(4)
   expect(c!.partidas).toBeNull()

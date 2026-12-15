@@ -31,7 +31,7 @@ import {
   recortarAlBorde,
   hectareasDelBorde,
   partesDe,
-  pisaParte,
+  unirAParte,
   sinParte,
   haTexto,
   hectareasDe,
@@ -382,11 +382,17 @@ export default function EditorCampo({
     if (paso.e === 'otra-parte') {
       const { vuelta } = paso
       const partes = [vuelta.borde, ...vuelta.otras]
-      // Encima de una que ya está no es otra parte: se avisa y se puede dibujar de nuevo.
-      const pisada = pisaParte(p, partes)
-      if (pisada >= 0) {
+      // Entera adentro del campo no suma nada: se avisa y se puede dibujar de nuevo.
+      if (fueraDelBorde(p, partes) < 0.05) {
         setPuntos(0)
-        return setPaso({ ...paso, aviso: partes.length > 1 ? `Se pisa con la parte ${pisada + 1}. Dibujala afuera.` : 'Se pisa con el borde que ya está. Dibujala afuera.' })
+        return setPaso({ ...paso, aviso: 'Eso ya es parte del campo. Dibujá lo que falta: pegado al borde o afuera.' })
+      }
+      // Pegada a una parte que ya está (la toca o se pisa): agranda esa parte, no es otra (Lau, 14/12).
+      const pegada = partes.findIndex((x) => unirAParte(p, x) != null)
+      if (pegada >= 0) {
+        const juntas = partes.map((x, i) => (i === pegada ? unirAParte(p, x)! : x))
+        enfocar(juntas.flat())
+        return ir({ ...vuelta, borde: juntas[0]!, otras: juntas.slice(1), ajustando: false })
       }
       enfocar([...partes, p].flat())
       return ir({ ...vuelta, otras: [...vuelta.otras, p], nuevas: (vuelta.nuevas ?? 0) + 1, ajustando: false })

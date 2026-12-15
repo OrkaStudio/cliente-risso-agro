@@ -102,6 +102,22 @@ export function pisaParte(dibujo: LatLng[], partes: LatLng[][]): number {
   return partes.findIndex((p) => compartidas(dibujo, p) > Math.min(ha, hectareasDe(p)) * 0.1)
 }
 
+/**
+ * Lo dibujado pegado a una parte del campo (la toca o se pisa con ella): las dos juntas, como un solo borde
+ * (Lau, 14/12: «Sumar otra parte» pegada al campo agranda el campo, no se rechaza). null si quedan separadas.
+ */
+export function unirAParte(dibujo: LatLng[], parte: LatLng[]): LatLng[] | null {
+  if (dibujo.length < 3 || parte.length < 3) return null
+  try {
+    const u = union(featureCollection([turfPolygon([anillo(dibujo)]), turfPolygon([anillo(parte)])]))
+    if (!u || u.geometry.type !== 'Polygon') return null
+    // Sólo el anillo de afuera: un hueco que quede entre los dos dibujos se cierra.
+    return u.geometry.coordinates[0]!.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng)
+  } catch {
+    return null
+  }
+}
+
 /** Las partes sin la de la posición `i`: la que queda primera pasa a ser la principal. */
 export function sinParte(partes: LatLng[][], i: number): LatLng[][] {
   return partes.filter((_, k) => k !== i)

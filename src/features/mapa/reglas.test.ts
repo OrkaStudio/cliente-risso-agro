@@ -8,6 +8,7 @@ import {
   estadoDe,
   fueraDelBorde,
   recortarAlBorde,
+  unirAParte,
   haRedondo,
   hectareasDe,
   nadaUbicado,
@@ -220,5 +221,17 @@ describe('recortarAlBorde', () => {
   })
   it('entero afuera no queda nada', () => {
     expect(recortarAlBorde([[-36, -59.08], [-36, -59.07], [-36.01, -59.07], [-36.01, -59.08]], [borde])).toBeNull()
+  })
+})
+
+describe('unirAParte', () => {
+  const cuadro = (o: number, e: number): LatLng[] => [[-35, o], [-35, e], [-35.01, e], [-35.01, o]]
+  it('pegada (se pisa) agranda la parte', () => {
+    const u = unirAParte(cuadro(-60.005, -59.99), cuadro(-60.02, -60))
+    expect(u).not.toBeNull()
+    expect(hectareasDe(u!)).toBeGreaterThan(hectareasDe(cuadro(-60.02, -60)))
+  })
+  it('separada no se une', () => {
+    expect(unirAParte(cuadro(-59.98, -59.97), cuadro(-60.02, -60))).toBeNull()
   })
 })
