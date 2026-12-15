@@ -298,3 +298,66 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await expect(panel.getByTestId('borde-mide')).toHaveCount(0)
   await captura(page, 'corregir-6-despues')
 })
+
+test('agrandar el borde: la franja nueva se suma al potrero de al lado, se deshace, o se hace un potrero nuevo', async ({ page }) => {
+  const token = (await sesionDePrueba()).access_token as string
+  const nombre = `E2E Agrandar ${Date.now()}`
+  creados.push(nombre)
+  const [campo] = await rest(token, 'campo', 'POST', { empresa_id: EMPRESA, nombre, tipo: 'propio', hectareas: 96, lat: (N + S) / 2, lon: M, contorno: [[N, O], [N, E], [S, E], [S, O]] })
+  const campoId = campo!.id as string
+  await rest(token, 'potrero', 'POST', [
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '1', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, O], [N, M], [S, M], [S, O]] },
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '2', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, M], [N, E], [S, E], [S, M]] },
+  ])
+  const potreros = async () => (await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,hectareas&order=nombre`, 'GET')) as { nombre: string; hectareas: number }[]
+
+  await entrar(page)
+  await page.goto(`/campos?campo=${campoId}`)
+  const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
+  const agrandar = async () => {
+    await panel.getByRole('button', { name: 'Corregir el borde' }).click()
+    await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
+    await page.waitForTimeout(1200)
+    const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
+    const cajas = (await esquinas.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) as DOMRect[]
+    const ne = cajas.reduce((a, b) => (b.x - b.y > a.x - a.y ? b : a))
+    const se = cajas.reduce((a, b) => (b.x + b.y > a.x + a.y ? b : a))
+    // Las dos esquinas del este, hacia afuera: queda una franja nueva pegada al 2.
+    for (const c of [ne, se]) {
+      await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(c.x + 70, c.y + c.height / 2, { steps: 8 })
+      await page.mouse.up()
+      await page.waitForTimeout(300)
+    }
+  }
+
+  await page.getByRole('button', { name: 'Corregir el campo' }).click()
+  await agrandar()
+  const franja = page.getByTestId('franja')
+  await expect(franja).toContainText(/\d+ ha nuevas sin potrero/)
+  // De entrada, sumarlas al potrero de al lado; el mapa ya lo muestra así.
+  await expect(franja.getByRole('radio', { name: /^Sumarlas al 2\w*$/ })).toHaveAttribute('aria-checked', 'true')
+  await captura(page, 'agrandar-1-franja')
+  await page.getByRole('button', { name: /^Guardar: el campo pasa a \d+ ha$/ }).click()
+  await expect(panel).toBeVisible()
+  await expect.poll(async () => Number((await potreros())[1]!.hectareas)).toBeGreaterThan(48)
+  expect(await potreros()).toHaveLength(2)
+
+  // Deshacer: el borde, el 2 y el total vuelven a como estaban.
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect.poll(async () => Number((await potreros())[1]!.hectareas)).toBe(48)
+  await expect.poll(async () => Number((await rest(token, `campo?id=eq.${campoId}&select=hectareas`, 'GET'))[0]!.hectareas)).toBe(96)
+
+  // Otra vez, ahora como potrero nuevo.
+  await agrandar()
+  await franja.getByRole('radio', { name: 'Potrero nuevo' }).click()
+  await expect(franja.getByRole('radio', { name: 'Potrero nuevo' })).toHaveAttribute('aria-checked', 'true')
+  await captura(page, 'agrandar-2-nuevo')
+  await page.getByRole('button', { name: /^Guardar: el campo pasa a \d+ ha$/ }).click()
+  await expect(panel).toBeVisible()
+  await expect.poll(async () => (await potreros()).length).toBe(3)
+  expect(Number((await potreros())[1]!.hectareas)).toBe(48)
+  await expect(panel.getByTestId('cruce-hectareas')).toContainText('suman lo mismo')
+  await captura(page, 'agrandar-3-despues')
+})

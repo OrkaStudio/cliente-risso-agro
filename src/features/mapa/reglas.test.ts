@@ -9,6 +9,7 @@ import {
   fueraDelBorde,
   recortarAlBorde,
   unirAParte,
+  franjasNuevas,
   haRedondo,
   hectareasDe,
   nadaUbicado,
@@ -233,5 +234,56 @@ describe('unirAParte', () => {
   })
   it('separada no se une', () => {
     expect(unirAParte(cuadro(-59.98, -59.97), cuadro(-60.02, -60))).toBeNull()
+  })
+})
+
+describe('franjasNuevas (agrandar el borde, Lau 14/12)', () => {
+  // Un campo de dos potreros, oeste (4C) y este (5C); el borde nuevo se corre al este.
+  const cuadro = (o: number, e: number): LatLng[] => [[-35, o], [-35, e], [-35.01, e], [-35.01, o]]
+  const viejo = cuadro(-60.02, -60)
+  const potreros = [
+    { id: 'a', nombre: '4C', poligono: cuadro(-60.02, -60.01) },
+    { id: 'b', nombre: '5C', poligono: cuadro(-60.01, -60) },
+  ]
+  it('el borde igual no deja franja', () => {
+    expect(franjasNuevas([viejo], [viejo], potreros)).toEqual([])
+  })
+  it('al agrandarlo, la franja nueva toca al potrero de al lado', () => {
+    const f = franjasNuevas([cuadro(-60.02, -59.995)], [viejo], potreros)
+    expect(f).toHaveLength(1)
+    expect(f[0]!.ha).toBeCloseTo(hectareasDe(cuadro(-60, -59.995)), 0)
+    expect(f[0]!.vecinos.map((v) => v.nombre)).toEqual(['5C'])
+  })
+  it('sumada al vecino queda un solo potrero, más grande', () => {
+    const [f] = franjasNuevas([cuadro(-60.02, -59.995)], [viejo], potreros)
+    const u = unirAParte(f!.poligono, potreros[1]!.poligono)
+    expect(u).not.toBeNull()
+    expect(hectareasDe(u!)).toBeCloseTo(hectareasDe(cuadro(-60.01, -59.995)), 0)
+  })
+  it('un hilo de menos de 0,3 ha no cuenta', () => {
+    expect(franjasNuevas([cuadro(-60.02, -59.99999)], [viejo], potreros)).toEqual([])
+  })
+})
+
+describe('franjasNuevas: el vecino es el que queda cerca del cuerpo de la franja', () => {
+  const cuadro = (o: number, e: number, n = -35, s = -35.01): LatLng[] => [[n, o], [n, e], [s, e], [s, o]]
+  const potreros = [
+    { id: 'a', nombre: '4C', poligono: cuadro(-60.02, -60.01) },
+    { id: 'b', nombre: '5C', poligono: cuadro(-60.01, -60) },
+  ]
+  it('un hilo arriba del 4C no lo vuelve vecino de la franja del este', () => {
+    // El borde nuevo se corre al este y, sin querer, unos metros al norte.
+    const nuevo: LatLng[] = [[-34.99995, -60.02], [-34.99995, -59.995], [-35.01, -59.995], [-35.01, -60.02]]
+    const [f] = franjasNuevas([nuevo], [cuadro(-60.02, -60)], potreros)
+    expect(f!.vecinos.map((v) => v.nombre)).toEqual(['5C'])
+  })
+})
+
+describe('franjasNuevas: una parte separada no es franja', () => {
+  const cuadro = (o: number, e: number): LatLng[] => [[-35, o], [-35, e], [-35.01, e], [-35.01, o]]
+  it('la parte nueva lejos del campo tiene su propio paso', () => {
+    const viejo = cuadro(-60.02, -60)
+    const potreros = [{ id: 'a', nombre: '1', poligono: viejo }]
+    expect(franjasNuevas([viejo, cuadro(-59.95, -59.94)], [viejo], potreros)).toEqual([])
   })
 })

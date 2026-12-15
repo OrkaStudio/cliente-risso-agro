@@ -1,6 +1,7 @@
 // Mapa del campo (spec «Troppero para código», sección 3): las reglas, sin
 // React ni red. Se prueban solas en reglas.test.ts.
 import area from '@turf/area'
+import difference from '@turf/difference'
 import intersect from '@turf/intersect'
 import union from '@turf/union'
 import { featureCollection, polygon as turfPolygon } from '@turf/helpers'
@@ -116,6 +117,141 @@ export function unirAParte(dibujo: LatLng[], parte: LatLng[]): LatLng[] | null {
   } catch {
     return null
   }
+}
+
+/** Los anillos de afuera de un resultado de turf (Polygon o MultiPolygon), como [lat, lng]. */
+function anillosDe(g: { type: string; coordinates: unknown } | null | undefined): LatLng[][] {
+  if (!g) return []
+  const polis = (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []) as number[][][][]
+  return polis.map((pol) => pol[0]!.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng))
+}
+
+/** `a` menos todos los `b`, en pedazos. */
+function restar(a: LatLng[], bs: LatLng[][]): LatLng[][] {
+  let queda: LatLng[][] = [a]
+  for (const b of bs) {
+    if (b.length < 3) continue
+    queda = queda.flatMap((q) => {
+      try {
+        const d = difference(featureCollection([turfPolygon([anillo(q)]), turfPolygon([anillo(b)])]))
+        return anillosDe(d?.geometry)
+      } catch {
+        return [q]
+      }
+    })
+  }
+  return queda
+}
+
+/** Metros entre dos puntos cercanos (alcanza para decir si un punto está sobre un borde). */
+function metros([a, b]: LatLng, [c, d]: LatLng): number {
+  const k = Math.cos(((a + c) / 2) * (Math.PI / 180))
+  return Math.hypot((c - a) * 111_320, (d - b) * 111_320 * k)
+}
+
+/** Metros de un punto al lado p–q. */
+function aLado(pt: LatLng, p: LatLng, q: LatLng): number {
+  const k = Math.cos(pt[0] * (Math.PI / 180))
+  const [x, y] = [(pt[1] - p[1]) * k, pt[0] - p[0]]
+  const [dx, dy] = [(q[1] - p[1]) * k, q[0] - p[0]]
+  const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(x - t * dx, y - t * dy) * 111_320
+}
+
+/** Si el punto está adentro del dibujo. */
+function adentroDe([lat, lng]: LatLng, pol: LatLng[]): boolean {
+  let si = false
+  for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) {
+    const [ai, oi] = pol[i]!
+    const [aj, oj] = pol[j]!
+    if (ai > lat !== aj > lat && lng < ((oj - oi) * (lat - ai)) / (aj - ai) + oi) si = !si
+  }
+  return si
+}
+
+/**
+ * De qué potrero está más cerca cada parte de la franja, por área: se reparten puntos parejos
+ * por la franja y cada uno vota por el potrero más cercano. Un hilo que roza un potrero a lo
+ * largo pesa poco; el cuerpo de la franja decide.
+ */
+function votos(pieza: LatLng[], potreros: { id: string; poligono: LatLng[] }[]): Map<string, number> {
+  const lats = pieza.map((x) => x[0])
+  const lngs = pieza.map((x) => x[1])
+  const [s, n, o, e] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)]
+  const v = new Map<string, number>()
+  const N = 24
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++) {
+      const pt: LatLng = [s + ((i + 0.5) / N) * (n - s), o + ((j + 0.5) / N) * (e - o)]
+      if (!adentroDe(pt, pieza)) continue
+      let mejor: string | null = null
+      let dist = Infinity
+      for (const p of potreros)
+        for (let k = 0; k < p.poligono.length; k++) {
+          const d = aLado(pt, p.poligono[k]!, p.poligono[(k + 1) % p.poligono.length]!)
+          if (d < dist) [dist, mejor] = [d, p.id]
+        }
+      if (mejor) v.set(mejor, (v.get(mejor) ?? 0) + 1)
+    }
+  return v
+}
+
+/** Cuántos puntos de `a` caen sobre el borde de `b` (a menos de 2 m de un lado): cuánto se tocan. */
+function puntosSobre(a: LatLng[], b: LatLng[]): number {
+  let n = 0
+  for (const pt of a) {
+    for (let i = 0; i < b.length; i++) {
+      const [p, q] = [b[i]!, b[(i + 1) % b.length]!]
+      const largo = metros(p, q)
+      // El punto está sobre el lado si ir por él no alarga el camino.
+      if (metros(p, pt) + metros(pt, q) - largo < 2) {
+        n++
+        break
+      }
+    }
+  }
+  return n
+}
+
+export type Franja = {
+  poligono: LatLng[]
+  ha: number
+  /** Los potreros que la tocan, del que más comparte borde al que menos. */
+  vecinos: { id: string; nombre: string }[]
+}
+
+/**
+ * Lo que el borde nuevo deja sin potrero al agrandarse (Lau, 14/12: «si se reacomoda el borde se
+ * deberían estirar los potreros»). Son los pedazos del campo que ningún potrero cubre y que tienen
+ * algo del área nueva; incluyen el hilo que quedaba entre un potrero y el borde viejo, así lo que se
+ * suma a un potrero queda pegado a él. Menos de `minHa` no cuenta.
+ */
+export function franjasNuevas(
+  nuevas: LatLng[][],
+  viejas: LatLng[][],
+  potreros: { id: string; nombre: string; poligono: LatLng[] }[],
+  minHa = 0.3,
+): Franja[] {
+  // Una parte separada recién sumada no es franja: tiene su propio paso («La parte nueva no tiene potreros»).
+  const crecidas = nuevas.filter((n) => viejas.some((v) => compartidas(n, v) >= 0.05))
+  const agregado = crecidas.flatMap((n) => restar(n, viejas)).filter((x) => hectareasDe(x) >= minHa)
+  if (!agregado.length) return []
+  const sinPotrero = crecidas.flatMap((n) => restar(n, potreros.map((p) => p.poligono)))
+  return sinPotrero
+    .filter((pieza) => hectareasDe(pieza) >= minHa && agregado.some((a) => compartidas(pieza, a) >= minHa))
+    .map((pieza) => {
+      // Los que la tocan, ordenados por cuánto de la franja les queda cerca. Uno que apenas la roza
+      // (un hilo a lo largo del borde) no es «el de al lado»: menos de un cuarto de los votos, afuera.
+      const tocan = potreros.filter((p) => puntosSobre(pieza, p.poligono) + puntosSobre(p.poligono, pieza) >= 2)
+      const v = votos(pieza, tocan)
+      const total = [...v.values()].reduce((a, b) => a + b, 0)
+      const vecinos = tocan
+        .map((p) => ({ id: p.id, nombre: p.nombre, votos: v.get(p.id) ?? 0 }))
+        .filter((p) => total === 0 || p.votos * 4 >= total)
+        .sort((a, b) => b.votos - a.votos)
+        .map(({ id, nombre }) => ({ id, nombre }))
+      return { poligono: pieza, ha: hectareasDe(pieza), vecinos }
+    })
 }
 
 /** Las partes sin la de la posición `i`: la que queda primera pasa a ser la principal. */
