@@ -90,10 +90,56 @@ export function TablaPermisos({ niveles, onCambiar, nombre }: { niveles: Niveles
           )
         })}
       </div>
-      <p className="mt-2.5 flex items-start gap-2 text-[13.5px] text-texto-suave">
-        <Icono nombre="Ayuda" tamano={16} className="mt-0.5 shrink-0" />
-        Lo que manda te llega a «Lo nuevo» con su nombre. En la app sólo mira: no carga ni corrige.
-      </p>
+      <Glosario />
     </div>
+  )
+}
+
+/**
+ * Qué significa cada columna, a la vista (Lau, 15/12: «agregá una parte tipo glosario»):
+ * qué hace la persona en cada caso, con ejemplos del campo, y qué pasa si no se marca nada.
+ */
+function Glosario() {
+  const filas = [
+    {
+      icono: <Icono nombre="Ver" tamano={16} />,
+      fondo: 'bg-superficie-hundida text-texto',
+      titulo: 'Ve en la app',
+      texto: 'Entra a Troppero con su celular y mira esa sección: los animales, el mapa o los vencimientos. No carga ni corrige nada. También le puede preguntar al bot, por ejemplo «¿cuántas vacas hay en el 4C?».',
+    },
+    {
+      icono: <LogoWhatsapp className="size-4" />,
+      fondo: 'bg-[#dcf8c6] text-[#1fae55]',
+      titulo: 'Manda por WhatsApp',
+      texto: 'Le escribe al número de Troppero: un nacimiento, la lluvia, la foto de un ticket. Te llega a «Lo nuevo» con su nombre, para que lo revises o lo corrijas.',
+    },
+    {
+      icono: <Icono nombre="Ocultar" tamano={16} />,
+      fondo: 'bg-neutro-100 text-texto-suave',
+      titulo: 'Sin marcar',
+      texto: 'No ve esa sección ni puede mandar nada de ella. Si le pregunta al bot, le dice que te lo pida a vos.',
+    },
+  ]
+  return (
+    <section aria-label="Qué significa cada cosa" className="mt-3 rounded-[16px] bg-superficie-hundida/45 p-4">
+      <p className="mb-3 flex items-center gap-2 text-[14px] font-bold text-texto">
+        <Icono nombre="Ayuda" tamano={16} className="text-texto-suave" />
+        Qué significa cada cosa
+      </p>
+      <dl className="flex flex-col gap-3">
+        {filas.map((f) => (
+          <div key={f.titulo} className="flex items-start gap-3">
+            <span aria-hidden className={cn('mt-0.5 grid size-7 shrink-0 place-items-center rounded-full', f.fondo)}>{f.icono}</span>
+            <div className="min-w-0">
+              <dt className="text-[14px] font-semibold text-texto">{f.titulo}</dt>
+              <dd className="text-[13.5px] leading-snug text-texto-suave">{f.texto}</dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 border-t border-borde/70 pt-3 text-[13.5px] leading-snug text-texto-suave">
+        Si ve algo en la app, entra con su número y un código por WhatsApp. Si sólo manda, no necesita la app: le alcanza con WhatsApp.
+      </p>
+    </section>
   )
 }
