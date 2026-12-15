@@ -6,6 +6,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { porDia, type Cargado, type Destino, type Tono } from '../lo-cargado'
 import { botonFila } from './boton-fila'
+import { FichaPlata } from './ficha-plata'
 import { Flecha, Paginador } from './fila-plegable'
 
 const TONO: Record<Tono, string> = {
@@ -100,7 +101,7 @@ function FilaCargada({ x, nueva, a, celu, onIr }: { x: Cargado; nueva: boolean; 
       </button>
       {abierta && (
         <div id={id} className={cn('flex flex-col items-start gap-2 pb-3.5', celu ? 'pr-4 pl-[68px]' : 'pr-5 pl-[72px]')}>
-          {x.detalle && <p className="text-[14px] text-texto">{x.detalle}</p>}
+          {x.movId ? <FichaPlata id={x.movId} conAutor={false} /> : x.detalle && <p className="text-[14px] text-texto">{x.detalle}</p>}
           <button type="button" onClick={() => onIr(x.destino)} className={cn(botonFila(true), 'self-start')}>
             {IR[x.destino.a]}
           </button>

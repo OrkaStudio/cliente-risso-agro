@@ -26,6 +26,7 @@ import { usePanoramaInicio } from '@/features/inicio/hooks'
 import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
 import { botonFila } from '@/features/inicio/tropero/boton-fila'
+import { FichaPlata } from '@/features/inicio/tropero/ficha-plata'
 import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
 import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
 import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
@@ -423,6 +424,9 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
           </div>
         ) : (
           (accion || c.senal) && (
+            <div className="flex w-full flex-col items-start gap-2">
+            {/* Al abrir, lo que hay que saber antes de tocar el botón (Lau, 15/12). */}
+            {vencimiento ? <FichaPlata id={vencimiento.id} /> : c.detalle && <p className="text-[14px] text-texto">{c.detalle}</p>}
             <div className="flex flex-wrap items-center gap-2">
               {/* El potrero que pide ir: se va a verlo y, si ya está, se marca (revisión 09/12 y opción B del 10/12). */}
               {c.senal && (
@@ -436,6 +440,7 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
                 </BotonChico>
               )}
               {c.senal && empresaId && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
+            </div>
             </div>
           )
         )}

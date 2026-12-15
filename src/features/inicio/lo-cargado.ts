@@ -36,6 +36,8 @@ export type Cargado = {
   canal: string
   campoId: string | null
   destino: Destino
+  /** Si es plata, el movimiento: al abrir la fila se ve su ficha (Lau, 15/12). */
+  movId?: string
 }
 
 // ===== Las filas crudas que lee cada tabla =====
@@ -142,6 +144,7 @@ function dePlata(m: MovimientoCrudo): Cargado {
     campoId: m.campoId,
     // Lo pendiente se abre sobre el Inicio, en el mismo panel de «Ya lo pagué»; lo hecho, en Movimientos.
     destino: pendiente ? { a: 'pago', id: m.id } : { a: 'movimiento', texto: m.descripcion ?? '' },
+    movId: m.id,
   }
 }
 

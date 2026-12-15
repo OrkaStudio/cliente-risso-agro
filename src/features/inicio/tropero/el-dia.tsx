@@ -23,6 +23,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { LoQueMandaste } from './lo-que-mandaste'
 import { LoQueSeCargo } from './lo-que-se-cargo'
 import { botonFila } from './boton-fila'
+import { FichaPlata } from './ficha-plata'
 import { FilaPlegable, Paginada } from './fila-plegable'
 import { FraseEnPastillas } from './frase-celu'
 import { frasesDelDia, type CampoDeLaFrase, type Renglon } from './frase-del-dia'
@@ -550,6 +551,8 @@ function FilaCosa({ c, empresaId }: { c: Cosa; empresaId: string }) {
         monto={c.plata?.monto ? `${cobro ? '+' : ''}${plataCorta(cobro ? c.plata.monto : -c.plata.monto)}` : null}
         montoClase={cobro ? 'text-estado-bien-texto' : undefined}
       >
+        {/* Al abrir, lo que hay que saber antes de tocar el botón (Lau, 15/12). */}
+        {c.movId ? <FichaPlata id={c.movId} className="mb-1 basis-full" /> : !c.tarea && c.detalle && <p className="basis-full text-[14px] text-texto">{c.detalle}</p>}
         <button type="button" className={botonFila(true)} onClick={() => ir(c.accion.to)}>
           {c.accion.texto}
         </button>
