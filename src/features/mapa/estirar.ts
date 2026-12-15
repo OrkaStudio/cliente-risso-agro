@@ -221,3 +221,34 @@ export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero
   }
   return { libres, devueltos, tomados }
 }
+
+/** Metros de contorno de un polígono. */
+const perimetro = (pol: LatLng[]) => lados(pol).reduce((t, [p, q]) => t + metros(p, q), 0)
+
+/**
+ * Las rendijas sin potrero: tiras finitas (menos de `ancho` metros de ancho medio) o pedacitos que quedan entre
+ * potreros, o entre un potrero y el borde, porque los dibujos no coinciden justo. No son tierra sin potrero: son
+ * el mismo alambrado dibujado dos veces (Lau, 15/12: «no tiene sentido ese espacio en el medio»).
+ */
+export function rendijas(partes: LatLng[][], potreros: Potrero[], ancho = 8): LatLng[][] {
+  const libres = partes.flatMap((p) => restar(p, potreros.map((x) => x.poligono)))
+  return libres.filter((r) => {
+    const m2 = hectareasDe(r) * 10_000
+    if (m2 < 100) return false // invisibles: ni se ven ni suman
+    return m2 < 500 || (2 * m2) / perimetro(r) < ancho
+  })
+}
+
+/** Cada rendija va al potrero de al lado (si toca a varios, se reparte). Devuelve sólo los que cambian. */
+export function cerrarRendijas(partes: LatLng[][], potreros: Potrero[]): Map<string, LatLng[]> {
+  const cambian = new Map<string, LatLng[]>()
+  let actuales = potreros
+  for (const r of rendijas(partes, potreros)) {
+    const { estirados } = estirarHastaElBorde(r, actuales, [])
+    for (const [id, u] of estirados) {
+      cambian.set(id, u)
+      actuales = actuales.map((p) => (p.id === id ? { ...p, poligono: u } : p))
+    }
+  }
+  return cambian
+}

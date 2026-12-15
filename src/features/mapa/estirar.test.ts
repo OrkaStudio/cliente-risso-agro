@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cambioDePotrero, estirarHastaElBorde, paraCortar, pegarAlAlambrado } from './estirar'
+import { cambioDePotrero, cerrarRendijas, estirarHastaElBorde, paraCortar, pegarAlAlambrado, rendijas } from './estirar'
 import { franjasNuevas, hectareasDe, type LatLng } from './reglas'
 
 const caja = (o: number, e: number, n: number, s: number): LatLng[] => [[n, o], [n, e], [s, e], [s, o]]
@@ -110,5 +110,30 @@ describe('pegado justo sobre un alambrado torcido', () => {
       expect(t.queda, `vuelta ${k}`).not.toBeNull()
       expect(hectareasDe(t.queda!)).toBeLessThan(hectareasDe(grande) - 1)
     }
+  })
+})
+
+describe('rendijas entre potreros', () => {
+  // Un campo de ~1 km de lado partido al medio, con una tira de ~3 m sin potrero entre los dos (Lau, 15/12).
+  const [N, S, O, E] = [-35.9, -35.909, -59.34, -59.329]
+  const M = (O + E) / 2
+  const g = 3 / 90_000 // ~3 m de longitud a esta latitud
+  const borde: LatLng[] = [[N, O], [N, E], [S, E], [S, O]]
+  const uno = { id: '1', nombre: '1', poligono: [[N, O], [N, M], [S, M], [S, O]] as LatLng[] }
+  const dos = { id: '2', nombre: '2', poligono: [[N, M + g], [N, E], [S, E], [S, M + g]] as LatLng[] }
+
+  it('encuentra la tira finita y no la tierra sin potrero de verdad', () => {
+    expect(rendijas([borde], [uno, dos])).toHaveLength(1)
+    // Sin el 2, lo que queda es medio campo: no es una rendija.
+    expect(rendijas([borde], [uno])).toHaveLength(0)
+  })
+
+  it('la tira va al potrero de al lado y no queda nada sin potrero', () => {
+    const c = cerrarRendijas([borde], [uno, dos])
+    expect(c.size).toBe(1)
+    const despues = [uno, dos].map((p) => ({ ...p, poligono: c.get(p.id) ?? p.poligono }))
+    expect(rendijas([borde], despues)).toHaveLength(0)
+    const total = despues.reduce((t, p) => t + hectareasDe(p.poligono), 0)
+    expect(total).toBeCloseTo(hectareasDe(borde), 1)
   })
 })

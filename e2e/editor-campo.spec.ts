@@ -544,3 +544,31 @@ test('herramientas de los potreros desde el panel y otra parte adentro del campo
   }
   await expect(page.locator('.leaflet-marker-icon.marker-icon').first()).toBeVisible()
 })
+
+// Una tira de pocos metros sin potrero entre dos potreros (el mismo alambrado dibujado dos veces) se cierra sola
+// al mirar el campo: va al potrero de al lado (Lau, 15/12: «no tiene sentido ese espacio en el medio»).
+test('las rendijas entre potreros se cierran solas', async ({ page }) => {
+  const token = (await sesionDePrueba()).access_token as string
+  const nombre = `E2E Rendija ${Date.now()}`
+  creados.push(nombre)
+  const g = 3 / 90_000 // ~3 m
+  const [campo] = await rest(token, 'campo', 'POST', { empresa_id: EMPRESA, nombre, tipo: 'propio', hectareas: 96, lat: (N + S) / 2, lon: M, contorno: [[N, O], [N, E], [S, E], [S, O]] })
+  const campoId = campo!.id as string
+  await rest(token, 'potrero', 'POST', [
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '1', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, O], [N, M], [S, M], [S, O]] },
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '2', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, M + g], [N, E], [S, E], [S, M + g]] },
+  ])
+  const puntos = async () =>
+    JSON.stringify(((await rest(token, `potrero?campo_id=eq.${campoId}&select=nombre,poligono&order=nombre`, 'GET')) as { nombre: string; poligono: number[][] }[]).map((p) => p.poligono))
+  const antes = await puntos()
+  await entrar(page)
+  await page.goto(`/campos?campo=${campoId}`)
+  // Uno de los dos cambia su dibujo para tapar la tira.
+  await expect.poll(puntos, { timeout: 15_000 }).not.toBe(antes)
+  // Ya no queda la tira: el 1 llega hasta donde empieza el 2.
+  const [uno] = (await rest(token, `potrero?campo_id=eq.${campoId}&nombre=like.1*&select=poligono`, 'GET')) as { poligono: number[][] }[]
+  expect(Math.max(...uno!.poligono.map((p) => p[1]!))).toBeCloseTo(M + g, 5)
+  // Y las hectáreas cargadas no se tocan.
+  const ps = (await rest(token, `potrero?campo_id=eq.${campoId}&select=hectareas`, 'GET')) as { hectareas: number }[]
+  expect(ps.map((p) => Number(p.hectareas))).toEqual([48, 48])
+})

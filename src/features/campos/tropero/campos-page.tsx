@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -21,10 +21,11 @@ import { useEmpresa } from '@/features/empresa/use-empresa'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useAnimales } from '@/features/hacienda/hooks'
 import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
-import { useMapa } from '@/features/mapa/api'
+import { asignarDibujo, useMapa } from '@/features/mapa/api'
+import { cerrarRendijas } from '@/features/mapa/estirar'
 import { CargarLaborDialog } from '@/features/potrero/cargar-labor-dialog'
 import { primerPendiente, useMapaPendiente } from '@/features/mapa/bloqueo'
-import { estadoDe, hectareasDelBorde, partesDe, type CampoMapa } from '@/features/mapa/reglas'
+import { estadoDe, hectareasDelBorde, partesDe, type CampoMapa, type LatLng } from '@/features/mapa/reglas'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { diasPorPotrero, type Dias } from './dias'
@@ -111,6 +112,23 @@ export function CamposPage() {
   const [dibujar, setDibujar] = useState(false)
   /** La acción elegida en «Corregir el campo» o «Corregir el potrero»: al terminarla se vuelve al panel. */
   const [entrada, setEntrada] = useState<EntradaEditor | null>(null)
+
+  // Las rendijas entre potreros (tiras de pocos metros que quedan porque dos dibujos del mismo alambrado no
+  // coinciden justo) se cierran solas: cada una va al potrero de al lado (Lau, 15/12). Sólo quien puede
+  // dibujar el campo, y nunca en medio de una corrección.
+  const rendijasCerradas = useRef<string | null>(null)
+  useEffect(() => {
+    if (!mapa || !quien.dueno || dibujar) return
+    const dibujadosAhora = mapa.potreros.flatMap((p) => (p.poligono ? [{ id: p.id, nombre: p.nombre, poligono: p.poligono as LatLng[] }] : []))
+    const cambian = cerrarRendijas(partesDe(mapa), dibujadosAhora)
+    if (!cambian.size) return
+    const firma = `${mapa.id}:${[...cambian].map(([id, u]) => `${id}/${u.length}`).join()}`
+    if (rendijasCerradas.current === firma) return
+    rendijasCerradas.current = firma
+    void Promise.all([...cambian].map(([id, u]) => asignarDibujo(id, u)))
+      .then(() => qc.invalidateQueries({ queryKey: ['mapa'] }))
+      .catch(() => undefined)
+  }, [mapa, quien.dueno, dibujar, qc])
   const [ultimoVisto, setUltimoVisto] = useState<string | null>(null)
   // El campo al que se entró desde «Todos tus campos»: su mapa hace el viaje de la cámara.
   const [entrando, setEntrando] = useState<string | null>(null)
