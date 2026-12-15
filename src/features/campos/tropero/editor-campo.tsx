@@ -16,7 +16,7 @@ import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
 import { enBuenosAires, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
 import { asignarDibujo, campoDeUnSoloPotrero, parteDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
-import { cambioDePotrero, pegarAlAlambrado, estirarHastaElBorde } from '@/features/mapa/estirar'
+import { cambioDePotrero, paraCortar, pegarAlAlambrado, estirarHastaElBorde } from '@/features/mapa/estirar'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
 import { abrirSoporte } from '@/features/mapa/soporte'
@@ -447,11 +447,13 @@ export default function EditorCampo({
     if (!paso.id) {
       const otros = dibujados.filter((x) => x.poligono).map((x) => ({ id: x.id, nombre: x.nombre, poligono: x.poligono! }))
       // Los puntos cerca de un alambrado (del campo o de otro potrero) se pegan a él.
-      const q = pegarAlAlambrado(p, [...partesDe(mapa), ...otros.map((o) => o.poligono)])
-      const { tomados } = cambioDePotrero(q, q, otros)
+      const anillos = [...partesDe(mapa), ...otros.map((o) => o.poligono)]
+      const q = pegarAlAlambrado(p, anillos)
+      const corte = paraCortar(q, anillos)
+      const { tomados } = cambioDePotrero(corte, corte, otros)
       const tapa = tomados.find((t) => !t.queda && !t.partes)
       if (tapa) {
-        const entero = hectareasDe(q) >= (hectareasDe(de(tapa.id)?.poligono ?? []) - 0.05)
+        const entero = hectareasDe(q) >= hectareasDe(de(tapa.id)?.poligono ?? []) - 0.05
         return rechazar(
           entero
             ? `Así tapa entero al ${tapa.nombre}. Si es ese potrero, corregí su borde.`

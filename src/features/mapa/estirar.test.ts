@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cambioDePotrero, estirarHastaElBorde, pegarAlAlambrado } from './estirar'
+import { cambioDePotrero, estirarHastaElBorde, paraCortar, pegarAlAlambrado } from './estirar'
 import { franjasNuevas, hectareasDe, type LatLng } from './reglas'
 
 const caja = (o: number, e: number, n: number, s: number): LatLng[] => [[n, o], [n, e], [s, e], [s, o]]
@@ -88,5 +88,27 @@ describe('un potrero dibujado cerca del alambrado', () => {
     const t = cambioDePotrero(franja, franja, otros).tomados[0]!
     expect(t.queda).toBeNull()
     expect(t.partes).toHaveLength(2)
+  })
+})
+
+describe('pegado justo sobre un alambrado torcido', () => {
+  // Como Toimil: un potrero en diagonal (el redondeo deja los puntos pegados milímetros adentro).
+  const grande: LatLng[] = [[-35.900213, -59.340964], [-35.903481, -59.336638], [-35.912117, -59.346678], [-35.908925, -59.351047]]
+  const otros = [{ id: 'g', nombre: '4', poligono: grande }]
+  it('una esquina dibujada contra los dos alambrados siempre le saca ese lugar', () => {
+    let semilla = 7
+    const azar = () => ((semilla = (semilla * 16807) % 2147483647) / 2147483647 - 0.5) * 0.0003
+    for (let k = 0; k < 300; k++) {
+      const dibujo: LatLng[] = [
+        [-35.90228 + azar(), -59.34336 + azar()],
+        [-35.900213, -59.340964],
+        [-35.90150 + azar(), -59.33922 + azar()],
+        [-35.90352 + azar(), -59.34143 + azar()],
+      ]
+      const q = pegarAlAlambrado(dibujo, [grande])
+      const t = cambioDePotrero(paraCortar(q, [grande]), paraCortar(q, [grande]), otros).tomados[0]!
+      expect(t.queda, `vuelta ${k}`).not.toBeNull()
+      expect(hectareasDe(t.queda!)).toBeLessThan(hectareasDe(grande) - 1)
+    }
   })
 })

@@ -181,6 +181,21 @@ export function pegarAlAlambrado(dibujo: LatLng[], anillos: LatLng[][], tope = 3
   }).filter((pt, i, xs) => i === 0 || metros(pt, xs[i - 1]!) > 0.5)
 }
 
+/**
+ * El dibujo para cortar a los otros: los puntos que quedaron sobre un alambrado se pasan medio metro
+ * hacia afuera. Pegado justo sobre la línea, el redondeo lo deja milímetros adentro y el otro potrero
+ * quedaba con un agujero en vez de recortado (Lau, 15/12). Lo que se guarda es el dibujo pegado.
+ */
+export function paraCortar(dibujo: LatLng[], anillos: LatLng[][], afuera = 0.6): LatLng[] {
+  const c: LatLng = [dibujo.reduce((a, p) => a + p[0], 0) / dibujo.length, dibujo.reduce((a, p) => a + p[1], 0) / dibujo.length]
+  return dibujo.map((pt) => {
+    const sobre = anillos.some((r) => r.some((p, i) => aLado(pt, p, r[(i + 1) % r.length]!) < 0.05))
+    if (!sobre) return pt
+    const m = metros(pt, c) || 1
+    return [pt[0] + ((pt[0] - c[0]) / m) * afuera, pt[1] + ((pt[1] - c[1]) / m) * afuera] as LatLng
+  })
+}
+
 export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero[]): CambioDePotrero {
   const libres = restar(viejo, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.05)
   const tomados = otros.flatMap((o): CambioDePotrero['tomados'] => {
