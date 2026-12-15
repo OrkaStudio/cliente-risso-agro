@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { VERSION_LEGALES } from '../src/features/legales/textos'
-import { CELULAR_E2E, CODIGO_E2E, aceptacionesDe, codigoDelLog, entrar, invitarComoDueno } from './helpers'
+import { CELULAR_E2E, CODIGO_E2E, aceptacionesDe, codigoDelLog, despejarGuia, entrar, invitarComoDueno } from './helpers'
 
 // Acceso (spec «Troppero para código», 1 · Acceso): se entra con un código por
 // WhatsApp. La cuenta E2E usa el código fijo de la base local.
@@ -8,6 +8,36 @@ import { CELULAR_E2E, CODIGO_E2E, aceptacionesDe, codigoDelLog, entrar, invitarC
 test('A1 → A2 → adentro: el código correcto entra solo', async ({ page }) => {
   await entrar(page)
   await expect(page).not.toHaveURL(/\/login/)
+})
+
+/** Entra desde la pantalla en la que está (con su `?volver=`, si lo tiene). */
+async function entrarDesdeAca(page: Page) {
+  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
+  await page.waitForURL(/\/login\/codigo/)
+  await page.locator('#codigo').fill(CODIGO_E2E)
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'))
+}
+
+test('TRA-04: un link de adentro abierto sin sesión vuelve a ese link al entrar', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await despejarGuia(page)
+  await page.goto('/agenda')
+  await expect(page).toHaveURL(/\/login\?volver=%2Fagenda$/)
+  await entrarDesdeAca(page)
+  await expect(page).toHaveURL(/\/agenda$/)
+
+  // Al salir desde adentro, entrar arranca limpio: el próximo que entre va al Inicio.
+  await page.getByRole('button', { name: 'Salir' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('TRA-04: un ?volver= a otro dominio se ignora y entra al Inicio', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await despejarGuia(page)
+  await page.goto('/login?volver=https%3A%2F%2Fejemplo.com%2Fagenda')
+  await entrarDesdeAca(page)
+  await expect(page).toHaveURL((u) => u.hostname !== 'ejemplo.com' && u.pathname === '/')
 })
 
 test('A1: un número sin cuenta no recibe código y ofrece crearla', async ({ page }) => {
