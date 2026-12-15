@@ -97,7 +97,7 @@ test('fuera de Buenos Aires: se marca el borde, se suma otra parte a mano y se g
     await page.mouse.click(p1.x + p1.width * x, p1.y + p1.height * y)
     await page.waitForTimeout(150)
   }
-  await expect(page.getByText('Eso ya es parte del campo. Dibujá lo que falta: pegado al borde o afuera.')).toBeVisible()
+  await expect(page.getByTestId('otra-parte-adentro')).toBeVisible()
   // Pegada a la parte 1 (se pisa con su borde): la agranda, no es otra parte (Lau, 14/12).
   const antes = total
   for (const [x, y] of [[0.8, 0.3], [1.25, 0.3], [1.25, 0.6], [0.8, 0.6], [0.8, 0.3]] as const) {
@@ -157,7 +157,7 @@ async function sumarParteAUnCampoHecho(page: Page, nombre: string, capturar = fa
   // Todo desde «Corregir el campo» (Lau, 14/12): las tres acciones del dibujo, a la vista.
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
   const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
-  await expect(panel.getByRole('button', { name: 'Corregir el borde' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Corregir el borde', exact: true })).toBeVisible()
   await page.waitForTimeout(800)
   if (capturar) await captura(page, 'partes-2-campo-hecho')
   await panel.getByRole('button', { name: 'Sumar otra parte' }).click()

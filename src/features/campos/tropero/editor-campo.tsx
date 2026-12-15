@@ -35,6 +35,7 @@ import {
   hectareasDelBorde,
   partesDe,
   unirAParte,
+  adentroDe,
   sinParte,
   haTexto,
   hectareasDe,
@@ -44,6 +45,7 @@ import {
   type CampoMapa,
   type LatLng,
 } from '@/features/mapa/reglas'
+import { puntoAdentro } from '@/features/mapa/punto-adentro'
 import { useIsMobile } from '@/lib/use-is-mobile'
 import { cn } from '@/lib/utils'
 import { Acompanante, type Objetivo } from './acompanante'
@@ -99,7 +101,7 @@ type Paso =
    * Dibujar a mano otra parte separada del mismo campo, en cualquier provincia (La Cubana,
    * Misiones, 10/12). `vuelta`: el borde al que se le suma; al cerrar el dibujo se vuelve ahí.
    */
-  | { e: 'otra-parte'; vuelta: PasoBordeListo; aviso?: string }
+  | { e: 'otra-parte'; vuelta: PasoBordeListo; aviso?: string; adentro?: { id: string; nombre: string } | null }
   | { e: 'sin-potreros' }
   /** Una parte sumada después, sin potreros: el campo no está terminado hasta tenerlos (Lau, 10/12). */
   | { e: 'parte-sin-potreros'; parte: LatLng[] }
@@ -412,7 +414,10 @@ export default function EditorCampo({
       // Entera adentro del campo no suma nada: se avisa y se puede dibujar de nuevo.
       if (fueraDelBorde(p, partes) < 0.05) {
         setPuntos(0)
-        return setPaso({ ...paso, aviso: 'Eso ya es parte del campo. Dibujá lo que falta: pegado al borde o afuera.' })
+        // Seguramente quería un potrero (Lau, 15/12): se ofrece eso mismo en vez de sólo decir que no.
+        const centro = puntoAdentro(p)
+        const en = dibujados.find((d) => d.poligono && adentroDe(centro, d.poligono))
+        return setPaso({ ...paso, aviso: 'Eso ya es parte del campo.', adentro: en ? { id: en.id, nombre: en.nombre } : null })
       }
       // Pegada a una parte que ya está (la toca o se pisa): agranda esa parte, no es otra (Lau, 14/12).
       const pegada = partes.findIndex((x) => unirAParte(p, x) != null)
@@ -1073,6 +1078,7 @@ export default function EditorCampo({
 
         {paso.e === 'borde-listo' && (
           <BordeListo
+            haAntes={paso.corrigiendo ? haRedondo(hectareasDelBorde(partesDe(mapa))) : undefined}
             nombre={mapa.nombre}
             borde={vivo ?? paso.borde}
             otras={paso.otras}
@@ -1171,24 +1177,41 @@ export default function EditorCampo({
 
         {paso.e === 'otra-parte' && (
           <Tarjeta titulo="Sumá otra parte" texto="Dibujá la otra parte del campo. Queda en el mismo campo aunque esté separada.">
+            {paso.aviso && (
+              <div data-testid="otra-parte-adentro" className="flex flex-col gap-2.5 rounded-[14px] border-[1.5px] border-estado-atencion bg-estado-atencion-suave p-3.5 text-estado-atencion-texto">
+                <p className="text-[15px] font-bold">{paso.aviso}</p>
+                {paso.adentro !== undefined && (
+                  <>
+                    <p className="text-[14px]">«Sumar otra parte» es para tierra que todavía no está en el campo. ¿Querías hacer un potrero?</p>
+                    <div className="flex flex-wrap gap-2">
+                      {paso.adentro && (
+                        <BotonChico type="button" icono="Alambrado" onClick={() => ir({ e: 'dividir', id: paso.adentro!.id, puntos: 0 })}>
+                          Dividir el {paso.adentro.nombre}
+                        </BotonChico>
+                      )}
+                      <BotonChico type="button" icono="Agregar" onClick={() => ir({ e: 'dibujar', id: null })}>
+                        Dibujar un potrero
+                      </BotonChico>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            {/* El aviso de «ya es parte del campo» va antes de los pasos: es lo primero que hay que leer. */}
             <ComoSeDibuja puntos={puntos} movil={movil} que="de la otra parte" />
-            {paso.aviso && <Aviso tipo="atencion" icono="Ayuda" titulo={paso.aviso} />}
-            <div className="flex flex-wrap gap-2">
+            {conCatastro && paso.vuelta.corrigiendo && (
+              <BotonChico type="button" icono="Buscar" className="self-start" onClick={() => sumarPartida(paso.vuelta.borde, paso.vuelta.otras)}>
+                Buscarla por número de partida
+              </BotonChico>
+            )}
+            <Pie salida={{ texto: 'Cancelar', onClick: () => (onVolver && paso.vuelta.corrigiendo && !paso.vuelta.ajustando ? onVolver() : ir(paso.vuelta)) }}>
               <BotonChico type="button" icono="Reintentar" disabled={puntos === 0} onClick={() => api.current?.deshacer()}>
                 Deshacer punto
               </BotonChico>
               <BotonChico type="button" disabled={puntos === 0} onClick={() => api.current?.reiniciar()}>
                 Empezar de nuevo
               </BotonChico>
-            </div>
-            {conCatastro && paso.vuelta.corrigiendo && (
-              <BotonChico type="button" icono="Buscar" className="self-start" onClick={() => sumarPartida(paso.vuelta.borde, paso.vuelta.otras)}>
-                Buscarla por número de partida
-              </BotonChico>
-            )}
-            <BotonChico type="button" className="self-start" onClick={() => (onVolver && paso.vuelta.corrigiendo && !paso.vuelta.ajustando ? onVolver() : ir(paso.vuelta))}>
-              Cancelar
-            </BotonChico>
+            </Pie>
           </Tarjeta>
         )}
 
@@ -2059,6 +2082,7 @@ function BordeListo({
   franjas = [],
   destinoDe,
   onDestino,
+  haAntes,
 }: {
   nombre: string
   borde: LatLng[]
@@ -2092,6 +2116,8 @@ function BordeListo({
   franjas?: { ha: number; tocan: { id: string; nombre: string }[] }[]
   destinoDe?: (i: number) => Destino
   onDestino?: (i: number, d: Destino) => void
+  /** Lo que medía el borde al empezar a corregirlo: hasta que no se mueve, no hay nada que preguntar. */
+  haAntes?: number
 }) {
   const [conHa, setConHa] = useState(true)
   const partes = [borde, ...otras]
@@ -2100,7 +2126,8 @@ function BordeListo({
   const trabado = comp === 'muy-distinto'
   const lejos = trabado && lejosDelAlta(ha, alta)
   // Corrigiendo: el borde nuevo mide distinto de lo cargado. Se dice y se elige con qué queda el campo.
-  const distinto = corrigiendo && cargadas != null && Math.abs(ha - cargadas) >= 0.5 ? cargadas : null
+  const movido = haAntes == null || Math.abs(ha - haAntes) >= 0.1
+  const distinto = corrigiendo && movido && cargadas != null && Math.abs(ha - cargadas) >= 0.5 ? cargadas : null
   // Un recorte de menos de una hectárea es el dibujo que se pasaba apenas del borde: se acomoda sin avisar.
   const recortados = recortes.filter((r) => r.poligono && r.antes - r.ha >= 1)
   const afuera = recortes.filter((r) => !r.poligono)
@@ -2108,6 +2135,9 @@ function BordeListo({
     <Tarjeta titulo={`${nombre} mide unas ${haTexto(ha)} ha`}>
       {corrigiendo ? (
         <div className="flex flex-col gap-2">
+          {!movido && (
+            <p className="text-[15px] text-texto-suave">Mové los puntos hasta el alambrado. Cuando lo cambies, te digo cómo quedan las hectáreas y los potreros.</p>
+          )}
           {/* «Arrastrá los puntos…» ya lo dice el mapa arriba. Avisos de una línea (Lau, 14/12): lo que cambia en negrita, el dato al lado. */}
           {/* Con franja nueva, el aviso es uno solo: el de la franja (Lau, 15/12: «10 ha más» y «9,9 ha nuevas» decían lo mismo). */}
           {distinto != null && !franjas.length && !corrigiendo && (
@@ -2224,7 +2254,7 @@ function BordeListo({
           {ocupado ? 'Guardando…' : 'Guardar el borde'}
         </BotonPrincipal>
       ) : (
-        <BotonPrincipal icono="Siguiente" data-acompana="seguir-potreros" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={() => onGuardar(false)}>
+        <BotonPrincipal icono="Siguiente" data-acompana="seguir-potreros" cargando={ocupado} fallo={fallo} disabled={ocupado || (corrigiendo && !movido)} onClick={() => onGuardar(false)}>
           {ocupado ? 'Guardando…' : corrigiendo ? 'Guardar el borde' : 'Seguir con los potreros'}
         </BotonPrincipal>
       )}

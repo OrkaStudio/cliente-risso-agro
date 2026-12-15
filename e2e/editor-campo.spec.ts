@@ -105,7 +105,7 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
 
   // De vuelta en el campo: todo desde «Corregir el campo» (Lau, 14/12): el potrero de la lista y «Dividirlo».
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
-  await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('region', { name: 'Potreros' }).getByRole('button', { name: new RegExp(`^${uno!.nombre} `) }).click()
+  await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('region', { name: 'Potreros', exact: true }).getByRole('button', { name: new RegExp(`^${uno!.nombre} `) }).click()
   await captura(page, '4-potrero')
   await page.getByRole('dialog', { name: `Corregir el ${uno!.nombre}` }).getByRole('button', { name: 'Dividirlo en dos potreros' }).click()
   await expect(page.getByRole('heading', { name: `Dividí el ${uno!.nombre} con una línea` })).toBeVisible()
@@ -143,8 +143,8 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   // «Listo» vuelve a «Corregir el campo», con la lista ya actualizada.
   await page.getByRole('button', { name: 'Listo', exact: true }).click()
   const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
-  await expect(panel.getByRole('region', { name: 'Potreros' }).getByRole('button')).toHaveCount(3)
-  await panel.getByRole('region', { name: 'Potreros' }).getByRole('button', { name: new RegExp(`^${dos!.nombre} `) }).click()
+  await expect(panel.getByRole('region', { name: 'Potreros', exact: true }).getByRole('button')).toHaveCount(3)
+  await panel.getByRole('region', { name: 'Potreros', exact: true }).getByRole('button', { name: new RegExp(`^${dos!.nombre} `) }).click()
   await page.getByRole('dialog', { name: `Corregir el ${dos!.nombre}` }).getByRole('button', { name: 'Corregir el borde' }).click()
   await expect(page.getByRole('heading', { name: `Corregí el borde del ${dos!.nombre}` })).toBeVisible()
   await page.waitForTimeout(1200)
@@ -214,7 +214,7 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await expect(total).toHaveValue('96')
   await expect(cruce).toContainText('Los 2 potreros suman lo mismo · 96 ha')
   // Las tres acciones del dibujo, sin bajar.
-  for (const a of ['Dibujar un potrero', 'Corregir el borde', 'Sumar otra parte']) await expect(panel.getByRole('button', { name: a })).toBeInViewport()
+  for (const a of ['Corregir el borde', 'Sumar otra parte', 'Dibujar un potrero', 'Achicar o agrandar', 'Dividir en dos']) await expect(panel.getByRole('button', { name: a })).toBeInViewport()
   await captura(page, 'corregir-1-panel')
 
   // Una equivocación en el total: se corrige y el cruce lo dice al momento.
@@ -240,7 +240,7 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
 
   // Un potrero desde la lista: sus hectáreas, y el cruce del campo se actualiza.
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
-  await panel.getByRole('region', { name: 'Potreros' }).getByRole('button', { name: /^2\w* / }).click()
+  await panel.getByRole('region', { name: 'Potreros', exact: true }).getByRole('button', { name: /^2\w* / }).click()
   // El nombre lleva la letra del campo (2E, 2F…).
   const pot = page.getByRole('dialog', { name: /^Corregir el 2\w*$/ })
   await pot.getByLabel('Hectáreas').fill('52')
@@ -251,7 +251,7 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await captura(page, 'corregir-3-potrero')
 
   // Cada acción del dibujo arranca directo y, al cancelar, vuelve al panel.
-  await panel.getByRole('button', { name: 'Corregir el borde' }).click()
+  await panel.getByRole('button', { name: 'Corregir el borde', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(panel).toBeVisible()
@@ -266,7 +266,7 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
   await expect(panel).toBeVisible()
 
   // Achicar el borde: se avisa que mide menos que lo cargado y que el 2 queda con una parte afuera.
-  await panel.getByRole('button', { name: 'Corregir el borde' }).click()
+  await panel.getByRole('button', { name: 'Corregir el borde', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
   await page.waitForTimeout(1200)
   const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
@@ -317,7 +317,7 @@ test('agrandar el borde: la franja nueva se suma al potrero de al lado, se desha
   await page.goto(`/campos?campo=${campoId}`)
   const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
   const agrandar = async () => {
-    await panel.getByRole('button', { name: 'Corregir el borde' }).click()
+    await panel.getByRole('button', { name: 'Corregir el borde', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
     await page.waitForTimeout(1200)
     const esquinas = page.locator('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)')
@@ -382,7 +382,7 @@ test('corregir el borde de un potrero mueve el alambrado con el vecino: lo libre
   // Corre el lado este del 1 (el alambrado con el 2) `dx` píxeles.
   const moverAlambrado = async (dx: number) => {
     if (!(await panel.isVisible())) await page.getByRole('button', { name: 'Corregir el campo' }).click()
-    await panel.getByRole('region', { name: 'Potreros' }).getByRole('button', { name: /^1\w* / }).click()
+    await panel.getByRole('region', { name: 'Potreros', exact: true }).getByRole('button', { name: /^1\w* / }).click()
     await page.getByRole('dialog', { name: /^Corregir el 1\w*$/ }).getByRole('button', { name: 'Corregir el borde' }).click()
     await expect(page.getByRole('heading', { name: /^Corregí el borde del 1\w*$/ })).toBeVisible()
     await page.waitForTimeout(1200)
@@ -428,4 +428,49 @@ test('corregir el borde de un potrero mueve el alambrado con el vecino: lo libre
   expect(h['1']).toBeGreaterThan(49)
   expect(h['2']).toBeLessThan(47)
   expect(h['1']! + h['2']!).toBeCloseTo(96, 0)
+})
+
+// Las herramientas de los potreros, a la vista en «Corregir el campo» (Lau, 15/12): dividir estaba escondido adentro de
+// cada potrero. Y «Sumar otra parte» dibujada adentro del campo ofrece lo que seguramente se quería: un potrero.
+test('herramientas de los potreros desde el panel y otra parte adentro del campo', async ({ page }) => {
+  const token = (await sesionDePrueba()).access_token as string
+  const nombre = `E2E Herramientas ${Date.now()}`
+  creados.push(nombre)
+  const [campo] = await rest(token, 'campo', 'POST', { empresa_id: EMPRESA, nombre, tipo: 'propio', hectareas: 96, lat: (N + S) / 2, lon: M, contorno: [[N, O], [N, E], [S, E], [S, O]] })
+  const campoId = campo!.id as string
+  await rest(token, 'potrero', 'POST', [
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '1', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, O], [N, M], [S, M], [S, O]] },
+    { empresa_id: EMPRESA, campo_id: campoId, nombre: '2', estado_ciclo: 'descanso', hectareas: 48, poligono: [[N, M], [N, E], [S, E], [S, M]] },
+  ])
+  await entrar(page)
+  await page.goto(`/campos?campo=${campoId}`)
+  await page.getByRole('button', { name: 'Corregir el campo' }).click()
+  const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
+
+  // Dividir: se elige el potrero en el mismo panel y arranca la división de ese.
+  await panel.getByRole('button', { name: 'Dividir en dos' }).click()
+  const elegir = panel.getByTestId('elegir-potrero')
+  await expect(elegir).toContainText('¿Cuál dividís?')
+  await captura(page, 'herramientas-1-elegir')
+  await elegir.getByRole('button', { name: /^2/ }).click()
+  await expect(page.getByRole('heading', { name: /^Dividí el 2\w* con una línea$/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+
+  // Cancelar vuelve al panel. Otra parte dibujada adentro: ofrece dividir ese potrero o dibujar uno.
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: 'Sumar otra parte' }).click()
+  await page.waitForTimeout(1200)
+  // Un cuadrado chico entero adentro del 1 (la mitad oeste del campo).
+  // La caja del campo se mide una vez: el trazo en curso usa el mismo color y la correría.
+  const caja = (await page.locator('.leaflet-overlay-pane path[stroke="#b85c2e"]').first().boundingBox())!
+  for (const [fx, fy] of [[0.15, 0.3], [0.35, 0.3], [0.35, 0.7], [0.15, 0.7], [0.15, 0.3]] as const) {
+    await page.mouse.click(caja.x + caja.width * fx, caja.y + caja.height * fy)
+    await page.waitForTimeout(150)
+  }
+  const adentro = page.getByTestId('otra-parte-adentro')
+  await expect(adentro).toContainText('Eso ya es parte del campo.')
+  await captura(page, 'herramientas-2-adentro')
+  await expect(adentro.getByRole('button', { name: /^Dividir el 1\w*$/ })).toBeVisible()
+  await adentro.getByRole('button', { name: 'Dibujar un potrero' }).click()
+  await expect(page.getByRole('heading', { name: /Dibujá/ }).first()).toBeVisible()
 })

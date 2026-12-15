@@ -228,7 +228,7 @@ test('a un campo con borde se le suma otra partida', async ({ page }) => {
   // Mientras se corrige el borde no se ofrece: ya está en «Corregir el campo» (Lau, 15/12).
   await page.goto(`/campos?campo=${campoId}`)
   await page.getByRole('button', { name: 'Corregir el campo' }).click()
-  await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('button', { name: 'Corregir el borde' }).click()
+  await page.getByRole('dialog', { name: 'Corregir el campo' }).getByRole('button', { name: 'Corregir el borde', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Guardar el borde' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sumar otra partida' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Sumar otra parte' })).toHaveCount(0)

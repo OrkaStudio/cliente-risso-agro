@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BotonPrincipal } from '@/components/tropero/boton'
+import { BotonPrincipal, BotonChico } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
@@ -707,6 +707,27 @@ function QueHay({ cats }: { cats: Potrero['porCategoria'] }) {
 
 const BOTON_CHICO = 'inline-flex h-9 items-center rounded-full border-[1.5px] border-principal px-3.5 text-[14px] font-bold text-principal hover:bg-principal-suave'
 
+/** Una herramienta del dibujo: qué hace y, abajo, a qué toca. */
+function Herramienta({ icono, texto, detalle, activo, onClick }: { icono: NombreIcono; texto: string; detalle: string; activo?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={activo}
+      aria-label={texto}
+      aria-description={detalle}
+      onClick={onClick}
+      className={cn(
+        'flex min-h-[68px] flex-col items-center justify-center gap-0.5 rounded-[16px] border-[1.5px] border-principal px-1.5 py-1.5 text-center transition-colors',
+        activo ? 'bg-principal text-superficie' : 'bg-superficie text-principal hover:bg-principal-suave',
+      )}
+    >
+      <Icono nombre={icono} tamano={16} />
+      <span className="text-[13.5px] leading-tight font-bold">{texto}</span>
+      <span className={cn('text-[11.5px] leading-tight', activo ? 'text-superficie/80' : 'text-texto-suave')}>{detalle}</span>
+    </button>
+  )
+}
+
 function CorregirCampo({
   campo,
   abierto,
@@ -762,15 +783,10 @@ function CorregirCampo({
   const guardando = guardarAccion.estado === 'cargando'
   const potreros = [...campo.potreros].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
   const sinDibujo = new Set(campo.sinDibujar)
-  const acciones: { icono: NombreIcono; texto: string; a: EntradaEditor }[] = [
-    { icono: 'Agregar', texto: 'Dibujar un potrero', a: { e: 'dibujar' } },
-    ...(conBorde
-      ? ([
-          { icono: 'Editar', texto: 'Corregir el borde', a: { e: 'borde-campo' } },
-          { icono: 'Agregar', texto: 'Sumar otra parte', a: { e: 'otra-parte' } },
-        ] as const)
-      : []),
-  ]
+  const dibujadosIds = potreros.filter((p) => !sinDibujo.has(p.nombre)).map((p) => p.id)
+  const [elegir, setElegir] = useState<'borde-potrero' | 'dividir' | null>(null)
+  const suman = campo.potreros.reduce((t, p) => t + (p.hectareas ?? 0), 0)
+  const potrerosSuman = suman > 0 ? Math.round(suman * 10) / 10 : null
   return (
     <PanelLateral chico
       abierto={abierto}
@@ -784,6 +800,8 @@ function CorregirCampo({
       }
     >
       <fieldset disabled={guardarAccion.ocupado} className="flex min-w-0 flex-col gap-4">
+        {/* Nombre y «es» en una línea: así las herramientas entran sin bajar en una notebook. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
         <CampoTexto etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
         <div className="flex flex-col gap-2">
           <span className="text-[14px] font-semibold text-texto">Es</span>
@@ -797,6 +815,7 @@ function CorregirCampo({
             ]}
           />
         </div>
+        </div>
         <div className="flex flex-col gap-2">
           <CampoTexto
             etiqueta="Hectáreas del campo"
@@ -806,40 +825,96 @@ function CorregirCampo({
             onChange={(e) => setHectareas(e.target.value)}
             error={hectareas.trim() && haMal ? 'Escribí un número mayor que cero.' : undefined}
           />
-          {cruce && (
-            <AvisoCorto testId="cruce-hectareas" tono={cruce.tipo === 'coincide' ? 'bien' : 'aviso'} fuerte={cruce.fuerte} detalle={cruce.detalle} />
-          )}
-          {/* El dibujo no da el total: se dice cuánto mide y se puede usar con un toque (o corregir el borde abajo). */}
-          {borde != null && (
-            <AvisoCorto
-              testId="borde-mide"
-              tono="aviso"
-              fuerte={`El borde dibujado mide ${haCorta(borde)} ha`}
-              accion={{ texto: `Usar ${haCorta(borde)} ha`, onClick: () => setHectareas(textoHectareas(Math.round(borde))) }}
-            />
+          {/*
+            Los tres números a la vista cuando no coinciden (Lau, 15/12): «cargaste 60, el borde mide 70 y los potreros
+            suman 71» se entendía mal en dos avisos chicos. Sin borde distinto ni potreros de más, alcanza con una línea.
+          */}
+          {cruce && (borde != null || cruce.tipo === 'sobra') ? (
+            <div data-testid="hectareas-no-coinciden" role="status" className="flex flex-col gap-3 rounded-[16px] border-[1.5px] border-estado-atencion bg-estado-atencion-suave p-3.5 text-estado-atencion-texto">
+              <p className="flex items-center gap-2 text-[15.5px] font-bold">
+                <Icono nombre="Ayuda" tamano={24} />
+                Las hectáreas no coinciden
+              </p>
+              <dl className="grid grid-cols-3 divide-x divide-estado-atencion/25 rounded-[12px] bg-superficie py-2 text-center text-texto">
+                {[
+                  { que: 'Cargaste', ha: nHa },
+                  { que: 'Mide el borde', ha: haBorde },
+                  { que: 'Suman los potreros', ha: potrerosSuman },
+                ].map((x) => (
+                  <div key={x.que} className="flex flex-col px-1">
+                    <dt className="text-[12.5px] leading-tight text-texto-suave">{x.que}</dt>
+                    <dd className="text-[19px] font-bold tabular-nums">{x.ha != null ? `${haCorta(x.ha)} ha` : '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+              <span data-testid="cruce-hectareas" className="sr-only">
+                {cruce.fuerte} · {cruce.detalle}
+              </span>
+              {/* Qué hacer, en una línea: el botón para corregir el borde ya está justo abajo. */}
+              {borde != null ? (
+                <div data-testid="borde-mide" className="flex items-center gap-3">
+                  <span className="sr-only">El borde dibujado mide {haCorta(borde)} ha.</span>
+                  <p className="flex-1 text-[13.5px] leading-snug">Si el borde está bien, usá lo que mide. Si no, corregí el borde abajo.</p>
+                  <BotonChico type="button" onClick={() => setHectareas(textoHectareas(Math.round(borde)))}>
+                    Usar {haCorta(borde)} ha
+                  </BotonChico>
+                </div>
+              ) : (
+                <p className="text-[13.5px] leading-snug">Revisá las hectáreas de cada potrero en la lista de abajo.</p>
+              )}
+            </div>
+          ) : (
+            cruce && <AvisoCorto testId="cruce-hectareas" tono={cruce.tipo === 'coincide' ? 'bien' : 'aviso'} fuerte={cruce.fuerte} detalle={cruce.detalle} />
           )}
         </div>
 
-        <section className="flex flex-col gap-2" aria-label="El dibujo">
-          <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">El dibujo</h3>
-          <div className={cn('grid gap-2', acciones.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
-            {acciones.map((x) => (
-              <button
-                key={x.texto}
-                type="button"
-                onClick={() => onAccion(x.a)}
-                className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[16px] border-[1.5px] border-principal bg-superficie px-1.5 py-2 text-center text-[13.5px] leading-tight font-bold text-principal transition-colors hover:bg-principal-suave"
-              >
-                <Icono nombre={x.icono} tamano={24} />
-                {x.texto}
-              </button>
-            ))}
+        {/* Las herramientas a la vista, separadas por a qué tocan (Lau, 15/12): dividir estaba escondido adentro de cada potrero. */}
+        {conBorde && (
+          <section className="flex flex-col gap-2" aria-label="El campo">
+            <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">El campo entero</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <Herramienta icono="Editar" texto="Corregir el borde" detalle="Mover el alambrado de afuera" onClick={() => onAccion({ e: 'borde-campo' })} />
+              <Herramienta icono="Agregar" texto="Sumar otra parte" detalle="Tierra que todavía no está" onClick={() => onAccion({ e: 'otra-parte' })} />
+            </div>
+          </section>
+        )}
+
+        <section className="flex flex-col gap-2" aria-label="Los potreros">
+          <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">Los potreros</h3>
+          <div className={cn('grid gap-2', dibujadosIds.length ? 'grid-cols-3' : 'grid-cols-1')}>
+            <Herramienta icono="Agregar" texto="Dibujar un potrero" detalle="Uno nuevo" onClick={() => onAccion({ e: 'dibujar' })} />
+            {dibujadosIds.length > 0 && (
+              <>
+                <Herramienta icono="Editar" texto="Achicar o agrandar" detalle="Mover su alambrado" activo={elegir === 'borde-potrero'} onClick={() => setElegir(elegir === 'borde-potrero' ? null : 'borde-potrero')} />
+                <Herramienta icono="Alambrado" texto="Dividir en dos" detalle="Uno queda nuevo" activo={elegir === 'dividir'} onClick={() => setElegir(elegir === 'dividir' ? null : 'dividir')} />
+              </>
+            )}
           </div>
+          {elegir && (
+            <div ref={(el) => el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} data-testid="elegir-potrero" className="flex flex-col gap-2 rounded-[14px] bg-principal-suave/60 p-3">
+              <p className="text-[14.5px] font-bold text-texto">{elegir === 'dividir' ? '¿Cuál dividís?' : '¿A cuál le movés el alambrado?'}</p>
+              <div role="group" aria-label="Elegí el potrero" className="flex flex-wrap gap-2">
+                {potreros
+                  .filter((p) => dibujadosIds.includes(p.id))
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => (setElegir(null), onAccion(elegir === 'dividir' ? { e: 'dividir', id: p.id } : { e: 'borde-potrero', id: p.id }))}
+                      className="flex min-h-11 min-w-14 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-principal bg-superficie px-3.5 text-[15px] font-bold text-principal transition-colors hover:bg-principal hover:text-superficie"
+                    >
+                      {p.nombre}
+                      {p.hectareas ? <span className="text-[13px] font-semibold opacity-70">{ha(p.hectareas)} ha</span> : null}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {potreros.length > 0 && (
           <section className="flex flex-col gap-2" aria-label="Potreros">
-            <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">Potreros · tocá uno para corregirlo</h3>
+            <h3 className="text-[12.5px] font-bold tracking-[0.06em] text-texto-suave uppercase">Tocá uno para ver o corregir sus datos</h3>
             <ul className="overflow-hidden rounded-[18px] border-[1.5px] border-borde bg-superficie">
               {potreros.map((p) => {
                 const uso = verUso(p)
