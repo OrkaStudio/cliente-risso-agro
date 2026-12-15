@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  restar,
   bordeDesdePotreros,
   lejosDelAlta,
   campoPendiente,
@@ -285,5 +286,27 @@ describe('franjasNuevas: una parte separada no es franja', () => {
     const viejo = cuadro(-60.02, -60)
     const potreros = [{ id: 'a', nombre: '1', poligono: viejo }]
     expect(franjasNuevas([viejo, cuadro(-59.95, -59.94)], [viejo], potreros)).toEqual([])
+  })
+})
+
+describe('restar con un potrero rodeado', () => {
+  // Un campo de 3×3 cuadras partido en nueve: si primero se resta el del medio queda un hueco, y antes ese
+  // hueco se perdía y el del medio contaba como libre (15/12, Toimil: 17,7 ha «sin potrero» que no existían).
+  const d = 0.003
+  const celda = (i: number, j: number): [number, number][] => [
+    [-36 - i * d, -59 + j * d],
+    [-36 - i * d, -59 + (j + 1) * d],
+    [-36 - (i + 1) * d, -59 + (j + 1) * d],
+    [-36 - (i + 1) * d, -59 + j * d],
+  ]
+  const borde: [number, number][] = [[-36, -59], [-36, -59 + 3 * d], [-36 - 3 * d, -59 + 3 * d], [-36 - 3 * d, -59]]
+  const orden = [[1, 1], [0, 0], [0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]] as const
+  it('no queda nada libre cuando los nueve cubren el campo', () => {
+    const libre = restar(borde, orden.map(([i, j]) => celda(i, j)))
+    expect(libre.reduce((t, r) => t + hectareasDe(r), 0)).toBeLessThan(0.01)
+  })
+  it('sin el del medio, lo libre es justo ese lugar', () => {
+    const libre = restar(borde, orden.slice(1).map(([i, j]) => celda(i, j)))
+    expect(libre.reduce((t, r) => t + hectareasDe(r), 0)).toBeCloseTo(hectareasDe(celda(1, 1)), 1)
   })
 })

@@ -126,21 +126,24 @@ function anillosDe(g: { type: string; coordinates: unknown } | null | undefined)
   return polis.map((pol) => pol[0]!.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng))
 }
 
-/** `a` menos todos los `b`, en pedazos. */
+/**
+ * `a` menos todos los `b`, en pedazos. La resta se hace sobre la figura entera, con sus huecos, y recién al
+ * final se pasa a anillos: restando pedazo por pedazo, un potrero que quedaba rodeado de tierra todavía sin
+ * restar se volvía un hueco que se perdía, y su lugar contaba como libre (15/12: Toimil daba 17,7 ha sin
+ * potrero con los potreros cubriendo todo el borde).
+ */
 export function restar(a: LatLng[], bs: LatLng[][]): LatLng[][] {
-  let queda: LatLng[][] = [a]
+  let queda: ReturnType<typeof difference> | ReturnType<typeof turfPolygon> = turfPolygon([anillo(a)])
   for (const b of bs) {
+    if (!queda) break
     if (b.length < 3) continue
-    queda = queda.flatMap((q) => {
-      try {
-        const d = difference(featureCollection([turfPolygon([anillo(q)]), turfPolygon([anillo(b)])]))
-        return anillosDe(d?.geometry)
-      } catch {
-        return [q]
-      }
-    })
+    try {
+      queda = difference(featureCollection([queda, turfPolygon([anillo(b)])]))
+    } catch {
+      /* un dibujo roto no se resta */
+    }
   }
-  return queda
+  return anillosDe(queda?.geometry)
 }
 
 /** Metros entre dos puntos cercanos (alcanza para decir si un punto está sobre un borde). */
