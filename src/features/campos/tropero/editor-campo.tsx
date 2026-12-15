@@ -16,6 +16,7 @@ import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
 import { enBuenosAires, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
 import { asignarDibujo, campoDeUnSoloPotrero, parteDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
+import { estirarHastaElBorde } from '@/features/mapa/estirar'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
 import { abrirSoporte } from '@/features/mapa/soporte'
@@ -123,7 +124,7 @@ type Paso =
 const mismaParte = (a: LatLng[], b: LatLng[]) => a.length === b.length && a.every((p, i) => p[0] === b[i]![0] && p[1] === b[i]![1])
 
 /** Qué se hace con una franja nueva del borde: sumarla a un potrero, hacer uno nuevo o dejarla. */
-type Destino = { a: 'sumar'; id: string } | { a: 'nuevo' } | { a: 'dejar' }
+type Destino = { a: 'estirar' } | { a: 'nuevo' } | { a: 'dejar' }
 
 const ESTADO: Record<Uso, 'ganadero' | 'cultivo' | 'descanso'> = { hacienda: 'ganadero', sembrado: 'cultivo', vacio: 'descanso' }
 const ordenar = (ps: PotreroM[]) => [...ps].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
@@ -596,19 +597,17 @@ export default function EditorCampo({
   )
   const franjas = useMemo(() => {
     if (paso.e !== 'borde-listo' || !paso.corrigiendo || vivo) return []
-    return franjasNuevas([paso.borde, ...paso.otras], partesDe(mapa), quedan).map((f) => ({
-      ...f,
-      // Sólo los vecinos con los que de verdad queda un solo potrero.
-      vecinos: f.vecinos.filter((v) => unirAParte(f.poligono, quedan.find((q) => q.id === v.id)!.poligono)),
-    }))
+    // «tocan» queda en los que de verdad crecen al estirar: uno que sólo roza la franja no se nombra.
+    return franjasNuevas([paso.borde, ...paso.otras], partesDe(mapa), quedan).map((f) => {
+      const base = quedan.filter((q) => f.tocan.some((t) => t.id === q.id))
+      const { estirados } = estirarHastaElBorde(f.poligono, base, partesDe(mapa))
+      const crecen = new Set([...estirados].filter(([id, u]) => hectareasDe(u) - hectareasDe(base.find((q) => q.id === id)!.poligono) >= 0.1).map(([id]) => id))
+      return { ...f, tocan: f.tocan.filter((t) => crecen.has(t.id)) }
+    })
   }, [paso, quedan, vivo, mapa])
   const [destinos, setDestinos] = useState<Record<number, Destino>>({})
-  const destinoDe = (i: number): Destino => {
-    const f = franjas[i]
-    const d = destinos[i]
-    if (d && (d.a !== 'sumar' || f?.vecinos.some((v) => v.id === d.id))) return d
-    return f?.vecinos[0] ? { a: 'sumar', id: f.vecinos[0].id } : { a: 'nuevo' }
-  }
+  // De entrada, estirar los potreros que la tocan; sin ninguno al lado, un potrero nuevo.
+  const destinoDe = (i: number): Destino => destinos[i] ?? (franjas[i]?.tocan.length ? { a: 'estirar' } : { a: 'nuevo' })
   const conFranjas = useMemo(() => {
     const sumados = new Map<string, LatLng[]>()
     const nuevos: { poligono: LatLng[]; nombre: string }[] = []
@@ -616,9 +615,13 @@ export default function EditorCampo({
     const usados = mapa.potreros.map((p) => p.nombre)
     franjas.forEach((f, i) => {
       const d = destinoDe(i)
-      const u = d.a === 'sumar' ? unirAParte(f.poligono, sumados.get(d.id) ?? quedan.find((q) => q.id === d.id)!.poligono) : null
-      if (d.a === 'sumar' && u) sumados.set(d.id, u)
-      else if (d.a === 'nuevo') {
+      if (d.a === 'estirar') {
+        // Cada pedazo, al potrero de al lado (los ya estirados por otra franja siguen creciendo).
+        const base = quedan.map((q) => ({ ...q, poligono: sumados.get(q.id) ?? q.poligono })).filter((q) => f.tocan.some((t) => t.id === q.id))
+        const r = estirarHastaElBorde(f.poligono, base, partesDe(mapa))
+        for (const [id, u] of r.estirados) sumados.set(id, u)
+        sinPotrero.push(...r.sobra.filter((x) => hectareasDe(x) >= 0.3))
+      } else if (d.a === 'nuevo') {
         const nombre = `${numeroSiguiente(usados)}${letra}`
         usados.push(nombre)
         nuevos.push({ poligono: f.poligono, nombre })
@@ -1958,7 +1961,7 @@ function BordeListo({
   /** Los potreros que el borde nuevo deja con una parte afuera: se recortan al guardar. */
   recortes: { id: string; nombre: string; antes: number; poligono: LatLng[] | null; ha: number }[]
   /** Lo nuevo del borde que queda sin potrero, con qué hacer con cada pedazo (Lau, 15/12). */
-  franjas?: { ha: number; vecinos: { id: string; nombre: string }[] }[]
+  franjas?: { ha: number; tocan: { id: string; nombre: string }[] }[]
   destinoDe?: (i: number) => Destino
   onDestino?: (i: number, d: Destino) => void
 }) {
@@ -1977,7 +1980,8 @@ function BordeListo({
         <div className="flex flex-col gap-2">
           <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
           {/* Avisos de una línea (Lau, 14/12): lo que cambia en negrita, el dato al lado. */}
-          {distinto != null && (
+          {/* Con franja nueva, el aviso es uno solo: el de la franja (Lau, 15/12: «10 ha más» y «9,9 ha nuevas» decían lo mismo). */}
+          {distinto != null && !franjas.length && (
             <AvisoCorto
               testId="borde-distinto"
               tono="aviso"
@@ -2005,18 +2009,18 @@ function BordeListo({
           {franjas.map((f, i) => {
             const d = destinoDe?.(i)
             const opciones: { d: Destino; texto: string }[] = [
-              ...f.vecinos.slice(0, 2).map((v) => ({ d: { a: 'sumar', id: v.id } as Destino, texto: `Sumarlas al ${v.nombre}` })),
+              ...(f.tocan.length ? [{ d: { a: 'estirar' } as Destino, texto: f.tocan.length === 1 ? `Sumarlas al ${f.tocan[0]!.nombre}` : `Estirar ${listaY(f.tocan.map((t) => t.nombre))} hasta el borde` }] : []),
               { d: { a: 'nuevo' }, texto: 'Potrero nuevo' },
               { d: { a: 'dejar' }, texto: 'Dejarlas sin potrero' },
             ]
-            const igual = (x: Destino) => !!d && x.a === d.a && (x.a !== 'sumar' || (d.a === 'sumar' && x.id === d.id))
+            const igual = (x: Destino) => !!d && x.a === d.a
             return (
               <div key={i} data-testid="franja" className="flex flex-col gap-2 rounded-[14px] border-[1.5px] border-borde p-3">
                 <p className="text-[14.5px] text-texto">
                   <b>
                     {haCorta(f.ha)} ha nuevas{franjas.length > 1 ? ` (${i + 1})` : ''}
                   </b>{' '}
-                  sin potrero · ¿qué hacemos?
+                  sin potrero{distinto != null && franjas.length === 1 ? ` · tenías ${haCorta(distinto)} cargadas` : ''}. ¿Qué hacemos?
                 </p>
                 <div role="radiogroup" aria-label={`Qué hacer con las ${haCorta(f.ha)} ha nuevas`} className="flex flex-wrap gap-2">
                   {opciones.map((o) => (
@@ -2107,10 +2111,13 @@ function BordeListo({
             </BotonChico>
           )
         )}
-        <BotonChico type="button" icono="Agregar" disabled={ocupado} onClick={onSumarParte}>
-          Sumar otra parte
-        </BotonChico>
-        {onSumarPartida && (
+        {/* Corrigiendo el borde, sumar partes ya está en «Corregir el campo»: acá sobra (Lau, 15/12). */}
+        {!corrigiendo && (
+          <BotonChico type="button" icono="Agregar" disabled={ocupado} onClick={onSumarParte}>
+            Sumar otra parte
+          </BotonChico>
+        )}
+        {onSumarPartida && !corrigiendo && (
           <BotonChico type="button" icono="Agregar" onClick={onSumarPartida}>
             Sumar otra partida
           </BotonChico>

@@ -848,6 +848,9 @@
   opacity: 0.85;
 }
 /* Cada potrero con el color de lo que tiene, como en el ejemplo. */
+/* Etiquetas que se pisan en el editor (Lau, 15/12): primero pierden el detalle, después se esconden. */
+.tropero-etiqueta--sin-detalle span { display: none; }
+.tropero-etiqueta--oculta.leaflet-tooltip { visibility: hidden; }
 .tropero-etiqueta--hacienda.leaflet-tooltip { background: #b85c2e; color: #fbfaf6; }
 .tropero-etiqueta--sembrado.leaflet-tooltip { background: #ecc46a; color: #7a3a1c; }
 .tropero-etiqueta--descanso.leaflet-tooltip { color: #3e6339; }

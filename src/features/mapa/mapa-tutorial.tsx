@@ -7,7 +7,7 @@ import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 if (typeof window !== 'undefined') (window as unknown as { L: typeof L }).L = L
 await import('@geoman-io/leaflet-geoman-free')
 import { cn } from '@/lib/utils'
-import type { LatLng, PotreroMapa } from './reglas'
+import { hectareasDe, type LatLng, type PotreroMapa } from './reglas'
 import { ponerSatelite } from './satelite'
 
 // Colores de Troppero (Leaflet dibuja en SVG: no lee las clases de Tailwind).
@@ -253,6 +253,8 @@ export const MapaTutorial = forwardRef<
     const g = capas.current
     if (!g) return
     g.clearLayers()
+    // Las etiquetas de potreros y piezas, con su tamaño: las de los chicos ceden si se pisan (Lau, 15/12).
+    const etiquetas: { l: L.Polygon; ha: number }[] = []
     if (contorno && foco) {
       // El mundo con un agujero del tamaño del campo.
       const mundo: LatLng[] = [
@@ -293,13 +295,14 @@ export const MapaTutorial = forwardRef<
       if (!p.poligono || p.poligono === borrador || ocultos?.includes(p.id)) continue
       const c = COLOR[p.tipo ?? 'vacio']
       const si = p.id === elegido
-      L.polygon(p.poligono, { color: si ? TRIGO : HUESO, weight: si ? 4.5 : 2, fillColor: c.fill, fillOpacity: elegido && !si ? c.op * 0.55 : c.op, interactive: false })
+      const lp = L.polygon(p.poligono, { color: si ? TRIGO : HUESO, weight: si ? 4.5 : 2, fillColor: c.fill, fillOpacity: elegido && !si ? c.op * 0.55 : c.op, interactive: false })
         .bindTooltip(`<b>${p.nombre}</b><span>${p.que}</span>`, {
           permanent: true,
           direction: 'center',
           className: `tropero-etiqueta tropero-etiqueta--${p.tipo ?? 'vacio'}`,
         })
         .addTo(g)
+      etiquetas.push({ l: lp, ha: hectareasDe(p.poligono) })
     }
     if (pueblo) {
       L.marker([pueblo.lat, pueblo.lon], {
@@ -331,13 +334,15 @@ export const MapaTutorial = forwardRef<
       } as L.MarkerOptions).addTo(g)
     }
     for (const pz of piezas ?? []) {
-      L.polygon(pz.poligono, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.55, interactive: false })
+      const lz = L.polygon(pz.poligono, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.55, interactive: false })
         .bindTooltip(`<b>${pz.nombre}</b>${pz.que ? `<span>${pz.que}</span>` : ''}`, {
           permanent: true,
           direction: 'center',
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
         .addTo(g)
+      // Lo que se está decidiendo va primero: nunca cede.
+      etiquetas.push({ l: lz, ha: Infinity })
     }
     if (borrador) {
       const l = L.polygon(borrador, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.88, interactive: false }).addTo(g)
@@ -347,6 +352,31 @@ export const MapaTutorial = forwardRef<
           direction: 'center',
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
+    }
+    // Que no se pisen: de la más grande a la más chica, la que choca con una ya puesta primero pierde el detalle
+    // («Vacío») y, si igual choca, se esconde. Se vuelve a acomodar al acercar o alejar.
+    const map = mapa.current
+    const acomodar = () => {
+      const puestas: DOMRect[] = []
+      const choca = (r: DOMRect) => puestas.some((o) => r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)
+      for (const { l } of [...etiquetas].sort((a, b) => b.ha - a.ha)) {
+        const el = l.getTooltip()?.getElement()
+        if (!el) continue
+        el.classList.remove('tropero-etiqueta--sin-detalle', 'tropero-etiqueta--oculta')
+        let r = el.getBoundingClientRect()
+        if (choca(r)) {
+          el.classList.add('tropero-etiqueta--sin-detalle')
+          r = el.getBoundingClientRect()
+        }
+        if (choca(r)) el.classList.add('tropero-etiqueta--oculta')
+        else puestas.push(r)
+      }
+    }
+    const cuadro = requestAnimationFrame(acomodar)
+    map?.on('zoomend', acomodar)
+    return () => {
+      cancelAnimationFrame(cuadro)
+      map?.off('zoomend', acomodar)
     }
   }, [contorno, otrasPartes, nombresPartes, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
 

@@ -159,7 +159,7 @@ function aLado(pt: LatLng, p: LatLng, q: LatLng): number {
 }
 
 /** Si el punto está adentro del dibujo. */
-function adentroDe([lat, lng]: LatLng, pol: LatLng[]): boolean {
+export function adentroDe([lat, lng]: LatLng, pol: LatLng[]): boolean {
   let si = false
   for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) {
     const [ai, oi] = pol[i]!
@@ -174,7 +174,7 @@ function adentroDe([lat, lng]: LatLng, pol: LatLng[]): boolean {
  * por la franja y cada uno vota por el potrero más cercano. Un hilo que roza un potrero a lo
  * largo pesa poco; el cuerpo de la franja decide.
  */
-function votos(pieza: LatLng[], potreros: { id: string; poligono: LatLng[] }[]): Map<string, number> {
+export function votos(pieza: LatLng[], potreros: { id: string; poligono: LatLng[] }[]): Map<string, number> {
   const lats = pieza.map((x) => x[0])
   const lngs = pieza.map((x) => x[1])
   const [s, n, o, e] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)]
@@ -216,8 +216,10 @@ function puntosSobre(a: LatLng[], b: LatLng[]): number {
 export type Franja = {
   poligono: LatLng[]
   ha: number
-  /** Los potreros que la tocan, del que más comparte borde al que menos. */
+  /** Los potreros de al lado: los que tienen cerca el cuerpo de la franja, del que más al que menos. */
   vecinos: { id: string; nombre: string }[]
+  /** Todos los que la tocan, aunque sea poco: entre ellos se reparte al estirar. */
+  tocan: { id: string; nombre: string }[]
 }
 
 /**
@@ -250,7 +252,7 @@ export function franjasNuevas(
         .filter((p) => total === 0 || p.votos * 4 >= total)
         .sort((a, b) => b.votos - a.votos)
         .map(({ id, nombre }) => ({ id, nombre }))
-      return { poligono: pieza, ha: hectareasDe(pieza), vecinos }
+      return { poligono: pieza, ha: hectareasDe(pieza), vecinos, tocan: tocan.map(({ id, nombre }) => ({ id, nombre })) }
     })
 }
 
