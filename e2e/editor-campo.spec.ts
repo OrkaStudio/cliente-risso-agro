@@ -140,8 +140,8 @@ test('editor del mapa: dibujar el que falta y dividir otro con una línea', asyn
   expect(has[1]).toBeLessThan(30)
 
   // Corregir el borde del 2: se arrastra su esquina noreste hacia adentro.
-  // «Ver los potreros» vuelve a «Corregir el campo», con la lista ya actualizada.
-  await page.getByRole('button', { name: 'Ver los potreros' }).click()
+  // «Listo» vuelve a «Corregir el campo», con la lista ya actualizada.
+  await page.getByRole('button', { name: 'Listo', exact: true }).click()
   const panel = page.getByRole('dialog', { name: 'Corregir el campo' })
   await expect(panel.getByRole('region', { name: 'Potreros' }).getByRole('button')).toHaveCount(3)
   await panel.getByRole('region', { name: 'Potreros' }).getByRole('button', { name: new RegExp(`^${dos!.nombre} `) }).click()
@@ -284,10 +284,12 @@ test('corregir el campo: las hectáreas se cruzan con los potreros y cada acció
     await page.mouse.up()
     await page.waitForTimeout(300)
   }
-  await expect(page.getByTestId('borde-distinto')).toContainText(/\d+ ha menos · tenías 100 cargadas/)
+  // Una sola pregunta: con cuántas hectáreas queda (lo que mide el borde viene marcado).
+  await expect(page.getByTestId('ha-del-campo')).toContainText('100 ha')
+  await expect(page.getByTestId('ha-del-campo').getByRole('radio', { checked: true })).toHaveAccessibleName(/^\d+ ha$/)
   await expect(page.getByTestId('borde-recortes')).toContainText(/Se recorta el 2\w* · 2\w* 48 → \d+ ha/)
   await captura(page, 'corregir-5-borde-chico')
-  await page.getByRole('button', { name: /^Guardar: el campo pasa a \d+ ha$/ }).click()
+  await page.getByRole('button', { name: 'Guardar el borde' }).click()
   await expect(panel).toBeVisible()
   const [c] = await rest(token, `campo?id=eq.${campoId}&select=hectareas`, 'GET')
   expect(Number(c!.hectareas)).toBeLessThan(96)
@@ -339,7 +341,7 @@ test('agrandar el borde: la franja nueva se suma al potrero de al lado, se desha
   // De entrada, sumarlas al potrero de al lado; el mapa ya lo muestra así.
   await expect(franja.getByRole('radio', { name: /^Sumarlas al 2\w*$/ })).toHaveAttribute('aria-checked', 'true')
   await captura(page, 'agrandar-1-franja')
-  await page.getByRole('button', { name: /^Guardar: el campo pasa a \d+ ha$/ }).click()
+  await page.getByRole('button', { name: 'Guardar el borde' }).click()
   await expect(panel).toBeVisible()
   await expect.poll(async () => Number((await potreros())[1]!.hectareas)).toBeGreaterThan(48)
   expect(await potreros()).toHaveLength(2)
@@ -354,7 +356,7 @@ test('agrandar el borde: la franja nueva se suma al potrero de al lado, se desha
   await franja.getByRole('radio', { name: 'Potrero nuevo' }).click()
   await expect(franja.getByRole('radio', { name: 'Potrero nuevo' })).toHaveAttribute('aria-checked', 'true')
   await captura(page, 'agrandar-2-nuevo')
-  await page.getByRole('button', { name: /^Guardar: el campo pasa a \d+ ha$/ }).click()
+  await page.getByRole('button', { name: 'Guardar el borde' }).click()
   await expect(panel).toBeVisible()
   await expect.poll(async () => (await potreros()).length).toBe(3)
   expect(Number((await potreros())[1]!.hectareas)).toBe(48)

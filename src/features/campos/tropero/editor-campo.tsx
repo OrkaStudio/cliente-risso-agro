@@ -260,7 +260,8 @@ export default function EditorCampo({
     // umbral, lo que cambia el aviso al aparecer lo volvía a apagar, sin fin (la página se trababa).
     const medir = () => {
       const sobra = el.scrollHeight - el.clientHeight
-      setMasAbajo((antes) => el.scrollTop < 8 && (antes ? sobra > 4 : sobra > 16))
+      // Con el pie fijo, el guardar ya se ve: no hace falta avisar.
+      setMasAbajo((antes) => !el.querySelector('[data-pie-fijo]') && el.scrollTop < 8 && (antes ? sobra > 4 : sobra > 16))
     }
     medir()
     const ro = new ResizeObserver(medir)
@@ -339,6 +340,21 @@ export default function EditorCampo({
     }
   }
   const enfocar = (p: LatLng[] | null | undefined) => p && api.current?.encuadrar(p)
+
+  // Al corregir el borde de un potrero, el mapa se acerca a él: uno chico no se podía agarrar (Lau, 15/12).
+  const potreroEnBorde = paso.e === 'borde' ? paso.id : null
+  useEffect(() => {
+    if (!potreroEnBorde) return
+    // Con aire alrededor: se ven los vecinos, que también cambian (un poco más que el potrero).
+    const pol = de(potreroEnBorde)?.poligono
+    const lat = pol?.map((p) => p[0]) ?? []
+    const lng = pol?.map((p) => p[1]) ?? []
+    const [cy, cx] = [(Math.min(...lat) + Math.max(...lat)) / 2, (Math.min(...lng) + Math.max(...lng)) / 2]
+    const [dy, dx] = [((Math.max(...lat) - Math.min(...lat)) / 2) * 1.6, ((Math.max(...lng) - Math.min(...lng)) / 2) * 1.6]
+    const t = setTimeout(() => pol && enfocar([[cy - dy, cx - dx], [cy + dy, cx + dx]]), 50)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [potreroEnBorde])
 
   // Salidas del «primero el mapa» (QA 30/10): sin ellas, un campo sumado por error o un
   // potrero que ya no existe dejaban la app trabada. Sólo sin hacienda: con animales es real.
@@ -1252,9 +1268,7 @@ export default function EditorCampo({
           <Tarjeta titulo={`El ${sel.nombre}`} texto={`${sel.hectareas ? `${haTexto(sel.hectareas)} ha · ` : ''}${sel.que}`}>
             <Accion icono="Editar" titulo="Corregir el borde" texto="Mover los puntos hasta el alambrado." onClick={() => ir({ e: 'borde', id: sel.id, pts: null })} />
             <Accion icono="Alambrado" titulo="Dividirlo con una línea" texto="Si le pusiste un alambrado en el medio: quedan dos potreros." onClick={() => ir({ e: 'dividir', id: sel.id, puntos: 0 })} />
-            <BotonChico type="button" className="self-start" onClick={() => ir({ e: 'inicio' })}>
-              Elegir otro
-            </BotonChico>
+            <Pie salida={{ texto: 'Volver', onClick: () => ir({ e: 'inicio' }) }} />
           </Tarjeta>
         )}
 
@@ -1267,22 +1281,20 @@ export default function EditorCampo({
             {sel?.poligono && <p className="text-[14px] text-texto-suave">El dibujo de antes sigue hasta que guardes el nuevo.</p>}
             {paso.aviso && <Aviso tipo="atencion" icono="Ayuda" titulo={paso.aviso} />}
             {problema}
-            <div className="flex flex-wrap gap-2">
+            <Pie
+              salida={{
+                texto: 'Cancelar dibujo',
+                disabled: ocupado,
+                onClick: () => ir(sel?.poligono ? { e: 'potrero', id: sel.id } : paso.parte ? { e: 'parte-sin-potreros', parte: paso.parte } : { e: 'inicio' }),
+              }}
+            >
               <BotonChico type="button" icono="Reintentar" disabled={puntos === 0 || ocupado} onClick={() => api.current?.deshacer()}>
                 Deshacer punto
               </BotonChico>
               <BotonChico type="button" disabled={puntos === 0 || ocupado} onClick={() => api.current?.reiniciar()}>
                 Empezar de nuevo
               </BotonChico>
-            </div>
-            <BotonChico
-              type="button"
-              className="self-start"
-              disabled={ocupado}
-              onClick={() => ir(sel?.poligono ? { e: 'potrero', id: sel.id } : paso.parte ? { e: 'parte-sin-potreros', parte: paso.parte } : { e: 'inicio' })}
-            >
-              Cancelar dibujo
-            </BotonChico>
+            </Pie>
           </Tarjeta>
         )}
 
@@ -1365,14 +1377,13 @@ export default function EditorCampo({
                   Listo, {mapa.nombre}
                 </BotonPrincipal>
               ) : (
-                onSalir && (
-                  <BotonPrincipal icono="Siguiente" onClick={onSalir}>
-                    Volver al campo
-                  </BotonPrincipal>
-                )
+                // Vuelve a «Corregir el campo», con la lista ya actualizada (Lau, 15/12: antes eran cuatro botones sueltos).
+                <BotonPrincipal icono="Siguiente" onClick={() => ir({ e: 'inicio' })}>
+                  Listo
+                </BotonPrincipal>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <Pie salida={!faltan.length && !sinAlta && !parteSola && !pendiente && onSalir ? { texto: 'Volver al campo', onClick: onSalir } : undefined}>
               {paso.piezas.length === 1 && (
                 <BotonChico type="button" icono="Editar" onClick={() => ir({ e: 'borde', id: paso.id, pts: null })}>
                   Corregir el borde
@@ -1386,17 +1397,8 @@ export default function EditorCampo({
                 <BotonChico type="button" icono="Siguiente" onClick={() => (setSinAlta(false), pendiente ? ir({ e: 'cierre' }) : ir({ e: 'inicio' }))}>
                   Ya están todos
                 </BotonChico>
-              ) : (
-                <>
-                  <BotonChico type="button" icono="Agregar" onClick={() => (enfocar(todoElCampo), ir({ e: 'dibujar', id: null }))}>
-                    Dibujar otro potrero
-                  </BotonChico>
-                  <BotonChico type="button" onClick={() => ir({ e: 'inicio' })}>
-                    Ver los potreros
-                  </BotonChico>
-                </>
-              )}
-            </div>
+              ) : null}
+            </Pie>
           </Tarjeta>
         )}
 
@@ -1414,42 +1416,27 @@ export default function EditorCampo({
                 <AvisoCorto key={t.id} testId="le-saca" tono="aviso" fuerte={`Le saca ${haCorta(t.ha)} ha al ${t.nombre}`} detalle={`${t.nombre} ${haCorta(hectareasDe(de(t.id)?.poligono ?? []))} → ${haCorta(hectareasDe(t.queda!))} ha`} />
               ))}
             {!!cambio?.libres.length && (
-              <div data-testid="libre" className="flex flex-col gap-2.5 rounded-[14px] border border-borde bg-superficie p-3.5">
+              <div data-testid="libre" className="flex flex-col gap-2.5">
                 <p className="text-[14.5px] text-texto">
-                  <b>{haCorta(cambio.libres.reduce((a, x) => a + hectareasDe(x), 0))} ha quedan sin potrero.</b> ¿Qué hacemos?
+                  <b>{haCorta(cambio.libres.reduce((a, x) => a + hectareasDe(x), 0))} ha quedan sin potrero.</b> ¿Qué hacemos? <span className="text-texto-suave">Mirá en el mapa cómo queda.</span>
                 </p>
-                <div role="radiogroup" aria-label="Lo que queda libre" className="flex flex-wrap gap-2">
-                  {(cambio.devueltos.size
-                    ? [
-                        { si: true, texto: `Sumarlas al ${listaY([...cambio.devueltos.keys()].map((v) => de(v)?.nombre ?? ''))}` },
-                        { si: false, texto: 'Dejarlas sin potrero' },
-                      ]
-                    : [{ si: false, texto: 'Dejarlas sin potrero' }]
-                  ).map((o) => {
-                    const marcado = cambio.devueltos.size ? devolver === o.si : true
-                    return (
-                      <button
-                        key={o.texto}
-                        type="button"
-                        role="radio"
-                        aria-checked={marcado}
-                        onClick={() => setDevolver(o.si)}
-                        className={`min-h-11 rounded-full border px-4 text-[14.5px] font-semibold ${marcado ? 'border-texto bg-texto text-superficie' : 'border-borde bg-superficie text-texto'}`}
-                      >
-                        {o.texto}
-                      </button>
-                    )
-                  })}
-                </div>
-                <p className="text-[13px] text-texto-suave">En el mapa ves cómo queda. Al guardar podés deshacerlo.</p>
+                <Elegir
+                  etiqueta="Lo que queda libre"
+                  valor={cambio.devueltos.size && devolver ? 'sumar' : 'dejar'}
+                  onElegir={(c) => setDevolver(c === 'sumar')}
+                  opciones={[
+                    ...(cambio.devueltos.size
+                      ? [{ clave: 'sumar', titulo: `Sumarlas al ${listaY([...cambio.devueltos.keys()].map((v) => de(v)?.nombre ?? ''))}`, detalle: 'El de al lado llega hasta el alambrado nuevo.' }]
+                      : []),
+                    { clave: 'dejar', titulo: 'Dejarlas sin potrero', detalle: 'Quedan en el campo, sin uso.' },
+                  ]}
+                />
               </div>
             )}
             <BotonPrincipal icono="Siguiente" cargando={ocupado} fallo={error} disabled={!paso.pts || ocupado} onClick={() => paso.pts && void guardarBordePotrero(sel.id, paso.pts)}>
               {ocupado ? 'Guardando…' : 'Guardar el borde'}
             </BotonPrincipal>
-            <BotonChico type="button" className="self-start" disabled={ocupado} onClick={() => ir({ e: 'potrero', id: sel.id })}>
-              Cancelar
-            </BotonChico>
+            <Pie salida={{ texto: 'Cancelar', disabled: ocupado, onClick: () => ir({ e: 'potrero', id: sel.id }) }} />
           </Tarjeta>
         )}
 
@@ -1459,17 +1446,14 @@ export default function EditorCampo({
             texto={`Quedan dos potreros: uno sigue siendo el ${sel.nombre} y el otro es nuevo, el ${nombreNuevo}${letra}. Marcá el alambrado: empezá afuera del potrero, tocá cada quiebre y terminá del otro lado, afuera.`}
           >
             {paso.aviso && <Aviso tipo="atencion" titulo={paso.aviso} />}
-            <div className="flex flex-wrap gap-2">
+            <Pie salida={{ texto: 'Cancelar', onClick: () => ir({ e: 'potrero', id: sel.id }) }}>
               <BotonChico type="button" icono="Reintentar" disabled={paso.puntos === 0} onClick={() => api.current?.deshacer()}>
                 Deshacer punto
               </BotonChico>
               <BotonChico type="button" disabled={paso.puntos === 0} onClick={() => api.current?.reiniciar()}>
                 Empezar de nuevo
               </BotonChico>
-            </div>
-            <BotonChico type="button" className="self-start" onClick={() => ir({ e: 'potrero', id: sel.id })}>
-              Cancelar
-            </BotonChico>
+            </Pie>
           </Tarjeta>
         )}
 
@@ -1561,6 +1545,58 @@ function Tarjeta({ titulo, texto, children }: { titulo: string; texto?: string; 
       </div>
       {children}
     </>
+  )
+}
+
+/**
+ * Elegir una de varias, en una lista: cada opción con lo que pasa (Lau, 15/12: los botones sueltos que se
+ * acomodaban de a dos y de a uno no se entendían). El nombre accesible es sólo el título.
+ */
+function Elegir({ etiqueta, opciones, valor, onElegir, testId }: { etiqueta: string; opciones: { clave: string; titulo: string; detalle?: string }[]; valor: string; onElegir: (clave: string) => void; testId?: string }) {
+  return (
+    <div role="radiogroup" aria-label={etiqueta} data-testid={testId} className="flex flex-col divide-y divide-borde overflow-hidden rounded-[14px] border-[1.5px] border-borde bg-superficie">
+      {opciones.map((o) => {
+        const si = o.clave === valor
+        return (
+          <button
+            key={o.clave}
+            type="button"
+            role="radio"
+            aria-checked={si}
+            aria-label={o.titulo}
+            onClick={() => onElegir(o.clave)}
+            className={cn('flex min-h-11 items-center gap-3 px-3.5 py-2 text-left transition-colors', si ? 'bg-principal-suave/50' : 'hover:bg-superficie-hundida')}
+          >
+            <span aria-hidden className={cn('grid size-5 shrink-0 place-items-center rounded-full border-2', si ? 'border-principal' : 'border-borde')}>
+              {si && <span className="size-2.5 rounded-full bg-principal" />}
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <b className="text-[15px] text-texto">{o.titulo}</b>
+              {o.detalle && <span className="text-[13px] text-texto-suave">{o.detalle}</span>}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** El pie de cada paso: acciones de segundo orden a la izquierda y la salida, discreta, a la derecha. */
+function Pie({ children, salida }: { children?: React.ReactNode; salida?: { texto: string; onClick: () => void; disabled?: boolean } }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {children}
+      {salida && (
+        <button
+          type="button"
+          disabled={salida.disabled}
+          onClick={salida.onClick}
+          className="ml-auto min-h-11 rounded-full px-3 text-[14.5px] font-semibold text-texto-suave transition-colors hover:bg-superficie-hundida hover:text-texto disabled:opacity-50"
+        >
+          {salida.texto}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -2057,6 +2093,7 @@ function BordeListo({
   destinoDe?: (i: number) => Destino
   onDestino?: (i: number, d: Destino) => void
 }) {
+  const [conHa, setConHa] = useState(true)
   const partes = [borde, ...otras]
   const ha = haRedondo(hectareasDelBorde(partes))
   const comp = compararBorde(ha, alta)
@@ -2064,16 +2101,16 @@ function BordeListo({
   const lejos = trabado && lejosDelAlta(ha, alta)
   // Corrigiendo: el borde nuevo mide distinto de lo cargado. Se dice y se elige con qué queda el campo.
   const distinto = corrigiendo && cargadas != null && Math.abs(ha - cargadas) >= 0.5 ? cargadas : null
-  const recortados = recortes.filter((r) => r.poligono)
+  // Un recorte de menos de una hectárea es el dibujo que se pasaba apenas del borde: se acomoda sin avisar.
+  const recortados = recortes.filter((r) => r.poligono && r.antes - r.ha >= 1)
   const afuera = recortes.filter((r) => !r.poligono)
   return (
     <Tarjeta titulo={`${nombre} mide unas ${haTexto(ha)} ha`}>
       {corrigiendo ? (
         <div className="flex flex-col gap-2">
-          <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
-          {/* Avisos de una línea (Lau, 14/12): lo que cambia en negrita, el dato al lado. */}
+          {/* «Arrastrá los puntos…» ya lo dice el mapa arriba. Avisos de una línea (Lau, 14/12): lo que cambia en negrita, el dato al lado. */}
           {/* Con franja nueva, el aviso es uno solo: el de la franja (Lau, 15/12: «10 ha más» y «9,9 ha nuevas» decían lo mismo). */}
-          {distinto != null && !franjas.length && (
+          {distinto != null && !franjas.length && !corrigiendo && (
             <AvisoCorto
               testId="borde-distinto"
               tono="aviso"
@@ -2099,45 +2136,30 @@ function BordeListo({
           )}
           {/* Lo nuevo del borde: qué se hace con esas hectáreas. El mapa muestra cómo queda. */}
           {franjas.map((f, i) => {
-            const d = destinoDe?.(i)
-            const opciones: { d: Destino; texto: string }[] = [
-              ...(f.tocan.length ? [{ d: { a: 'estirar' } as Destino, texto: f.tocan.length === 1 ? `Sumarlas al ${f.tocan[0]!.nombre}` : `Estirar ${listaY(f.tocan.map((t) => t.nombre))} hasta el borde` }] : []),
-              { d: { a: 'nuevo' }, texto: 'Potrero nuevo' },
-              { d: { a: 'dejar' }, texto: 'Dejarlas sin potrero' },
+            const d = destinoDe?.(i) ?? { a: 'dejar' }
+            const opciones = [
+              ...(f.tocan.length
+                ? [{ clave: 'estirar', titulo: f.tocan.length === 1 ? `Sumarlas al ${f.tocan[0]!.nombre}` : `Estirar ${listaY(f.tocan.map((t) => t.nombre))} hasta el borde`, detalle: f.tocan.length === 1 ? 'El potrero llega hasta el borde nuevo.' : 'Cada uno crece por su lado hasta el borde nuevo.' }]
+                : []),
+              { clave: 'nuevo', titulo: 'Potrero nuevo', detalle: `Un potrero aparte de ${haCorta(f.ha)} ha.` },
+              { clave: 'dejar', titulo: 'Dejarlas sin potrero', detalle: 'Quedan en el campo, sin uso.' },
             ]
-            const igual = (x: Destino) => !!d && x.a === d.a
             return (
-              <div key={i} data-testid="franja" className="flex flex-col gap-2 rounded-[14px] border-[1.5px] border-borde p-3">
+              <div key={i} data-testid="franja" className="flex flex-col gap-2.5">
                 <p className="text-[14.5px] text-texto">
                   <b>
                     {haCorta(f.ha)} ha nuevas{franjas.length > 1 ? ` (${i + 1})` : ''}
                   </b>{' '}
-                  sin potrero{distinto != null && franjas.length === 1 ? ` · tenías ${haCorta(distinto)} cargadas` : ''}. ¿Qué hacemos?
+                  sin potrero. ¿Qué hacemos? <span className="text-texto-suave">Mirá en el mapa cómo queda.</span>
                 </p>
-                <div role="radiogroup" aria-label={`Qué hacer con las ${haCorta(f.ha)} ha nuevas`} className="flex flex-wrap gap-2">
-                  {opciones.map((o) => (
-                    <button
-                      key={o.texto}
-                      type="button"
-                      role="radio"
-                      aria-checked={igual(o.d)}
-                      onClick={() => onDestino?.(i, o.d)}
-                      className={cn(
-                        'min-h-10 rounded-full border-[1.5px] px-3.5 text-[14px] font-semibold transition-colors',
-                        igual(o.d) ? 'border-texto bg-texto text-superficie' : 'border-borde text-texto hover:bg-superficie-hundida',
-                      )}
-                    >
-                      {o.texto}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[13px] text-texto-suave">En el mapa ves cómo queda. Al guardar podés deshacerlo.</p>
+                <Elegir etiqueta="Las hectáreas nuevas" opciones={opciones} valor={d.a} onElegir={(c) => onDestino?.(i, { a: c as 'estirar' | 'nuevo' | 'dejar' })} />
               </div>
             )
           })}
         </div>
       ) : ajustando ? (
-        <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
+        // Con la pregunta de las hectáreas, el mapa ya lo dice arriba («Arrastrá los puntos…»).
+        distinto == null && <p className="text-[15px] text-texto-suave">Arrastrá los puntos hasta que el borde siga el alambrado.</p>
       ) : (
         <Comparacion compacta medido={ha} alta={alta} comp={comp} />
       )}
@@ -2165,6 +2187,26 @@ function BordeListo({
         </ul>
       )}
       {problema}
+      {/* Una sola pregunta y un solo botón (Lau, 15/12): antes eran dos botones de guardar. */}
+      {distinto != null && (
+        <div className="flex flex-col gap-2">
+          <p className="text-[14.5px] text-texto">
+            <b>¿Con cuántas hectáreas queda el campo?</b>
+          </p>
+          <Elegir
+            etiqueta="Las hectáreas del campo"
+            testId="ha-del-campo"
+            valor={conHa ? 'borde' : 'cargadas'}
+            onElegir={(c) => setConHa(c === 'borde')}
+            opciones={[
+              { clave: 'borde', titulo: `${haTexto(ha)} ha`, detalle: 'Lo que mide el borde nuevo.' },
+              { clave: 'cargadas', titulo: `${haTexto(distinto)} ha`, detalle: 'Lo que tenías cargado: el dibujo es aproximado.' },
+            ]}
+          />
+        </div>
+      )}
+      {/* El guardar siempre a la vista (Lau, 15/12): lo de arriba se desliza por detrás. */}
+      <div data-pie-fijo className="sticky bottom-0 z-[5] -mx-5 mt-auto flex flex-col gap-2 bg-superficie px-5 pt-3 pb-5 shadow-[0_-10px_14px_-10px_rgba(19,27,22,0.18)]">
       {ajustando && !corrigiendo ? (
         <BotonPrincipal icono="Siguiente" onClick={() => onAjustar(false)}>
           Así queda
@@ -2178,20 +2220,15 @@ function BordeListo({
           Sí, mide {haTexto(ha)} ha: lo corrijo
         </BotonPrincipal>
       ) : distinto != null ? (
-        <>
-          <BotonPrincipal icono="Siguiente" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={() => onGuardar(true)}>
-            {ocupado ? 'Guardando…' : `Guardar: el campo pasa a ${haTexto(ha)} ha`}
-          </BotonPrincipal>
-          <BotonChico type="button" className="self-start" disabled={ocupado} onClick={() => onGuardar(false)}>
-            Guardar el borde y dejar {haTexto(distinto)} ha
-          </BotonChico>
-        </>
+        <BotonPrincipal icono="Siguiente" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={() => onGuardar(conHa)}>
+          {ocupado ? 'Guardando…' : 'Guardar el borde'}
+        </BotonPrincipal>
       ) : (
         <BotonPrincipal icono="Siguiente" data-acompana="seguir-potreros" cargando={ocupado} fallo={fallo} disabled={ocupado} onClick={() => onGuardar(false)}>
           {ocupado ? 'Guardando…' : corrigiendo ? 'Guardar el borde' : 'Seguir con los potreros'}
         </BotonPrincipal>
       )}
-      <div className="flex flex-wrap gap-2">
+      <Pie salida={onCancelar ? { texto: 'Cancelar', onClick: onCancelar } : { texto: 'Otro borde', onClick: onOtro }}>
         {lejos && !ajustando && !corrigiendo ? (
           <BotonChico type="button" disabled={ocupado} onClick={onCorregirAlta}>
             Corregir el alta
@@ -2214,15 +2251,7 @@ function BordeListo({
             Sumar otra partida
           </BotonChico>
         )}
-        {onCancelar ? (
-          <BotonChico type="button" onClick={onCancelar}>
-            Cancelar
-          </BotonChico>
-        ) : (
-          <BotonChico type="button" icono="Reintentar" onClick={onOtro}>
-            Otro borde
-          </BotonChico>
-        )}
+      </Pie>
       </div>
     </Tarjeta>
   )

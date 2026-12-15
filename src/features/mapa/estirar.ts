@@ -20,55 +20,81 @@ function aLado(pt: LatLng, p: LatLng, q: LatLng): number {
   const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
   return Math.hypot(x - t * dx, y - t * dy) * K
 }
-const sobreBorde = (pt: LatLng, pol: LatLng[], tol: number) => pol.some((p, i) => aLado(pt, p, pol[(i + 1) % pol.length]!) < tol)
 
-/** Dónde corta por primera vez el segmento a–b al borde del dibujo, más allá de `desde` metros de a. */
-function salida(a: LatLng, b: LatLng, pol: LatLng[], desde: number): LatLng | null {
-  let mejor: LatLng | null = null
-  let dist = Infinity
-  for (let i = 0; i < pol.length; i++) {
-    const [c, d] = [pol[i]!, pol[(i + 1) % pol.length]!]
-    const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
-    if (Math.abs(den) < 1e-18) continue
-    const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den
-    const u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den
-    if (t < 0 || t > 1 || u < 0 || u > 1) continue
-    const pt: LatLng = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-    const m = metros(a, pt)
-    if (m > desde && m < dist) [mejor, dist] = [pt, m]
+/** El punto del lado p–q más cerca de pt. */
+function alPie(pt: LatLng, p: LatLng, q: LatLng): LatLng {
+  const k = Math.cos(pt[0] * (Math.PI / 180))
+  const [x, y] = [(pt[1] - p[1]) * k, pt[0] - p[0]]
+  const [dx, dy] = [(q[1] - p[1]) * k, q[0] - p[0]]
+  const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
+  return [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]
+}
+const lados = (pol: LatLng[]) => pol.map((p, i) => [p, pol[(i + 1) % pol.length]!] as const)
+/** Metros de un punto al borde de un dibujo. */
+const alBorde = (pt: LatLng, pol: LatLng[]) => Math.min(...lados(pol).map(([p, q]) => aLado(pt, p, q)))
+
+/**
+ * Dónde se corta la franja: recorriendo su borde, cada vez que el potrero que tiene pegado cambia (del 4C al 5C),
+ * una línea corta cruza la franja hasta el borde nuevo por el camino más corto. Así cada potrero se estira «hacia
+ * afuera» por su lado, aunque entre los potreros haya una rendija o sus esquinas no coincidan (Lau, 15/12).
+ */
+export function cortes(franja: LatLng[], potreros: Potrero[], _viejas?: LatLng[][]): [LatLng, LatLng][] {
+  void _viejas
+  const ring = franja
+  const TOCA = 4
+  const pegado = ring.map((pt) => {
+    let mejor: { id: string; d: number } | null = null
+    for (const p of potreros) {
+      const d = alBorde(pt, p.poligono)
+      if (d < TOCA && (!mejor || d < mejor.d)) mejor = { id: p.id, d }
+    }
+    return mejor?.id ?? null
+  })
+  // Los lados de afuera: los que no están pegados a ningún potrero (el borde nuevo).
+  const afuera = lados(ring).filter(([p, q]) => {
+    const m: LatLng = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+    return potreros.every((x) => alBorde(m, x.poligono) >= TOCA)
+  })
+  if (!afuera.length) return []
+  const r: [LatLng, LatLng][] = []
+  const n = ring.length
+  for (let i = 0; i < n; i++) {
+    const a = pegado[i]
+    const b = pegado[(i + 1) % n]
+    if (!a || !b || a === b) continue
+    // Dónde cambia, sobre ese lado: el punto que está igual de cerca de los dos.
+    const pa = potreros.find((x) => x.id === a)!.poligono
+    const pb = potreros.find((x) => x.id === b)!.poligono
+    let [lo, hi] = [ring[i]!, ring[(i + 1) % n]!]
+    for (let k = 0; k < 30; k++) {
+      const m: LatLng = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2]
+      if (alBorde(m, pa) <= alBorde(m, pb)) lo = m
+      else hi = m
+    }
+    const desde = lo
+    let fin: LatLng | null = null
+    let dist = Infinity
+    for (const [p, q] of afuera) {
+      const f = alPie(desde, p, q)
+      const m = metros(desde, f)
+      if (m > 1 && m < dist) [fin, dist] = [f, m]
+    }
+    if (fin && !r.some(([x]) => metros(x, desde) < 3)) r.push([desde, fin])
   }
-  return mejor
+  return r
 }
 
 /**
- * Las líneas de corte: donde dos potreros que tocan la franja se dividen y la división llega al borde viejo,
- * esa división sigue derecho hasta el borde nuevo.
+ * Mete medio metro adentro del potrero los puntos de la pieza que están sobre su borde: así se pisan un poco y la
+ * unión da un solo dibujo aunque haya una rendija de milímetros entre los dos (lo de adentro ya era del potrero).
  */
-export function cortes(franja: LatLng[], potreros: Potrero[], viejas: LatLng[][]): [LatLng, LatLng][] {
-  const r: [LatLng, LatLng][] = []
-  const vistos: LatLng[] = []
-  for (const a of potreros)
-    for (const b of potreros) {
-      if (a.id >= b.id) continue
-      const ring = a.poligono
-      const comp = ring.map((pt) => sobreBorde(pt, b.poligono, 2))
-      ring.forEach((p, i) => {
-        if (!comp[i]) return
-        // La punta de la división: sobre el borde viejo y pegada a la franja.
-        if (!viejas.some((v) => sobreBorde(p, v, 5)) || !sobreBorde(p, franja, 5)) return
-        if (vistos.some((x) => metros(x, p) < 3)) return
-        // El punto anterior de la división, adentro del campo: da la dirección.
-        const q = [ring[(i + ring.length - 1) % ring.length]!, ring[(i + 1) % ring.length]!].find((x, j) => comp[(i + (j ? 1 : ring.length - 1)) % ring.length] && metros(x, p) > 1)
-        if (!q) return
-        const largo = metros(q, p)
-        const lejos: LatLng = [p[0] + ((p[0] - q[0]) / largo) * 5000, p[1] + ((p[1] - q[1]) / largo) * 5000]
-        const fin = salida(p, lejos, franja, 1)
-        if (!fin) return
-        vistos.push(p)
-        r.push([p, fin])
-      })
-    }
-  return r
+function pegar(pieza: LatLng[], a: LatLng[]): LatLng[] {
+  const c: LatLng = [a.reduce((x, p) => x + p[0], 0) / a.length, a.reduce((x, p) => x + p[1], 0) / a.length]
+  return pieza.map((pt) => {
+    if (alBorde(pt, a) > 1.5) return pt
+    const m = metros(pt, c) || 1
+    return [pt[0] + ((c[0] - pt[0]) / m) * 0.5, pt[1] + ((c[1] - pt[1]) / m) * 0.5] as LatLng
+  })
 }
 
 /**
@@ -92,7 +118,10 @@ export function estirarHastaElBorde(franja: LatLng[], potreros: Potrero[], vieja
     const medio: LatLng = [(p[0] + fin[0]) / 2, (p[1] + fin[1]) / 2]
     const i = piezas.findIndex((x) => adentroDe(medio, x))
     if (i < 0) continue
-    const d = dividir(piezas[i]!, [p, fin])
+    // Un poco más larga en las dos puntas, para que cruce el borde de la pieza de lado a lado.
+    const largo = metros(p, fin)
+    const mas = (x: LatLng, y: LatLng): LatLng => [y[0] + ((y[0] - x[0]) / largo) * 1.5, y[1] + ((y[1] - x[1]) / largo) * 1.5]
+    const d = dividir(piezas[i]!, [mas(fin, p), mas(p, fin)])
     if (d.ok) piezas = [...piezas.slice(0, i), ...d.piezas, ...piezas.slice(i + 1)]
   }
   const estirados = new Map<string, LatLng[]>()
@@ -104,7 +133,7 @@ export function estirarHastaElBorde(franja: LatLng[], potreros: Potrero[], vieja
     let puesto = false
     for (const id of orden) {
       const base = estirados.get(id) ?? potreros.find((x) => x.id === id)!.poligono
-      const u = unirAParte(pieza, base)
+      const u = unirAParte(pieza, base) ?? unirAParte(pegar(pieza, base), base)
       if (u) {
         estirados.set(id, u)
         puesto = true
