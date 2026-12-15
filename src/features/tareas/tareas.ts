@@ -77,3 +77,35 @@ export const TONO_TAREA = {
   icono: 'bg-estado-atencion-suave text-estado-atencion-texto',
   hecha: 'bg-superficie-hundida text-texto-suave',
 } as const
+
+/** Lo que se escribe al anotar una tarea desde la app (AGE-01). */
+export type BorradorTarea = {
+  descripcion: string
+  /** 'YYYY-MM-DD' o '' si todavía no se eligió. */
+  vence: string
+  campoId: string | null
+  potreroId: string | null
+  responsableId: string | null
+}
+
+/** Lo que entiende la base: el máximo del check de `campo_tarea.descripcion`. */
+export const MAX_DESCRIPCION_TAREA = 1000
+
+/**
+ * Anotar una tarea desde la app (AGE-01): revisa el borrador con las mismas reglas que la base (descripción de 1 a
+ * 1000 letras, fecha, campo, quién la hace y que el potrero sea de ese campo) y devuelve la fila o qué falta, en
+ * palabras. La base igual lo vuelve a revisar (RLS y wa_piloto_integridad).
+ */
+export function filaDeTarea(
+  b: BorradorTarea,
+  potrerosDelCampo: string[],
+): { ok: true; fila: { descripcion: string; vence: string; campo_id: string; potrero_id: string | null; responsable_id: string } } | { ok: false; falta: string } {
+  const descripcion = b.descripcion.trim()
+  if (!descripcion) return { ok: false, falta: 'Escribí qué hay que hacer.' }
+  if (descripcion.length > MAX_DESCRIPCION_TAREA) return { ok: false, falta: `Es muy largo: hasta ${MAX_DESCRIPCION_TAREA} letras.` }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.vence)) return { ok: false, falta: 'Elegí para cuándo es.' }
+  if (!b.campoId) return { ok: false, falta: 'Elegí en qué campo es.' }
+  if (b.potreroId && !potrerosDelCampo.includes(b.potreroId)) return { ok: false, falta: 'Ese potrero no es de este campo. Elegilo de nuevo.' }
+  if (!b.responsableId) return { ok: false, falta: 'Elegí quién la hace.' }
+  return { ok: true, fila: { descripcion, vence: b.vence, campo_id: b.campoId, potrero_id: b.potreroId || null, responsable_id: b.responsableId } }
+}

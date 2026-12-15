@@ -24,6 +24,7 @@ import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels
 import { asignarDibujo, useMapa } from '@/features/mapa/api'
 import { cerrarRendijas } from '@/features/mapa/estirar'
 import { CargarLaborDialog } from '@/features/potrero/cargar-labor-dialog'
+import { AnotarTarea } from '@/features/tareas/anotar-tarea'
 import { primerPendiente, useMapaPendiente } from '@/features/mapa/bloqueo'
 import { estadoDe, hectareasDelBorde, partesDe, type CampoMapa, type LatLng } from '@/features/mapa/reglas'
 import { hoyLocal } from '@/lib/fecha'
@@ -322,6 +323,8 @@ export function CamposPage() {
               <DetallePotrero
                 key={potrero.id}
                 p={potrero}
+                campoId={campo.id}
+                empresaId={empresaId}
                 campoNombre={campo.nombre}
                 dias={dias.get(potrero.id) ?? null}
                 obs={ultima.get(potrero.id) ?? null}
@@ -484,6 +487,8 @@ function ResumenCampo({
 
 function DetallePotrero({
   p,
+  campoId,
+  empresaId,
   campoNombre,
   dias,
   obs,
@@ -495,6 +500,8 @@ function DetallePotrero({
   onCorregir,
 }: {
   p: Potrero
+  campoId: string
+  empresaId: string
   campoNombre: string
   dias: Dias
   obs: Observacion | null
@@ -512,6 +519,7 @@ function DetallePotrero({
   const navigate = useNavigate()
   const [verHistoria, setVerHistoria] = useState(false)
   const [labor, setLabor] = useState(false)
+  const [tarea, setTarea] = useState(false)
   const hoy = hoyLocal()
   const uso = verUso(p)
   const adentro = dias && 'adentro' in dias ? dias.adentro : null
@@ -683,6 +691,12 @@ function DetallePotrero({
           <button type="button" onClick={() => setVerHistoria(true)} className={BOTON_CHICO}>
             Ver la historia del {p.nombre}
           </button>
+          {/* AGE-01: pedir algo para este potrero (vacunar, arreglar el bebedero…) sin pasar por WhatsApp. */}
+          {campos.carga && empresaId && (
+            <button type="button" onClick={() => setTarea(true)} className={BOTON_CHICO}>
+              Anotar una tarea
+            </button>
+          )}
           {/* Corregir el estado del potrero: quien carga Campos (el dibujo y el nombre, sólo el dueño). */}
           {campos.carga && (
             <button type="button" onClick={onCorregir} className={BOTON_CHICO}>
@@ -692,6 +706,7 @@ function DetallePotrero({
         </div>
       </div>
       <CargarLaborDialog potreroId={p.id} potreroNombre={p.nombre} open={labor} onOpenChange={setLabor} />
+      {campos.carga && empresaId && <AnotarTarea empresaId={empresaId} abierto={tarea} onCerrar={() => setTarea(false)} campoInicial={campoId} potreroInicial={p.id} />}
     </>
   )
 }
