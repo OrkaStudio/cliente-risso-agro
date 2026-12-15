@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resumirEventos } from '../senales'
-import { bajadaDelRodeo, edadTexto, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, resumirRodeo, type AnimalRodeo } from './rodeo'
+import { bajadaDelRodeo, edadTexto, faltaDe, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrerosDelRodeo, queCuenta, resumirRodeo, type AnimalRodeo } from './rodeo'
 
 const hoy = new Date('2026-10-12T12:00:00')
 const HOY = '2026-10-12'
@@ -105,5 +105,73 @@ describe('la lista agrupada (16/11)', () => {
       ]),
     )
     expect(grupos.reduce((t, g) => t + g.n, 0) + animales.length).toBe(filas.length)
+  })
+})
+
+describe('los sin caravana se distinguen (HAC-06)', () => {
+  const sin = { caravana_visual: null, caravana_rfid: null, fecha_nacimiento: null }
+  const vaquillona = (id: string, extra: Partial<AnimalRodeo>) => animal(id, { ...sin, categoria: 'vaquillona', ...extra })
+
+  it('cada uno con lo que el dato ya tiene: pelaje, raza y cuándo se cargó', () => {
+    const filas = filasDelRodeo(
+      [
+        vaquillona('a', { created_at: '2026-12-03T10:00:00', pelaje: 'Colorada' }),
+        vaquillona('b', { created_at: '2026-12-05T10:00:00', raza: 'Angus' }),
+        animal('t', { ...sin, categoria: 'ternero', created_at: '2025-11-20T10:00:00' }),
+        animal('1040'),
+      ],
+      potreros, campos, resumirEventos([]), HOY, hoy,
+    )
+    const f = Object.fromEntries(filas.map((x) => [x.id, x]))
+    expect(f['a']!.distingue).toBe('colorada, cargada el 03/12')
+    expect(f['b']!.distingue).toBe('Angus, cargada el 05/12')
+    expect(f['t']!.distingue).toBe('cargado el 20/11/25')
+    expect(f['1040']!.distingue).toBeNull()
+  })
+
+  it('si quedan iguales, la hora; si se cargaron juntas, cuál es de cuántas', () => {
+    const filas = filasDelRodeo(
+      [
+        vaquillona('a', { created_at: '2026-12-03T10:00:00' }),
+        vaquillona('b', { created_at: '2026-12-03T14:05:00' }),
+        vaquillona('d', { created_at: '2026-12-04T09:00:00' }),
+        vaquillona('c', { created_at: '2026-12-04T09:00:00' }),
+        vaquillona('e', { created_at: '2026-12-04T09:00:00', potrero_id: 'p2' }),
+        vaquillona('x', {}),
+        vaquillona('y', {}),
+      ],
+      potreros, campos, resumirEventos([]), HOY, hoy,
+    )
+    const f = Object.fromEntries(filas.map((x) => [x.id, x.distingue]))
+    expect(f['a']).toBe('cargada el 03/12, a las 10:00')
+    expect(f['b']).toBe('cargada el 03/12, a las 14:05')
+    // Misma hora: por orden de carga y, a igual carga, por id (no cambia de una vez a otra).
+    expect(f['c']).toBe('cargada el 04/12, 1 de 2 cargadas juntas')
+    expect(f['d']).toBe('cargada el 04/12, 2 de 2 cargadas juntas')
+    // En otro potrero ya se distingue por dónde está.
+    expect(f['e']).toBe('cargada el 04/12')
+    expect([f['x'], f['y']].sort()).toEqual(['1 de 2 iguales', '2 de 2 iguales'])
+  })
+
+  it('las pestañas de caravana cuentan por el dato, no por el estado', () => {
+    const filas = filasDelRodeo(
+      [
+        animal('t', { ...sin, categoria: 'ternero', fecha_nacimiento: '2026-03-01' }), // para destetar y sin caravana
+        animal('v', sin),
+        animal('1172', { caravana_rfid: null }),
+        animal('1040'),
+      ],
+      potreros, campos, resumirEventos([]), HOY, hoy,
+    )
+    const r = resumirRodeo(filas, campos)
+    expect(r.porEstado.sinCaravana).toBe(1)
+    expect(r.faltan).toEqual({ sinCaravana: 2, sinElectronica: 1 })
+    expect(filas.filter((f) => faltaDe(f) === 'sinCaravana').map((f) => f.id).sort()).toEqual(['t', 'v'])
+  })
+
+  it('dice qué cuenta cada número', () => {
+    expect(queCuenta(209, { sinCaravana: 208, sinElectronica: 1 }, 0)).toBe(
+      'Todos (209): todas las cabezas que hay hoy en lo que mirás. Sin caravana (208): no tienen ninguna caravana, ni visible ni electrónica. Sin electrónica (1): tienen la visible pero les falta la electrónica.',
+    )
   })
 })
