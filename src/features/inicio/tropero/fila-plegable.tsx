@@ -34,13 +34,16 @@ export function FilaPlegable({
   const id = useId()
   const cabeza = (
     <>
-      <span className={cn('grid shrink-0 place-items-center', celu ? 'size-9 rounded-full' : 'size-10 rounded-[12px]', iconoClase)}>{icono}</span>
+      <span className={cn('relative grid shrink-0 place-items-center', celu ? 'size-9 rounded-full' : 'size-10 rounded-[12px]', iconoClase)}>{icono}</span>
       <span className="min-w-0 flex-1">
-        {/* Un solo renglón también en el celular (Lau, 13/12): lo largo se corta con «…». */}
-        <span className="block truncate text-[15px] leading-snug font-semibold text-texto">{titulo}</span>
-        {meta && <span className={cn('block text-[13.5px] text-texto-suave', metaClase)}>{meta}</span>}
+        {/* Un solo renglón también en el celular (Lau, 13/12): lo largo se corta con «…». El monto va en este renglón
+            (Lau, 14/12): así el de abajo —quién, por dónde y cuándo— tiene todo el ancho y el nombre no se corta. */}
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="min-w-0 flex-1 truncate text-[15px] leading-snug font-semibold text-texto">{titulo}</span>
+          {monto && <span className={cn('t-cifra shrink-0 text-[17px] leading-none font-bold', montoClase ?? 'text-texto')}>{monto}</span>}
+        </span>
+        {meta && <span className={cn('mt-0.5 block truncate text-[13.5px] text-texto-suave', metaClase)}>{meta}</span>}
       </span>
-      {monto && <span className={cn('t-cifra shrink-0 text-[18px] font-bold', montoClase ?? 'text-texto')}>{monto}</span>}
     </>
   )
   // En la compu, todas las filas con el mismo alto: las de «Para atender» quedan a la par de «Lo que se cargó» (Lau, 11/12).

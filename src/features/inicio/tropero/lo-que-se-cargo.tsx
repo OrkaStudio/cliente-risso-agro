@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Autor } from '@/components/tropero/autor'
 import { Icono } from '@/components/tropero/icono'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { porDia, type Cargado, type Destino, type Tono } from '../lo-cargado'
+import { botonFila } from './boton-fila'
 import { Flecha, Paginador } from './fila-plegable'
 
 const TONO: Record<Tono, string> = {
@@ -49,36 +50,62 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
         <div key={g.dia}>
           {celu && <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>}
           <ul className={cn('divide-y divide-borde', !celu && 'min-h-[300px]')}>
-            {g.filas.map((x) => {
-              const nueva = !!anterior && x.cuando > anterior && x.createdBy !== yo
-              const a = autor(x.createdBy, x.canal, x.cuando)
-              return (
-                <li key={x.key}>
-                  <button type="button" onClick={() => onIr(x.destino)} className={cn('group flex w-full items-center gap-3 text-left transition-colors hover:bg-superficie-hundida/50', celu ? 'min-h-11 px-4 py-2.5' : 'min-h-[74px] px-5 py-3')}>
-                    <span className={cn('relative grid size-10 shrink-0 place-items-center rounded-[12px]', TONO[x.tono])}>
-                      <Icono nombre={x.icono} tamano={16} />
-                      {nueva && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-principal ring-2 ring-superficie" aria-label="Nueva" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      {/* El monto en el renglón del título: así quién y cuándo tienen todo el ancho de abajo y no se pisan (Lau, 14/12). */}
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <span className="min-w-0 flex-1 truncate text-[15px] leading-snug font-semibold text-texto">{x.titulo}</span>
-                        {x.monto && <b className={cn('t-cifra shrink-0 text-[17px] leading-none font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
-                      </span>
-                      <span className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden text-[13px] text-texto-suave">
-                        {a && <Autor {...a} className="min-w-0 font-semibold text-texto" />}
-                        {x.detalle && <span className="min-w-0 truncate">{a ? '· ' : ''}{x.detalle}</span>}
-                      </span>
-                    </span>
-                    <Flecha className="group-hover:text-principal" />
-                  </button>
-                </li>
-              )
-            })}
+            {g.filas.map((x) => (
+              <FilaCargada key={x.key} x={x} nueva={!!anterior && x.cuando > anterior && x.createdBy !== yo} a={autor(x.createdBy, x.canal, x.cuando)} celu={celu} onIr={onIr} />
+            ))}
           </ul>
         </div>
       ))}
       {paginas > 1 && <Paginador actual={actual} paginas={paginas} onIr={setPagina} />}
     </div>
+  )
+}
+
+/** A dónde lleva el botón de adentro: lo dice entero (Lau: cada botón con su destino). */
+const IR: Record<Destino['a'], string> = { animal: 'Ver el animal', potrero: 'Ver el potrero', pago: 'Ver el pago', movimiento: 'Ver en Plata', clima: 'Ver la lluvia' }
+
+/**
+ * Una fila de «Lo nuevo»: se toca y se abre ahí mismo, como en «Para atender» (Lau, 14/12: «no debería redireccionar
+ * a Plata»). Adentro va lo que en la fila se corta (el título entero y el detalle) y el botón a su lugar; quién, por dónde y
+ * cuándo ya lo dice el sello, que no se repite.
+ */
+function FilaCargada({ x, nueva, a, celu, onIr }: { x: Cargado; nueva: boolean; a: ReturnType<ReturnType<typeof useNombres>['autor']>; celu: boolean; onIr: (d: Destino) => void }) {
+  const [abierta, setAbierta] = useState(false)
+  const id = useId()
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={abierta}
+        aria-controls={id}
+        onClick={() => setAbierta((v) => !v)}
+        className={cn('group flex w-full items-center gap-3 text-left transition-colors hover:bg-superficie-hundida/50', celu ? 'min-h-11 px-4 py-2.5' : 'min-h-[74px] px-5 py-3')}
+      >
+        <span className={cn('relative grid size-10 shrink-0 place-items-center rounded-[12px]', TONO[x.tono])}>
+          <Icono nombre={x.icono} tamano={16} />
+          {nueva && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-principal ring-2 ring-superficie" aria-label="Nueva" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          {/* El monto en el renglón del título: así quién y cuándo tienen todo el ancho de abajo y no se pisan (Lau, 14/12). */}
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className={cn('min-w-0 flex-1 text-[15px] leading-snug font-semibold text-texto', !abierta && 'truncate')}>{x.titulo}</span>
+            {x.monto && <b className={cn('t-cifra shrink-0 text-[17px] leading-none font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
+          </span>
+          <span className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden text-[13px] text-texto-suave">
+            {a && <Autor {...a} className="min-w-0 font-semibold text-texto" />}
+            {x.detalle && !abierta && <span className="min-w-0 truncate">{a ? '· ' : ''}{x.detalle}</span>}
+          </span>
+        </span>
+        <Flecha abierta={abierta} className="group-hover:text-principal" />
+      </button>
+      {abierta && (
+        <div id={id} className={cn('flex flex-col items-start gap-2 pb-3.5', celu ? 'pr-4 pl-[68px]' : 'pr-5 pl-[72px]')}>
+          {x.detalle && <p className="text-[14px] text-texto">{x.detalle}</p>}
+          <button type="button" onClick={() => onIr(x.destino)} className={cn(botonFila(true), 'self-start')}>
+            {IR[x.destino.a]}
+          </button>
+        </div>
+      )}
+    </li>
   )
 }
