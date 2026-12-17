@@ -21,7 +21,7 @@ import { alertarEquipo } from './alertas.ts'
 import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
 import { elegirMapa,resumenDelCampo } from './resumen-campo.ts'
 import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
-import { esFecha } from '../_shared/wa/texto.ts'
+import { esFecha,lineaPendiente } from '../_shared/wa/texto.ts'
 import type { Boton } from '../_shared/wa/tipos.ts'
 import { partesTarea } from '../_shared/wa/tareas.ts'
 import { leerBotonTarea } from '../_shared/wa/avisos-diarios.ts'
@@ -516,7 +516,7 @@ async function mapaSegunAcceso(v:Vinculo,campoId:string,niveles:Niveles):Promise
 /** «Quedaron 3 avisos de La Porteña del 13/11 sin guardar…»: con contexto, para que se entienda de qué se habla. */
 function textoPendientes(ps:store.PropuestaAsistente[]){
   const fechas=[...new Set(ps.map(p=>p.fecha).filter(Boolean))].map(f=>f!.slice(8,10)+'/'+f!.slice(5,7))
-  const lineas=ps.slice(0,5).map(p=>`• ${p.resumen.replace(/\s+/g,' ').slice(0,90)}`)
+  const lineas=ps.slice(0,5).map(p=>lineaPendiente(p.resumen))
   return `Quedaron ${ps.length===1?'una carga':`${ps.length} cargas`} sin terminar${fechas.length===1?` del ${fechas[0]}`:''}:\n\n${lineas.join('\n')}${ps.length>5?`\n• y ${ps.length-5} más`:''}`
 }
 const BOTONES_PENDIENTES=[{id:'wapend|ver',titulo:'Sí, terminarlas'},{id:'wapend|luego',titulo:'Mañana'}]

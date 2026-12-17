@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { comandoSemanal, ejecutarEnvioSemana, horaSemanal, horarioSemanal, periodoSemana, variablesSemana, type EnvioSemanaDeps } from './semanal'
-import { armarResumen, cruzarVentas, repetidos, textoResumen } from './semanal-resumen'
+import { archivoResumen, armarResumen, cruzarVentas, leyendaResumen, repetidos, textoResumen } from './semanal-resumen'
+import { lineaPendiente } from './texto'
 import { leerClima } from './clima-semana'
 import { semanaOrkaPruebas } from './__fixtures__/semana-orka-pruebas'
 import { payloadDocumento } from '../../wa-webhook/meta'
@@ -203,5 +204,24 @@ describe('envío sin duplicar',()=>{
   it('si se pierde la confirmación de registro tras enviar el resultado sigue incierto',async()=>{
     const d=deps();d.guardarEnviado=vi.fn(async()=>{throw Error('db')})
     expect(await ejecutarEnvioSemana(d)).toBe('fallo');expect(d.enviar).toHaveBeenCalledTimes(1);expect(d.fallo).toHaveBeenCalledWith('envio',expect.any(Error))
+  })
+})
+
+describe('el mensaje que acompaña al PDF',()=>{
+  it('dice lo principal y el archivo tiene un nombre legible',()=>{
+    const r=armarResumen(semanaOrkaPruebas())
+    expect(leyendaResumen(r)).toBe('*Resumen semanal · Orka Pruebas*\nDel 7 al 13 de diciembre.\n\nLlovieron 51 mm.\nTenés 207 vacunos.\nHay '+r.panel.pendientes+' cosas para revisar.')
+    expect(archivoResumen('Orka Pruebas','2026-12-10','2026-12-16')).toBe('Resumen semanal Orka Pruebas, 10 al 16 dic.pdf')
+    expect(archivoResumen('Risso / Agro','2026-12-28','2027-01-03')).toBe('Resumen semanal Risso Agro, 28 dic al 3 ene.pdf')
+  })
+})
+
+describe('cargas sin terminar, legibles',()=>{
+  it('nunca «$ ?» ni puntos sueltos',()=>{
+    expect(lineaPendiente('$ 20.000.000 a cobrar, Venta de hacienda · La Porteña · 09/12')).toBe('• Venta de hacienda en La Porteña, 09/12: $20.000.000 a cobrar')
+    expect(lineaPendiente('$ ? a cobrar, Venta de hacienda · La Porteña · 09/12')).toBe('• Venta de hacienda en La Porteña, 09/12: a cobrar, falta el monto')
+    expect(lineaPendiente('monto por indicar, cobrado, Venta de hacienda · La Porteña · 07/12')).toBe('• Venta de hacienda en La Porteña, 07/12: cobrado, falta el monto')
+    expect(lineaPendiente('Lluvia de 12 mm · Toimil · 15/12')).toBe('• Lluvia de 12 mm en Toimil, 15/12')
+    expect(lineaPendiente('Tarea: arreglar el molino · 15/12')).toBe('• Tarea: arreglar el molino del 15/12')
   })
 })

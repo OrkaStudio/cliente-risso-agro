@@ -433,3 +433,27 @@ export function textoResumen(r: Resumen): string {
   b.push(`El próximo resumen te llega el ${r.proximo}.`)
   return b.join('\n\n')
 }
+
+/**
+ * La leyenda del PDF en WhatsApp (Lau, 17/12: «Tu resumen del 10/12 al 16/12» no decía nada). Lo principal en tres
+ * renglones, para saber si conviene abrirlo ya; sólo lo que hay.
+ */
+export function leyendaResumen(r: Resumen): string {
+  const n = r.panel.pendientes ?? 0
+  const lineas = [
+    r.lluvia?.titulo,
+    r.hacienda?.titulo,
+    n ? `${n === 1 ? 'Hay 1 cosa' : `Hay ${n} cosas`} para revisar.` : 'No quedó nada pendiente.',
+  ].filter(Boolean)
+  return `*Resumen semanal · ${r.cuenta}*\n${r.rango}.\n\n${lineas.join('\n')}`
+}
+
+/** «Resumen semanal Orka Pruebas, 10 al 16 dic.pdf»: así lo ve en el chat y en la carpeta de descargas. */
+export function archivoResumen(cuenta: string, desde: string, hasta: string): string {
+  const mes = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+  const d = (f: string) => String(Number(f.slice(8, 10)))
+  const m = (f: string) => mes[Number(f.slice(5, 7)) - 1]
+  const tramo = m(desde) === m(hasta) ? `${d(desde)} al ${d(hasta)} ${m(hasta)}` : `${d(desde)} ${m(desde)} al ${d(hasta)} ${m(hasta)}`
+  const limpio = cuenta.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'tu campo'
+  return `Resumen semanal ${limpio}, ${tramo}.pdf`
+}

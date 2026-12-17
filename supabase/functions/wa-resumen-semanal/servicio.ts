@@ -3,21 +3,20 @@ import * as meta from '../wa-webhook/meta.ts'
 import * as store from './store.ts'
 import { pdfSemana } from './pdf.ts'
 import { armarResumen, ejecutarEnvioSemana, variablesSemana, type PeriodoSemana } from '../_shared/wa/semanal.ts'
-import { textoResumen } from '../_shared/wa/semanal-resumen.ts'
+import { archivoResumen, leyendaResumen, textoResumen } from '../_shared/wa/semanal-resumen.ts'
 import { alertarEquipo } from '../wa-webhook/alertas.ts'
-import { ddmm, norm } from '../_shared/wa/texto.ts'
 
 // Con el nombre de la cuenta: quien atiende varios campos recibe uno de cada uno (varias cuentas, 14/11).
-const archivo = (empresa: string, p: PeriodoSemana) =>
-  `Troppero-resumen-${norm(empresa).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'campo'}-${p.hasta}.pdf`
+const archivo = (empresa: string, p: PeriodoSemana) => archivoResumen(empresa, p.desde, p.hasta)
 
 export async function enviarSolicitado(v: db.Vinculo, p: PeriodoSemana) {
   const datos = await db.datosSemana(v,p)
   try {
     const bytes = await pdfSemana(datos)
+    const leyenda = leyendaResumen(armarResumen(datos))
     const filename = archivo(datos.empresa,p)
     const id = await meta.subirDocumento(bytes,filename)
-    const result = await meta.enviarDocumento(v.telefono,id,filename,`${v.cuenta ? `*${v.cuenta}*\n` : ''}Tu resumen del ${ddmm(p.desde)} al ${ddmm(p.hasta)}.`)
+    const result = await meta.enviarDocumento(v.telefono,id,filename,leyenda)
     await db.guardarSaliente({ ...result, telefono:v.telefono,vinculo:v })
   } catch (e) {
     // Si el PDF no sale, el resumen igual llega: en texto, con lo mismo. Y el equipo se entera.
