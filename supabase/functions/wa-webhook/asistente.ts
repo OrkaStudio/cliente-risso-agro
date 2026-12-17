@@ -18,8 +18,9 @@ import { enLaCuenta } from '../_shared/wa/cuentas.ts'
 import { canalOriginal } from './asistente-medios.ts'
 import { marcar } from './reloj.ts'
 import { alertarEquipo } from './alertas.ts'
-import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
-import { elegirMapa,resumenDelCampo } from './resumen-campo.ts'
+import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDeLluvia,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
+import { elegirMapa,lluviaDeLaSemana,resumenDelCampo } from './resumen-campo.ts'
+import { armarRespuesta,controlDiseno } from '../_shared/wa/diseno-respuesta.ts'
 import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
 import { esFecha,lineaPendiente } from '../_shared/wa/texto.ts'
 import type { Boton } from '../_shared/wa/tipos.ts'
@@ -599,6 +600,11 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     // Las opciones del saludo tienen la respuesta lista (ronda 2: «debería tener las respuestas ya armadas»).
     if(dijo==='Quiero cargar algo'){await io.responder({texto:PREGUNTA_CARGAR});return}
     if(dijo==='Mandame el mapa'){const r=await elegirMapa(v).catch(()=>null);if(r){await io.responder(r);return}}
+    // «¿Cuánto llovió esta semana?»: la zona y el pronóstico, armados (17/12). Si no hay datos, sigue el asistente.
+    if(esPedidoDeLluvia(dijo)){
+      const r=await lluviaDeLaSemana(v,ctx.fechaMensaje??ctx.hoy).catch(e=>(console.error('lluvia de la semana',e),null))
+      if(r){await io.responder(r);return}
+    }
     if(esPedidoDeResumen(dijo)){
       const r=await resumenDelCampo(v,ctx.fechaMensaje??ctx.hoy).catch(e=>(console.error('resumen del campo',e),null))
       if(r){await io.responder(r);return}
@@ -834,7 +840,11 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     })
     const pendientes=await store.propuestas(v)
     // Formato de WhatsApp y opciones como botones, lo hace el servidor (TASK-077).
-    const final=opcionesComoBotones(formatoWhatsApp(sinSegun(resultado.texto)))
+    // El diseño lo pone el servidor (17/12): las piezas que marcó el modelo se arman con un solo formato y lo que rompa
+    // las reglas se corrige antes de mandar. Lo corregido se anota para medir.
+    const disenio=controlDiseno(formatoWhatsApp(armarRespuesta(sinSegun(resultado.texto))))
+    if(disenio.correcciones.length)console.log('wa-diseno',JSON.stringify({mensaje:mensajeId,correcciones:disenio.correcciones,marcas:/^#\s*\p{L}+\s*:/mu.test(resultado.texto)}))
+    const final=opcionesComoBotones(disenio.texto)
     // Ronda 7 (B2): la lista dice qué se elige («Elegir campo», «Elegir potrero»), no un «Elegir» suelto.
     if(final.lista){
       const titulos=final.lista.filas.map(f=>f.titulo.toLowerCase()),es=(xs:string[])=>titulos.every(t=>xs.some(x=>x.toLowerCase().startsWith(t.replace(/…$/,''))))
