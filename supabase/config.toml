@@ -446,8 +446,7 @@ verify_jwt = false
 # El bot de WhatsApp: lo llama Meta (firmado con su secreto), no el navegador.
 [functions.wa-webhook]
 verify_jwt = false
-# El bot también arma el resumen semanal cuando se lo piden: lleva las fuentes y el fondo del PDF.
-static_files = ["./functions/wa-webhook/mapa-assets/*", "./functions/wa-resumen-semanal/assets/*"]
+static_files = ["./functions/wa-webhook/mapa-assets/*"]
 
 # Los avisos anónimos de la landing (troppero.com): la llama el navegador sin sesión.
 [functions.landing-evento]
@@ -456,7 +455,6 @@ verify_jwt = false
 # El resumen semanal: lo llama pg_cron con su token propio (WA_WEEKLY_JOB_TOKEN), no el navegador.
 [functions.wa-resumen-semanal]
 verify_jwt = false
-static_files = ["./functions/wa-resumen-semanal/assets/*"]
 
 # Los avisos diarios (pagos, cobros, tareas): lo llama pg_cron con su token propio (WA_AVISOS_JOB_TOKEN).
 [functions.wa-avisos-diarios]
