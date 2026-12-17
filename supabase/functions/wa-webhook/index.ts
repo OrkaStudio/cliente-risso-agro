@@ -53,6 +53,7 @@ import { lecturasDelTurno, type LecturasTurno } from './lecturas-turno.ts'
 import { actualizarPasoTurno, continuarTurno, incorporarTurno, reubicarObservacion, type BorradorTurno, type IOCompuesto } from './turno-compuesto.ts'
 import * as meta from './meta.ts'
 import { alertarEquipo } from './alertas.ts'
+import { deQueTipo, respuestaDeFalla } from '../_shared/wa/respuesta-falla.ts'
 import { esAgradecimiento } from '../_shared/wa/respuesta-whatsapp.ts'
 import { atenderMapa, campoParaMapa, comandoMapa, elegirMapa, noRecuerdaPotrero, type PedidoMapa } from '../_shared/wa/mapa.ts'
 import { imagenMapa } from './mapa-imagen.ts'
@@ -71,7 +72,6 @@ import type { Cuenta, MensajeSinCuenta, PendienteCuenta } from '../_shared/wa/ti
 
 const NO_VINCULADO =
   'Hola. Tu número no está vinculado a una cuenta de Troppero. Para pedir acceso, escribí a francisco@troppero.com.'
-const ERROR = 'No pude procesar el mensaje ahora. Probá de nuevo en un rato.'
 /** Después de esto, lo que el bot preguntó se da por abandonado. */
 const PENDIENTE_VENCE_MS = 12 * 60 * 60 * 1000
 /** La ubicación compartida vale mientras está en ese potrero: después se mueve. */
@@ -831,12 +831,15 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     console.error('wa-webhook', detalle)
     if (capturaId) await db.actualizarCaptura(capturaId, { estado: 'error', notas: [`Error: ${detalle.slice(0, 500)}`] }).catch(() => {})
     // No borrar el borrador por un fallo de descarga/IA/respuesta.
-    const explicacion = detalle.includes('Servicio de interpretación')
-      ? 'Ahora no puedo entender mensajes nuevos. Probá más tarde.'
-      : m.type === 'audio' ? 'No pude procesar ese audio. Podés mandarme un texto corto con lo mismo.'
-      : m.type === 'image' ? 'No pude procesar esa foto. Probá mandarla de nuevo en un rato.' : ERROR
-    const conserva = crudo && crudo.tipo !== 'ubicado' ? ' Tu borrador sigue pendiente.' : ''
-    await responder(v, m.from, { texto: e instanceof EntradaIncompleta ? e.message : explicacion + conserva }).catch(() => {})
+    if (e instanceof EntradaIncompleta) { await responder(v, m.from, { texto: e.message }).catch(() => {}); return }
+    // TRO-123 (Lau, 17/12): nunca «Probá de nuevo en un rato» solo. Qué no se hizo, qué se conserva y lo que el servidor
+    // contesta sin el modelo, a un toque. Si el que falla es el modelo, el equipo se entera como en el asistente.
+    const modelo = detalle.includes('Servicio de interpretación')
+    const avisado = modelo && await alertarEquipo(`el modelo no responde (${detalle.slice(0, 160)})`, v, 'proveedor').then(() => true, () => false)
+    await responder(v, m.from, respuestaDeFalla({
+      de: deQueTipo(m.type), motivo: modelo ? 'modelo' : 'interno', borradorPendiente: Boolean(crudo && crudo.tipo !== 'ubicado'),
+      equipoAvisado: avisado, veCampos: veSeccion(niveles, 'campos'), semanal: Deno.env.get('WA_WEEKLY_ENABLED') === 'true',
+    })).catch(() => {})
   }
 }
 
