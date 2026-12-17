@@ -108,6 +108,13 @@ describe('lo que aparece sólo si pasa',()=>{
     const h=armarResumen(s).hacienda!
     expect(h.lineas[0]).toBe('Todos en La Porteña.');expect(h.campos).toBeNull()
   })
+  it('hasta 6 campos van todos en filas; con más, el resto dice qué es',()=>{
+    const s=semanaOrkaPruebas();s.hacienda.push({campo:'Don Gilberto',categoria:'vaca',cabezas:2,antes:2})
+    const c=armarResumen(s).hacienda!.campos!
+    expect(c.filas.map(f=>f.nombre)).toContain('Don Gilberto');expect(c.resto).toBeNull();expect(c.sin).toBe('La Cubana: sin hacienda.')
+    s.campos.push('Extra');s.hacienda.push({campo:'Extra',categoria:'vaca',cabezas:1,antes:1},{campo:'La Cubana',categoria:'vaca',cabezas:3,antes:3})
+    expect(armarResumen(s).hacienda!.campos!.resto).toBe('Y 3 campos más, con 5 vacunos entre todos.')
+  })
   it('1.000 animales se leen igual: los textos no crecen con el tamaño',()=>{
     const s=semanaOrkaPruebas();s.hacienda=s.hacienda.map(h=>({...h,cabezas:h.cabezas*10,antes:h.antes*10}))
     expect(armarResumen(s).hacienda!.titulo).toBe('Tenés 2.070 vacunos.')

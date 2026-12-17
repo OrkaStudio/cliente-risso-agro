@@ -157,12 +157,13 @@ function hacienda(s: SemanaCampo): Resumen['hacienda'] {
     }
     const con = [...hoy].filter(([, k]) => k > 0).sort((a, b) => b[1] - a[1])
     const sin = [...hoy].filter(([, k]) => k === 0).map(([c]) => c)
-    const vis = con.slice(0, 5), resto = con.slice(5)
+    // Hasta 6 filas; si son más, las 5 con más hacienda y el resto en una línea (nunca «1 campo más»).
+    const vis = con.length <= 6 ? con : con.slice(0, 5), resto = con.length <= 6 ? [] : con.slice(5)
     campos = {
       titulo: `En tus ${s.campos.length} campos`,
       filas: vis.map(([c, k]) => ({ nombre: c, n: k, cambio: cambio.get(c) ?? 0 })),
       cambios: con.some(([c]) => (cambio.get(c) ?? 0) !== 0),
-      resto: resto.length ? `Y ${resto.length} ${resto.length === 1 ? 'campo' : 'campos'} más con ${mil(resto.reduce((a, [, k]) => a + k, 0))}.` : null,
+      resto: resto.length ? `Y ${resto.length} campos más, con ${mil(resto.reduce((a, [, k]) => a + k, 0))} vacunos entre todos.` : null,
       sin: sin.length ? `${lista(sin)}: sin hacienda.` : null,
     }
   }
