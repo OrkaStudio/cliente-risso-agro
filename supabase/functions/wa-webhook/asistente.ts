@@ -21,6 +21,7 @@ import { alertarEquipo } from './alertas.ts'
 import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDeLluvia,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
 import { elegirMapa,lluviaDeLaSemana,resumenDelCampo } from './resumen-campo.ts'
 import { armarRespuesta,controlDiseno } from '../_shared/wa/diseno-respuesta.ts'
+import { deQueTipo,respuestaDeFalla } from '../_shared/wa/respuesta-falla.ts'
 import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
 import { esFecha,lineaPendiente } from '../_shared/wa/texto.ts'
 import type { Boton } from '../_shared/wa/tipos.ts'
@@ -428,7 +429,7 @@ async function botonVencimiento(v:Vinculo,ctx:Contexto,payload:string,m:EntradaA
   const dijo=m.interactive?.button_reply?.title??m.interactive?.list_reply?.title??m.button?.text??'(botón del aviso)'
   const turno=await store.iniciarTurno(v,mensajeId,dijo,'texto').catch(()=>null)
   if(!turno?.nuevo)return
-  const x=await atenderVencimiento(v,payload,ctx.hoy).catch(e=>(console.error('aviso de vencimiento',e instanceof Error?e.message:e),{texto:'No pude hacerlo ahora. Probá de nuevo en un rato.'} as Mensaje))
+  const x=await atenderVencimiento(v,payload,ctx.hoy).catch(e=>(console.error('aviso de vencimiento',e instanceof Error?e.message:e),{texto:'Me llegó el toque, pero ahora no lo pude anotar, así que el aviso quedó como estaba.\n\nTocá el botón de nuevo más tarde o marcalo en la app.'} as Mensaje))
   await io.responder(x)
   await store.finalizarTurno(v,mensajeId,{mensaje:x,secciones:[]}).catch(()=>{})
 }
@@ -773,6 +774,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   // Ronda 3 (B1, C3, D2): ⏳ sobre su mensaje mientras se piensa; se saca al responder. No frena nada si falla.
   const trabajando=meta.reaccionar(v.telefono,m.id,'⏳')
   let originalArchivado=false
+  // El audio llegó y se transcribió, pero no salió texto: no es una falla del modelo (TRO-123).
+  let audioIlegible=false
   let respuesta:RespuestaGuardada
   // El campo de una carga sin potrero: después de responder se manda su croquis para ubicarlo (ronda 5, E2).
   let ubicarDespues:string|null=null
@@ -786,7 +789,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     if(porAudio){
       if(io.textoPrevio)texto=io.textoPrevio
       else if(archivo?.bytes&&archivo.mime)texto=await transcribir(archivo.bytes,archivo.mime,pistaTranscripcion(ctx))
-      if(!texto.trim())throw new FalloAsistente('respuesta_invalida')
+      if(!texto.trim()){audioIlegible=true;throw new FalloAsistente('respuesta_invalida')}
       await store.transcripcionGuardada(v,mensajeId,texto)
       if(archivo)await store.guardarEvidencia(v,mensajeId,{media:media!.id,nombre:archivo.evidencia.nombre,
         texto,estado:archivo.archivado?'archivada':'error'})
@@ -915,13 +918,16 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     if(e instanceof store.AccesoAsistente)throw e
     // Si el que falla es el proveedor del modelo (sin crédito, caído, sobrecargado), se avisa al equipo con el motivo:
     // el productor recibe la disculpa, pero el problema es de todos los mensajes (03/12).
-    if(e instanceof FalloAsistente&&e.codigo==='proveedor')await alertarEquipo(`el modelo no responde (${e.detalle??'sin detalle'})`,v,'proveedor').catch(()=>{})
+    const avisado=e instanceof FalloAsistente&&e.codigo==='proveedor'&&await alertarEquipo(`el modelo no responde (${e.detalle??'sin detalle'})`,v,'proveedor').then(()=>true,()=>false)
     const pendientes=await store.propuestas(v).catch(()=>[])
     const propias=pendientes.filter(p=>herramientas?.propuestasMostradas.has(p.id))
-    const asunto=porAudio?(texto.trim()?'La transcripción del audio quedó recibida.':'Recibí el audio, pero no pude obtener una transcripción legible.'):'No pude terminar esta respuesta.'
-    const original=porAudio?(originalArchivado?' El original está archivado.':' El original todavía está pendiente de archivar.'):''
-    const detalle=propias.length?' Las propuestas que alcancé a preparar siguen disponibles para revisar.':''
-    respuesta={mensaje:(()=>{const texto=`${asunto}${original}${porAudio?' No pude terminar de revisar este turno.':''}${detalle} No hice cambios en los datos del campo.`;if(!propias.length)return {texto};const t=tarjeta(propias);return {...t,texto:juntar(texto,t.texto)}})(),secciones:[]}
+    // TRO-123 (Lau, 17/12): nunca «Probá de nuevo en un rato» solo. Qué no se hizo, qué quedó guardado y lo que el servidor
+    // contesta sin el modelo (cómo viene el campo, la lluvia, el mapa), a un toque.
+    const veCampos=await store.conAlcance(v,async(_tx,n)=>veSeccion(n,'campos')).catch(()=>false)
+    const falla=respuestaDeFalla({de:deQueTipo(m.type),motivo:audioIlegible?'audio_ilegible':e instanceof FalloAsistente?'modelo':'interno',
+      originalArchivado:porAudio?originalArchivado:undefined,propuestasPreparadas:propias.length>0,equipoAvisado:avisado,veCampos,
+      semanal:Deno.env.get('WA_WEEKLY_ENABLED')==='true'})
+    respuesta={mensaje:(()=>{if(!propias.length)return falla;const t=tarjeta(propias);return {...t,texto:juntar(falla.texto,t.texto)}})(),secciones:[]}
     await store.finalizarTurno(v,mensajeId,{...respuesta,error:e instanceof FalloAsistente?e.codigo:'interno'} as unknown as Record<string,unknown>,true)
   }
   // Si se revocó un permiso mientras razonaba, no enviar resultados viejos.
