@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { comandoSemanal, ejecutarEnvioSemana, horaSemanal, horarioSemanal, periodoSemana, variablesSemana, type EnvioSemanaDeps } from './semanal'
-import { armarResumen, cruzarVentas, repetidos } from './semanal-resumen'
+import { armarResumen, cruzarVentas, repetidos, textoResumen } from './semanal-resumen'
 import { leerClima } from './clima-semana'
 import { semanaOrkaPruebas } from './__fixtures__/semana-orka-pruebas'
 import { payloadDocumento } from '../../wa-webhook/meta'
@@ -136,6 +136,14 @@ describe('lo que aparece sólo si pasa',()=>{
   })
   it('la misma factura con otra descripción cuenta como repetida; cuotas de fechas distintas no',()=>{
     expect(repetidos(semanaOrkaPruebas().pendientes).map(g=>g.length)).toEqual([2])
+  })
+})
+describe('si el PDF falla, el mismo resumen en texto',()=>{
+  it('lleva lo mismo, con negritas de WhatsApp y sin marcas sueltas',()=>{
+    const t=textoResumen(armarResumen(semanaOrkaPruebas()))
+    for (const x of ['*Resumen semanal · Orka Pruebas*','*Llovieron 51 mm.*','se esperan *42 mm*','*Tenés 207 vacunos.*','Murieron 2 toros en Toimil.','• La Porteña: 141 (−19)','*Cobraste 7 vacas.*','• ¿Cobraste estas 2 ventas?','Vie 18: Camioneta, Cuota 6 de 6.','*Tenés plata atrasada.*','El próximo resumen te llega el lunes 21 de diciembre.'])
+      expect(t).toContain(x)
+    expect(t).not.toContain('**')
   })
 })
 describe('lluvia de la zona',()=>{

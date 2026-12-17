@@ -402,3 +402,34 @@ export function armarResumen(s: SemanaCampo): Resumen {
     gente: gente(s),
   }
 }
+
+/**
+ * El mismo resumen en texto de WhatsApp, para cuando el PDF no se puede armar o mandar (Lau, 17/12: «Probá de nuevo en un
+ * rato» deja al productor sin ayuda). Mismo contenido y orden; las negritas pasan a las de WhatsApp.
+ */
+export function textoResumen(r: Resumen): string {
+  const w = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '*$1*')
+  const n = (x: number) => x.toLocaleString('es-AR')
+  const b: string[] = [`*Resumen semanal · ${r.cuenta}*\n${r.rango}`]
+  if (r.lluvia) b.push([`*${r.lluvia.titulo}*`, r.lluvia.bajada, r.lluvia.nota && w(r.lluvia.nota)].filter(Boolean).join('\n'))
+  const h = r.hacienda
+  if (h) {
+    const lado = (i: 0 | 1) => h.filas.map((f) => f[i]).filter((f) => f.n).map((f) => `${n(f.n)} ${f.nombre}`).join(', ')
+    b.push([`*${h.titulo}*`, ...h.lineas, h.mal,
+      h.hembras + h.machos ? `Hembras ${n(h.hembras)}${lado(0) ? `: ${lado(0)}` : ''}.\nMachos ${n(h.machos)}${lado(1) ? `: ${lado(1)}` : ''}.` : null,
+      h.otras,
+      h.campos && [h.campos.titulo + (h.campos.cambios ? ', contra el lunes pasado:' : ':'),
+        ...h.campos.filas.map((f) => `• ${f.nombre}: ${n(f.n)}${h.campos!.cambios && f.cambio ? ` (${f.cambio > 0 ? '+' : '−'}${n(Math.abs(f.cambio))})` : ''}`),
+        h.campos.resto, h.campos.sin].filter(Boolean).join('\n'),
+    ].filter(Boolean).join('\n'))
+  }
+  const p = r.plata
+  if (p) b.push([`*${p.titulo}*`, p.bajada, `Entró ${plata(p.entro)} (antes ${plata(p.entroAntes)}). Gastaste ${plata(p.gasto)} (antes ${plata(p.gastoAntes)}).`, p.grandes && w(p.grandes)].filter(Boolean).join('\n'))
+  if (r.pendientes) b.push([`*${r.pendientes.titulo}*`, ...r.pendientes.items.map((i) => `• ${i.titulo} ${i.detalle}`), r.pendientes.mas].filter(Boolean).join('\n'))
+  const v = r.viene
+  if (v) b.push([`*${v.titulo}*`, v.hito && `${v.hito.dia} ${v.hito.num}: ${v.hito.que}, ${v.hito.detalle}.`, v.resto && w(v.resto)].filter(Boolean).join('\n'))
+  if (r.atrasado) b.push(`*${r.atrasado.titulo}*\n${r.atrasado.bajada}\nDebés ${plata(r.atrasado.debes)}. Te deben ${plata(r.atrasado.teDeben)}.`)
+  b.push([`*${r.gente.titulo}*`, r.gente.bajada, ...r.gente.personas.map((x) => `• ${x.nombre}${x.puesto ? ` (${x.puesto.toLowerCase()})` : ''}: ${x.detalle}.`), r.gente.mas].filter(Boolean).join('\n'))
+  b.push(`El próximo resumen te llega el ${r.proximo}.`)
+  return b.join('\n\n')
+}

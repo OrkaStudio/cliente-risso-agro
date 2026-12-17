@@ -415,7 +415,11 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
       // del resumen ni ofrece documentos hasta activar su piloto completo.
       await responder(v, m.from, { texto: 'El resumen semanal todavía no está activado en este piloto. Tu carga pendiente se conserva. Por ahora podés consultar lluvia, gastos, novedades o qué falta recorrer.' })
     } else if (weekly === 'ver') {
-      await enviarSolicitado(v, periodoSemana())
+      try { await enviarSolicitado(v, periodoSemana()) } catch (e) {
+        // Sin los datos de la semana no hay resumen posible: se dice qué pasó y dónde verlo, y el equipo se entera.
+        await alertarEquipo(`no se pudo leer la semana para el resumen (${e instanceof Error ? e.message.slice(0, 160) : 'sin detalle'})`, v, 'resumen-datos').catch(() => {})
+        await responder(v, m.from, { texto: 'No pude leer los datos de la semana para armar el resumen. Ya le avisé al equipo de Troppero para que lo revise. Mientras tanto, todo lo de la semana está en la app: Inicio, Hacienda y Plata.' })
+      }
     } else {
       await configurar(v, weekly === 'activar')
       await responder(v, m.from, { texto: weekly === 'activar'
