@@ -55,16 +55,20 @@ describe('comandos del piloto', () => {
 })
 
 describe('el resumen semanal muestra sólo lo que ve quien lo recibe', () => {
-  it('sin la plata no hay gastos ni vencimientos en el resumen', async () => {
-    const { lineasSemana } = await import('./semanal')
-    const base = { empresa: 'X', periodo: { desde: '2026-11-07', hasta: '2026-11-13', corte: '2026-11-14', vencimientosHasta: '2026-11-21' }, lluvia: [], recorridas: [], observaciones: [], gastos: [], ingresos: [], hacienda: [], vencimientos: [] }
-    const textos = (ve?: { campos: boolean; hacienda: boolean; plata: boolean }) => lineasSemana({ ...base, ve } as never).map((l) => l.texto).join('\n')
-    expect(textos()).toContain('Gastos por devengo')
-    const sinPlata = textos({ campos: true, hacienda: true, plata: false })
-    expect(sinPlata).not.toContain('Gastos')
-    expect(sinPlata).not.toContain('Ingresos')
-    expect(sinPlata).not.toContain('vencimientos')
-    expect(sinPlata).toContain('Lluvia medida')
+  it('sin la plata no hay plata, atrasos ni pagos pendientes; sin hacienda no hay vacunos', async () => {
+    const { armarResumen } = await import('./semanal-resumen')
+    const { semanaOrkaPruebas } = await import('./__fixtures__/semana-orka-pruebas')
+    const con = (ve: { campos: boolean; hacienda: boolean; plata: boolean }) => armarResumen({ ...semanaOrkaPruebas(), ve })
+    const sinPlata = con({ campos: true, hacienda: true, plata: false })
+    expect([sinPlata.plata, sinPlata.viene, sinPlata.atrasado]).toEqual([null, null, null])
+    expect(sinPlata.pendientes!.items.map((i) => i.titulo)).toEqual(['Fumigar quedó sin hacer.'])
+    expect(sinPlata.lluvia).not.toBeNull()
+    const vet = con({ campos: false, hacienda: true, plata: false })
+    expect([vet.lluvia, vet.pendientes, vet.panel.lluvia]).toEqual([null, null, null])
+    expect(vet.hacienda!.titulo).toBe('Tenés 207 vacunos.')
+    const contador = con({ campos: false, hacienda: false, plata: true })
+    expect([contador.hacienda, contador.panel.vacunos]).toEqual([null, null])
+    expect(contador.plata!.titulo).toBe('Entraron $9,8 M.')
   })
 })
 

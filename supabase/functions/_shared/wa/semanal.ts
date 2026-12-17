@@ -1,4 +1,5 @@
 import { hoyAR, norm, sumarDias } from './texto.ts'
+export { armarResumen, type Resumen } from './semanal-resumen.ts'
 
 export type PeriodoSemana = { desde: string; hasta: string; corte: string; vencimientosHasta: string }
 /** Siete días completos anteriores al día del envío. El lunes cubre lunes a domingo de la semana anterior. */
@@ -34,70 +35,39 @@ export function comandoSemanal(texto: string): ComandoSemanal {
   return null
 }
 
+/** Un movimiento de plata de la semana (fecha de devengo), sin los anulados. */
+export type MovimientoPlata = { tipo: 'ingreso' | 'gasto'; monto: number; descripcion: string | null; contraparte: string | null; categoria: string | null; fecha: string }
+/** Un pago o cobro pendiente: los vencidos y los que vencen en los próximos 30 días. */
+export type PendientePlata = MovimientoPlata & { id: string; vence: string }
+
+/**
+ * Lo que la base sabe de la semana de una cuenta. El resumen (`armarResumen`) sale sólo de esto: nada de afuera
+ * salvo la lluvia de la zona, que llega aparte y puede faltar (Lau, 17/12: «sólo lo basado en la información de cada cuenta»).
+ */
 export type SemanaCampo = {
   empresa: string
   periodo: PeriodoSemana
-  lluvia: { campo: string; mediciones: number; mm: number }[]
-  recorridas: { campo: string; dias: number; observaciones: number; potreros: number }[]
-  observaciones: { fecha: string; campo: string; potrero: string; agua: string | null; pasto: string | null; electrico: string | null; conteo: number | null; novedad: string | null }[]
-  gastos: { campo: string; categoria: string; cantidad: number; total: number }[]
-  ingresos: { campo: string; categoria: string; cantidad: number; total: number }[]
-  hacienda: { campo: string; categoria: string; cabezas: number }[]
-  vencimientos: { fecha: string; tipo: string; monto: number; descripcion: string | null; contraparte: string | null; categoria: string | null }[]
-  /** Qué secciones ve quien lo recibe (permisos, 13/11). Sin dato, todas (el dueño). Lo que no ve no aparece: un «sin gastos» sería falso. */
+  /** Qué secciones ve quien lo recibe (permisos, 13/11). Sin dato, todas (el dueño). Lo que no ve no aparece. */
   ve?: { campos: boolean; hacienda: boolean; plata: boolean }
-}
-
-export type LineaInforme = { tipo: 'titulo' | 'texto'; texto: string }
-const fecha = (f: string) => f.split('-').reverse().join('/')
-const plata = (n: number) => '$' + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export function lineasSemana(s: SemanaCampo): LineaInforme[] {
-  const lines: LineaInforme[] = []
-  const title = (texto: string) => lines.push({ tipo: 'titulo', texto })
-  const text = (texto: string) => lines.push({ tipo: 'texto', texto })
-  text(`${s.empresa} | ${fecha(s.periodo.desde)} al ${fecha(s.periodo.hasta)}`)
-  text('Resumen de registros de Troppero, ingresados desde la app o WhatsApp. Los datos ausentes no significan que no haya ocurrido actividad.')
-  const ve = s.ve ?? { campos: true, hacienda: true, plata: true }
-  if (ve.campos) {
-  title('Lluvia medida')
-  if (!s.lluvia.length) text('Sin mediciones manuales registradas en el período.')
-  for (const f of s.lluvia) text(`${f.campo}: ${f.mm.toLocaleString('es-AR')} mm en ${f.mediciones} mediciones. No incluye lluvia estimada.`)
-  title('Recorridas registradas')
-  if (!s.recorridas.length) text('Sin recorridas registradas en el período.')
-  for (const f of s.recorridas) text(`${f.campo}: ${f.dias} días con recorrida, ${f.observaciones} observaciones y ${f.potreros} potreros con registro. No equivale a visitas verificadas físicamente.`)
-  title('Observaciones y novedades')
-  if (!s.observaciones.length) text('Sin observaciones registradas en el período.')
-  for (const f of s.observaciones) {
-    const states = [f.agua && `agua ${f.agua}`, f.pasto && `pasto ${f.pasto}`, f.electrico && `eléctrico ${f.electrico}`, f.conteo !== null && `conteo ${f.conteo}`].filter(Boolean)
-    text(`${fecha(f.fecha)} | ${f.campo}, potrero ${f.potrero}: ${[...states, f.novedad].filter(Boolean).join('; ') || 'sin detalle adicional'}`)
-  }
-  text('Las novedades son históricas: el informe no supone que un incidente sigue abierto. Una muerte anotada no realiza la baja en Hacienda.')
-  }
-  if (ve.plata) {
-  title('Gastos por devengo')
-  if (!s.gastos.length) text('Sin gastos registrados en el período según fecha de devengo.')
-  for (const f of s.gastos) text(`${f.campo} | ${f.categoria}: ${plata(f.total)} (${f.cantidad} movimiento${f.cantidad===1?'':'s'}).`)
-  text(`Total: ${plata(s.gastos.reduce((t, f) => t + f.total, 0))}. Excluye movimientos anulados; no equivale al flujo de caja pagado.`)
-  title('Ingresos por devengo')
-  if (!s.ingresos.length) text('Sin ingresos registrados en el período según fecha de devengo.')
-  for (const f of s.ingresos) text(`${f.campo} | ${f.categoria}: ${plata(f.total)} (${f.cantidad} movimiento${f.cantidad===1?'':'s'}).`)
-  text(`Total: ${plata(s.ingresos.reduce((t, f) => t + f.total, 0))}. Excluye movimientos anulados; no equivale a lo efectivamente cobrado.`)
-  }
-  if (ve.hacienda) {
-  title('Hacienda al corte')
-  if (!s.hacienda.length) text('Sin animales activos visibles al generar el informe.')
-  for (const f of s.hacienda) text(`${f.campo}: ${f.cabezas} ${f.categoria}.`)
-  text('Estado actual al generar el informe. No representa altas, bajas ni movimientos netos de la semana.')
-  }
-  if (ve.plata) {
-  title('Vencidos y próximos vencimientos')
-  text(`Pendientes hasta ${fecha(s.periodo.vencimientosHasta)}, incluyendo vencidos anteriores.`)
-  if (!s.vencimientos.length) text('Sin vencimientos pendientes registrados hasta esa fecha.')
-  for (const f of s.vencimientos) text(`${fecha(f.fecha)}${f.fecha < s.periodo.corte ? ' (vencido)' : ''}: ${f.descripcion || f.contraparte || f.categoria || 'Movimiento'} | ${plata(f.monto)} ${f.tipo === 'ingreso' ? 'a cobrar' : 'a pagar'}.`)
-  }
-  title('Tu resumen semanal')
-  text('Envío los lunes a la hora que elegiste para los avisos (9 hs si no elegiste), hora de Argentina, cuando está activado. Para dejar de recibirlo: desactivar resumen. Para pedirlo: resumen semanal.')
-  return lines
+  /** Todos los campos de la cuenta, para nombrar los que no tienen hacienda. */
+  campos: string[]
+  /** Los animales al cierre de la semana (`cabezas`) y al empezarla (`antes`), por campo (null: sin potrero) y categoría. */
+  hacienda: { campo: string | null; categoria: string; cabezas: number; antes: number }[]
+  /** Altas, bajas y movimientos de la semana, agrupados. `campo` es el del animal; en un movimiento, el de origen. */
+  eventos: { tipo: 'alta' | 'baja' | 'movimiento'; motivo: string | null; categoria: string; campo: string | null; destino: string | null; fecha: string; n: number }[]
+  /** Los cobros de venta de hacienda alrededor de la semana, para cruzarlos con las ventas. */
+  cobrosVenta: { fecha: string; campo: string | null }[]
+  plata: MovimientoPlata[]
+  plataAntes: { ingresos: number; gastos: number }
+  pendientes: PendientePlata[]
+  /** Tareas sin hacer cuyo vencimiento ya pasó. */
+  tareas: { descripcion: string; campo: string | null; vence: string }[]
+  /** Quién anotó en la semana y por dónde. */
+  cargas: { nombre: string; rol: string | null; canal: 'whatsapp' | 'app'; n: number }[]
+  /** La lluvia anotada a mano (pluviómetro), por campo. */
+  lluviaManual: { campo: string; mm: number; mediciones: number }[]
+  /** La lluvia de la zona (Open-Meteo): los 7 días de la semana, el total de la anterior y el pronóstico de los próximos 7. null si no respondió. */
+  clima?: { semana: number[]; antes: number; pronostico: number[] } | null
 }
 
 export type EnvioSemanaDeps = {

@@ -3,7 +3,7 @@ import * as meta from '../wa-webhook/meta.ts'
 import * as store from './store.ts'
 import { pdfSemana } from './pdf.ts'
 import { ejecutarEnvioSemana, variablesSemana, type PeriodoSemana } from '../_shared/wa/semanal.ts'
-import { norm } from '../_shared/wa/texto.ts'
+import { ddmm, norm } from '../_shared/wa/texto.ts'
 
 // Con el nombre de la cuenta: quien atiende varios campos recibe uno de cada uno (varias cuentas, 14/11).
 const archivo = (empresa: string, p: PeriodoSemana) =>
@@ -14,7 +14,7 @@ export async function enviarSolicitado(v: db.Vinculo, p: PeriodoSemana) {
   const bytes = await pdfSemana(datos)
   const filename = archivo(datos.empresa,p)
   const id = await meta.subirDocumento(bytes,filename)
-  const result = await meta.enviarDocumento(v.telefono,id,filename,`${v.cuenta ? `*${v.cuenta}*\n` : ''}Tu resumen del ${p.desde} al ${p.hasta}.`)
+  const result = await meta.enviarDocumento(v.telefono,id,filename,`${v.cuenta ? `*${v.cuenta}*\n` : ''}Tu resumen del ${ddmm(p.desde)} al ${ddmm(p.hasta)}.`)
   await db.guardarSaliente({ ...result, telefono:v.telefono,vinculo:v })
 }
 
