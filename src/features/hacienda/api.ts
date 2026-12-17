@@ -282,6 +282,7 @@ export async function listTropasCampo(campoId: string) {
 
 export type MoverAnimalesInput = {
   empresaId: string
+  operacionId?: string
   /** Requerido salvo cuando se mueven animales puntuales. */
   potreroOrigenId?: string
   potreroDestinoId: string
@@ -311,6 +312,7 @@ export async function moverAnimales(
 ): Promise<MoverAnimalesResult> {
   const { data, error } = await supabase.rpc('mover_animales', {
     p_empresa_id: input.empresaId,
+    p_alta_id: input.operacionId,
     p_potrero_destino: input.potreroDestinoId,
     p_potrero_origen: input.potreroOrigenId || undefined,
     p_lote_id: input.loteId ?? undefined,
@@ -469,22 +471,42 @@ export async function listSalidasSinIdentificar(): Promise<SalidaSinIdentificar[
   // Todas, de a tandas: las posibles son una fila por venta y por animal del potrero, y con
   // unas pocas ventas sin identificar en un potrero grande pasaban de 1000 y se cortaban: la
   // ficha de una vaca posible no preguntaba «¿Fue ésta?» (18/11).
-  const [salidas, posibles] = await Promise.all([
+  const [salidas, posibles, animales] = await Promise.all([
     todasLasFilas((desde, hasta) =>
       supabase.from('v_salidas_sin_identificar').select('salida_id, potrero_id, categoria, motivo, fecha, pendientes, posibles').order('created_at').order('salida_id').range(desde, hasta),
     ),
     todasLasFilas((desde, hasta) => supabase.from('v_posibles_salida').select('salida_id, animal_id').order('salida_id').order('animal_id').range(desde, hasta)),
+    todasLasFilas((desde, hasta) => supabase.from('v_animal_con_caravana').select('id, categoria, potrero_id').order('id').range(desde, hasta)),
   ])
-  return salidas.map((s) => ({
-    salidaId: s.salida_id!,
-    potreroId: s.potrero_id!,
-    categoria: s.categoria!,
-    motivo: s.motivo === 'muerte' ? 'muerte' : 'venta',
-    fecha: s.fecha!,
-    pendientes: s.pendientes ?? 0,
-    posibles: s.posibles ?? 0,
-    posiblesIds: posibles.filter((p) => p.salida_id === s.salida_id).map((p) => p.animal_id!),
-  }))
+  const porAnimal = new Map(animales.map((animal) => [animal.id, animal]))
+  const porSalida = new Map<string, string[]>()
+  for (const { salida_id, animal_id } of posibles) {
+    if (!salida_id || !animal_id) continue
+    const animal = porAnimal.get(animal_id)
+    if (!animal?.categoria || !animal.potrero_id) continue
+    const clave = claveSalida({ salidaId: salida_id, categoria: animal.categoria, potreroId: animal.potrero_id })
+    const ids = porSalida.get(clave) ?? []
+    ids.push(animal_id)
+    porSalida.set(clave, ids)
+  }
+  return salidas.map((s) => {
+    const clave = claveSalida({ salidaId: s.salida_id!, categoria: s.categoria!, potreroId: s.potrero_id! })
+    const posiblesIds = porSalida.get(clave) ?? []
+    return {
+      salidaId: s.salida_id!,
+      potreroId: s.potrero_id!,
+      categoria: s.categoria!,
+      motivo: s.motivo === 'muerte' ? 'muerte' : 'venta',
+      fecha: s.fecha!,
+      pendientes: s.pendientes ?? 0,
+      posibles: posiblesIds.length,
+      posiblesIds,
+    }
+  })
+}
+
+export function claveSalida(salida: Pick<SalidaSinIdentificar, 'salidaId' | 'categoria' | 'potreroId'>): string {
+  return [salida.salidaId, salida.categoria, salida.potreroId].join(':')
 }
 
 /** Por caravana (la planilla de la venta, o elegidas de la lista). */
