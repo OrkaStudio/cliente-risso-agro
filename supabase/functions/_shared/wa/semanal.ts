@@ -28,7 +28,7 @@ export const horarioSemanal = (ahora = new Date()): boolean => horaSemanal(ahora
 
 export type ComandoSemanal = 'activar' | 'desactivar' | 'ver' | null
 export function comandoSemanal(texto: string): ComandoSemanal {
-  const t = norm(texto).replace(/[¿?¡!.,]/g, '').trim()
+  const t = norm(texto).replace(/[¿?¡!.,«»"'“”‘’]/g, '').trim()
   if (/^(activar|activa|activame|quiero recibir|suscribirme al) (el )?resumen semanal$/.test(t)) return 'activar'
   if (/^(desactivar|desactiva|cancelar|dar de baja|no quiero recibir) (el )?resumen( semanal)?$/.test(t)) return 'desactivar'
   if (/^((ver|mostrame|enviame|mandame|quiero ver|quiero) )?(el |mi )?resumen (semanal|de (la |esta )semana)( del campo)?$/.test(t)) return 'ver'

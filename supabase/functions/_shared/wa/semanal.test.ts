@@ -33,7 +33,7 @@ describe('semana y horario de Argentina',()=>{
 describe('comandos explícitos del resumen',()=>{
   for (const [text,expected] of [['Activame el resumen semanal','activar'],['desactivar resumen','desactivar'],['Desactivar resumen.','desactivar'],['quiero recibir resumen semanal','activar'],
     ['desactivar resumen semanal','desactivar'],['no quiero recibir el resumen semanal','desactivar'],
-    ['resumen semanal','ver'],['Mandame mi resumen semanal','ver'],['Mostrame el resumen de esta semana','ver'],['Quiero el resumen semanal del campo','ver']] as const)
+    ['resumen semanal','ver'],['«resumen semanal»','ver'],['"Resumen semanal"','ver'],['Mandame mi resumen semanal','ver'],['Mostrame el resumen de esta semana','ver'],['Quiero el resumen semanal del campo','ver']] as const)
     it(text,()=>expect(comandoSemanal(text)).toBe(expected))
   it('no confunde cancelar una carga ni una novedad que menciona el resumen',()=>{
     expect(comandoSemanal('cancelar')).toBe(null)

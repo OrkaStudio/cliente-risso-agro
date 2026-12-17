@@ -406,8 +406,27 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     enviarImagen: (bytes, caption, campoId) => enviarImagenMapa(v, bytes, caption, campoId, null),
     nuevo: async () => !(await pedirCuenta(texto, porAudio)),
   }
+  // Los comandos del resumen semanal son fijos: se atienden sin el modelo, antes que el asistente (17/12: con la clave del
+  // modelo caída, «resumen semanal» quedaba sin respuesta).
+  async function atenderSemanal(weekly: NonNullable<ReturnType<typeof comandoSemanal>>, texto: string, porAudio: boolean) {
+    if (await pedirCuenta(texto, porAudio)) return
+    if (Deno.env.get('WA_WEEKLY_ENABLED') !== 'true') {
+      // El paquete puede incluir código preparado, pero no consulta las tablas
+      // del resumen ni ofrece documentos hasta activar su piloto completo.
+      await responder(v, m.from, { texto: 'El resumen semanal todavía no está activado en este piloto. Tu carga pendiente se conserva. Por ahora podés consultar lluvia, gastos, novedades o qué falta recorrer.' })
+    } else if (weekly === 'ver') {
+      await enviarSolicitado(v, periodoSemana())
+    } else {
+      await configurar(v, weekly === 'activar')
+      await responder(v, m.from, { texto: weekly === 'activar'
+        ? 'Activé tu resumen semanal: los lunes a las *09:00, hora de Argentina*. Cubre los siete días completos anteriores, con lluvia, recorridas, novedades, gastos, hacienda y vencimientos. Para dejar de recibirlo: «desactivar resumen semanal».'
+        : 'Desactivé el resumen semanal. Podés seguir pidiéndome el documento cuando quieras.' })
+    }
+  }
   try {
     const botonNuevo=botonAsistente(m)
+    const semanalDirecto=m.type==='text'&&!m.interactive?comandoSemanal(m.text?.body??''):null
+    if(semanalDirecto){await atenderSemanal(semanalDirecto,m.text?.body??'',false);return}
     const botonExistente=m.interactive?.button_reply?.id??m.interactive?.list_reply?.id??m.button?.payload
     const textoActual=m.text?.body??''
     const confirmacionAnterior=!asistenteHabilitado(v.empresa_id)&&Boolean(crudo)&&['confirmar','cancelar','pedir_correccion'].includes(leer({texto:textoActual},pendiente,ctx).k)
@@ -606,22 +625,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
       }
     }
     const weekly = !botonId ? comandoSemanal(texto ?? '') : null
-    if (weekly) {
-      if (await pedirCuenta(texto, porAudio)) return
-      if (Deno.env.get('WA_WEEKLY_ENABLED') !== 'true') {
-        // El paquete puede incluir código preparado, pero no consulta las tablas
-        // del resumen ni ofrece documentos hasta activar su piloto completo.
-        await responder(v, m.from, { texto: 'El resumen semanal todavía no está activado en este piloto. Tu carga pendiente se conserva. Por ahora podés consultar lluvia, gastos, novedades o qué falta recorrer.' })
-      } else if (weekly === 'ver') {
-        await enviarSolicitado(v, periodoSemana())
-      } else {
-        await configurar(v, weekly === 'activar')
-        await responder(v, m.from, { texto: weekly === 'activar'
-          ? 'Activé tu resumen semanal: los lunes a las *09:00, hora de Argentina*. Cubre los siete días completos anteriores, con lluvia, recorridas, novedades, gastos, hacienda y vencimientos. Para dejar de recibirlo: «desactivar resumen semanal».'
-          : 'Desactivé el resumen semanal. Podés seguir pidiéndome el documento cuando quieras.' })
-      }
-      return
-    }
+    if (weekly) { await atenderSemanal(weekly, texto, porAudio); return }
     if (turno && await continuarTurno(v, ctx, turno, { texto, botonId, porAudio }, ioCompuesto)) return
     if (!turno && await atenderPiloto({v,ctx,mensajeId,texto,botonId,pendiente}, {
       responder: msg => responder(v,v.telefono,msg),
