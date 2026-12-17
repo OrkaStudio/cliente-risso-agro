@@ -386,7 +386,8 @@ export function armarResumen(s: SemanaCampo): Resumen {
   return {
     cuenta: s.empresa,
     rango: rango(s.periodo.desde, s.periodo.hasta),
-    proximo: `${diaSem(sumarDias(s.periodo.corte, 7))} ${fechaLarga(sumarDias(s.periodo.corte, 7))}`,
+    // El automático sale los lunes: el próximo lunes después de hoy (pedido a mitad de semana, no «el jueves 24»).
+    proximo: (() => { const d = aUTC(s.periodo.corte).getUTCDay(), f = sumarDias(s.periodo.corte, ((8 - d) % 7) || 7); return `${diaSem(f)} ${fechaLarga(f)}` })(),
     panel: {
       lluvia: ve.campos && s.clima ? Math.round(s.clima.semana.reduce((a, x) => a + x, 0)) : null,
       vacunos,

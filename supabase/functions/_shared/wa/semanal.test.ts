@@ -115,6 +115,10 @@ describe('lo que aparece sólo si pasa',()=>{
     s.campos.push('Extra');s.hacienda.push({campo:'Extra',categoria:'vaca',cabezas:1,antes:1},{campo:'La Cubana',categoria:'vaca',cabezas:3,antes:3})
     expect(armarResumen(s).hacienda!.campos!.resto).toBe('Y 3 campos más, con 5 vacunos entre todos.')
   })
+  it('pedido un jueves, el próximo resumen sigue siendo el lunes',()=>{
+    const s=semanaOrkaPruebas();s.periodo={desde:'2026-12-10',hasta:'2026-12-16',corte:'2026-12-17',vencimientosHasta:'2026-12-23'}
+    expect(armarResumen(s).proximo).toBe('lunes 21 de diciembre')
+  })
   it('1.000 animales se leen igual: los textos no crecen con el tamaño',()=>{
     const s=semanaOrkaPruebas();s.hacienda=s.hacienda.map(h=>({...h,cabezas:h.cabezas*10,antes:h.antes*10}))
     expect(armarResumen(s).hacienda!.titulo).toBe('Tenés 2.070 vacunos.')
