@@ -52,26 +52,18 @@ export function medioLabel(m: MedioPago | null, esEcheq = false): string {
   return m ? MEDIO_LABEL[m] : '—'
 }
 
-/**
- * Todos los cobros/pagos que tienen lugar en la agenda: los **pendientes** (con
- * vencimiento) y los **liquidados** (con fecha de cobro/pago). Excluye anulados.
- * Scope por RLS de la empresa.
- */
-export async function listVencimientos(): Promise<Vencimiento[]> {
-  // Todos, de a tandas: con cuotas y alquileres a futuro se pasa de 1000 y se cortaba.
-  const data = await todasLasFilas((desde, hasta) =>
-    supabase
-      .from('movimiento_financiero')
-      .select(
-        'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)',
-      )
-      .neq('estado', 'anulado')
-      .or('fecha_vencimiento.not.is.null,fecha_cobro_pago.not.is.null')
-      .order('fecha_vencimiento', { ascending: true, nullsFirst: false })
-      .order('id')
-      .range(desde, hasta),
-  )
-  return data.map((m) => ({
+const SELECT_VENCIMIENTO =
+  'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)'
+
+type FilaVencimiento = {
+  id: string; tipo: TipoMov; estado: EstadoMov; monto: number | string; fecha_vencimiento: string | null; fecha_cobro_pago: string | null
+  medio_pago: MedioPago | null; es_echeq: boolean; cheque_numero: string | null; cheque_banco: string | null; contraparte: string | null
+  descripcion: string | null; serie_id: string | null; campo_id: string | null; comprobante_url: string | null; created_by: string | null
+  canal: string; created_at: string | null; revisado_at: string | null; categoria: unknown; campo: unknown
+}
+
+function aVencimiento(m: FilaVencimiento): Vencimiento {
+  return {
     id: m.id,
     tipo: m.tipo,
     estado: m.estado,
@@ -93,7 +85,36 @@ export async function listVencimientos(): Promise<Vencimiento[]> {
     canal: m.canal,
     createdAt: m.created_at,
     nuevo: !m.revisado_at,
-  }))
+  }
+}
+
+/** Uno solo, con todo lo que tiene: lo que se ve al abrir una fila de plata en el Inicio y en Hoy (Lau, 15/12). */
+export async function getVencimiento(id: string): Promise<Vencimiento | null> {
+  const { data, error } = await supabase.from('movimiento_financiero').select(SELECT_VENCIMIENTO).eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? aVencimiento(data as FilaVencimiento) : null
+}
+
+/**
+ * Todos los cobros/pagos que tienen lugar en la agenda: los **pendientes** (con
+ * vencimiento) y los **liquidados** (con fecha de cobro/pago). Excluye anulados.
+ * Scope por RLS de la empresa.
+ */
+export async function listVencimientos(): Promise<Vencimiento[]> {
+  // Todos, de a tandas: con cuotas y alquileres a futuro se pasa de 1000 y se cortaba.
+  const data = await todasLasFilas((desde, hasta) =>
+    supabase
+      .from('movimiento_financiero')
+      .select(
+        SELECT_VENCIMIENTO,
+      )
+      .neq('estado', 'anulado')
+      .or('fecha_vencimiento.not.is.null,fecha_cobro_pago.not.is.null')
+      .order('fecha_vencimiento', { ascending: true, nullsFirst: false })
+      .order('id')
+      .range(desde, hasta),
+  )
+  return data.map(aVencimiento)
 }
 
 /**

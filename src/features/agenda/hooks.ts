@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getVencimiento,
   listVencimientos,
   liquidarMovimiento,
   revertirLiquidacion,
@@ -9,6 +10,10 @@ import { anularMovimiento } from '@/features/analitica/api'
 
 export const useVencimientos = () =>
   useQuery({ queryKey: ['vencimientos'], queryFn: listVencimientos })
+
+/** Uno solo, recién cuando se abre su fila (Lau, 15/12: «no hay ningún tipo de información»). */
+export const useVencimiento = (id: string | null) =>
+  useQuery({ queryKey: ['vencimientos', 'uno', id], queryFn: () => getVencimiento(id!), enabled: !!id, staleTime: 60_000 })
 
 /** Invalida todo lo que depende del estado de los movimientos. */
 export function useInvalidarMovimientos() {

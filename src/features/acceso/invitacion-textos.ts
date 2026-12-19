@@ -3,22 +3,22 @@ import type { Nivel, Niveles, SeccionConPermiso } from '../empresa/secciones'
 // La invitación en palabras de quien la recibe (Lau, 05/12: «debemos mejorar esta vista y este link»).
 // Puro: lo usan la pantalla del link, el mensaje de WhatsApp y la vista previa que arma el servidor.
 
-/** «Ver la hacienda», «Avisar gastos por WhatsApp · La plata de la cuenta no la ves». Sin jerga de permisos. */
+/** «Ver la hacienda», «Mandar gastos por WhatsApp · La plata de la cuenta no la ves». Sin jerga de permisos. */
 const TEXTOS: Record<SeccionConPermiso, Record<Exclude<Nivel, 'no'>, { texto: string; aclara?: string }>> = {
   hacienda: {
     ve: { texto: 'Ver la hacienda' },
-    carga: { texto: 'Ver y cargar la hacienda' },
-    solo_manda: { texto: 'Avisar lo de la hacienda por WhatsApp', aclara: 'Lo que cargan otros no lo ves' },
+    carga: { texto: 'Ver la hacienda y mandar lo nuevo por WhatsApp' },
+    solo_manda: { texto: 'Mandar lo de la hacienda por WhatsApp', aclara: 'Lo que cargan otros no lo ves' },
   },
   campos: {
     ve: { texto: 'Ver los campos y el mapa' },
-    carga: { texto: 'Ver y cargar en los campos y el mapa' },
-    solo_manda: { texto: 'Avisar lo que ves en el campo por WhatsApp', aclara: 'Lo que cargan otros no lo ves' },
+    carga: { texto: 'Ver los campos y mandar lo nuevo por WhatsApp' },
+    solo_manda: { texto: 'Mandar lo que ves en el campo por WhatsApp', aclara: 'Lo que cargan otros no lo ves' },
   },
   plata: {
     ve: { texto: 'Ver la plata y la Agenda' },
-    carga: { texto: 'Ver y cargar gastos y cobros' },
-    solo_manda: { texto: 'Avisar gastos por WhatsApp', aclara: 'La plata de la cuenta no la ves' },
+    carga: { texto: 'Ver la plata y mandar gastos por WhatsApp' },
+    solo_manda: { texto: 'Mandar gastos por WhatsApp', aclara: 'La plata de la cuenta no la ves' },
   },
 }
 

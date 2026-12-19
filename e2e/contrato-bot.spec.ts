@@ -153,8 +153,10 @@ test('5 · Inicio: lo importante a la vista, sin buscarlo', async ({ page }) => 
   expect.soft(lc, 'con el nombre, nunca «Vos»').not.toMatch(/\bVos\b/)
   await cargado.scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'test-results/contrato/5-inicio.png' })
-  // Cada fila lleva a su lugar: la venta de varias, al potrero.
+  // Cada fila se abre ahí mismo (Lau, 14/12) y su botón lleva a su lugar: la venta de varias, al potrero.
   await (await filaEnPaginas(cargado, cargado.getByRole('button', { name: new RegExp(`Se vendieron 2 vacas del ${c.potrero.nombre}`) }))).click()
+  await expect(page).not.toHaveURL(/\/campos\?potrero=/)
+  await cargado.getByRole('button', { name: 'Ver el potrero' }).click()
   await expect(page).toHaveURL(new RegExp(`/campos\\?potrero=${c.potrero.id}`))
 })
 
@@ -175,9 +177,10 @@ test('5b · Hoy en el celular: «Lo nuevo» al lado de «Para atender»', async 
   expect.soft(t, 'quién').toMatch(/, por WhatsApp/)
   expect.soft(t, 'con el nombre, nunca «Vos»').not.toMatch(/\bVos\b/)
   await page.screenshot({ path: 'test-results/contrato/5b-hoy-celu.png', fullPage: true })
-  // Tocar la venta abre ese potrero, no sólo el campo.
+  // Tocar la venta la abre ahí mismo; «Ver el potrero» lleva a ese potrero, no sólo al campo.
   const lista = page.locator('section[aria-label="Para hacer hoy y lo nuevo"]')
   await (await filaEnPaginas(lista, lista.getByRole('button', { name: /Se vendieron 2 vacas/ }))).click()
+  await lista.getByRole('button', { name: 'Ver el potrero' }).click()
   await expect(page).toHaveURL(new RegExp(`/campo/campos/[^?]+\\?potrero=${c.potrero.id}`))
   await expect(page.getByText(c.potrero.nombre).first()).toBeVisible()
   await ctx.close()

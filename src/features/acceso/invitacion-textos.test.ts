@@ -6,9 +6,9 @@ describe('la invitación en palabras (05/12)', () => {
     expect(loQuePuede({ plata: 'solo_manda', campos: 've', hacienda: 've' }).map((x) => [x.texto, x.aclara ?? null])).toEqual([
       ['Ver la hacienda', null],
       ['Ver los campos y el mapa', null],
-      ['Avisar gastos por WhatsApp', 'La plata de la cuenta no la ves'],
+      ['Mandar gastos por WhatsApp', 'La plata de la cuenta no la ves'],
     ])
-    expect(loQuePuede({ hacienda: 'no', campos: 'carga' }).map((x) => x.texto)).toEqual(['Ver y cargar en los campos y el mapa'])
+    expect(loQuePuede({ hacienda: 'no', campos: 'carga' }).map((x) => x.texto)).toEqual(['Ver los campos y mandar lo nuevo por WhatsApp'])
   })
   it('el mensaje: nombre de pila, campo en negrita y el link una sola vez', () => {
     const t = textoInvitacion({ nombre: 'Susana Bartalomey', empresa: 'Orka Pruebas', link: 'https://app.troppero.com/invitacion/abc' })

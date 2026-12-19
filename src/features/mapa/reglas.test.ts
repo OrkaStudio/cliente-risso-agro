@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  restar,
   bordeDesdePotreros,
   lejosDelAlta,
   campoPendiente,
@@ -7,6 +8,9 @@ import {
   compararBorde,
   estadoDe,
   fueraDelBorde,
+  recortarAlBorde,
+  unirAParte,
+  franjasNuevas,
   haRedondo,
   hectareasDe,
   nadaUbicado,
@@ -206,5 +210,103 @@ describe('una parte sumada sin potreros (Lau, 10/12)', () => {
   })
   it('con una sola parte no cuenta', () => {
     expect(partesSinPotreros(campo({ contorno: principal, potreros: [potrero('1E', 100, { poligono: principal })] }))).toEqual([])
+  })
+})
+
+describe('recortarAlBorde', () => {
+  const borde: LatLng[] = [[-36, -59.1], [-36, -59.09], [-36.01, -59.09], [-36.01, -59.1]]
+  it('lo que sobresale se corta y queda adentro', () => {
+    const potrero: LatLng[] = [[-36, -59.095], [-36, -59.085], [-36.01, -59.085], [-36.01, -59.095]]
+    const r = recortarAlBorde(potrero, [borde])!
+    expect(hectareasDe(r)).toBeCloseTo(hectareasDe(potrero) / 2, 0)
+    expect(fueraDelBorde(r, [borde])).toBeLessThan(0.01)
+  })
+  it('entero afuera no queda nada', () => {
+    expect(recortarAlBorde([[-36, -59.08], [-36, -59.07], [-36.01, -59.07], [-36.01, -59.08]], [borde])).toBeNull()
+  })
+})
+
+describe('unirAParte', () => {
+  const cuadro = (o: number, e: number): LatLng[] => [[-35, o], [-35, e], [-35.01, e], [-35.01, o]]
+  it('pegada (se pisa) agranda la parte', () => {
+    const u = unirAParte(cuadro(-60.005, -59.99), cuadro(-60.02, -60))
+    expect(u).not.toBeNull()
+    expect(hectareasDe(u!)).toBeGreaterThan(hectareasDe(cuadro(-60.02, -60)))
+  })
+  it('separada no se une', () => {
+    expect(unirAParte(cuadro(-59.98, -59.97), cuadro(-60.02, -60))).toBeNull()
+  })
+})
+
+describe('franjasNuevas (agrandar el borde, Lau 14/12)', () => {
+  // Un campo de dos potreros, oeste (4C) y este (5C); el borde nuevo se corre al este.
+  const cuadro = (o: number, e: number): LatLng[] => [[-35, o], [-35, e], [-35.01, e], [-35.01, o]]
+  const viejo = cuadro(-60.02, -60)
+  const potreros = [
+    { id: 'a', nombre: '4C', poligono: cuadro(-60.02, -60.01) },
+    { id: 'b', nombre: '5C', poligono: cuadro(-60.01, -60) },
+  ]
+  it('el borde igual no deja franja', () => {
+    expect(franjasNuevas([viejo], [viejo], potreros)).toEqual([])
+  })
+  it('al agrandarlo, la franja nueva toca al potrero de al lado', () => {
+    const f = franjasNuevas([cuadro(-60.02, -59.995)], [viejo], potreros)
+    expect(f).toHaveLength(1)
+    expect(f[0]!.ha).toBeCloseTo(hectareasDe(cuadro(-60, -59.995)), 0)
+    expect(f[0]!.vecinos.map((v) => v.nombre)).toEqual(['5C'])
+  })
+  it('sumada al vecino queda un solo potrero, más grande', () => {
+    const [f] = franjasNuevas([cuadro(-60.02, -59.995)], [viejo], potreros)
+    const u = unirAParte(f!.poligono, potreros[1]!.poligono)
+    expect(u).not.toBeNull()
+    expect(hectareasDe(u!)).toBeCloseTo(hectareasDe(cuadro(-60.01, -59.995)), 0)
+  })
+  it('un hilo de menos de 0,3 ha no cuenta', () => {
+    expect(franjasNuevas([cuadro(-60.02, -59.99999)], [viejo], potreros)).toEqual([])
+  })
+})
+
+describe('franjasNuevas: el vecino es el que queda cerca del cuerpo de la franja', () => {
+  const cuadro = (o: number, e: number, n = -35, s = -35.01): LatLng[] => [[n, o], [n, e], [s, e], [s, o]]
+  const potreros = [
+    { id: 'a', nombre: '4C', poligono: cuadro(-60.02, -60.01) },
+    { id: 'b', nombre: '5C', poligono: cuadro(-60.01, -60) },
+  ]
+  it('un hilo arriba del 4C no lo vuelve vecino de la franja del este', () => {
+    // El borde nuevo se corre al este y, sin querer, unos metros al norte.
+    const nuevo: LatLng[] = [[-34.99995, -60.02], [-34.99995, -59.995], [-35.01, -59.995], [-35.01, -60.02]]
+    const [f] = franjasNuevas([nuevo], [cuadro(-60.02, -60)], potreros)
+    expect(f!.vecinos.map((v) => v.nombre)).toEqual(['5C'])
+  })
+})
+
+describe('franjasNuevas: una parte separada no es franja', () => {
+  const cuadro = (o: number, e: number): LatLng[] => [[-35, o], [-35, e], [-35.01, e], [-35.01, o]]
+  it('la parte nueva lejos del campo tiene su propio paso', () => {
+    const viejo = cuadro(-60.02, -60)
+    const potreros = [{ id: 'a', nombre: '1', poligono: viejo }]
+    expect(franjasNuevas([viejo, cuadro(-59.95, -59.94)], [viejo], potreros)).toEqual([])
+  })
+})
+
+describe('restar con un potrero rodeado', () => {
+  // Un campo de 3×3 cuadras partido en nueve: si primero se resta el del medio queda un hueco, y antes ese
+  // hueco se perdía y el del medio contaba como libre (15/12, Toimil: 17,7 ha «sin potrero» que no existían).
+  const d = 0.003
+  const celda = (i: number, j: number): [number, number][] => [
+    [-36 - i * d, -59 + j * d],
+    [-36 - i * d, -59 + (j + 1) * d],
+    [-36 - (i + 1) * d, -59 + (j + 1) * d],
+    [-36 - (i + 1) * d, -59 + j * d],
+  ]
+  const borde: [number, number][] = [[-36, -59], [-36, -59 + 3 * d], [-36 - 3 * d, -59 + 3 * d], [-36 - 3 * d, -59]]
+  const orden = [[1, 1], [0, 0], [0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]] as const
+  it('no queda nada libre cuando los nueve cubren el campo', () => {
+    const libre = restar(borde, orden.map(([i, j]) => celda(i, j)))
+    expect(libre.reduce((t, r) => t + hectareasDe(r), 0)).toBeLessThan(0.01)
+  })
+  it('sin el del medio, lo libre es justo ese lugar', () => {
+    const libre = restar(borde, orden.slice(1).map(([i, j]) => celda(i, j)))
+    expect(libre.reduce((t, r) => t + hectareasDe(r), 0)).toBeCloseTo(hectareasDe(celda(1, 1)), 1)
   })
 })

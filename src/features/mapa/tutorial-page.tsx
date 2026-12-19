@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Aviso } from '@/components/tropero/aviso'
-import { Boton, BotonChico, BotonPrincipal } from '@/components/tropero/boton'
+import { Boton, BotonChico, BotonPrincipal, SUAVE } from '@/components/tropero/boton'
 import { textoDelMotivo } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono } from '@/components/tropero/icono'
@@ -757,7 +757,7 @@ function Cual({
               aria-checked={activo}
               onClick={() => setElegido(c.id)}
               className={cn(
-                'flex items-center gap-3 rounded-[14px] border-[1.5px] bg-superficie px-4 py-2.5 text-left transition-colors',
+                'flex items-center gap-3 rounded-[14px] border-[1.5px] bg-superficie px-4 py-2.5 text-left', SUAVE,
                 activo ? 'border-principal' : 'border-borde hover:border-texto-suave/50',
               )}
             >

@@ -22,9 +22,8 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   // Invitar: nada viene elegido, ni con un rol (el rol sólo nombra).
   await page.getByRole('button', { name: 'Invitar a alguien' }).click()
   const panel = page.getByRole('dialog', { name: 'Invitar a alguien' })
-  // Los niveles van en la tabla (20/11): cada círculo se llama «Sección: Nivel».
-  const nivel = (nombre: string) => panel.getByRole('radio', { name: nombre, exact: true })
-  await expect(panel.getByRole('radio', { checked: true })).toHaveCount(0)
+  // La tabla (15/12): por sección, «ve en la app» y «manda por WhatsApp».
+  const marca = (n: string) => panel.getByRole('checkbox', { name: n })
   // El nombre se escribe con mayúsculas solo.
   await panel.getByLabel('Nombre').pressSequentially(nombre.toLowerCase())
   await expect(panel.getByLabel('Nombre')).toHaveValue(nombre)
@@ -32,23 +31,21 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   const cel = panel.getByLabel('Celular con WhatsApp')
   await cel.pressSequentially(`0${numero.slice(0, 4)} 15 ${numero.slice(4)}`)
   await expect(cel).toHaveValue(`${numero.slice(0, 4)} ${numero.slice(4, 6)}-${numero.slice(6)}`)
-  await panel.getByRole('radiogroup', { name: 'Qué hace' }).getByRole('radio', { name: 'Peón' }).click()
-  // El rol sólo nombra: no marca ningún nivel.
-  await expect(panel.getByRole('radio', { name: /^(Hacienda|Campos|Plata y Agenda): /, checked: true })).toHaveCount(0)
-  // Sin elegir todas las secciones no deja invitar.
-  await nivel('Hacienda: Anota').click()
+  // Sin rol ni nada marcado no deja invitar.
   await panel.getByRole('button', { name: `Invitar a ${nombre.split(' ')[0]}` }).click()
-  await expect(panel.getByRole('alert')).toContainText('Elegí qué puede hacer en cada sección')
-  await nivel('Campos: No ve').click()
-  await nivel('Plata y Agenda: No ve').click()
-  // Cada nivel se explica, y antes de invitar se resume en una frase.
-  await panel.getByRole('button', { name: '¿Qué significa cada una?' }).click()
-  await expect(panel).toContainText('Lo ve y carga desde la app o por WhatsApp. Cada cosa queda con su nombre.')
-  await expect(panel).toContainText('Ve y carga la Hacienda. No ve los Campos ni la Plata y la Agenda.')
+  await expect(panel.getByRole('alert')).toContainText('Tocá qué hace en el campo')
+  // El rol trae propuesto lo que suele hacer; se ajusta en la tabla.
+  await panel.getByRole('radiogroup', { name: 'Qué hace' }).getByRole('radio', { name: 'Peón' }).click()
+  await expect(marca('Campos: ve en la app')).toBeChecked()
+  await marca('Campos: ve en la app').click()
+  await marca('Campos: manda por WhatsApp').click()
+  await marca('Plata y Agenda: manda por WhatsApp').click()
+  await expect(panel).toContainText('Cambiaste lo de peón')
+  await expect(panel).toContainText('Entra a la app')
   await panel.getByRole('button', { name: `Invitar a ${nombre.split(' ')[0]}` }).click()
   const listo = page.getByRole('dialog', { name: /Listo: invitaste a/ })
   await expect(listo).toContainText('Va a poder')
-  await expect(listo).toContainText('Ve y carga la Hacienda')
+  await expect(listo).toContainText('Mira la Hacienda. Te manda por WhatsApp la Hacienda.')
   const wa = await listo.getByRole('link', { name: 'Mandárselo por WhatsApp' }).getAttribute('href')
   const token = /invitacion\/([^\s&%]+)/.exec(decodeURIComponent(wa!))![1]!
   await page.getByRole('button', { name: 'Cerrar' }).first().click()
@@ -78,18 +75,20 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   // El dueño lo ve adentro y le saca el acceso.
   await page.reload()
   const fila = page.getByRole('region', { name: 'Quién ve qué' }).getByRole('listitem').filter({ hasText: nombre })
-  // En la compu se edita en la misma tabla (25/11): cada celda dice el nivel.
-  await expect(fila.getByRole('button', { name: 'Hacienda: Anota. Cambiar' })).toBeVisible()
-  await expect(fila.getByRole('button', { name: 'Plata y Agenda: No ve. Cambiar' })).toBeVisible()
-  // Cambiar un nivel ahí mismo: se guarda y avisa con Deshacer.
-  await fila.getByRole('button', { name: 'Plata y Agenda: No ve. Cambiar' }).click()
-  await page.getByRole('radio', { name: /^Mira/ }).click()
-  await expect(page.getByText(/ahora mira la Plata y la Agenda/)).toBeVisible()
-  await expect(fila.getByRole('button', { name: 'Plata y Agenda: Mira. Cambiar' })).toBeVisible()
-  // «⋯» al final de la fila: sacarle el acceso.
-  await fila.getByRole('button', { name: /Más opciones de/ }).click()
+  // Tocarlo abre su ficha con la misma tabla (15/12); guarda sólo si algo cambió.
+  await expect(fila).toContainText('Mira y manda')
+  await fila.getByRole('button', { name: `Cambiar lo que puede hacer ${nombre}` }).click()
+  const ficha = page.getByRole('dialog', { name: `Qué puede hacer ${nombre.split(' ')[0]}` })
+  await expect(ficha.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+  await ficha.getByRole('checkbox', { name: 'Plata y Agenda: ve en la app' }).click()
+  await expect(ficha).toContainText('Ahora ve la Plata y la Agenda.')
+  await ficha.getByRole('button', { name: 'Guardar el cambio' }).click()
+  await expect(ficha).toHaveCount(0)
+  await expect(fila).toContainText('Mira')
+  // Sacarle el acceso, desde su ficha.
+  await fila.getByRole('button', { name: `Cambiar lo que puede hacer ${nombre}` }).click()
   await page.getByRole('button', { name: 'Sacarle el acceso' }).click()
-  await page.getByRole('button', { name: 'Sí, sacárselo' }).click()
+  await page.getByRole('button', { name: 'Sí, sacarle el acceso' }).click()
   await expect(page.getByRole('region', { name: 'Quién ve qué' }).getByRole('listitem').filter({ hasText: nombre })).toHaveCount(0)
 })
 
@@ -196,7 +195,7 @@ test('lo que manda un invitado le llega al dueño como nuevo, con su nombre, y l
   await expect(page.getByRole('listitem').filter({ hasText: detalle })).toContainText('Combustible')
 })
 
-test('invitar con sólo «No ve» y «Avisa» es por WhatsApp: sin link a la app, y si entra le dice dónde está lo suyo (un solo ingreso, 25/11)', async ({ page, browser }) => {
+test('invitar sin «Ve en la app» es por WhatsApp: sin link a la app, y si entra le dice dónde está lo suyo (un solo ingreso, 25/11)', async ({ page, browser }) => {
   const numero = `22414${String(Date.now()).slice(-5)}`
   await entrar(page)
   await page.goto('/configuracion?tab=personas')
@@ -205,11 +204,10 @@ test('invitar con sólo «No ve» y «Avisa» es por WhatsApp: sin link a la app
   await panel.getByLabel('Nombre').fill('Vete Rinaria')
   await panel.getByLabel('Celular con WhatsApp').fill(numero)
   await panel.getByRole('radiogroup', { name: 'Qué hace' }).getByRole('radio', { name: 'Veterinario' }).click()
-  // No hay paso aparte: con sólo «No ve» y «Avisa», va por WhatsApp (lo dice antes de invitar).
-  await panel.getByRole('radio', { name: 'Hacienda: Avisa', exact: true }).click()
-  await panel.getByRole('radio', { name: 'Campos: No ve', exact: true }).click()
-  await panel.getByRole('radio', { name: 'Plata y Agenda: Avisa', exact: true }).click()
-  await expect(panel).toContainText('Va sólo por WhatsApp')
+  // No hay paso aparte: si no ve nada en la app, va por WhatsApp (lo dice antes de invitar).
+  await panel.getByRole('checkbox', { name: 'Hacienda: ve en la app' }).click()
+  await panel.getByRole('checkbox', { name: 'Plata y Agenda: manda por WhatsApp' }).click()
+  await expect(panel).toContainText('Sólo WhatsApp')
   await panel.getByRole('button', { name: 'Invitar a Vete' }).click()
   const listo = page.getByRole('dialog', { name: /Listo: invitaste a/ })
   await expect(listo).toContainText('Mandale el número de Troppero')

@@ -1,6 +1,7 @@
 // Mapa del campo (spec «Troppero para código», sección 3): las reglas, sin
 // React ni red. Se prueban solas en reglas.test.ts.
 import area from '@turf/area'
+import difference from '@turf/difference'
 import intersect from '@turf/intersect'
 import union from '@turf/union'
 import { featureCollection, polygon as turfPolygon } from '@turf/helpers'
@@ -73,7 +74,7 @@ export function haRedondo(n: number): number {
 export const haTexto = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 
 /** Hectáreas que dos dibujos comparten. */
-function compartidas(a: LatLng[], b: LatLng[]): number {
+export function compartidas(a: LatLng[], b: LatLng[]): number {
   try {
     const i = intersect(featureCollection([turfPolygon([anillo(a)]), turfPolygon([anillo(b)])]))
     return i ? area(i) / 10_000 : 0
@@ -102,6 +103,162 @@ export function pisaParte(dibujo: LatLng[], partes: LatLng[][]): number {
   return partes.findIndex((p) => compartidas(dibujo, p) > Math.min(ha, hectareasDe(p)) * 0.1)
 }
 
+/**
+ * Lo dibujado pegado a una parte del campo (la toca o se pisa con ella): las dos juntas, como un solo borde
+ * (Lau, 14/12: «Sumar otra parte» pegada al campo agranda el campo, no se rechaza). null si quedan separadas.
+ */
+export function unirAParte(dibujo: LatLng[], parte: LatLng[]): LatLng[] | null {
+  if (dibujo.length < 3 || parte.length < 3) return null
+  try {
+    const u = union(featureCollection([turfPolygon([anillo(dibujo)]), turfPolygon([anillo(parte)])]))
+    if (!u || u.geometry.type !== 'Polygon') return null
+    // Sólo el anillo de afuera: un hueco que quede entre los dos dibujos se cierra.
+    return u.geometry.coordinates[0]!.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng)
+  } catch {
+    return null
+  }
+}
+
+/** Los anillos de afuera de un resultado de turf (Polygon o MultiPolygon), como [lat, lng]. */
+function anillosDe(g: { type: string; coordinates: unknown } | null | undefined): LatLng[][] {
+  if (!g) return []
+  const polis = (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []) as number[][][][]
+  return polis.map((pol) => pol[0]!.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng))
+}
+
+/**
+ * `a` menos todos los `b`, en pedazos. La resta se hace sobre la figura entera, con sus huecos, y recién al
+ * final se pasa a anillos: restando pedazo por pedazo, un potrero que quedaba rodeado de tierra todavía sin
+ * restar se volvía un hueco que se perdía, y su lugar contaba como libre (15/12: Toimil daba 17,7 ha sin
+ * potrero con los potreros cubriendo todo el borde).
+ */
+export function restar(a: LatLng[], bs: LatLng[][]): LatLng[][] {
+  let queda: ReturnType<typeof difference> | ReturnType<typeof turfPolygon> = turfPolygon([anillo(a)])
+  for (const b of bs) {
+    if (!queda) break
+    if (b.length < 3) continue
+    try {
+      queda = difference(featureCollection([queda, turfPolygon([anillo(b)])]))
+    } catch {
+      /* un dibujo roto no se resta */
+    }
+  }
+  return anillosDe(queda?.geometry)
+}
+
+/** Metros entre dos puntos cercanos (alcanza para decir si un punto está sobre un borde). */
+function metros([a, b]: LatLng, [c, d]: LatLng): number {
+  const k = Math.cos(((a + c) / 2) * (Math.PI / 180))
+  return Math.hypot((c - a) * 111_320, (d - b) * 111_320 * k)
+}
+
+/** Metros de un punto al lado p–q. */
+function aLado(pt: LatLng, p: LatLng, q: LatLng): number {
+  const k = Math.cos(pt[0] * (Math.PI / 180))
+  const [x, y] = [(pt[1] - p[1]) * k, pt[0] - p[0]]
+  const [dx, dy] = [(q[1] - p[1]) * k, q[0] - p[0]]
+  const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(x - t * dx, y - t * dy) * 111_320
+}
+
+/** Si el punto está adentro del dibujo. */
+export function adentroDe([lat, lng]: LatLng, pol: LatLng[]): boolean {
+  let si = false
+  for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) {
+    const [ai, oi] = pol[i]!
+    const [aj, oj] = pol[j]!
+    if (ai > lat !== aj > lat && lng < ((oj - oi) * (lat - ai)) / (aj - ai) + oi) si = !si
+  }
+  return si
+}
+
+/**
+ * De qué potrero está más cerca cada parte de la franja, por área: se reparten puntos parejos
+ * por la franja y cada uno vota por el potrero más cercano. Un hilo que roza un potrero a lo
+ * largo pesa poco; el cuerpo de la franja decide.
+ */
+export function votos(pieza: LatLng[], potreros: { id: string; poligono: LatLng[] }[]): Map<string, number> {
+  const lats = pieza.map((x) => x[0])
+  const lngs = pieza.map((x) => x[1])
+  const [s, n, o, e] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)]
+  const v = new Map<string, number>()
+  const N = 24
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++) {
+      const pt: LatLng = [s + ((i + 0.5) / N) * (n - s), o + ((j + 0.5) / N) * (e - o)]
+      if (!adentroDe(pt, pieza)) continue
+      let mejor: string | null = null
+      let dist = Infinity
+      for (const p of potreros)
+        for (let k = 0; k < p.poligono.length; k++) {
+          const d = aLado(pt, p.poligono[k]!, p.poligono[(k + 1) % p.poligono.length]!)
+          if (d < dist) [dist, mejor] = [d, p.id]
+        }
+      if (mejor) v.set(mejor, (v.get(mejor) ?? 0) + 1)
+    }
+  return v
+}
+
+/** Cuántos puntos de `a` caen sobre el borde de `b` (a menos de 2 m de un lado): cuánto se tocan. */
+function puntosSobre(a: LatLng[], b: LatLng[]): number {
+  let n = 0
+  for (const pt of a) {
+    for (let i = 0; i < b.length; i++) {
+      const [p, q] = [b[i]!, b[(i + 1) % b.length]!]
+      const largo = metros(p, q)
+      // El punto está sobre el lado si ir por él no alarga el camino.
+      if (metros(p, pt) + metros(pt, q) - largo < 2) {
+        n++
+        break
+      }
+    }
+  }
+  return n
+}
+
+export type Franja = {
+  poligono: LatLng[]
+  ha: number
+  /** Los potreros de al lado: los que tienen cerca el cuerpo de la franja, del que más al que menos. */
+  vecinos: { id: string; nombre: string }[]
+  /** Todos los que la tocan, aunque sea poco: entre ellos se reparte al estirar. */
+  tocan: { id: string; nombre: string }[]
+}
+
+/**
+ * Lo que el borde nuevo deja sin potrero al agrandarse (Lau, 14/12: «si se reacomoda el borde se
+ * deberían estirar los potreros»). Son los pedazos del campo que ningún potrero cubre y que tienen
+ * algo del área nueva; incluyen el hilo que quedaba entre un potrero y el borde viejo, así lo que se
+ * suma a un potrero queda pegado a él. Menos de `minHa` no cuenta.
+ */
+export function franjasNuevas(
+  nuevas: LatLng[][],
+  viejas: LatLng[][],
+  potreros: { id: string; nombre: string; poligono: LatLng[] }[],
+  minHa = 0.3,
+): Franja[] {
+  // Una parte separada recién sumada no es franja: tiene su propio paso («La parte nueva no tiene potreros»).
+  const crecidas = nuevas.filter((n) => viejas.some((v) => compartidas(n, v) >= 0.05))
+  const agregado = crecidas.flatMap((n) => restar(n, viejas)).filter((x) => hectareasDe(x) >= minHa)
+  if (!agregado.length) return []
+  const sinPotrero = crecidas.flatMap((n) => restar(n, potreros.map((p) => p.poligono)))
+  return sinPotrero
+    .filter((pieza) => hectareasDe(pieza) >= minHa && agregado.some((a) => compartidas(pieza, a) >= minHa))
+    .map((pieza) => {
+      // Los que la tocan, ordenados por cuánto de la franja les queda cerca. Uno que apenas la roza
+      // (un hilo a lo largo del borde) no es «el de al lado»: menos de un cuarto de los votos, afuera.
+      const tocan = potreros.filter((p) => puntosSobre(pieza, p.poligono) + puntosSobre(p.poligono, pieza) >= 2)
+      const v = votos(pieza, tocan)
+      const total = [...v.values()].reduce((a, b) => a + b, 0)
+      const vecinos = tocan
+        .map((p) => ({ id: p.id, nombre: p.nombre, votos: v.get(p.id) ?? 0 }))
+        .filter((p) => total === 0 || p.votos * 4 >= total)
+        .sort((a, b) => b.votos - a.votos)
+        .map(({ id, nombre }) => ({ id, nombre }))
+      return { poligono: pieza, ha: hectareasDe(pieza), vecinos, tocan: tocan.map(({ id, nombre }) => ({ id, nombre })) }
+    })
+}
+
 /** Las partes sin la de la posición `i`: la que queda primera pasa a ser la principal. */
 export function sinParte(partes: LatLng[][], i: number): LatLng[][] {
   return partes.filter((_, k) => k !== i)
@@ -112,6 +269,30 @@ export function fueraDelBorde(dibujo: LatLng[], partes: LatLng[][]): number {
   const ha = hectareasDe(dibujo)
   if (ha === 0) return 0
   return Math.max(0, 1 - partes.reduce((s, p) => s + compartidas(dibujo, p), 0) / ha)
+}
+
+/**
+ * Lo que queda de un dibujo adentro del borde del campo (la parte más grande), o null si
+ * queda entero afuera. Al achicar el borde, los potreros que se salen se recortan (Lau, 14/12).
+ */
+export function recortarAlBorde(dibujo: LatLng[], partes: LatLng[][]): LatLng[] | null {
+  let mejor: number[][] | null = null
+  let mejorHa = 0
+  for (const parte of partes) {
+    try {
+      const i = intersect(featureCollection([turfPolygon([anillo(dibujo)]), turfPolygon([anillo(parte)])]))
+      if (!i) continue
+      const anillos = i.geometry.type === 'Polygon' ? [i.geometry.coordinates[0]!] : i.geometry.coordinates.map((c) => c[0]!)
+      for (const r of anillos) {
+        const ha = area(turfPolygon([r])) / 10_000
+        if (ha > mejorHa) [mejor, mejorHa] = [r, ha]
+      }
+    } catch {
+      continue
+    }
+  }
+  if (!mejor) return null
+  return mejor.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng)
 }
 
 /** La esquina de más arriba a la izquierda del borde: ahí señala la mano. */

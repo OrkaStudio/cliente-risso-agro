@@ -274,7 +274,7 @@ export function FichaPage() {
       })()}
 
       {/* Puede ser la que salió: estaba en ese potrero el día de una salida sin identificar. */}
-      {activo &&
+      {activo && carga &&
         (salidasQ.data ?? [])
           .filter((x) => x.posiblesIds.includes(id))
           .map((x) => {

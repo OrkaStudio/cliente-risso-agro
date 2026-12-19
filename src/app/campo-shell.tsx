@@ -1,3 +1,4 @@
+import { SoloMirar } from '@/features/empresa/solo-mirar'
 import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -139,6 +140,7 @@ export function CampoShell() {
           `relative`: las hojas (CSheet) se posicionan contra esta caja. */}
       {/* Ocupa todo el alto: el encabezado y la barra flotan encima, y cada pantalla deja
           su lugar con --enc y --barra. */}
+      <SoloMirar className="mx-3 mt-2 shrink-0" />
       <main className="relative min-h-0 flex-1 overflow-hidden">
         <Suspense
           fallback={

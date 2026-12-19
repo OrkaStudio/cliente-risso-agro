@@ -14,3 +14,11 @@ test('al ir a otra pantalla arranca arriba, y atrás vuelve a donde estaba', asy
   await page.goBack()
   await expect.poll(() => columna.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
 })
+
+test('en el celular, /campos lleva a los campos del celular: nunca la Oficina con su menú (Lau, 14/12)', async ({ page }) => {
+  await entrar(page)
+  await page.setViewportSize({ width: 393, height: 852 })
+  await page.goto('/campos')
+  await expect(page).toHaveURL(/\/campo\/campos$/)
+  await expect(page.getByRole('button', { name: 'Abrir menú de Oficina' })).toHaveCount(0)
+})

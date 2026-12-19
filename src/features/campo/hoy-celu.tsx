@@ -5,6 +5,8 @@ import { useMovimiento } from '@/components/tropero/boton-movimiento'
 import { Giro, Texto } from '@/components/tropero/boton-partes'
 import { useAccion, type Accion } from '@/components/tropero/use-accion'
 import tranquera from '@/assets/tropero/tranquera.webp'
+import { Autor } from '@/components/tropero/autor'
+import { cuandoAR } from '@/components/tropero/autor-datos'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { ElegirCampo } from './elegir-campo'
 import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
@@ -24,6 +26,7 @@ import { usePanoramaInicio } from '@/features/inicio/hooks'
 import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
 import { botonFila } from '@/features/inicio/tropero/boton-fila'
+import { FichaPlata } from '@/features/inicio/tropero/ficha-plata'
 import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
 import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
 import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
@@ -421,6 +424,9 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
           </div>
         ) : (
           (accion || c.senal) && (
+            <div className="flex w-full flex-col items-start gap-2">
+            {/* Al abrir, lo que hay que saber antes de tocar el botón (Lau, 15/12). */}
+            {vencimiento ? <FichaPlata id={vencimiento.id} /> : c.detalle && <p className="text-[14px] text-texto">{c.detalle}</p>}
             <div className="flex flex-wrap items-center gap-2">
               {/* El potrero que pide ir: se va a verlo y, si ya está, se marca (revisión 09/12 y opción B del 10/12). */}
               {c.senal && (
@@ -435,6 +441,7 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
               )}
               {c.senal && empresaId && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
             </div>
+            </div>
           )
         )}
       </Renglon>
@@ -443,7 +450,7 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
 }
 
 /** Un renglón de lista: ícono, qué es y su dato, el monto a la derecha y, abajo, lo que se hace. */
-function Renglon({ icono, iconoClase, titulo, meta, metaClase, monto, montoClase, children }: { icono: React.ReactNode; iconoClase: string; titulo: string; meta: string; metaClase?: string; monto?: string | null; montoClase?: string; children?: React.ReactNode }) {
+function Renglon({ icono, iconoClase, titulo, meta, metaClase, monto, montoClase, children }: { icono: React.ReactNode; iconoClase: string; titulo: string; meta: React.ReactNode; metaClase?: string; monto?: string | null; montoClase?: string; children?: React.ReactNode }) {
   // La misma fila que la compu (opción B, 10/12): se toca y abre lo que se hace; sin nada que hacer, no se abre.
   return (
     <FilaPlegable celu icono={icono} iconoClase={iconoClase} titulo={titulo} meta={meta} metaClase={metaClase} monto={monto} montoClase={cn(MONTO, montoClase)}>
@@ -491,21 +498,17 @@ function FilaGente({ quien, cargas }: { quien: string; cargas: CargaDeOtro[] }) 
   )
   const porWhatsapp = cargas.some((c) => c.canal === 'whatsapp')
   const que = cargas.length === 1 ? mayuscula(cargas[0]!.descripcion) || 'Un gasto' : `${plural(cargas.length, 'carga', 'cargas')}: ${[...new Set(cargas.map((c) => c.descripcion.split(/[:·]/)[0]!.trim()).filter(Boolean))].slice(0, 2).join(', ')}`
-  const inicial = (
-    <>
-      {quien.charAt(0).toLocaleUpperCase('es-AR')}
-      {porWhatsapp && (
-        <span title="Por WhatsApp" className="absolute -right-1 -bottom-1 grid size-[17px] place-items-center rounded-full border-2 border-superficie bg-[#25d366] text-white">
-          <svg viewBox="0 0 24 24" className="size-[9px]" aria-hidden>
-            <path d="M5 19l1.2-3.6A7.5 7.5 0 1 1 9 18.3z" fill="currentColor" />
-          </svg>
-        </span>
-      )}
-    </>
-  )
   return (
     <li>
-      <Renglon icono={inicial} iconoClase="bg-[#f7e7bd] text-[14px] font-extrabold text-acento-texto" titulo={`Cargó ${quien}`} meta={`${que} · ${cuando(cargas[0]!.cuando)}`} monto={plataCorta(total)} montoClase={total < 0 ? 'text-texto' : 'text-estado-bien-texto'}>
+      {/* Qué es arriba y, abajo, el sello de siempre: quién, por dónde (logo de WhatsApp o de la app) y cuándo (Lau, 14/12). */}
+      <Renglon
+        icono={<Icono nombre="Plata" tamano={16} />}
+        iconoClase="bg-estado-bien-suave text-estado-bien-texto"
+        titulo={que}
+        meta={<Autor nombre={quien} whatsapp={porWhatsapp} cuando={cuandoAR(cargas[0]!.cuando)} className="font-semibold text-texto" />}
+        monto={plataCorta(total)}
+        montoClase={total < 0 ? 'text-texto' : 'text-estado-bien-texto'}
+      >
         {cargas.length === 1 ? (
           // Una sola carga: ya se ve entera en el renglón, se da por buena de una.
           <div className="mt-2">

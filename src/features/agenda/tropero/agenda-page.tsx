@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, useEffect } from 'react'
+import { usePermiso } from '@/features/empresa/use-permiso'
 import { useSearchParams } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
@@ -79,7 +80,8 @@ export function AgendaPage() {
     }
   }
   // Desde el Inicio («Marcar los pagos vencidos»): ?revisar=1 abre «¿Ya pagaste esto?».
-  const [revisar, setRevisar] = useState(() => new URLSearchParams(window.location.search).get('revisar') === '1')
+  const cargaPlata = usePermiso('plata').carga
+  const [revisar, setRevisar] = useState(() => cargaPlata && new URLSearchParams(window.location.search).get('revisar') === '1')
   // Si el detalle se abrió desde «¿Ya pagaste esto?», tiene «Volver a la lista».
   const [desdeRevisar, setDesdeRevisar] = useState(false)
 
@@ -141,7 +143,13 @@ export function AgendaPage() {
               'No hay nada por pagar ni cobrar en las próximas 4 semanas.'
             )}
           </p>
-          {vencidos.length > 0 && (
+          {vencidos.length > 0 && !cargaPlata && (
+            <p className="mt-3 inline-flex items-center gap-2 text-[14.5px] font-bold text-estado-problema-texto">
+              <span className="size-2 rounded-full bg-estado-problema" />
+              {vencidos.length === 1 ? 'Una vencida sin marcar' : `${vencidos.length} vencidas sin marcar`}
+            </p>
+          )}
+          {vencidos.length > 0 && cargaPlata && (
             <button type="button" onClick={() => setRevisar(true)} className="group mt-3 inline-flex h-10 items-center gap-2.5 rounded-full bg-estado-problema-suave pr-3 pl-4 text-[14.5px] font-bold text-estado-problema-texto transition-colors hover:bg-[#f0cfc9]">
               <span className="size-2 rounded-full bg-estado-problema" />
               {vencidos.length === 1 ? 'Una vencida sin marcar' : `${vencidos.length} vencidas sin marcar`}

@@ -10,6 +10,8 @@ function queTiene(estado: string, cultivo: string | null, cabezas: number): stri
   if (cabezas > 0) return `${cabezas} ${cabezas === 1 ? 'cabeza' : 'cabezas'}`
   if (cultivo) return cultivo.charAt(0).toLocaleUpperCase('es-AR') + cultivo.slice(1)
   if (estado === 'descanso') return 'En descanso'
+  // Sembrado sin el cultivo cargado: «Sembrado», no «Vacío» (Lau, 15/12).
+  if (estado === 'cultivo') return 'Sembrado'
   return 'Vacío'
 }
 

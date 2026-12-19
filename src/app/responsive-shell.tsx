@@ -18,7 +18,6 @@ export function ResponsiveShell() {
   useMedirUso()
   const isMobile = useIsMobile()
   const location = useLocation()
-  const enCampo = location.pathname.startsWith('/campo')
   const rutaOficina = `${location.pathname}${location.search}${location.hash}`
   const regresoResponsive = (location.state as { regresoResponsive?: string } | null)?.regresoResponsive
   // Recién terminó el onboarding: la app entra con un fundido, no de golpe.
@@ -31,8 +30,7 @@ export function ResponsiveShell() {
 
   // El Modo Campo no se abre desde la compu: es para el celular, en el potrero.
   // Una ruta /campo en escritorio (link viejo, URL escrita, ventana achicada y
-  // vuelta a agrandar) vuelve a la Oficina. Ojo: `enCampo` también cubre
-  // /campos (el editor del mapa en el celular), que en la compu es Oficina.
+  // vuelta a agrandar) vuelve a la Oficina.
   const modoCampo = location.pathname === '/campo' || location.pathname.startsWith('/campo/')
   if (!isMobile && modoCampo) {
     return <Navigate to={regresoResponsive ?? '/'} replace state={null} />
@@ -40,8 +38,13 @@ export function ResponsiveShell() {
 
   // El celular y la compu son dos cosas separadas (Lau, 17/11): un teléfono
   // parado en una ruta de la compu vuelve siempre al celular, sin excepción.
-  if (isMobile && !enCampo) {
-    return <Navigate to="/campo" replace state={{ regresoResponsive: rutaOficina }} />
+  // También /campos (Lau, 14/12: en el celular aparecía la Oficina con su menú):
+  // va a los campos del celular, al mismo campo si venía elegido. El mapa que
+  // falta dibujar en el teléfono es /mapa, que no pasa por acá.
+  if (isMobile && !modoCampo) {
+    const campo = new URLSearchParams(location.search).get('campo')
+    const destino = location.pathname.startsWith('/campos') ? (campo ? `/campo/campos/${campo}` : '/campo/campos') : '/campo'
+    return <Navigate to={destino} replace state={{ regresoResponsive: rutaOficina }} />
   }
 
   return (
