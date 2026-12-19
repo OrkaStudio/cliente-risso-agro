@@ -164,7 +164,8 @@ export async function dibujarResumen(r: Resumen, a: Archivos): Promise<Uint8Arra
   const celdas: [string, string, string | null, Color][] = [
     ['Lluvia', r.panel.lluvia == null ? '—' : String(r.panel.lluvia), r.panel.lluvia == null ? null : 'mm', C.tinta],
     ['Vacunos', r.panel.vacunos == null ? '—' : r.panel.vacunos.toLocaleString('es-AR'), null, C.tinta],
-    ['Pendientes', String(r.panel.pendientes ?? 0), null, r.panel.pendientes ? C.rojo : C.pasto],
+    r.panel.pendientes == null ? ['Anotaciones', r.panel.anotadas.toLocaleString('es-AR'), null, C.tinta]
+      : ['Pendientes', String(r.panel.pendientes), null, r.panel.pendientes ? C.rojo : C.pasto],
   ]
   celdas.forEach(([t, n, u, c], i) => {
     const x = 20 + i * 120
@@ -270,7 +271,7 @@ export async function dibujarResumen(r: Resumen, a: Archivos): Promise<Uint8Arra
     if (CA) {
       y += 26
       const w1 = texto(CA.titulo, X, y, F.s, 15, C.texto, { lh: 22.5 })
-      if (CA.cambios) texto(' · contra el lunes pasado', X + w1, y, F.r, 15, C.texto, { lh: 22.5 })
+      if (CA.cambios) texto(` · contra ${CA.contra}`, X + w1, y, F.r, 15, C.texto, { lh: 22.5 })
       y += 22.5 + 6
       const mx = Math.max(1, ...CA.filas.map((f) => f.n))
       const colN = CA.cambios ? 40 : 48, colC = CA.cambios ? 44 : 0, gaps = CA.cambios ? 30 : 20, barra = AN - 104 - colN - colC - gaps

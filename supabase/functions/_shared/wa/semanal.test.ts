@@ -33,8 +33,7 @@ describe('semana y horario de Argentina',()=>{
 })
 describe('comandos explícitos del resumen',()=>{
   for (const [text,expected] of [['Activame el resumen semanal','activar'],['desactivar resumen','desactivar'],['Desactivar resumen.','desactivar'],['quiero recibir resumen semanal','activar'],
-    ['desactivar resumen semanal','desactivar'],['no quiero recibir el resumen semanal','desactivar'],
-    ['resumen semanal','ver'],['«resumen semanal»','ver'],['"Resumen semanal"','ver'],['Mandame mi resumen semanal','ver'],['Mostrame el resumen de esta semana','ver'],['Quiero el resumen semanal del campo','ver']] as const)
+    ['desactivar resumen semanal','desactivar'],['no quiero recibir el resumen semanal','desactivar']] as const)
     it(text,()=>expect(comandoSemanal(text)).toBe(expected))
   it('no confunde cancelar una carga ni una novedad que menciona el resumen',()=>{
     expect(comandoSemanal('cancelar')).toBe(null)
@@ -45,7 +44,7 @@ describe('el resumen con la semana real de Orka Pruebas (7 al 13/12)',()=>{
   const r=()=>armarResumen(semanaOrkaPruebas())
   it('tapa fija: título, rango y los tres números',()=>{
     expect(r().rango).toBe('Del 7 al 13 de diciembre')
-    expect(r().panel).toEqual({lluvia:51,vacunos:207,pendientes:3})
+    expect(r().panel).toEqual({lluvia:51,vacunos:207,pendientes:3,anotadas:semanaOrkaPruebas().cargas.reduce((a,c)=>a+c.n,0)})
     expect(r().proximo).toBe('lunes 21 de diciembre')
   })
   it('lluvia de la zona con la semana anterior y el pronóstico',()=>{
@@ -210,7 +209,17 @@ describe('envío sin duplicar',()=>{
 describe('el mensaje que acompaña al PDF',()=>{
   it('dice lo principal y el archivo tiene un nombre legible',()=>{
     const r=armarResumen(semanaOrkaPruebas())
-    expect(leyendaResumen(r)).toBe('*Resumen semanal · Orka Pruebas*\nDel 7 al 13 de diciembre.\n\nLlovieron 51 mm.\nTenés 207 vacunos.\nHay '+r.panel.pendientes+' cosas para revisar.')
+    expect(leyendaResumen(r)).toBe(`*Resumen semanal de Orka Pruebas*
+Del lunes 7 al domingo 13 de diciembre
+
+🌧️ Llovieron *51 mm*
+🐄 Tenés *207 vacunos*
+💵 Entraron *$9,8 M* y gastaste *$440 mil*
+
+⚠️ *3 cosas para revisar*
+• ¿Cobraste estas 2 ventas?
+• Pago cargado dos veces
+• Fumigar quedó sin hacer`)
     expect(archivoResumen('Orka Pruebas','2026-12-10','2026-12-16')).toBe('Resumen semanal Orka Pruebas, 10 al 16 dic.pdf')
     expect(archivoResumen('Risso / Agro','2026-12-28','2027-01-03')).toBe('Resumen semanal Risso Agro, 28 dic al 3 ene.pdf')
   })

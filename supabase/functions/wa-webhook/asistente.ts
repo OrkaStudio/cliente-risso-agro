@@ -545,6 +545,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   consultar:(b:Borrador)=>Promise<string>
   enviarImagen:(bytes:Uint8Array,caption:string,campoId:string)=>Promise<void>
   textoPrevio?:string|null
+  /** Si lo dicho pide el resumen de una semana, lo manda y devuelve true. */
+  semanal?:(texto:string)=>Promise<boolean>
 }):Promise<void> {
   if(m.from!==v.telefono)throw new store.AccesoAsistente()
   // Los avisos que quedaron en cola mientras no escribía (fuera de las 24 h de WhatsApp), antes de responder.
@@ -790,6 +792,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       await store.transcripcionGuardada(v,mensajeId,texto)
       if(archivo)await store.guardarEvidencia(v,mensajeId,{media:media!.id,nombre:archivo.evidencia.nombre,
         texto,estado:archivo.archivado?'archivada':'error'})
+      // Por audio, el resumen de una semana sale igual que escrito: sin el modelo.
+      if(await io.semanal?.(texto)){await store.finalizarTurno(v,mensajeId,{mensaje:{texto:'Le mandé el resumen semanal que pidió.'},secciones:[]});return}
     }
     marcar(mensajeId,'turno_y_original')
     const historia=await store.historial(v,mensajeId)

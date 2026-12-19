@@ -58,9 +58,11 @@ export type Resumen = {
   cuenta: string
   /** «Del 7 al 13 de diciembre» */
   rango: string
+  /** «Del lunes 14 a hoy, sábado 19 de diciembre»: para el mensaje que acompaña al PDF. */
+  rangoDias: string
   /** «lunes 21 de diciembre» */
   proximo: string
-  panel: { lluvia: number | null; vacunos: number | null; pendientes: number | null }
+  panel: { lluvia: number | null; vacunos: number | null; pendientes: number | null; anotadas: number }
   lluvia: { titulo: string; bajada: string; dias: { letra: string; mm: number }[] | null; nota: string | null } | null
   hacienda: {
     titulo: string
@@ -71,7 +73,7 @@ export type Resumen = {
     /** Tres filas por edad: [hembras, machos]. */
     filas: [Fila, Fila][]
     otras: string | null
-    campos: { titulo: string; filas: { nombre: string; n: number; cambio: number }[]; cambios: boolean; resto: string | null; sin: string | null } | null
+    campos: { titulo: string; filas: { nombre: string; n: number; cambio: number }[]; cambios: boolean; contra: string; resto: string | null; sin: string | null } | null
   } | null
   plata: { titulo: string; bajada: string | null; entro: number; entroAntes: number; gasto: number; gastoAntes: number; grandes: string | null } | null
   pendientes: { titulo: string; total: number; items: { titulo: string; detalle: string }[]; mas: string | null } | null
@@ -84,6 +86,18 @@ export type Resumen = {
 function rango(desde: string, hasta: string): string {
   return mes(desde) === mes(hasta) ? `Del ${dia(desde)} al ${fechaLarga(hasta)}` : `Del ${fechaLarga(desde)} al ${fechaLarga(hasta)}`
 }
+
+function rangoDias({ desde, hasta, modo }: SemanaCampo['periodo']): string {
+  const a = `${diaSem(desde)} ${mes(desde) === mes(hasta) ? dia(desde) : fechaLarga(desde)}`
+  return modo === 'en_curso' ? `Del ${a} a hoy, ${diaSem(hasta)} ${fechaLarga(hasta)}` : `Del ${a} al ${diaSem(hasta)} ${fechaLarga(hasta)}`
+}
+/** Con qué día se compara la hacienda: «el lunes pasado» (envío del lunes), «el lunes» (en curso) o «el lunes 30/11». */
+function inicio(p: SemanaCampo['periodo']): string {
+  if (aUTC(p.desde).getUTCDay() !== 1 || p.modo === 'pasada') return `el ${diaSem(p.desde)} ${ddmm(p.desde)}`
+  return p.modo === 'en_curso' ? 'el lunes' : 'el lunes pasado'
+}
+/** Lo que viene se cuenta desde `corte`: es «esta semana» sólo si arranca un lunes. */
+const arrancaLunes = (s: SemanaCampo) => aUTC(s.periodo.corte).getUTCDay() === 1
 
 function lluvia(s: SemanaCampo): Resumen['lluvia'] {
   const c = s.clima
@@ -98,14 +112,15 @@ function lluvia(s: SemanaCampo): Resumen['lluvia'] {
   const antes = Math.round(c.antes)
   const pron = Math.round(c.pronostico.reduce((a, x) => a + x, 0))
   const pico = c.pronostico.indexOf(Math.max(...c.pronostico))
-  const nota = pron < 1
-    ? 'Para esta semana no se espera lluvia.'
-    : `Para esta semana se esperan **${pron} mm**, sobre todo el ${diaSem(sumarDias(s.periodo.corte, pico))}.`
-  const bajada = [`En la zona. La semana anterior, ${antes ? `${antes} mm` : 'no llovió'}.`, pluvio].filter(Boolean).join(' ')
+  const para = arrancaLunes(s) ? 'Para esta semana' : 'Para los próximos 7 días'
+  const nota = !c.pronostico.length ? null : pron < 1
+    ? `${para} no se espera lluvia.`
+    : `${para} se esperan **${pron} mm**, sobre todo ${pico === 0 && !arrancaLunes(s) ? 'hoy' : `el ${diaSem(sumarDias(s.periodo.corte, pico))}`}.`
+  const bajada = [`En la zona. ${aUTC(s.periodo.desde).getUTCDay() === 1 ? 'La semana anterior' : 'Los 7 días anteriores'}, ${antes ? `${antes} mm` : 'no llovió'}.`, pluvio].filter(Boolean).join(' ')
   return {
     titulo: mm ? `Llovieron ${mm} mm.` : 'No llovió.',
     bajada,
-    dias: mm ? c.semana.map((x, i) => ({ letra: 'LMMJVSD'[i], mm: x })) : null,
+    dias: mm ? c.semana.map((x, i) => ({ letra: 'DLMMJVS'[aUTC(sumarDias(s.periodo.desde, i)).getUTCDay()], mm: x })) : null,
     nota,
   }
 }
@@ -127,8 +142,9 @@ function hacienda(s: SemanaCampo): Resumen['hacienda'] {
   const vendidos = suma((e) => e.tipo === 'baja' && e.motivo === 'venta')
   const muertes = ev.filter((e) => e.tipo === 'baja' && e.motivo === 'muerte')
 
+  const tenes = s.periodo.modo === 'pasada' ? 'Tenías' : 'Tenés'
   const lineas: string[] = []
-  if (total && total === antes && ev.length) lineas.push('Igual que el lunes pasado.')
+  if (total && total === antes && ev.length) lineas.push(`Igual que ${inicio(s.periodo)}.`)
   const conCampo = s.campos.length === 1 ? s.campos[0] : null
   if (conCampo && total) lineas.push(`Todos en ${conCampo}.`)
   const partes = [entraron && `entraron ${mil(entraron)}`, vendidos && `vendiste ${mil(vendidos)}`].filter(Boolean) as string[]
@@ -162,6 +178,7 @@ function hacienda(s: SemanaCampo): Resumen['hacienda'] {
     campos = {
       titulo: `En tus ${s.campos.length} campos`,
       filas: vis.map(([c, k]) => ({ nombre: c, n: k, cambio: cambio.get(c) ?? 0 })),
+      contra: inicio(s.periodo),
       cambios: con.some(([c]) => (cambio.get(c) ?? 0) !== 0),
       resto: resto.length ? `Y ${resto.length} campos más, con ${mil(resto.reduce((a, [, k]) => a + k, 0))} vacunos entre todos.` : null,
       sin: sin.length ? `${lista(sin)}: sin hacienda.` : null,
@@ -169,7 +186,7 @@ function hacienda(s: SemanaCampo): Resumen['hacienda'] {
   }
 
   return {
-    titulo: total ? `Tenés ${mil(total)} ${total === 1 ? 'vacuno' : 'vacunos'}.` : otras.length ? `Tenés ${otras[0]}.` : 'No hay hacienda anotada.',
+    titulo: total ? `${tenes} ${mil(total)} ${total === 1 ? 'vacuno' : 'vacunos'}.` : otras.length ? `${tenes} ${otras[0]}.` : 'No hay hacienda anotada.',
     lineas,
     mal,
     hembras: n.vaca + n.vaquillona + n.ternera,
@@ -333,10 +350,10 @@ function viene(s: SemanaCampo): { viene: Resumen['viene']; atrasado: Resumen['at
     v = {
       titulo: `${cuando} ${verbo} ${plata(h.monto)}.`,
       hito: { dia: mayus(diaSem(h.vence).slice(0, 3)), num: dia(h.vence), que: corto(mayus(cab), 22), detalle: corto(debajo, 34) },
-      resto: [otros.length ? `Esta semana hay ${otros.length} ${otros.length === 1 ? 'vencimiento' : 'vencimientos'} más por ${plata(suma(otros))}.` : null, resto].filter(Boolean).join(' ') || null,
+      resto: [otros.length ? `${arrancaLunes(s) ? 'Esta semana' : 'En 7 días'} hay ${otros.length} ${otros.length === 1 ? 'vencimiento' : 'vencimientos'} más por ${plata(suma(otros))}.` : null, resto].filter(Boolean).join(' ') || null,
     }
   } else if (debes || teDeben || resto) {
-    v = { titulo: 'Esta semana no vence nada.', hito: null, resto }
+    v = { titulo: arrancaLunes(s) ? 'Esta semana no vence nada.' : 'No vence nada en 7 días.', hito: null, resto }
   }
 
   let atrasado: Resumen['atrasado'] = null
@@ -346,7 +363,7 @@ function viene(s: SemanaCampo): { viene: Resumen['viene']; atrasado: Resumen['at
     atrasado = { titulo: 'Tenés plata atrasada.', bajada: `${debes && teDeben ? cual + ' ' : ''}Lo más viejo es del ${fechaLarga(viejo)}.`, debes, teDeben }
   } else if (!semana.length) {
     // Nada vence esta semana y no hay atrasos: una sola línea (en lugar de dos bloques vacíos).
-    v = { titulo: 'Estás al día.', alDia: true, hito: null, resto: ['Esta semana no vence nada y no hay plata atrasada.', resto].filter(Boolean).join(' ') }
+    v = { titulo: 'Estás al día.', alDia: true, hito: null, resto: [`${arrancaLunes(s) ? 'Esta semana no vence nada' : 'No vence nada en los próximos 7 días'} y no hay plata atrasada.`, resto].filter(Boolean).join(' ') }
   }
   return { viene: v, atrasado }
 }
@@ -364,7 +381,7 @@ function gente(s: SemanaCampo): Resumen['gente'] {
   const varias = todos.length > 1
   const vis = todos.slice(0, 4), resto = todos.slice(4)
   return {
-    titulo: total ? `${mil(total)} ${total === 1 ? 'cosa anotada' : 'cosas anotadas'}` : 'Nada anotado esta semana',
+    titulo: total ? `${mil(total)} ${total === 1 ? 'cosa anotada' : 'cosas anotadas'}` : s.periodo.modo === 'pasada' ? 'Nada anotado esa semana' : 'Nada anotado esta semana',
     bajada: total ? `Todo esto salió de lo que cargaron${varias ? ` entre ${todos.length} personas` : ''}.` : 'Lo que anotes por WhatsApp o en la app aparece acá.',
     personas: vis.map((p) => ({
       nombre: p.nombre,
@@ -380,18 +397,22 @@ export function armarResumen(s: SemanaCampo): Resumen {
   const ve = s.ve ?? { campos: true, hacienda: true, plata: true }
   const ll = ve.campos ? lluvia(s) : null
   const ha = ve.hacienda ? hacienda(s) : null
-  const pe = pendientes(s, ve)
-  const vi = ve.plata ? viene(s) : { viene: null, atrasado: null }
+  // De una semana que ya pasó no se sabe qué estaba pendiente entonces: sólo va lo que pasó.
+  const pasada = s.periodo.modo === 'pasada'
+  const pe = pasada ? null : pendientes(s, ve)
+  const vi = ve.plata && !pasada ? viene(s) : { viene: null, atrasado: null }
   const vacunos = ha ? ha.hembras + ha.machos : null
   return {
     cuenta: s.empresa,
     rango: rango(s.periodo.desde, s.periodo.hasta),
+    rangoDias: rangoDias(s.periodo),
     // El automático sale los lunes: el próximo lunes después de hoy (pedido a mitad de semana, no «el jueves 24»).
-    proximo: (() => { const d = aUTC(s.periodo.corte).getUTCDay(), f = sumarDias(s.periodo.corte, ((8 - d) % 7) || 7); return `${diaSem(f)} ${fechaLarga(f)}` })(),
+    proximo: (() => { const hoy = s.periodo.hoy ?? s.periodo.corte, d = aUTC(hoy).getUTCDay(), f = sumarDias(hoy, ((8 - d) % 7) || 7); return `${diaSem(f)} ${fechaLarga(f)}` })(),
     panel: {
       lluvia: ve.campos && s.clima ? Math.round(s.clima.semana.reduce((a, x) => a + x, 0)) : null,
       vacunos,
-      pendientes: pe?.total ?? 0,
+      pendientes: pasada ? null : pe?.total ?? 0,
+      anotadas: s.cargas.reduce((a, c) => a + c.n, 0),
     },
     lluvia: ll,
     hacienda: ha,
@@ -418,7 +439,7 @@ export function textoResumen(r: Resumen): string {
     b.push([`*${h.titulo}*`, ...h.lineas, h.mal,
       h.hembras + h.machos ? `Hembras ${n(h.hembras)}${lado(0) ? `: ${lado(0)}` : ''}.\nMachos ${n(h.machos)}${lado(1) ? `: ${lado(1)}` : ''}.` : null,
       h.otras,
-      h.campos && [h.campos.titulo + (h.campos.cambios ? ', contra el lunes pasado:' : ':'),
+      h.campos && [h.campos.titulo + (h.campos.cambios ? `, contra ${h.campos.contra}:` : ':'),
         ...h.campos.filas.map((f) => `• ${f.nombre}: ${n(f.n)}${h.campos!.cambios && f.cambio ? ` (${f.cambio > 0 ? '+' : '−'}${n(Math.abs(f.cambio))})` : ''}`),
         h.campos.resto, h.campos.sin].filter(Boolean).join('\n'),
     ].filter(Boolean).join('\n'))
@@ -435,18 +456,25 @@ export function textoResumen(r: Resumen): string {
 }
 
 /**
- * La leyenda del PDF en WhatsApp (Lau, 17/12: «Tu resumen del 10/12 al 16/12» no decía nada). Lo principal en tres
- * renglones, para saber si conviene abrirlo ya; sólo lo que hay.
+ * El mensaje que acompaña al PDF (Lau, 19/12: «se ve muy plano y sin diseño»). Un renglón por tema, con su ícono y el
+ * número en negrita, y las cosas para revisar con nombre: se sabe qué pasó sin abrirlo. Sólo lo que hay.
  */
 export function leyendaResumen(r: Resumen): string {
-  const n = r.panel.pendientes ?? 0
-  const lineas = [
-    r.lluvia?.titulo,
-    r.hacienda?.titulo,
-    n ? `${n === 1 ? 'Hay 1 cosa' : `Hay ${n} cosas`} para revisar.` : 'No quedó nada pendiente.',
+  const negrita = (t: string) => t.replace(/\.$/, '').replace(/\d[\d.]* (?:mm|\p{L}+)/u, '*$&*')
+  const temas = [
+    r.lluvia && `${/^No/.test(r.lluvia.titulo) ? '☀️' : '🌧️'} ${negrita(r.lluvia.titulo)}`,
+    r.hacienda && `🐄 ${negrita(r.hacienda.titulo)}`,
+    r.plata && (r.plata.entro || r.plata.gasto) && `💵 ${[r.plata.entro && `Entraron *${plata(r.plata.entro)}*`, r.plata.gasto && `${r.plata.entro ? 'gastaste' : 'Gastaste'} *${plata(r.plata.gasto)}*`].filter(Boolean).join(' y ')}`,
   ].filter(Boolean)
-  return `*Resumen semanal · ${r.cuenta}*\n${r.rango}.\n\n${lineas.join('\n')}`
+  const p = r.pendientes
+  const revisar = p && [`⚠️ *${p.total === 1 ? '1 cosa' : `${p.total} cosas`} para revisar*`,
+    ...p.items.map((i) => `• ${i.titulo.replace(/\.$/, '')}`), p.total > p.items.length && `• Y ${p.total - p.items.length} más`].filter(Boolean).join('\n')
+  return [`*Resumen semanal de ${r.cuenta}*\n${r.rangoDias}`, temas.join('\n'), revisar || (r.panel.pendientes === 0 && '✅ No quedó nada pendiente')].filter(Boolean).join('\n\n')
 }
+
+/** Una semana pasada sin nada anotado (antes de usar Troppero, por ejemplo): no se manda un PDF vacío. */
+export const semanaVacia = (s: SemanaCampo): boolean =>
+  !s.eventos.length && !s.plata.length && !s.cargas.length && !s.lluviaManual.length && !s.hacienda.some((h) => h.cabezas || h.antes)
 
 /** «Resumen semanal Orka Pruebas, 10 al 16 dic.pdf»: así lo ve en el chat y en la carpeta de descargas. */
 export function archivoResumen(cuenta: string, desde: string, hasta: string): string {

@@ -478,7 +478,7 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
     const [plataAntes] = ve.plata ? await tx<SemanaCampo['plataAntes'][]>`select
         coalesce(sum(monto) filter (where tipo='ingreso'),0)::float8 ingresos, coalesce(sum(monto) filter (where tipo='gasto'),0)::float8 gastos
       from movimiento_financiero where empresa_id=${v.empresa_id} and estado<>'anulado'
-      and fecha_devengo between ${desde}::date - 7 and ${desde}::date - 1` : [{ ingresos: 0, gastos: 0 }]
+      and fecha_devengo between ${desde}::date - 7 and ${hasta}::date - 7` /* los mismos días de la semana anterior */ : [{ ingresos: 0, gastos: 0 }]
     // Lo pendiente que ya venció y lo que vence en los próximos 30 días.
     const pendientes = ve.plata ? await tx<SemanaCampo['pendientes']>`select m.id::text, m.tipo::text tipo, m.monto::float8 monto, m.descripcion,
         m.contraparte, c.nombre categoria, m.fecha_devengo::text fecha, coalesce(m.fecha_vencimiento, m.fecha_devengo)::text vence
@@ -523,7 +523,11 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
     const cab = new Map<string, number>()
     for (const h of base.hacienda) if (h.campo) cab.set(h.campo, (cab.get(h.campo) ?? 0) + h.cabezas)
     const punto = [...base.campos].sort((a, b) => (cab.get(b.nombre) ?? 0) - (cab.get(a.nombre) ?? 0)).map(puntoCampo).find(Boolean)
-    if (punto) clima = await climaSemana(punto, corte, fetcher)
+    if (punto) {
+      const hoy = periodo.hoy ?? corte
+      const hora = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
+      clima = await climaSemana(punto, corte, fetcher, periodo.modo ? { desde, hasta, hoy, hora } : undefined)
+    }
   }
   return {
     empresa: base.empresa, periodo, ve: base.ve, campos: base.campos.map((c) => c.nombre), hacienda: base.hacienda, eventos: base.eventos,

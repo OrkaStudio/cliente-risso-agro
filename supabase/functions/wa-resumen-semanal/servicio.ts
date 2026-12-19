@@ -3,7 +3,8 @@ import * as meta from '../wa-webhook/meta.ts'
 import * as store from './store.ts'
 import { pdfSemana } from './pdf.ts'
 import { armarResumen, ejecutarEnvioSemana, variablesSemana, type PeriodoSemana } from '../_shared/wa/semanal.ts'
-import { archivoResumen, leyendaResumen, textoResumen } from '../_shared/wa/semanal-resumen.ts'
+import { archivoResumen, leyendaResumen, semanaVacia, textoResumen } from '../_shared/wa/semanal-resumen.ts'
+import { botonesSemana } from '../_shared/wa/semana-pedida.ts'
 import { alertarEquipo } from '../wa-webhook/alertas.ts'
 
 // Con el nombre de la cuenta: quien atiende varios campos recibe uno de cada uno (varias cuentas, 14/11).
@@ -11,12 +12,18 @@ const archivo = (empresa: string, p: PeriodoSemana) => archivoResumen(empresa, p
 
 export async function enviarSolicitado(v: db.Vinculo, p: PeriodoSemana) {
   const datos = await db.datosSemana(v,p)
+  const botones = botonesSemana(p,v.empresa_id)
+  if (p.modo === 'pasada' && semanaVacia(datos)) {
+    const result = await meta.enviar(v.telefono,{ texto: `No hay nada anotado en ${datos.empresa} esa semana (${armarResumen(datos).rango.toLowerCase()}).`, botones })
+    await db.guardarSaliente({ ...result, telefono:v.telefono,vinculo:v })
+    return
+  }
   try {
     const bytes = await pdfSemana(datos)
     const leyenda = leyendaResumen(armarResumen(datos))
     const filename = archivo(datos.empresa,p)
     const id = await meta.subirDocumento(bytes,filename)
-    const result = await meta.enviarDocumento(v.telefono,id,filename,leyenda)
+    const result = await meta.enviarDocumentoConBotones(v.telefono,id,filename,leyenda,botones)
     await db.guardarSaliente({ ...result, telefono:v.telefono,vinculo:v })
   } catch (e) {
     // Si el PDF no sale, el resumen igual llega: en texto, con lo mismo. Y el equipo se entera.

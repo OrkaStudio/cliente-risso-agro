@@ -1,7 +1,16 @@
 import { hoyAR, norm, sumarDias } from './texto.ts'
 export { armarResumen, type Resumen } from './semanal-resumen.ts'
 
-export type PeriodoSemana = { desde: string; hasta: string; corte: string; vencimientosHasta: string }
+export type PeriodoSemana = {
+  desde: string; hasta: string; corte: string; vencimientosHasta: string
+  /**
+   * Pedido a mano (19/12). `en_curso`: del lunes a hoy; `pasada`: terminó antes de ayer, así que lo pendiente y lo que
+   * viene no van (la base sólo sabe los de hoy). Sin dato o `cerrada`: terminó ayer, como el envío del lunes.
+   */
+  modo?: 'en_curso' | 'cerrada' | 'pasada'
+  /** El día del pedido, si no es `corte`. */
+  hoy?: string
+}
 /** Siete días completos anteriores al día del envío. El lunes cubre lunes a domingo de la semana anterior. */
 export function periodoSemana(ahora = new Date()): PeriodoSemana {
   const corte = hoyAR(ahora)
@@ -26,12 +35,12 @@ export function horaSemanal(ahora = new Date()): number | null {
 /** ¿Hay ventana del resumen ahora? (lunes de 7 a 10:59, Argentina). */
 export const horarioSemanal = (ahora = new Date()): boolean => horaSemanal(ahora) !== null
 
-export type ComandoSemanal = 'activar' | 'desactivar' | 'ver' | null
+/** Alta y baja del envío de los lunes. Pedir un resumen es `pedidoSemana` (semana-pedida.ts). */
+export type ComandoSemanal = 'activar' | 'desactivar' | null
 export function comandoSemanal(texto: string): ComandoSemanal {
   const t = norm(texto).replace(/[¿?¡!.,«»"'“”‘’]/g, '').trim()
   if (/^(activar|activa|activame|quiero recibir|suscribirme al) (el )?resumen semanal$/.test(t)) return 'activar'
   if (/^(desactivar|desactiva|cancelar|dar de baja|no quiero recibir) (el )?resumen( semanal)?$/.test(t)) return 'desactivar'
-  if (/^((ver|mostrame|enviame|mandame|quiero ver|quiero) )?(el |mi )?resumen (semanal|de (la |esta )semana)( del campo)?$/.test(t)) return 'ver'
   return null
 }
 
@@ -66,7 +75,7 @@ export type SemanaCampo = {
   cargas: { nombre: string; rol: string | null; canal: 'whatsapp' | 'app'; n: number }[]
   /** La lluvia anotada a mano (pluviómetro), por campo. */
   lluviaManual: { campo: string; mm: number; mediciones: number }[]
-  /** La lluvia de la zona (Open-Meteo): los 7 días de la semana, el total de la anterior y el pronóstico de los próximos 7. null si no respondió. */
+  /** La lluvia de la zona (Open-Meteo): los días de la semana (en curso, hasta la hora del pedido), el total de los 7 anteriores y el pronóstico de los próximos 7 (vacío en una semana pasada). null si no respondió. */
   clima?: { semana: number[]; antes: number; pronostico: number[] } | null
 }
 
