@@ -132,6 +132,8 @@ export const router = createBrowserRouter([
         { path: '/estilo/barra-celu', element: <Suspense fallback={null}><BarraCeluMuestra /></Suspense> },
         { path: '/estilo/accesos', element: <Suspense fallback={null}><AccesosMuestra /></Suspense> },
         { path: '/estilo/avisos', element: <Suspense fallback={null}><AvisosMuestra /></Suspense> },
+        // La muestra vieja del plan se reemplazó por la pantalla real (Lau, 19/12).
+        { path: '/estilo/plan', element: <Navigate to="/configuracion?tab=plan" replace /> },
       ]
     : []),
   // Acceso (A1–A5): se entra con un código por WhatsApp, sin contraseñas. Comparten la foto

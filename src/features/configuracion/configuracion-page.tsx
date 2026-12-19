@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PlanOficina } from '@/features/cobro/plan-oficina'
 import { Boton } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -42,41 +43,36 @@ export function ConfiguracionPage() {
   const dueno = esDueno(membresia)
   const [params, setParams] = useSearchParams()
   const pedida = params.get('tab') as Pestana | null
-  const tab: Pestana = !dueno ? 'cuenta' : pedida && PESTANAS.some((p) => p.id === pedida) ? pedida : 'personas'
+  const tab: Pestana = !dueno ? 'cuenta' : pedida && PESTANAS.some((p) => p.id === pedida) ? pedida : 'plan'
   const elegir = (t: Pestana) => setParams({ tab: t }, { replace: true })
 
   return (
-    <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-7">
-      <header>
+    <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8">
+      {/* Una sola línea: el título y las pestañas al costado (Lau, 19/12: que el Plan entre sin scrollear). */}
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <h1 className="t-pagina text-texto">Configuración</h1>
-        <p className="mt-3 text-[17px] text-texto-suave">{dueno ? `Quién entra a ${membresia?.empresa?.nombre ?? 'tu campo'} y qué ve, tu cuenta y tu plan.` : 'Tu nombre y tu número.'}</p>
+        {dueno && (
+          <div role="tablist" aria-label="Configuración" className="flex gap-1 rounded-full bg-superficie p-1 shadow-[inset_0_0_0_1px_var(--borde)]">
+            {PESTANAS.map((p) => {
+              const si = tab === p.id
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={si}
+                  title={p.para}
+                  onClick={() => elegir(p.id)}
+                  className={cn('inline-flex h-11 items-center gap-2 rounded-full px-5 text-[16px] font-semibold transition-colors', si ? 'bg-principal text-principal-texto' : 'text-texto-suave hover:text-texto')}
+                >
+                  <Icono nombre={p.icono} tamano={16} />
+                  {p.texto}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </header>
-
-      {dueno && (
-        <div role="tablist" aria-label="Configuración" className="grid gap-2 sm:grid-cols-3">
-          {PESTANAS.map((p) => {
-            const si = tab === p.id
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                aria-selected={si}
-                onClick={() => elegir(p.id)}
-                className={cn('flex items-center gap-3.5 rounded-[18px] border-[1.5px] px-4 py-3.5 text-left transition-colors', si ? 'border-principal bg-principal-suave text-texto shadow-[0_8px_22px_-14px_rgba(184,92,46,0.6)]' : 'border-borde bg-superficie text-texto hover:border-principal/50')}
-              >
-                <span className={cn('grid size-10 shrink-0 place-items-center rounded-full', si ? 'bg-principal text-principal-texto' : 'bg-superficie-hundida text-texto')}>
-                  <Icono nombre={p.icono} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[16.5px] font-bold">{p.texto}</span>
-                  <span className={cn('block truncate text-[14px]', si ? 'text-acento-texto' : 'text-texto-suave')}>{p.para}</span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      )}
 
       <div role={dueno ? 'tabpanel' : undefined} aria-label={PESTANAS.find((p) => p.id === tab)!.texto}>
         {tab === 'personas' && <Personas empresa={membresia?.empresa?.nombre ?? ''} />}
@@ -336,6 +332,8 @@ export function Plan({ celular = false }: { celular?: boolean } = {}) {
     { titulo: 'Cabezas', valor: animales.data ? cabezas.toLocaleString('es-AR') : '—', icono: 'Hacienda', detalle: null },
     { titulo: 'Personas', valor: String(personas.data ? gente.length : '—'), icono: 'Usuario', detalle: personas.data ? meta([`${gente.length - porWa} en la app`, porWa ? `${porWa} por WhatsApp` : null]) : null },
   ]
+  // Rediseño en curso (Lau, 19/12): en la compu, la pantalla nueva con el lenguaje del Inicio.
+  if (!celular) return <PlanOficina empresa={membresia?.empresa?.nombre ?? 'tu campo'} />
   return (
     <div className={cn('flex flex-col', celular ? 'gap-4' : 'gap-5')}>
       {/* El plan, como una tarjeta: según el estado de la cuenta y el cobro (COB-07). */}
