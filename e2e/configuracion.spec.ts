@@ -211,7 +211,7 @@ test('invitar sin «Ve en la app» es por WhatsApp: sin link a la app, y si entr
   await panel.getByRole('button', { name: 'Invitar a Vete' }).click()
   const listo = page.getByRole('dialog', { name: /Listo: invitaste a/ })
   await expect(listo).toContainText('Mandale el número de Troppero')
-  await expect(listo.getByRole('button', { name: 'Copiar el link' })).toHaveCount(0)
+  await expect(listo.getByRole('button', { name: 'Copiar el mensaje' })).toHaveCount(0)
   const wa = decodeURIComponent((await listo.getByRole('link', { name: 'Mandárselo por WhatsApp' }).getAttribute('href'))!)
   expect(wa).toContain('mandale cualquier mensaje a este número')
   expect(wa).not.toContain('/invitacion/')
