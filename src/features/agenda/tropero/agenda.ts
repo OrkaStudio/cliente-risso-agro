@@ -26,7 +26,12 @@ export function tituloDe(v: Vencimiento): string {
 }
 
 /** Lo pactado del alquiler («1.552 kg de novillo/mes»), si la descripción lo trae. */
-export const pactadoDe = (v: Vencimiento): string | null => (v.descripcion ?? '').replace(/\s*\(cuota \d+\/\d+\)$/i, '').split(' · ')[1] ?? null
+export const pactadoDe = (v: Vencimiento): string | null => {
+  const x = (v.descripcion ?? '').replace(/\s*\(cuota \d+\/\d+\)$/i, '').split(' · ')[1] ?? null
+  // En pesos y ya actualizado (22/12): el monto viejo no se muestra como si siguiera valiendo.
+  const enPesos = /^\$ ?([\d.]+(?:,\d+)?)/.exec(x ?? '')
+  return enPesos && Math.abs(Number(enPesos[1]!.replace(/\./g, '').replace(',', '.')) - v.monto) >= 1 ? null : x
+}
 
 const PACTADO = /^(?:US\$ [\d.,]+|[\d.,]+ (?:kg|qq)(?: de [a-záéíóú]+)?)(?= \(|$)/i
 /** Lo que toca en un pago, entero: «70 kg de novillo», «US$ 5.000». */

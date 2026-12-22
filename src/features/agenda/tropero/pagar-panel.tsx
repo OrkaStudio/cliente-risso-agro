@@ -7,13 +7,14 @@ import { Icono } from '@/components/tropero/icono'
 import { Grupo, Opciones, PanelLateral } from '@/components/tropero/panel-lateral'
 import { CampoFecha } from '@/components/ui/campo-fecha'
 import type { Vencimiento } from '@/features/agenda/api'
-import { useAnularPendiente, useLiquidar, useRevertirLiquidacion } from '@/features/agenda/hooks'
+import { useAnularPendiente, useCambiarMonto, useLiquidar, useRevertirLiquidacion, useVencimientos, useVolverMontos } from '@/features/agenda/hooks'
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { hoyLocal } from '@/lib/fecha'
 import { minusculaInicial } from '@/lib/texto'
 import type { Database } from '@/lib/supabase/types'
 import { cn } from '@/lib/utils'
 import { enLoPactado, enLugarDelMonto, montoConSigno, PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
+import { losQueSiguen, loQueVaAPasar, seActualiza } from './alquiler-monto'
 import { sePuedeAnular, textosAnular } from './anular'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -70,18 +71,51 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
   const titulo = tituloDe(v)
   const esCheque = v.medio === 'cheque'
   const montoReal = otroMonto ? (numeroDeFormateado(monto) ?? 0) : v.monto
+  // El alquiler que se actualiza (Grancar, 22/12): el monto nuevo puede valer para los que siguen. Se pregunta, nunca se supone.
+  const venc = useVencimientos()
+  const cambiarMonto = useCambiarMonto()
+  const volverMontos = useVolverMontos()
+  const [cambiando, setCambiando] = useState(false)
+  const [alcance, setAlcance] = useState<'todos' | 'este' | ''>('')
+  const siguen = losQueSiguen(v, venc.data ?? [])
+  const nuevo = Math.round(montoReal)
+  const cambio = nuevo > 0 && nuevo !== Math.round(v.monto)
+  const pregunta = !ya && otroMonto && cambio && siguen.length > 0
 
   async function marcar() {
     setError(null)
     if (!(montoReal > 0)) { setError('Escribí cuánto fue.'); return 'falta' }
     if (!cuando) { setError(`Tocá cuándo lo ${cobro ? 'cobraste' : 'pagaste'}.`); return 'falta' }
+    if (pregunta && !alcance) { setError('Tocá si los que siguen también cambian.'); return 'falta' }
+    const conLosQueSiguen = pregunta && alcance === 'todos'
     const dia = cuando === 'hoy' ? hoy : cuando === 'ayer' ? ayer() : fecha
-    await liquidar.mutateAsync({ id: v.id, fecha: dia, monto: Math.round(montoReal) !== Math.round(v.monto) ? Math.round(montoReal) : undefined, extra: { medio: medio || undefined, empresaId, comprobanteImg: foto } })
+    await liquidar.mutateAsync({ id: v.id, fecha: dia, monto: cambio ? nuevo : undefined, extra: { medio: medio || undefined, empresaId, comprobanteImg: foto }, siguen: conLosQueSiguen ? { v, pagos: siguen } : undefined })
     // El «plim»: después del «Listo», el aviso con su resumen y su Deshacer.
     return () => toast.success(`Listo: ${cobro ? 'cobraste' : 'pagaste'} ${minusculaInicial(titulo)}`, {
-      description: `Pasó a Plata${v.categoria ? `, como ${v.categoria}` : ''}${v.campo ? ` de ${v.campo}` : ''}.`,
-      action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: v.id, fechaVencimiento: v.fechaVencimiento, fechaCobroPago: dia, sinMonto: pactado !== null }) },
+      description: `Pasó a Plata${v.categoria ? `, como ${v.categoria}` : ''}${v.campo ? ` de ${v.campo}` : ''}.${conLosQueSiguen ? ` ${siguen.length === 1 ? 'El que sigue quedó' : `Los ${siguen.length} que siguen quedaron`} en ${pesos(nuevo)}.` : ''}`,
+      action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: v.id, fechaVencimiento: v.fechaVencimiento, fechaCobroPago: dia, sinMonto: pactado !== null, montoAnterior: cambio ? v.monto : undefined, siguen: conLosQueSiguen ? { pagos: siguen, monto: nuevo } : undefined }) },
     })
+  }
+
+  async function cambiar() {
+    setError(null)
+    if (!(montoReal > 0)) { setError('Escribí el monto nuevo.'); return 'falta' }
+    if (!cambio) { setError('Es el mismo monto que ya tiene.'); return 'falta' }
+    if (siguen.length > 0 && !alcance) { setError('Tocá para cuáles vale.'); return 'falta' }
+    const todos = siguen.length > 0 && alcance === 'todos'
+    const antes = todos ? [v, ...siguen] : [v]
+    await cambiarMonto.mutateAsync({ v, monto: nuevo, todos })
+    return () => toast.success(`Listo: cambiaste ${minusculaInicial(titulo)}`, {
+      description: `${antes.length === 1 ? 'El pago quedó' : `Los ${antes.length} pagos quedaron`} en ${pesos(nuevo)}. ${antes.length === 1 ? 'Lo ves' : 'Los ves'} en la Agenda.`,
+      action: { label: 'Deshacer', onClick: () => volverMontos.mutate({ antes, monto: nuevo }) },
+    })
+  }
+  const entrarACambiar = (si: boolean) => {
+    setCambiando(si)
+    setOtroMonto(si)
+    setMonto(si ? '' : formatearNumero(String(Math.round(v.monto))))
+    setAlcance('')
+    setError(null)
   }
 
   async function volverAPendiente() {
@@ -99,6 +133,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
   }
 
   const marcarAccion = useAccion(marcar, { alTerminar: onCerrar })
+  const cambiarAccion = useAccion(cambiar, { alTerminar: onCerrar })
   const anularAccion = useAccion(anularlo, { sinListo: true, alTerminar: onCerrar })
   const volverAccion = useAccion(volverAPendiente, { alTerminar: onCerrar })
 
@@ -109,8 +144,8 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
     <PanelLateral chico={ya}
       abierto={abierto}
       onCerrar={onCerrar}
-      onVolver={onVolver}
-      volverTexto="Volver a la lista"
+      onVolver={cambiando ? () => entrarACambiar(false) : onVolver}
+      volverTexto={cambiando ? 'Volver al pago' : 'Volver a la lista'}
       titulo={titulo}
       bajada={<span className={cn('inline-block rounded-full px-2.5 py-0.5 text-[13px] font-bold', PILDORA[estado.clase])}>{estado.texto}</span>}
       pie={
@@ -122,6 +157,11 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
             <Boton tipo="secundario" accion={volverAccion} className="h-14 w-full rounded-full border-borde text-[16px] font-bold text-texto hover:border-principal hover:text-principal">
               Lo marqué por error: volver a pendiente
             </Boton>
+          </>
+        ) : cambiando ? (
+          <>
+            {aviso}
+            <BotonPrincipal icono="Siguiente" accion={cambiarAccion}>{montoReal > 0 ? `Cambiar a ${pesos(montoReal)}` : 'Cambiar el monto'}</BotonPrincipal>
           </>
         ) : seguro ? (
           <div className="flex flex-col gap-2 rounded-[16px] bg-estado-problema-suave p-4">
@@ -155,10 +195,10 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
       {/* Lo que es, en la tarjeta de Troppero (la misma de las invitaciones): arriba el monto, abajo sus datos. */}
       <div className="overflow-hidden rounded-[22px] border border-principal/25">
         <div className={cn('px-5 pt-5 pb-5', ya ? 'bg-superficie-hundida/70' : 'bg-gradient-to-br from-terracota-50 to-trigo-100')}>
-        <p className="text-[13px] font-bold tracking-[0.04em] text-texto-suave uppercase">{ya ? (cobro ? 'Cobraste' : 'Pagaste') : cobro ? 'Vas a cobrar' : 'Tenés que pagar'}</p>
+        <p className="text-[13px] font-bold tracking-[0.04em] text-texto-suave uppercase">{cambiando ? 'Hoy está en' : ya ? (cobro ? 'Cobraste' : 'Pagaste') : cobro ? 'Vas a cobrar' : 'Tenés que pagar'}</p>
         <div className="mt-1 flex items-end justify-between gap-3">
           <p className={cn('t-numero', ya ? 'text-texto-suave' : cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
-            {pactado !== null && !(montoReal > 0) ? montoConSigno(v, pesos) : `${cobro ? '+' : '−'}${pesos(ya ? v.monto : montoReal)}`}
+            {pactado !== null && !(montoReal > 0) ? montoConSigno(v, pesos) : `${cobro ? '+' : '−'}${pesos(ya || cambiando ? v.monto : montoReal)}`}
           </p>
           {!ya && !otroMonto && carga && (
             <button type="button" onClick={() => setOtroMonto(true)} className="mb-1 h-10 shrink-0 rounded-full border-[1.5px] border-borde bg-superficie px-4 text-[14px] font-bold text-texto hover:border-principal hover:text-principal">
@@ -167,7 +207,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
           )}
         </div>
         {!ya && otroMonto && (
-          <CampoTexto className="mt-4" etiqueta={pactado !== null ? 'Cuántos pesos fueron' : 'Cuánto fue'} inputMode="numeric" unidad="$" value={monto} onChange={(e) => setMonto(formatearNumero(e.target.value))} autoFocus={pactado === null} ayuda={pactado !== null ? (pactado ? `Lo pactado: ${pactado}.` : undefined) : `Lo previsto era ${pesos(v.monto)}.`} />
+          <CampoTexto className="mt-4" etiqueta={cambiando ? 'El monto nuevo' : pactado !== null ? 'Cuántos pesos fueron' : 'Cuánto fue'} inputMode="numeric" unidad="$" value={monto} onChange={(e) => setMonto(formatearNumero(e.target.value))} autoFocus={pactado === null} ayuda={pactado !== null ? (pactado ? `Lo pactado: ${pactado}.` : undefined) : `Lo previsto era ${pesos(v.monto)}.`} />
         )}
         </div>
         {(datosDe(v).length > 0 || v.fechaVencimiento) && (
@@ -182,7 +222,35 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
         )}
       </div>
 
-      {!ya && carga && (
+      {/* Le avisaron el aumento y todavía no lo paga: se cambia desde acá, sin marcarlo pagado. */}
+      {!ya && carga && !cambiando && !otroMonto && seActualiza(v) && (
+        <button type="button" onClick={() => entrarACambiar(true)} className="mt-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-[16px] border-[1.5px] border-borde bg-superficie px-4 py-2.5 text-left text-[14.5px] font-bold text-texto hover:border-principal hover:text-principal">
+          ¿Cambió el alquiler? Poné el monto nuevo
+          <Icono nombre="Siguiente" tamano={16} />
+        </button>
+      )}
+
+      {carga && !ya && siguen.length > 0 && (cambiando || pregunta) && (
+        <Grupo titulo={cambiando ? '¿Para cuáles vale?' : siguen.length === 1 ? '¿El que sigue también es de ese monto?' : '¿Los que siguen también son de ese monto?'} className="mt-6">
+          <Opciones
+            etiqueta="Para cuáles vale el monto nuevo"
+            opciones={[
+              { valor: 'todos', texto: cambiando ? `Éste y ${siguen.length === 1 ? 'el que sigue' : `los ${siguen.length} que siguen`}` : siguen.length === 1 ? 'Sí, también' : `Sí, los ${siguen.length} que siguen` },
+              { valor: 'este', texto: cambiando ? 'Sólo éste' : 'No, sólo éste' },
+            ]}
+            elegidas={alcance ? [alcance] : []}
+            onTocar={(x) => (setAlcance(x), setError(null))}
+          />
+        </Grupo>
+      )}
+      {cambio && (alcance || (cambiando && !siguen.length)) && (cambiando || pregunta) && (
+        <div role="status" className="mt-4 rounded-[16px] bg-superficie px-4 py-3.5 text-[15px] text-texto">
+          <b className="block">Esto va a pasar</b>
+          {loQueVaAPasar({ v, siguen, monto: nuevo, todos: alcance === 'todos', pagando: !cambiando })}
+        </div>
+      )}
+
+      {!ya && carga && !cambiando && (
         <>
           <Grupo titulo={cobro ? '¿Cuándo lo cobraste?' : '¿Cuándo lo pagaste?'} className="mt-6">
             <Opciones etiqueta="Cuándo" opciones={[{ valor: 'hoy', texto: 'Hoy' }, { valor: 'ayer', texto: 'Ayer' }, { valor: 'otra', texto: 'Otro día' }]} elegidas={[cuando]} onTocar={setCuando} />

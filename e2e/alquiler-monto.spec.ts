@@ -1,0 +1,81 @@
+import { execSync } from 'node:child_process'
+import { expect, test, type Page } from '@playwright/test'
+import { entrar } from './helpers'
+
+// El alquiler que se actualiza (Grancar, 22/12): un monto nuevo para los pagos que siguen, al pagar o antes.
+const sql = (q: string) => execSync('docker exec -i supabase_db_cliente-risso-agro psql -U postgres -At -v ON_ERROR_STOP=1', { input: q }).toString().trim()
+const CAMPO = "(select c.id from campo c join empresa e on e.id = c.empresa_id where c.nombre = 'E2E Campo base' and e.nombre = 'E2E Pruebas')"
+const SERIE = '00000000-0000-4000-8000-00000000e2e7'
+const montos = () => sql(`select string_agg(round(monto)::text || ':' || estado, ' ' order by fecha_vencimiento) from movimiento_financiero where serie_id = '${SERIE}'`)
+
+// Cinco pagos por trimestre: el primero ya pagado y el segundo vence en 3 días.
+test.beforeEach(() => {
+  sql(`delete from movimiento_financiero where serie_id = '${SERIE}';
+    insert into movimiento_financiero (empresa_id, campo_id, categoria_id, tipo, monto, estado, fecha_devengo, fecha_vencimiento, fecha_cobro_pago, descripcion, serie_id, created_by, revisado_at)
+    select c.empresa_id, c.id, (select id from categoria_movimiento where nombre = 'Alquiler de campo' and empresa_id is null), 'gasto', 100000, (case when i = 1 then 'liquidado' else 'pendiente' end)::estado_movimiento, f, f, case when i = 1 then f end,
+      'Alquiler E2E se actualiza · $ 100.000 · hasta 31/12/2030 (cuota ' || i || '/5)', '${SERIE}', (select user_id from miembro_empresa where empresa_id = c.empresa_id order by (rol = 'dueno') desc limit 1), now()
+    from campo c, generate_series(1, 5) i, lateral (select (current_date + 3 + make_interval(months => 3 * (i - 2)))::date f) x where c.id = ${CAMPO};`)
+})
+test.afterAll(() => { sql(`delete from movimiento_financiero where serie_id = '${SERIE}'`) })
+
+async function abrir(page: Page) {
+  await entrar(page)
+  await page.getByRole('link', { name: 'Agenda', exact: true }).click()
+  await page.getByRole('radio', { name: 'Lista por semana' }).click()
+  await page.getByRole('button', { name: /Pagás: Alquiler E2E se actualiza/ }).first().click()
+  const panel = page.getByRole('dialog', { name: 'Alquiler E2E se actualiza' })
+  await expect(panel).toBeVisible()
+  return panel
+}
+const foto = (page: Page, n: string) => (process.env.CAPTURA ? page.screenshot({ path: `${process.env.CAPTURA}/${n}.png` }) : null)
+
+test('alquiler: al pagar otro monto, pregunta por los que siguen y «Deshacer» vuelve todo', async ({ page }) => {
+  const panel = await abrir(page)
+  await panel.getByRole('button', { name: 'Fue otro monto' }).click()
+  // Con el mismo monto no hay nada que preguntar.
+  const alcance = panel.getByRole('group', { name: 'Para cuáles vale el monto nuevo' })
+  await expect(alcance).toBeHidden()
+  await panel.getByRole('textbox', { name: 'Cuánto fue' }).fill('125000')
+  await panel.getByRole('group', { name: 'Cuándo' }).getByRole('button', { name: 'Hoy' }).click()
+  await panel.getByRole('button', { name: /^Marcar pagado/ }).click()
+  await expect(panel.getByRole('alert')).toContainText('Tocá si los que siguen también cambian')
+  expect(montos()).toBe('100000:liquidado 100000:pendiente 100000:pendiente 100000:pendiente 100000:pendiente')
+  await alcance.getByRole('button', { name: 'Sí, los 3 que siguen' }).click()
+  await expect(panel.getByRole('status').filter({ hasText: 'Esto va a pasar' })).toContainText('pasan de $100.000 a $125.000')
+  await foto(page, 'pagar')
+  await panel.getByRole('button', { name: /^Marcar pagado/ }).click()
+  await expect(panel).toBeHidden()
+  await expect(page.getByText(/Los 3 que siguen quedaron en \$125.000/)).toBeVisible()
+  expect(montos()).toBe('100000:liquidado 125000:liquidado 125000:pendiente 125000:pendiente 125000:pendiente')
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect.poll(montos).toBe('100000:liquidado 100000:pendiente 100000:pendiente 100000:pendiente 100000:pendiente')
+})
+
+test('alquiler: al pagar otro monto, «No, sólo éste» deja los demás igual', async ({ page }) => {
+  const panel = await abrir(page)
+  await panel.getByRole('button', { name: 'Fue otro monto' }).click()
+  await panel.getByRole('textbox', { name: 'Cuánto fue' }).fill('125000')
+  await panel.getByRole('button', { name: 'No, sólo éste' }).click()
+  await panel.getByRole('group', { name: 'Cuándo' }).getByRole('button', { name: 'Hoy' }).click()
+  await panel.getByRole('button', { name: /^Marcar pagado/ }).click()
+  await expect(panel).toBeHidden()
+  expect(montos()).toBe('100000:liquidado 125000:liquidado 100000:pendiente 100000:pendiente 100000:pendiente')
+})
+
+test('alquiler: si le avisaron el aumento, se cambia antes de pagar', async ({ page }) => {
+  const panel = await abrir(page)
+  await panel.getByRole('button', { name: /¿Cambió el alquiler\?/ }).click()
+  await panel.getByRole('button', { name: 'Cambiar el monto' }).click()
+  await expect(panel.getByRole('alert')).toContainText('Escribí el monto nuevo')
+  await panel.getByRole('textbox', { name: 'El monto nuevo' }).fill('130000')
+  await panel.getByRole('button', { name: 'Éste y los 3 que siguen' }).click()
+  await foto(page, 'antes')
+  await panel.getByRole('button', { name: 'Cambiar a $130.000' }).click()
+  await expect(panel).toBeHidden()
+  // Lo pagado no se toca.
+  expect(montos()).toBe('100000:liquidado 130000:pendiente 130000:pendiente 130000:pendiente 130000:pendiente')
+  // Y el pago abierto de nuevo no muestra más el monto viejo.
+  await foto(page, 'despues')
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect.poll(montos).toBe('100000:liquidado 100000:pendiente 100000:pendiente 100000:pendiente 100000:pendiente')
+})

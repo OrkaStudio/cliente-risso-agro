@@ -160,6 +160,8 @@ export async function revertirLiquidacion(
   fechas: Pick<Vencimiento, 'fechaVencimiento' | 'fechaCobroPago'>,
   /** Lo que se había guardado sin monto (el alquiler en kilos) vuelve a quedar sin monto. */
   sinMonto = false,
+  /** Lo que figuraba antes de pagarlo por otro monto: «Deshacer» lo deja como estaba. */
+  montoAnterior?: number,
 ): Promise<void> {
   const { error } = await supabase
     .from('movimiento_financiero')
@@ -167,8 +169,35 @@ export async function revertirLiquidacion(
       fecha_cobro_pago: null,
       estado: 'pendiente',
       fecha_vencimiento: fechas.fechaVencimiento ?? fechas.fechaCobroPago,
-      ...(sinMonto ? { monto: 0 } : {}),
+      ...(sinMonto ? { monto: 0 } : montoAnterior !== undefined ? { monto: montoAnterior } : {}),
     })
     .eq('id', id)
   if (error) throw errorDeBase(error)
+}
+
+/** El monto nuevo de un alquiler: para los pagos que faltan desde esa fecha, o para uno solo. De una vez, todos o ninguno. */
+export async function ponerMonto(x: { monto: number } & ({ id: string } | { serieId: string; desde: string; incluye: boolean })): Promise<void> {
+  // Sólo lo que falta pagar y está en pesos: lo pagado y lo pactado en kilos (sin monto) no se tocan.
+  const cambio = supabase.from('movimiento_financiero').update({ monto: x.monto }).eq('estado', 'pendiente').gt('monto', 0)
+  const { data, error } = await ('id' in x
+    ? cambio.eq('id', x.id)
+    : x.incluye
+      ? cambio.eq('serie_id', x.serieId).gte('fecha_vencimiento', x.desde)
+      : cambio.eq('serie_id', x.serieId).gt('fecha_vencimiento', x.desde)
+  ).select('id')
+  if (error) throw errorDeBase(error)
+  if (!data.length) throw new Error('No se pudo cambiar: fijate si ya está pagado.')
+}
+
+/** Vuelve cada pago a lo que tenía, si sigue pendiente y nadie le puso otro monto después. */
+export async function volverMontos(antes: Pick<Vencimiento, 'id' | 'monto'>[], montoNuevo: number): Promise<void> {
+  const porMonto = new Map<number, string[]>()
+  for (const x of antes) porMonto.set(x.monto, [...(porMonto.get(x.monto) ?? []), x.id])
+  for (const [monto, ids] of porMonto) {
+    // De a 100: los ids van en la dirección del pedido, que tiene un largo máximo.
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await supabase.from('movimiento_financiero').update({ monto }).in('id', ids.slice(i, i + 100)).eq('estado', 'pendiente').eq('monto', montoNuevo)
+      if (error) throw errorDeBase(error)
+    }
+  }
 }

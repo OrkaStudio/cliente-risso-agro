@@ -1,3 +1,4 @@
+import { descripcionAlDia } from '@/features/agenda/tropero/alquiler-monto'
 import { useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ChevronRight } from 'lucide-react'
@@ -22,7 +23,7 @@ function ListaMovimientos({ movs }: { movs: MovimientoConDetalle[] }) {
           <li key={m.id} className="flex items-center gap-3 py-2.5">
             <span aria-hidden className={cn('w-1 shrink-0 self-stretch rounded-full', esIngreso(m) ? 'bg-plata-entra' : 'bg-plata-sale')} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-texto">{mayus(m.descripcion || m.categoria?.nombre || (esIngreso(m) ? 'Ingreso' : 'Gasto'))}</p>
+              <p className="truncate text-[15px] font-semibold text-texto">{mayus(descripcionAlDia(m.descripcion ?? '', m.monto) || m.categoria?.nombre || (esIngreso(m) ? 'Ingreso' : 'Gasto'))}</p>
               <p className="flex min-w-0 items-center gap-x-2 text-[13px] text-texto-suave">
                 <span className="shrink-0">{fechaCorta(m.fecha_cobro_pago ?? m.fecha_devengo)}</span>
                 {m.categoria && m.descripcion && <span className="truncate">· {m.categoria.nombre}</span>}

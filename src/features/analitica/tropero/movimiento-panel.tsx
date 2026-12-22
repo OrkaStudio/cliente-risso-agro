@@ -1,3 +1,4 @@
+import { descripcionAlDia } from '@/features/agenda/tropero/alquiler-monto'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Boton, BotonPrincipal } from '@/components/tropero/boton'
@@ -69,7 +70,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   const [editando, setEditando] = useState(editar)
   const [seguro, setSeguro] = useState(false)
   const [monto, setMonto] = useState(formatearNumero(String(Math.round(Number(m.monto)))))
-  const [detalle, setDetalle] = useState(m.descripcion ?? '')
+  const [detalle, setDetalle] = useState(descripcionAlDia(m.descripcion ?? '', m.monto))
   const pagado = !!m.fecha_cobro_pago
   const [fecha, setFecha] = useState(m.fecha_cobro_pago ?? m.fecha_devengo)
   // Lo que más se carga mal desde el WhatsApp: si salió o entró, en qué y de qué campo (Lau, 24/11).
@@ -80,7 +81,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   const { campos } = useCampoElegido()
   const opcionesCategoria = (categorias.data ?? []).filter((c) => c.aplica_a === null || c.aplica_a === tipo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   const ingreso = m.tipo === 'ingreso'
-  const titulo = m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')
+  const titulo = descripcionAlDia(m.descripcion ?? '', m.monto) || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')
   // Quién lo cargó, siempre: también lo que cargó uno mismo desde la compu (PLA-09).
   const quien = autor(m.created_by, m.canal, m.created_at)
   const anulado = m.estado === 'anulado'

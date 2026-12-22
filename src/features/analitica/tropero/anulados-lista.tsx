@@ -1,3 +1,4 @@
+import { descripcionAlDia } from '@/features/agenda/tropero/alquiler-monto'
 // Movimientos › Anulados (auditoría del 7/12, PLA-05): el rastro que promete «Anular».
 // Cada movimiento tachado, con quién y cuándo lo anuló. No suma en ningún lado.
 import { enLugarDelMonto } from '@/features/agenda/tropero/agenda'
@@ -39,7 +40,7 @@ export function AnuladosLista({
             </span>
             <button type="button" onClick={() => onAbrir(m)} className="min-w-0 flex-1 text-left">
               {/* Sin «Anulado» repetido (Lau, 13/12): ya lo dicen el tachado y el título. Abajo, quién y cuándo, si se sabe. */}
-              <span className="block truncate text-[15px] font-semibold text-texto-suave line-through">{m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')}</span>
+              <span className="block truncate text-[15px] font-semibold text-texto-suave line-through">{descripcionAlDia(m.descripcion ?? '', m.monto) || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')}</span>
               <span className="mt-0.5 block truncate text-[13px] text-texto-suave">{meta}</span>
               {(rastro.quien || rastro.cuando) && <span className="mt-0.5 block truncate text-[13px] font-semibold text-estado-problema-texto">{rastro.texto}</span>}
             </button>
