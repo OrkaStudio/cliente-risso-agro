@@ -7,11 +7,13 @@ import { AccesoLayout } from './acceso-layout'
 import { CampoCodigo } from './campo-codigo'
 import { aceptarInvitacion, borrarEnvio, guardarEnvio, leerEnvio, marcarEnviado, pedirCodigo, verificarCodigo, type Envio } from './envio'
 import {
+  CANAL_DEL_CODIGO,
   codigoDeLoPegado,
   estadoDelCodigo,
   limpiarCodigo,
   relojMinutos,
   segundosParaReenviar,
+  textosDelCanal,
   WHATSAPP_TROPERO,
 } from './reglas'
 
@@ -45,6 +47,7 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
   const vencido = estado.tipo === 'vencido'
   const faltan = segundosParaReenviar(envio.enviadoMs, ahora)
   const numero = formatearCelularAR(envio.celular)
+  const canal = textosDelCanal()
 
   async function entrar(valor: string) {
     if (valor.length !== 6 || vencido || entrando) return
@@ -90,7 +93,7 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
         escribir(encontrado)
         return
       }
-      setAviso('En lo que copiaste no hay un código de 6 números. Copialo del mensaje de WhatsApp.')
+      setAviso(`En lo que copiaste no hay un código de 6 números. ${canal.copialo}`)
     } catch {
       // El navegador no deja leer el portapapeles: que lo pegue a mano.
       campo.current?.focus()
@@ -118,7 +121,9 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
     setAviso(
       r.error.tipo === 'sin-senal'
         ? 'Sin señal. Probá de nuevo cuando tengas conexión.'
-        : 'No pudimos mandar el código. Probá de nuevo en un rato.',
+        : r.error.tipo === 'otro'
+          ? r.error.mensaje
+          : 'No pudimos mandar el código. Probá de nuevo en un rato.',
     )
   }
 
@@ -127,16 +132,16 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
       ? 'Pasaron más de 10 minutos y el código venció. Te mandamos uno nuevo con un toque.'
       : 'Probaste 3 veces y el código se anuló. Te mandamos uno nuevo con un toque.'
     : estado.tipo === 'incorrecto'
-      ? `Ese código no es. Revisá el mensaje de WhatsApp: te ${estado.quedan === 1 ? 'queda 1 intento' : `quedan ${estado.quedan} intentos`}.`
+      ? `Ese código no es. ${canal.revisa}: te ${estado.quedan === 1 ? 'queda 1 intento' : `quedan ${estado.quedan} intentos`}.`
       : null
 
   return (
     <AccesoLayout
       tituloCompu="Tu campo, donde lo dejaste."
-      tituloCelu={vencido ? 'El código venció.' : 'Llegó por WhatsApp.'}
+      tituloCelu={vencido ? 'El código venció.' : `${canal.llego}.`}
       encabezado={{
-        titulo: vencido ? 'El código venció' : 'Llegó por WhatsApp',
-        bajada: `Copiá los 6 números del mensaje que te mandamos al ${numero}.`,
+        titulo: vencido ? 'El código venció' : canal.llego,
+        bajada: canal.bajada(numero),
       }}
     >
       <form
@@ -164,15 +169,18 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
             autoFocus
           />
           {!vencido && (
-            <div className="grid grid-cols-2 gap-2.5 pt-1.5">
-              <BotonChico
-                type="button"
-                icono="Celular"
-                className="w-full py-2.5 text-[14px]"
-                onClick={() => window.open(`https://wa.me/${WHATSAPP_TROPERO}`, '_blank', 'noopener')}
-              >
-                Abrir WhatsApp
-              </BotonChico>
+            // Con SMS no hay a dónde ir: el código aparece arriba del teclado (one-time-code).
+            <div className={cn('grid gap-2.5 pt-1.5', CANAL_DEL_CODIGO === 'whatsapp' && 'grid-cols-2')}>
+              {CANAL_DEL_CODIGO === 'whatsapp' && (
+                <BotonChico
+                  type="button"
+                  icono="Celular"
+                  className="w-full py-2.5 text-[14px]"
+                  onClick={() => window.open(`https://wa.me/${WHATSAPP_TROPERO}`, '_blank', 'noopener')}
+                >
+                  Abrir WhatsApp
+                </BotonChico>
+              )}
               <BotonChico
                 type="button"
                 icono="Comprobante"

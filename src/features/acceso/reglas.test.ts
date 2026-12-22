@@ -9,6 +9,7 @@ import {
   relojMinutos,
   segundosParaReenviar,
   separarNombre,
+  textosDelCanal,
   VENCE_MS,
 } from './reglas'
 
@@ -97,6 +98,46 @@ describe('errores al pedir el código', () => {
   })
   it('cualquier otro error: mensaje en castellano', () => {
     expect(errorAlPedir({ status: 500, message: 'boom' }).tipo).toBe('otro')
+  })
+  // Así llegan los errores de Twilio Verify: Supabase responde 422 «sms_send_failed».
+  const deTwilio = (detalle: string) =>
+    errorAlPedir({ code: 'sms_send_failed', status: 422, message: `Error sending sms OTP to provider: ${detalle}` })
+  it('Twilio: pidió el código demasiadas veces', () => {
+    expect(deTwilio('Max send attempts reached (60203)')).toEqual({
+      tipo: 'otro',
+      mensaje: 'Pediste el código muchas veces seguidas. Esperá 10 minutos y probá de nuevo.',
+    })
+  })
+  it('Twilio: la protección contra fraude o el país frenaron el envío', () => {
+    expect(deTwilio('Verification delivery attempt blocked (60410)')).toMatchObject({ mensaje: expect.stringContaining('Escribinos por WhatsApp') })
+    expect(deTwilio('Permission to send to this country is not enabled (60605)')).toMatchObject({ mensaje: expect.stringContaining('Escribinos por WhatsApp') })
+  })
+  it('Twilio: número que no recibe SMS', () => {
+    expect(deTwilio('Invalid parameter: To (60200)')).toMatchObject({ mensaje: expect.stringContaining('Revisá que esté bien escrito') })
+  })
+  it('Twilio: cualquier otro error nombra el SMS', () => {
+    expect(deTwilio('Service unavailable')).toEqual({ tipo: 'otro', mensaje: 'No pudimos mandar el SMS. Probá de nuevo en un rato.' })
+  })
+  it('un 429 de Supabase sigue siendo «esperá», no un error de Twilio', () => {
+    expect(errorAlPedir({ code: 'over_sms_send_rate_limit', status: 429, message: 'SMS rate limit exceeded' })).toEqual({
+      tipo: 'esperar',
+      segundos: 60,
+    })
+  })
+})
+
+describe('por dónde llega el código', () => {
+  it('por SMS', () => {
+    const t = textosDelCanal('sms')
+    expect(t.asiLlega).toBe('Te llega un código por SMS.')
+    expect(t.llego).toBe('Llegó por SMS')
+    expect(t.bajada('2244 47-2369')).toBe('Copiá los 6 números del SMS que te mandamos al 2244 47-2369.')
+  })
+  it('por WhatsApp quedan los textos de antes', () => {
+    const t = textosDelCanal('whatsapp')
+    expect(t.asiLlega).toBe('Te llega un código por WhatsApp.')
+    expect(t.bajada('2244 47-2369')).toBe('Copiá los 6 números del mensaje que te mandamos al 2244 47-2369.')
+    expect(t.copialo).toBe('Copialo del mensaje de WhatsApp.')
   })
 })
 

@@ -11,6 +11,35 @@ export const INTENTOS = 3
 /** El número de Troppero en WhatsApp (el del bot), para «Abrir WhatsApp». */
 export const WHATSAPP_TROPERO = '5492244472369'
 
+export type CanalDelCodigo = 'sms' | 'whatsapp'
+
+/**
+ * Por dónde llega el código. Tiene que coincidir con lo elegido en Supabase (Auth → Phone):
+ * · 'sms': proveedor Twilio Verify, con el hook «Send SMS» apagado (desde el 22/12: Meta no deja
+ *   crear la plantilla de autenticación sin el negocio verificado, y eso pide monotributo).
+ * · 'whatsapp': el hook «Send SMS» prendido → enviar-codigo manda la plantilla de autenticación.
+ */
+export const CANAL_DEL_CODIGO: CanalDelCodigo = 'sms'
+
+/** Lo que dicen las pantallas de acceso sobre por dónde llega el código. */
+export function textosDelCanal(canal: CanalDelCodigo = CANAL_DEL_CODIGO) {
+  return canal === 'sms'
+    ? {
+        asiLlega: 'Te llega un código por SMS.',
+        llego: 'Llegó por SMS',
+        bajada: (numero: string) => `Copiá los 6 números del SMS que te mandamos al ${numero}.`,
+        copialo: 'Copialo del SMS.',
+        revisa: 'Revisá el SMS',
+      }
+    : {
+        asiLlega: 'Te llega un código por WhatsApp.',
+        llego: 'Llegó por WhatsApp',
+        bajada: (numero: string) => `Copiá los 6 números del mensaje que te mandamos al ${numero}.`,
+        copialo: 'Copialo del mensaje de WhatsApp.',
+        revisa: 'Revisá el mensaje de WhatsApp',
+      }
+}
+
 export type EstadoCodigo =
   | { tipo: 'esperando'; quedan: number }
   | { tipo: 'incorrecto'; quedan: number }
@@ -81,6 +110,18 @@ export function errorAlPedir(error: {
   if (error.code === 'over_sms_send_rate_limit' || error.status === 429) {
     const seg = Number(/after (\d+) seconds/.exec(error.message ?? '')?.[1] ?? 60)
     return { tipo: 'esperar', segundos: seg }
+  }
+  // El proveedor (Twilio Verify) no pudo mandar el SMS. Supabase lo devuelve como 422
+  // «sms_send_failed» con el error de Twilio adentro del mensaje.
+  if (error.code === 'sms_send_failed' || msg.includes('error sending sms otp')) {
+    if (msg.includes('60203') || msg.includes('max send attempts'))
+      return { tipo: 'otro', mensaje: 'Pediste el código muchas veces seguidas. Esperá 10 minutos y probá de nuevo.' }
+    // 60410: lo frenó la protección contra fraude; 60605: el país no está permitido en Verify.
+    if (msg.includes('60410') || msg.includes('60605') || msg.includes('fraud') || msg.includes('blocked'))
+      return { tipo: 'otro', mensaje: 'No pudimos mandar el SMS a ese número. Escribinos por WhatsApp y te ayudamos.' }
+    if (msg.includes('60200') || msg.includes('21211') || msg.includes('21614') || msg.includes('invalid parameter'))
+      return { tipo: 'otro', mensaje: 'A ese número no le puede llegar un SMS. Revisá que esté bien escrito.' }
+    return { tipo: 'otro', mensaje: 'No pudimos mandar el SMS. Probá de nuevo en un rato.' }
   }
   if (
     error.name === 'AuthRetryableFetchError' ||
