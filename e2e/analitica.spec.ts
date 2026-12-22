@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { test, expect, type Locator } from '@playwright/test'
 import { entrar } from './helpers'
 
@@ -101,6 +102,34 @@ test('plata: el alquiler de un campo, paso a paso, queda en la Agenda', async ({
   await resumen.getByRole('button', { name: 'Guardar el alquiler' }).click()
   await expect(resumen).toBeHidden()
   await expect(page.getByText(/Listo: anotamos el alquiler de E2E Campo base/)).toBeVisible()
+})
+
+test('plata: a un campo alquilado sin su alquiler se le ofrece cargarlo a la vista, y al guardarlo el aviso se va (22/12)', async ({ page }) => {
+  const sql = (q: string) => execSync('docker exec -i supabase_db_cliente-risso-agro psql -U postgres -v ON_ERROR_STOP=1', { input: q })
+  const CAMPO = "(select c.id from campo c join empresa e on e.id = c.empresa_id where c.nombre = 'E2E Campo base' and e.nombre = 'E2E Pruebas')"
+  // Los alquileres que cargaron las otras pruebas dejan de contar: se anulan, como haría la persona.
+  sql(`update movimiento_financiero set estado = 'anulado' where campo_id = ${CAMPO} and categoria_id in (select id from categoria_movimiento where nombre = 'Alquiler de campo'); update campo set tipo = 'alquilado' where id = ${CAMPO};`)
+  try {
+    await entrar(page)
+    await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /^Todos tus campos/ }).click()
+    await page.getByRole('link', { name: 'Plata', exact: true }).click()
+    const falta = page.getByRole('region', { name: 'Falta cargar el alquiler de E2E Campo base' })
+    await expect(falta).toBeVisible()
+    if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/plata.png` })
+    await falta.getByRole('button', { name: 'Cargar el alquiler' }).click()
+    // Directo al alquiler, con ese campo; no a «Anotar plata».
+    await page.getByRole('dialog', { name: '¿De qué campo?' }).getByRole('button', { name: /E2E Campo base/ }).click()
+    await page.getByRole('dialog', { name: '¿En qué está pactado?' }).getByRole('button', { name: /En pesos/ }).click()
+    const cuanto = page.getByRole('dialog', { name: '¿Cuánto?' })
+    await cuanto.getByRole('textbox').fill('100000')
+    await cuanto.getByRole('button', { name: '1 año', exact: true }).click()
+    await cuanto.getByRole('button', { name: 'Seguir' }).click()
+    await page.getByRole('dialog', { name: 'Así queda' }).getByRole('button', { name: 'Guardar el alquiler' }).click()
+    await expect(page.getByText(/Listo: anotamos el alquiler de E2E Campo base/)).toBeVisible()
+    await expect(falta).toBeHidden()
+  } finally {
+    sql(`update campo set tipo = 'propio' where id = ${CAMPO};`)
+  }
 })
 
 test('plata: el alquiler se puede pactar por bimestre, trimestre o semestre, y por hectárea', async ({ page }) => {

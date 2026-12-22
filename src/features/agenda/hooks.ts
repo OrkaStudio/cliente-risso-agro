@@ -23,6 +23,8 @@ export function useInvalidarMovimientos() {
     qc.invalidateQueries({ queryKey: ['movimientos'] })
     qc.invalidateQueries({ queryKey: ['pendientes'] })
     qc.invalidateQueries({ queryKey: ['panorama-inicio'] })
+    // «Falta cargar el alquiler de…» sale de acá: al guardarlo o anularlo, se actualiza en el momento.
+    qc.invalidateQueries({ queryKey: ['asistente-checklist'] })
   }
 }
 
