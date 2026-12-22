@@ -327,7 +327,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   // Los botones de la planilla de vacunación y de los documentos responden a una propuesta
   // abierta en la cuenta actual (cada uno lo comprueba contra su captura): son hilo (unión, 18/11).
   // Los botones del asistente siguen en la cuenta de la charla (los de TASK-077 también: mapa, opciones y pendientes).
-  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|(?:waas|wamapa|waop|wapend|waub|waok|watarea|wavence)\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
+  const botonDelHilo = /^(?:(?:vacplan|vetdoc):|(?:waas|wamapa|waop|wapend|waub|waok|waco|watarea|wavence|wac)\|)/.test(m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload ?? '')
   const hilo = !sinCuenta && (botonDelHilo || v.pendiente !== null || (varias && pilotoHabilitado && (await pilotoStore.pendiente(v).catch(() => null)) !== null))
   if (varias && (confirmada || hilo)) {
     v = { ...v, cuenta: cuentas.find((c) => c.id === v!.empresa_id)?.nombre ?? null }
@@ -1129,7 +1129,7 @@ async function consultar(v: db.Vinculo, ctx: Contexto, b: Borrador, lecturas?: L
   if (!habilitado.ok) return habilitado.texto
   const campo = campoPorId(ctx.campos, b.campoId)
   const potrero = potreroPorId(ctx.campos, b.potreroId)
-  const desde = b.periodo === 'anio' ? `${ctx.hoy.slice(0, 4)}-01-01` : b.periodo === 'semana' ? inicioSemana(ctx.hoy) : `${ctx.hoy.slice(0, 7)}-01`
+  const desde = b.periodo === 'anio' ? `${ctx.hoy.slice(0, 4)}-01-01` : b.periodo === 'semana' ? sumarDias(ctx.hoy, -6) : `${ctx.hoy.slice(0, 7)}-01`
   switch (b.tipo) {
     case 'consulta_recorrida':
       return R.resumenRecorrida(ctx.hoy, await db.resumenRecorrida(v, ctx.hoy, b.campoId ?? null))
@@ -1160,7 +1160,7 @@ async function consultar(v: db.Vinculo, ctx: Contexto, b: Borrador, lecturas?: L
       const referencia = ctx.fechaMensaje ?? ctx.hoy
       const lunes = inicioSemana(referencia)
       const semana = b.semanaPasada || b.periodo === 'semana'
-      const desde = b.semanaPasada ? sumarDias(lunes, -7) : semana ? lunes : dia ?? `${referencia.slice(0, 7)}-01`
+      const desde = b.semanaPasada ? sumarDias(lunes, -7) : semana ? sumarDias(referencia, -6) : dia ?? `${referencia.slice(0, 7)}-01`
       const hasta = b.semanaPasada ? sumarDias(lunes, -1) : semana ? referencia : dia ?? referencia
       if (desde > hasta || hasta > ctx.hoy) return '¿Qué día pasado querés consultar?'
       const porFuente = await db.lluviaPeriodo(v, b.campoId ?? null, desde, hasta)

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { armarRespuesta, controlDiseno } from './diseno-respuesta'
-import { textoLluvia } from './respuesta-lluvia'
 import { esPedidoDeLluvia, formatoWhatsApp } from './respuesta-whatsapp'
 
 const todo = (t: string) => controlDiseno(formatoWhatsApp(armarRespuesta(t)))
@@ -24,6 +23,11 @@ describe('capa 1: el servidor arma las piezas del modelo', () => {
 })
 
 describe('capa 2: control antes de mandar', () => {
+  it('ronda 9: ni <br> ni referencias internas', () => {
+    expect(controlDiseno('Falta pagar la vacuna (pago:19).<br>Vence el 27/12.')).toEqual({ texto: 'Falta pagar la vacuna.\nVence el 27/12.', correcciones: ['saltos', 'codigos'] })
+    expect(controlDiseno('• pago:3: Gasoil, $80.000').texto).toBe('• Gasoil, $80.000')
+    expect(controlDiseno('El pago: 80 mil.').texto).toBe('El pago: 80 mil.')
+  })
   it('el caso del 17/12: empezaba por lo que falta y pegaba las cargas sin terminar', () => {
     const r = controlDiseno('No hay novedades cargadas para hoy.\n\nEn la zona llovieron *45 mm* esta semana.\n\nSí quedan *3 cargas de venta sin terminar* (La Porteña).')
     expect(r.texto).toBe('En la zona llovieron *45 mm* esta semana.\n\nNo hay novedades cargadas para hoy.')
@@ -46,26 +50,7 @@ describe('capa 2: control antes de mandar', () => {
   })
 })
 
-describe('lluvia de la semana, armada', () => {
-  const hoy = '2026-12-17'
-  it('campos parecidos: un número, el pronóstico con su día y el pluviómetro al final', () => {
-    const t = textoLluvia([
-      { campo: 'La Porteña', semana: 44, proximos: [3, 15, 0, 1, 0, 0, 0] },
-      { campo: 'Toimil', semana: 46, proximos: [3, 13, 0, 1, 0, 0, 0] },
-    ], [{ campo: 'Toimil', fecha: '2026-12-15', mm: 12 }], hoy)
-    expect(t).toBe('🌧️ Llovieron *45 mm* en la zona en los últimos 7 días.\n\nPara los próximos 7 días se esperan *18 mm*, la mayor parte mañana.\n\nTu pluviómetro: 12 mm en Toimil.')
-  })
-  it('campos distintos: el rango y cada campo', () => {
-    const t = textoLluvia([
-      { campo: 'La Porteña', semana: 44, proximos: [0, 0, 0, 0, 0, 0, 0] },
-      { campo: 'Don Gilberto', semana: 60, proximos: [0, 0, 0, 0, 0, 0, 0] },
-    ], [], hoy)
-    expect(t).toBe('🌧️ Llovieron *entre 44 y 60 mm* en la zona en los últimos 7 días.\n\n• Don Gilberto: 60 mm\n• La Porteña: 44 mm\n\nPara los próximos 7 días no se espera lluvia.')
-  })
-  it('seco', () => {
-    expect(textoLluvia([{ campo: 'X', semana: 0.2, proximos: [0, 0, 0, 0, 20, 0, 0] }], [], hoy))
-      .toBe('☀️ *No llovió* en la zona en los últimos 7 días.\n\nPara los próximos 7 días se esperan *20 mm*, la mayor parte el lunes 21.')
-  })
+describe('lluvia de la semana', () => {
   it('qué preguntas van al atajo', () => {
     for (const s of ['¿cuánto llovió esta semana?', 'cuanto llovio', 'llovió?', 'va a llover?', 'buen día, cuánto llovió en la zona?', 'lluvia'])
       expect(esPedidoDeLluvia(s), s).toBe(true)

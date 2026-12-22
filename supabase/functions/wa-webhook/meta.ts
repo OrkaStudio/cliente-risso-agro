@@ -11,8 +11,11 @@ const token = () => Deno.env.get('WA_TOKEN') ?? ''
 const phoneId = () => Deno.env.get('WA_PHONE_NUMBER_ID') ?? ''
 
 /** Preserva el texto completo; la confirmación siempre llega después del detalle. */
-export function prepararMensajes(m: Mensaje): Mensaje[] {
+export function prepararMensajes(original: Mensaje): Mensaje[] {
+  let m = original
   const interactivo = Boolean(m.botones?.length || m.lista?.filas.length || m.pedirUbicacion || m.enlace)
+  // WhatsApp sólo dibuja la cita en un mensaje de texto: con botones o lista, el «>» se ve escrito (ronda 9, C2).
+  if (interactivo && /^> ?/m.test(m.texto)) m = { ...m, texto: m.texto.replace(/^> ?/gm, '') }
   if (m.texto.length <= (interactivo ? 1024 : 4096)) return [m]
   const partes: Mensaje[] = []
   let resto = m.texto
@@ -22,7 +25,7 @@ export function prepararMensajes(m: Mensaje): Mensaje[] {
     partes.push({ texto: resto.slice(0, corte) })
     resto = resto.slice(corte)
   }
-  if (interactivo) partes.push({ ...m, texto: m.pedirUbicacion ? 'Revisá el detalle anterior y enviá la ubicación.' : m.lista ? 'Revisá el detalle anterior y elegí una opción.' : 'Revisá el detalle completo en los mensajes anteriores. ¿Lo guardo?' })
+  if (interactivo) partes.push({ ...m, texto: m.pedirUbicacion ? 'Revisá el detalle anterior y enviá la ubicación.' : m.lista ? 'Revisá el detalle anterior y elegí una opción.' : m.botones?.some((b) => /^wac\||^waop\|/.test(b.id)) ? '¿Cómo seguimos?' : 'Revisá el detalle completo en los mensajes anteriores. ¿Lo guardo?' })
   return partes
 }
 

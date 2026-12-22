@@ -142,11 +142,12 @@ export type FilaVencimiento = {
 
 export function vencimientos(hoy: string, hasta: string, filas: FilaVencimiento[]): string {
   if (!filas.length) return `No tenés nada pendiente hasta el ${ddmm(hasta)}.`
-  const lineas = filas.map((f) => {
+  const lineas = filas.slice(0, 12).map((f) => {
     const que = f.descripcion || f.contraparte || f.categoria || (f.tipo === 'gasto' ? 'Pago' : 'Cobro')
     const cuando = f.fecha < hoy ? `venció el ${ddmm(f.fecha)}` : cuandoTexto(f.fecha, hoy)
     return `• ${cuando}: ${que} · ${montoTexto(f)}${f.tipo === 'ingreso' ? ' a cobrar' : ''}`
   })
+  if (filas.length > 12) lineas.push(`• Y ${filas.length - 12} más, ya sumados abajo`)
   const pagar = filas.filter((f) => f.tipo === 'gasto'), cobrar = filas.filter((f) => f.tipo === 'ingreso')
   return `Hasta el ${ddmm(hasta)}:\n${lineas.join('\n')}\n\nA pagar: *${totalTexto(pagar)}* · A cobrar: *${totalTexto(cobrar)}*`
 }
@@ -199,12 +200,14 @@ export function novedades(desde: string, hasta: string, filas: { fecha: string; 
   return `Novedades registradas del ${ddmm(desde)} al ${ddmm(hasta)}:\n` + filas.slice(0, 10).map((f) => `• ${ddmm(f.fecha)} · ${f.potrero} de ${f.campo}: ${f.novedad}`).join('\n') + (filas.length > 10 ? '\nMuestro las 10 más recientes.' : '') + '\nEste historial no indica si ya se resolvieron.'
 }
 
-export function resumenGastos(desde: string, hasta: string, filas: { campo: string; categoria: string; cantidad: number; total: number }[]): string {
+export function resumenGastos(desde: string, hasta: string, filas: { campo: string; categoria: string; cantidad: number; total: number; pendiente?: number }[]): string {
   if (!filas.length) return `No tengo gastos registrados del ${ddmm(desde)} al ${ddmm(hasta)} para esa consulta.`
   const total = filas.reduce((s, f) => s + Number(f.total), 0)
+  // Lo pagado y lo que falta pagar no se mezclan en un solo total (ronda 9).
+  const debe = filas.reduce((s, f) => s + Number(f.pendiente ?? 0), 0)
   const periodo = desde === hasta ? `El ${ddmm(hasta)}` : `Del ${ddmm(desde)} al ${ddmm(hasta)}`
   const detalle = filas.map((f) => `• ${f.campo} · ${f.categoria}: *${pesos(Number(f.total))}* (${f.cantidad} ${f.cantidad === 1 ? 'gasto' : 'gastos'}).`)
-  return `${periodo} tenés *${pesos(total)}* en gastos registrados.\n${detalle.join('\n')}\n\n` +
+  return `${periodo} tenés *${pesos(total)}* en gastos registrados${debe ? `: ${pesos(total - debe)} pagados y ${pesos(debe)} por pagar` : ''}.\n${detalle.join('\n')}\n\n` +
     'Sumé por fecha del gasto. Los pendientes de pago están incluidos y los anulados quedan afuera.'
 }
 

@@ -740,9 +740,9 @@ export async function gastoMes(v: Vinculo, categoriaId: string, fecha: string) {
 export function hacienda(v: Vinculo, b: Borrador): Promise<FilaHacienda[]> {
   return comoUsuario(v, (tx) =>
     tx<FilaHacienda[]>`
-      select c.nombre as campo, p.nombre as potrero, a.categoria::text as categoria, count(*)::int as cabezas
-      from animal a join potrero p on p.id = a.potrero_id join campo c on c.id = p.campo_id
-      where a.empresa_id = ${v.empresa_id} and a.estado = 'activo'
+      select c.nombre as campo, p.nombre as potrero, a.categoria::text as categoria, sum(a.cabezas)::int as cabezas
+      from v_composicion_potrero a join potrero p on p.id = a.potrero_id join campo c on c.id = p.campo_id
+      where a.empresa_id = ${v.empresa_id}
         and (${b.campoId ?? null}::uuid is null or c.id = ${b.campoId ?? null})
         and (${b.potreroId ?? null}::uuid is null or p.id = ${b.potreroId ?? null})
       group by c.nombre, p.nombre, a.categoria`,
@@ -758,8 +758,7 @@ export async function vencimientos(v: Vinculo, hoy: string, dias: number): Promi
       from movimiento_financiero m left join categoria_movimiento cat on cat.id = m.categoria_id
       where m.empresa_id = ${v.empresa_id} and m.estado = 'pendiente'
         and m.fecha_vencimiento is not null and m.fecha_vencimiento <= ${hasta}
-      order by m.fecha_vencimiento
-      limit 15`,
+      order by m.fecha_vencimiento, m.id`,
   )
   return { hasta, filas }
 }
@@ -889,8 +888,9 @@ export function novedades(v: Vinculo, desde: string, hasta: string, campoId: str
 }
 
 export function resumenGastos(v: Vinculo, desde: string, hasta: string, campoId: string | null, categoriaId: string | null) {
-  return comoUsuario(v, (tx) => tx<{ campo: string; categoria: string; cantidad: number; total: number }[]>`
-    select c.nombre as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total
+  return comoUsuario(v, (tx) => tx<{ campo: string; categoria: string; cantidad: number; total: number; pendiente: number }[]>`
+    select c.nombre as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total,
+      coalesce(sum(m.monto) filter (where m.estado::text='pendiente'),0)::float8 as pendiente
     from movimiento_financiero m join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
     where m.empresa_id=${v.empresa_id} and m.tipo='gasto' and m.estado<>'anulado' and m.monto>0
       and m.fecha_devengo between ${desde} and ${hasta}
