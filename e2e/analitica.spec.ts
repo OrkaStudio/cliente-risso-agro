@@ -162,6 +162,41 @@ test('plata: el alquiler se puede pactar por bimestre, trimestre o semestre, y p
   await expect(resumen).toContainText('$ 100.000')
 })
 
+test('plata: un contrato a 5 años se carga con un toque o eligiendo año y mes (Grancar, 22/12)', async ({ page }) => {
+  await entrar(page)
+  await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /^Todos tus campos/ }).click()
+  await page.getByRole('link', { name: 'Plata', exact: true }).click()
+  await page.getByRole('button', { name: 'Anotar un movimiento' }).click()
+  await page.getByRole('dialog', { name: 'Anotar plata' }).getByRole('button', { name: /¿Es el alquiler de un campo\?/ }).click()
+  await page.getByRole('dialog', { name: '¿De qué campo?' }).getByRole('button', { name: /E2E Campo base/ }).click()
+  await page.getByRole('dialog', { name: '¿En qué está pactado?' }).getByRole('button', { name: /En pesos/ }).click()
+  const cuanto = page.getByRole('dialog', { name: '¿Cuánto?' })
+  await cuanto.getByRole('textbox').fill('123456')
+  const vence = cuanto.getByRole('button', { name: 'Cuándo vence el contrato' })
+  const anio = new Date().getFullYear() + 5
+  // Sin nada elegido: el mes abre los años, y con año, mes y día alcanza.
+  await vence.click()
+  const cal = page.getByRole('dialog', { name: 'Calendario' })
+  await cal.getByRole('button', { name: 'Elegir mes y año' }).click()
+  if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/anios.png` })
+  await cal.getByRole('group', { name: 'Año', exact: true }).getByRole('button', { name: String(anio), exact: true }).click()
+  await cal.getByRole('button', { name: `marzo de ${anio}` }).click()
+  await cal.getByRole('button', { name: '15', exact: true }).click()
+  await expect(vence).toContainText(`15 de marzo de ${anio}`)
+  // Y el atajo.
+  await cuanto.getByRole('button', { name: '5 años', exact: true }).click()
+  await expect(vence).toContainText(String(anio))
+  if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/cinco.png` })
+  await cuanto.getByRole('button', { name: 'Seguir' }).click()
+  const resumen = page.getByRole('dialog', { name: 'Así queda' })
+  await expect(resumen).toContainText('Son 60 pagos')
+  await resumen.getByRole('button', { name: 'Guardar el alquiler' }).click()
+  await expect(page.getByText(/60 pagos en la Agenda/)).toBeVisible()
+  // Los 60 quedaron en la base, no sólo en el cartel.
+  const n = execSync(`docker exec -i supabase_db_cliente-risso-agro psql -U postgres -At`, { input: 'select count(*) from movimiento_financiero where monto = 123456 and serie_id = (select serie_id from movimiento_financiero where monto = 123456 order by created_at desc limit 1);' })
+  expect(n.toString().trim()).toBe('60')
+})
+
 test('plata: el alquiler en kilos se ve en kilos, sin pesos calculados, hasta la Agenda', async ({ page }) => {
   await entrar(page)
   await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /^Todos tus campos/ }).click()

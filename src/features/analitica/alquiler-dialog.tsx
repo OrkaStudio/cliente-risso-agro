@@ -189,7 +189,7 @@ export function AlquilerDialog({
   }
   const confirmar = sub === 'campo' ? confirmarCampo : sub === 'cantidad' ? confirmarCantidad : null
   // En años enteros, para no ir mes por mes en el calendario.
-  const anios = [1, 2, 3].map((n) => ({ valor: finEnAnios(primerPago, n), texto: n === 1 ? '1 año' : `${n} años` }))
+  const anios = [1, 2, 3, 5].map((n) => ({ valor: finEnAnios(primerPago, n), texto: n === 1 ? '1 año' : `${n} años` }))
 
   return (
     <PanelLateral
