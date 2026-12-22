@@ -16,6 +16,7 @@ import { usePotreros } from '@/features/campos/hooks'
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { hoyLocal } from '@/lib/fecha'
 import { supabase } from '@/lib/supabase/client'
+import { LARGO_OTRO_MEDIO, MEDIOS, type Medio } from '@/lib/medios-pago'
 import type { Database } from '@/lib/supabase/types'
 import { cn } from '@/lib/utils'
 import { AlquilerDialog } from '@/features/analitica/alquiler-dialog'
@@ -24,7 +25,6 @@ import { usePermiso } from '@/features/empresa/use-permiso'
 import { buscarRepetido, textoRepetido } from './repetido'
 
 type Tipo = Database['public']['Enums']['tipo_movimiento']
-type Medio = Database['public']['Enums']['medio_pago']
 type Actividad = Database['public']['Enums']['actividad_movimiento']
 type Modo = 'mano' | 'leyendo' | 'leyo' | 'cuotas'
 /** Cómo se pagó: un medio real, o todavía no (va a la Agenda con su vencimiento). */
@@ -43,12 +43,6 @@ type Leido = {
   confianza: 'alta' | 'media' | 'baja'
 }
 
-const CUENTAS: { valor: Medio; texto: string }[] = [
-  { valor: 'efectivo', texto: 'Efectivo' },
-  { valor: 'transferencia', texto: 'Transferencia' },
-  { valor: 'cheque', texto: 'Cheque' },
-  { valor: 'mercadopago', texto: 'Mercado Pago' },
-]
 const FACTURAS: { valor: ComprobanteTipo | 'no'; texto: string }[] = [
   { valor: 'no', texto: 'Sin factura' },
   { valor: 'a', texto: 'Factura A' },
@@ -182,6 +176,7 @@ function Formulario({
   const [cuenta, setCuenta] = useState<Cuenta | ''>(modoVence ? 'pendiente' : '')
   // En «Algo que vence», cómo se va a pagar (queda pendiente igual).
   const [previsto, setPrevisto] = useState<Medio | ''>('')
+  const [otroMedio, setOtroMedio] = useState('')
   const [esEcheq, setEsEcheq] = useState<'fisico' | 'echeq'>('fisico')
   const [chequeBanco, setChequeBanco] = useState('')
   const [chequeNumero, setChequeNumero] = useState('')
@@ -267,6 +262,7 @@ function Formulario({
     if (!campoId) return 'Tocá de qué campo es.'
     if (paraCuotas) return null
     if (!cuenta) return esGasto ? 'Tocá cómo lo pagaste, o «Todavía no».' : 'Tocá cómo lo cobraste, o «Todavía no».'
+    if ((pendiente ? previsto : cuenta) === 'otro' && !otroMedio.trim()) return `Escribí cómo ${pendiente ? (esGasto ? 'se paga' : 'se cobra') : esGasto ? 'lo pagaste' : 'lo cobraste'}.`
     if (pendiente && !vence) return `Poné cuándo ${esGasto ? 'vence el pago' : 'lo cobrás'}.`
     if (!pendiente && !cuando && modo !== 'leyo') return `Tocá cuándo ${esGasto ? 'salió' : 'entró'}.`
     return null
@@ -380,7 +376,8 @@ function Formulario({
       descripcion,
       esEcheq: medioFinal === 'cheque' && esEcheq === 'echeq',
       chequeNumero: medioFinal === 'cheque' ? chequeNumero : '',
-      chequeBanco: medioFinal === 'cheque' ? chequeBanco : '',
+      chequeBanco,
+      otroMedio,
       contraparte,
       cuit,
       comprobanteTipo: factura === 'no' ? null : factura,
@@ -635,10 +632,11 @@ function Formulario({
   const bloqueComo = (
     <Grupo titulo={modoVence ? (esGasto ? 'Cómo se paga · si ya sabés' : 'Cómo se cobra · si ya sabés') : esGasto ? 'Cómo lo pagaste' : 'Cómo lo cobraste'}>
       {modoVence ? (
-        <Opciones etiqueta="Cómo" opciones={CUENTAS} elegidas={[previsto]} onTocar={(x) => setPrevisto((p) => (p === x ? '' : x))} />
+        <Opciones etiqueta="Cómo" opciones={MEDIOS} elegidas={[previsto]} onTocar={(x) => setPrevisto((p) => (p === x ? '' : x))} />
       ) : (
-        <Opciones etiqueta="Cómo" opciones={[...CUENTAS, { valor: 'pendiente' as Cuenta, texto: 'Todavía no, va a la Agenda' }]} elegidas={[cuenta]} onTocar={setCuenta} />
+        <Opciones etiqueta="Cómo" opciones={[...MEDIOS, { valor: 'pendiente' as Cuenta, texto: 'Todavía no, va a la Agenda' }]} elegidas={[cuenta]} onTocar={setCuenta} />
       )}
+      {(modoVence || pendiente ? previsto : cuenta) === 'otro' && <CampoTexto className="mt-3" etiqueta="¿Cuál?" placeholder="Por ejemplo, canje o tarjeta" maxLength={LARGO_OTRO_MEDIO} value={otroMedio} onChange={(e) => setOtroMedio(e.target.value)} autoFocus={!otroMedio} />}
       {(modoVence || pendiente ? previsto : cuenta) === 'cheque' && (
         <div className="mt-3 flex flex-col gap-3">
           <Segmentos etiqueta="Qué cheque" valor={esEcheq} onCambio={setEsEcheq} opciones={[{ valor: 'fisico', texto: 'De papel' }, { valor: 'echeq', texto: 'eCheq' }]} />

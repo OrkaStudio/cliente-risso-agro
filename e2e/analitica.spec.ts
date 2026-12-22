@@ -31,10 +31,7 @@ test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ pag
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await panel.getByRole('group', { name: 'De qué campo' }).getByRole('button', { name: 'E2E Campo base' }).click()
   await panel.getByRole('group', { name: 'Cómo' }).getByRole('button', { name: 'Efectivo' }).click()
-  // Cuándo no viene elegido: hay que tocarlo.
-  await panel.getByRole('button', { name: 'Seguir' }).click()
-  await expect(panel.getByText('Tocá cuándo salió.')).toBeVisible()
-  await panel.getByRole('group', { name: 'Cuándo' }).getByRole('button', { name: 'Hoy' }).click()
+  // El día viene en hoy, a la vista en el calendario.
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await panel.getByRole('textbox', { name: 'Qué fue' }).fill(desc)
   await panel.getByRole('button', { name: 'Anotar $12.345' }).click()
@@ -275,8 +272,12 @@ test('plata: anular está a la vista y, después de corregir, el movimiento vuel
   await enQue(anotar, 'Combustible')
   await anotar.getByRole('button', { name: 'Seguir' }).click()
   await anotar.getByRole('group', { name: 'De qué campo' }).getByRole('button', { name: 'E2E Campo base' }).click()
-  await anotar.getByRole('group', { name: 'Cómo' }).getByRole('button', { name: 'Efectivo' }).click()
-  await anotar.getByRole('group', { name: 'Cuándo' }).getByRole('button', { name: 'Hoy' }).click()
+  // «Otra» se escribe (Lau, 22/12): vacía no sigue.
+  await anotar.getByRole('group', { name: 'Cómo' }).getByRole('button', { name: 'Otra' }).click()
+  await anotar.getByRole('button', { name: 'Seguir' }).click()
+  await expect(anotar.getByText('Escribí cómo lo pagaste.')).toBeVisible()
+  await anotar.getByRole('textbox', { name: '¿Cuál?' }).fill('Tarjeta')
+  if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/anotar.png` })
   await anotar.getByRole('button', { name: 'Seguir' }).click()
   await anotar.getByRole('textbox', { name: 'Qué fue' }).fill(desc)
   await anotar.getByRole('button', { name: 'Anotar $4.321' }).click()
@@ -289,6 +290,7 @@ test('plata: anular está a la vista y, después de corregir, el movimiento vuel
 
   // PLA-06: en el detalle, «Anular» es un botón a la vista; al corregir, también está.
   const detalle = page.getByRole('dialog', { name: desc })
+  await expect(detalle).toContainText('Tarjeta')
   await expect(detalle.getByRole('button', { name: 'Anular este movimiento' })).toBeVisible()
   await detalle.getByRole('button', { name: 'Corregir', exact: true }).click()
   const corregir = page.getByRole('dialog', { name: 'Corregir el movimiento' })

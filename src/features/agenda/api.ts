@@ -127,7 +127,7 @@ export async function liquidarMovimiento(
   id: string,
   fecha: string,
   monto?: number,
-  extra?: { medio?: MedioPago; empresaId?: string; comprobanteImg?: Blob | null },
+  extra?: { medio?: MedioPago; /** Lo que escribieron en «Otra». */ otroMedio?: string | null; empresaId?: string; comprobanteImg?: Blob | null },
 ): Promise<void> {
   // La foto (opcional) sube primero, así el movimiento queda con su comprobante de una.
   const comprobanteUrl = extra?.comprobanteImg && extra.empresaId ? await subirComprobante(extra.empresaId, id, extra.comprobanteImg) : null
@@ -137,7 +137,8 @@ export async function liquidarMovimiento(
       fecha_cobro_pago: fecha,
       estado: 'liquidado',
       ...(monto !== undefined ? { monto } : {}),
-      ...(extra?.medio ? { medio_pago: extra.medio } : {}),
+      // Con cheque no se toca: ahí está el banco.
+      ...(extra?.medio ? { medio_pago: extra.medio, ...(extra.medio !== 'cheque' ? { cheque_banco: extra.otroMedio ?? null } : {}) } : {}),
       ...(comprobanteUrl ? { comprobante_url: comprobanteUrl } : {}),
     })
     .eq('id', id)

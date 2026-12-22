@@ -11,7 +11,7 @@ import { useAnularPendiente, useCambiarMonto, useLiquidar, useRevertirLiquidacio
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { hoyLocal } from '@/lib/fecha'
 import { minusculaInicial } from '@/lib/texto'
-import type { Database } from '@/lib/supabase/types'
+import { LARGO_OTRO_MEDIO, MEDIOS, datoDelMedio, type Medio } from '@/lib/medios-pago'
 import { cn } from '@/lib/utils'
 import { enLoPactado, enLugarDelMonto, montoConSigno, PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
 import { losQueSiguen, loQueVaAPasar, seActualiza } from './alquiler-monto'
@@ -21,13 +21,6 @@ import { useNombres } from '@/features/empresa/use-nombres'
 import { Autor } from '@/components/tropero/autor'
 import type { ReactNode } from 'react'
 
-type Medio = Database['public']['Enums']['medio_pago']
-const MEDIOS: { valor: Medio; texto: string }[] = [
-  { valor: 'efectivo', texto: 'Efectivo' },
-  { valor: 'transferencia', texto: 'Transferencia' },
-  { valor: 'cheque', texto: 'Cheque' },
-  { valor: 'mercadopago', texto: 'Mercado Pago' },
-]
 const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
 const ayer = () => new Date(Date.parse(`${hoyLocal()}T12:00:00`) - 86_400_000).toISOString().slice(0, 10)
 const fechaLarga = (f: string) => `${Number(f.slice(8, 10))} de ${mesCorto(f)}`
@@ -62,7 +55,8 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
   const [monto, setMonto] = useState(pactado !== null ? '' : formatearNumero(String(Math.round(v.monto))))
   const [cuando, setCuando] = useState<'hoy' | 'ayer' | 'otra' | ''>('')
   const [fecha, setFecha] = useState(hoyLocal())
-  const [medio, setMedio] = useState<Medio | ''>(v.medio && v.medio !== 'otro' ? v.medio : '')
+  const [medio, setMedio] = useState<Medio | ''>(v.medio && (v.medio !== 'otro' || v.chequeBanco) ? v.medio : '')
+  const [otroMedio, setOtroMedio] = useState(v.medio === 'otro' ? (v.chequeBanco ?? '') : '')
   const [foto, setFoto] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -86,10 +80,11 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
     setError(null)
     if (!(montoReal > 0)) { setError('Escribí cuánto fue.'); return 'falta' }
     if (!cuando) { setError(`Tocá cuándo lo ${cobro ? 'cobraste' : 'pagaste'}.`); return 'falta' }
+    if (medio === 'otro' && !otroMedio.trim()) { setError(`Escribí cómo lo ${cobro ? 'cobraste' : 'pagaste'}.`); return 'falta' }
     if (pregunta && !alcance) { setError('Tocá si los que siguen también cambian.'); return 'falta' }
     const conLosQueSiguen = pregunta && alcance === 'todos'
     const dia = cuando === 'hoy' ? hoy : cuando === 'ayer' ? ayer() : fecha
-    await liquidar.mutateAsync({ id: v.id, fecha: dia, monto: cambio ? nuevo : undefined, extra: { medio: medio || undefined, empresaId, comprobanteImg: foto }, siguen: conLosQueSiguen ? { v, pagos: siguen } : undefined })
+    await liquidar.mutateAsync({ id: v.id, fecha: dia, monto: cambio ? nuevo : undefined, extra: { medio: medio || undefined, otroMedio: datoDelMedio(medio, { otro: otroMedio }), empresaId, comprobanteImg: foto }, siguen: conLosQueSiguen ? { v, pagos: siguen } : undefined })
     // El «plim»: después del «Listo», el aviso con su resumen y su Deshacer.
     return () => toast.success(`Listo: ${cobro ? 'cobraste' : 'pagaste'} ${minusculaInicial(titulo)}`, {
       description: `Pasó a Plata${v.categoria ? `, como ${v.categoria}` : ''}${v.campo ? ` de ${v.campo}` : ''}.${conLosQueSiguen ? ` ${siguen.length === 1 ? 'El que sigue quedó' : `Los ${siguen.length} que siguen quedaron`} en ${pesos(nuevo)}.` : ''}`,
@@ -262,7 +257,8 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
           </Grupo>
           {!esCheque && (
             <Grupo titulo={cobro ? '¿Cómo lo cobraste?' : '¿Cómo lo pagaste?'}>
-              <Opciones etiqueta="Cómo" opciones={MEDIOS} elegidas={[medio]} onTocar={setMedio} />
+              <Opciones etiqueta="Cómo" opciones={MEDIOS} elegidas={[medio]} onTocar={(x) => (setMedio(x), setError(null))} />
+              {medio === 'otro' && <CampoTexto className="mt-3" etiqueta="¿Cuál?" placeholder="Por ejemplo, canje o tarjeta" maxLength={LARGO_OTRO_MEDIO} value={otroMedio} onChange={(e) => (setOtroMedio(e.target.value), setError(null))} autoFocus={!otroMedio} />}
             </Grupo>
           )}
 

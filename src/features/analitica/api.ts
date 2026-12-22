@@ -1,5 +1,6 @@
 import { sumarMeses } from './alquiler'
 import { supabase } from '@/lib/supabase/client'
+import { datoDelMedio } from '@/lib/medios-pago'
 import type { Database } from '@/lib/supabase/types'
 import { errorDeBase } from '@/lib/error-de-base'
 import { todasLasFilas } from '@/lib/todas-las-filas'
@@ -168,6 +169,8 @@ export type NuevoMovimiento = {
   esEcheq?: boolean
   chequeNumero?: string | null
   chequeBanco?: string | null
+  /** Cómo fue, con sus palabras (solo cuando medioPago === 'otro') */
+  otroMedio?: string | null
   contraparte?: string | null
   // Fiscal / comprobante
   cuit?: string | null
@@ -308,7 +311,7 @@ export async function crearMovimiento(input: NuevoMovimiento): Promise<string> {
     estado: liquidado ? 'liquidado' : 'pendiente',
     es_echeq: esCheque ? !!input.esEcheq : false,
     cheque_numero: esCheque ? input.chequeNumero?.trim() || null : null,
-    cheque_banco: esCheque ? input.chequeBanco?.trim() || null : null,
+    cheque_banco: datoDelMedio(input.medioPago, { banco: input.chequeBanco, otro: input.otroMedio }),
     contraparte: input.contraparte?.trim() || null,
     cuit_contraparte: input.cuit?.trim() || null,
     comprobante_tipo: input.comprobanteTipo ?? null,

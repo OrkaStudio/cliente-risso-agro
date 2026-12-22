@@ -376,7 +376,7 @@ export function coincide(m: MovimientoConDetalle, q: string): boolean {
 }
 
 const MEDIO: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheque: 'Cheque', mercadopago: 'Mercado Pago', otro: 'Otro' }
-export const medioTexto = (m: MovimientoConDetalle) => (m.es_echeq ? 'eCheq' : m.medio_pago ? (MEDIO[m.medio_pago] ?? m.medio_pago) : null)
+export const medioTexto = (m: MovimientoConDetalle) => (m.es_echeq ? 'eCheq' : m.medio_pago === 'otro' && m.cheque_banco ? m.cheque_banco : m.medio_pago ? (MEDIO[m.medio_pago] ?? m.medio_pago) : null)
 export const comprobanteTexto = (m: MovimientoConDetalle) =>
   m.comprobante_tipo ? (m.comprobante_tipo === 'otro' ? 'Comprobante' : `Factura ${m.comprobante_tipo.toUpperCase()}`) : m.comprobante_url ? 'Comprobante' : 'Sin comprobante'
 

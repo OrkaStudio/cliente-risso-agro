@@ -266,9 +266,9 @@ export function semanasQueVienen(items: Vencimiento[], hoy: string, n: number, t
 const mayusculaInicial = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const fechaCorta = (f: string) => `${Number(f.slice(8, 10))} de ${mesCorto(f)}`
 
-/** Con qué se paga, en palabras («eCheq Galicia 123», «Mercado Pago»). */
+/** Con qué se paga, en palabras («eCheq Galicia 123», «Mercado Pago», o lo que escribieron en «Otra»). */
 export const medioDe = (v: Vencimiento): string | null =>
-  v.medio === 'cheque' ? [v.esEcheq ? 'eCheq' : 'Cheque', v.chequeBanco, v.chequeNumero].filter(Boolean).join(' ') : v.medio === 'mercadopago' ? 'Mercado Pago' : v.medio && v.medio !== 'otro' ? mayusculaInicial(v.medio) : null
+  v.medio === 'cheque' ? [v.esEcheq ? 'eCheq' : 'Cheque', v.chequeBanco, v.chequeNumero].filter(Boolean).join(' ') : v.medio === 'mercadopago' ? 'Mercado Pago' : v.medio === 'otro' ? v.chequeBanco : v.medio ? mayusculaInicial(v.medio) : null
 
 /**
  * Qué es cada cosa, para el color y la etiqueta. Lo pagado o cobrado va en
