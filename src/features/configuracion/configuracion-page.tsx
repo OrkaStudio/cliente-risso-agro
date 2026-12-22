@@ -214,6 +214,7 @@ export function Personas({ empresa }: { empresa: string }) {
  * `antesDeSalir`: lo que el celular suma antes de salir (cambiar de cuenta).
  */
 export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSalir }: { empresa: string; rol: string; celular?: boolean; antesDeSalir?: React.ReactNode }) {
+  const irA = useNavigate()
   const { user, signOut } = useAuth()
   const cambiar = useCambiarNombre()
   const actual = nombreDe(user?.user_metadata) ?? ''
@@ -254,8 +255,8 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             <p className="text-[12.5px] font-bold tracking-[0.04em] text-texto-suave uppercase">Entrás con</p>
             <p className="t-cifra mt-0.5 text-[20px] text-texto">{celular}</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-texto-suave">
-              <LogoWhatsapp className="size-3.5 text-[#1fae55]" />
-              Un código por WhatsApp, sin contraseña
+              <Icono nombre="Candado" tamano={16} />
+              Y tu contraseña
             </p>
           </div>
         )}
@@ -279,8 +280,14 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             </a>
           )}
         </Ajuste>
+        <Ajuste icono="Candado" titulo="Tu contraseña" bajada="Con tu celular y la contraseña entrás desde cualquier lado.">
+          <button type="button" onClick={() => irA('/login/contrasena', { state: { motivo: 'cambiar' } })} className={BOTON_CHICO}>
+            <Icono nombre="Editar" tamano={16} />
+            Cambiarla
+          </button>
+        </Ajuste>
         {antesDeSalir}
-        <Ajuste icono="Salir" titulo={enCelular ? 'Salir en este celular' : 'Salir en esta compu'} bajada="Para volver a entrar te pedimos un código nuevo.">
+        <Ajuste icono="Salir" titulo={enCelular ? 'Salir en este celular' : 'Salir en esta compu'} bajada="Para volver a entrar, usá tu celular y tu contraseña.">
           <button type="button" onClick={() => void signOut()} className={BOTON_CHICO}>
             <Icono nombre="Salir" tamano={16} />
             Salir de Troppero

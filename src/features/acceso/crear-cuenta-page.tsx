@@ -12,7 +12,7 @@ import { celularTieneCuenta, marcarEnviado, pedirCodigo } from './envio'
 import { nombrePropio } from '@/lib/texto'
 import { mailValido } from './reglas'
 
-/** A3 · Crear cuenta: nombre, celular y mail si quiere. Sin contraseña. */
+/** A3 · Crear cuenta: nombre, celular y mail si quiere. La contraseña se elige después del código (A6). */
 export function CrearCuentaPage() {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
@@ -81,7 +81,7 @@ export function CrearCuentaPage() {
       tituloCelu="En un minuto arrancás."
       encabezado={{
         titulo: 'Armemos tu campo',
-        bajada: 'Sin contraseñas: entrás con un código.',
+        bajada: 'Te mandamos un código para confirmar tu celular y elegís tu contraseña.',
       }}
     >
       <form

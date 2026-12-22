@@ -3,22 +3,34 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * Cuenta de prueba de la base local (supabase/seed.sql): empresa «E2E Pruebas».
- * Entra con el celular y el código fijo de [auth.sms.test_otp] (sólo local).
+ * Entra con el celular y su contraseña; el código fijo de [auth.sms.test_otp]
+ * (sólo local) sirve para recuperar la contraseña.
  * Nunca con la de un productor: los tests escriben datos.
  */
 export const CELULAR_E2E = '2240000001'
 export const CODIGO_E2E = '123456'
+export const CONTRASENA_E2E = 'campo-e2e'
 
-/** Entra como lo hace la gente: celular → «Recibir el código» → el código. */
+/** Entra como lo hace la gente: celular y contraseña → «Entrar». */
 export async function entrar(page: Page) {
   await despejarGuia(page)
-  await page.goto('/login')
-  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Recibir el código' }).click()
-  await page.waitForURL('**/login/codigo')
-  // Con 6 números entra solo.
-  await page.locator('#codigo').fill(CODIGO_E2E)
+  await llenarEntrar(page)
   await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible()
+}
+
+/** Completa «Entrar» con la cuenta E2E, sin esperar nada (en el celular no hay «Salir» en la barra). */
+export async function llenarEntrar(page: Page, celular = CELULAR_E2E, contrasena = CONTRASENA_E2E) {
+  await page.goto('/login')
+  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(celular)
+  await page.getByLabel('Tu contraseña').fill(contrasena)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+}
+
+/** Después del código de una cuenta sin contraseña (alta, invitación, recuperar): la elige y entra (A6). */
+export async function elegirContrasena(page: Page, contrasena = 'campo-nuevo-1') {
+  await page.waitForURL('**/login/contrasena')
+  await page.getByLabel(/^(Tu contraseña|La contraseña nueva)$/).fill(contrasena)
+  await page.getByRole('button', { name: 'Guardar y entrar' }).click()
 }
 
 /** Supabase local (supabase start) y su clave pública por defecto. */

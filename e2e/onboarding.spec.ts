@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { codigoDelLog } from './helpers'
+import { codigoDelLog, elegirContrasena } from './helpers'
 
 // Onboarding (spec «Troppero para código», 2 · Onboarding), contra Supabase local.
 // Cada test crea su propia cuenta: el onboarding es de una empresa nueva.
@@ -16,6 +16,7 @@ async function cuentaNueva(page: Page): Promise<string> {
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(800)
   await page.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(page)
   await page.waitForURL('**/onboarding')
   return numero
 }
@@ -109,6 +110,7 @@ test('retoma donde quedó: al recargar y desde otro equipo', async ({ page, brow
   await otro.waitForURL('**/login/codigo')
   await otro.waitForTimeout(800)
   await otro.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(otro)
   await expect(otro).toHaveURL(/\/onboarding/)
   await expect(otro.getByRole('heading', { name: '¿Qué hay en el 2A?' })).toBeVisible()
   await otro.close()

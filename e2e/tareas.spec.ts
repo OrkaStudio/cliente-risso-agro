@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { test, expect, type Page } from '@playwright/test'
-import { CELULAR_E2E, CODIGO_E2E, despejarGuia, entrar, filaEnPaginas } from './helpers'
+import { despejarGuia, entrar, filaEnPaginas, llenarEntrar } from './helpers'
 
 // Las tareas del bot y del asistente (10/12): se ven en la Agenda el día que vencen y en «Para atender» del Inicio
 // (compu y celular), y se marcan con «Listo» y su Deshacer. Las crea este archivo por psql y las borra al terminar.
@@ -94,11 +94,7 @@ test('tareas en el Hoy del celular', async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const page = await ctx.newPage()
   await despejarGuia(page)
-  await page.goto('/login')
-  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Recibir el código' }).click()
-  await page.waitForURL('**/login/codigo')
-  await page.locator('#codigo').fill(CODIGO_E2E)
+  await llenarEntrar(page)
   await page.getByRole('tab', { name: /Para atender/ }).click()
   const sec = page.locator('section[aria-label="Para hacer hoy y lo nuevo"]')
   const fila = await filaEnParaAtender(page, sec, VENCIDA)

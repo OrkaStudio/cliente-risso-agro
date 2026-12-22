@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { CODIGO_E2E, despejarGuia } from './helpers'
+import { CODIGO_E2E, despejarGuia, elegirContrasena } from './helpers'
 
 /** SQL directo en la base local (como servicio). */
 const sql = (q: string) => execSync('docker exec -i supabase_db_cliente-risso-agro psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q', { input: q })
@@ -39,11 +39,13 @@ test.afterAll(limpiar)
 
 async function entrarComoVete(page: Page) {
   await despejarGuia(page)
-  await page.goto('/login')
+  // La vete no tiene contraseña: entra por «Me olvidé la contraseña» con el código fijo y elige una.
+  await page.goto('/login/recuperar')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR)
   await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
   await page.locator('#codigo').fill(CODIGO_E2E)
+  await elegirContrasena(page)
 }
 
 test('con dos cuentas elige al entrar, ve sólo la elegida y cambia desde la barra', async ({ page }) => {

@@ -2,16 +2,29 @@ import { test, expect } from '@playwright/test'
 import { VERSION_LEGALES } from '../src/features/legales/textos'
 import { CELULAR_E2E, CODIGO_E2E, aceptacionesDe, codigoDelLog, entrar, invitarComoDueno } from './helpers'
 
-// Acceso (spec «Troppero para código», 1 · Acceso): se entra con un código por
-// WhatsApp. La cuenta E2E usa el código fijo de la base local.
+// Acceso (spec «Troppero para código», 1 · Acceso; contraseña desde el 22/12): se entra con
+// celular y contraseña. El código confirma el celular al crear la cuenta, al aceptar una
+// invitación y al recuperar la contraseña. La cuenta E2E usa el código fijo de la base local.
 
-test('A1 → A2 → adentro: el código correcto entra solo', async ({ page }) => {
+test('A1: celular y contraseña entran', async ({ page }) => {
   await entrar(page)
   await expect(page).not.toHaveURL(/\/login/)
 })
 
-test('A1: un número sin cuenta no recibe código y ofrece crearla', async ({ page }) => {
+test('A1: con la contraseña equivocada no dice si el número tiene cuenta', async ({ page }) => {
   await page.goto('/login')
+  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
+  await page.getByLabel('Tu contraseña').fill('no-es-esta')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByText('El celular o la contraseña no coinciden.')).toBeVisible()
+  // Lo mismo con un número que no tiene cuenta.
+  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill('2999111222')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByText('El celular o la contraseña no coinciden.')).toBeVisible()
+})
+
+test('A1 → recuperar: un número sin cuenta no recibe código y ofrece crearla', async ({ page }) => {
+  await page.goto('/login/recuperar')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill('2999111222')
   await page.getByRole('button', { name: 'Recibir el código' }).click()
   await expect(page.getByText('Ese número no tiene cuenta')).toBeVisible()
@@ -22,7 +35,7 @@ test('A1: un número sin cuenta no recibe código y ofrece crearla', async ({ pa
 })
 
 test('A2: tres códigos mal y el código se anula', async ({ page }) => {
-  await page.goto('/login')
+  await page.goto('/login/recuperar')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
   await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
@@ -37,9 +50,9 @@ test('A2: tres códigos mal y el código se anula', async ({ page }) => {
   await expect(campo).toBeDisabled()
 })
 
-test('A2: pegar el mensaje entero de WhatsApp completa el código y entra', async ({ page, context }) => {
+test('A2: pegar el mensaje entero de WhatsApp completa el código y pide la contraseña nueva', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto('/login')
+  await page.goto('/login/recuperar')
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
   await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
@@ -51,7 +64,37 @@ test('A2: pegar el mensaje entero de WhatsApp completa el código y entra', asyn
     CODIGO_E2E,
   )
   await page.getByRole('button', { name: 'Pegar el código' }).click()
-  await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible()
+  // Viene de «Me olvidé»: elige una nueva (acá no se guarda, para no cambiar la de la cuenta E2E).
+  await page.waitForURL('**/login/contrasena')
+  await expect(page.getByRole('heading', { name: 'Elegí una contraseña nueva' })).toBeVisible()
+})
+
+test('A3 → A6: la cuenta nueva confirma el celular, elige la contraseña y entra con ella', async ({ page }) => {
+  const numero = `22417${String(Date.now()).slice(-5)}`
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/registro')
+  await page.getByLabel('Nombre').fill('Alta')
+  await page.getByLabel('Apellido').fill('Contraseña')
+  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(numero)
+  await page.getByRole('button', { name: 'Recibir el código' }).click()
+  await page.waitForURL('**/login/codigo')
+  await page.waitForTimeout(800)
+  await page.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await page.waitForURL('**/login/contrasena')
+  await expect(page.getByRole('heading', { name: 'Elegí tu contraseña' })).toBeVisible()
+  await page.getByLabel('Tu contraseña').fill('123')
+  await page.getByRole('button', { name: 'Guardar y entrar' }).click()
+  await expect(page.getByText('al menos 6')).toBeVisible()
+  await page.getByLabel('Tu contraseña').fill('mi-campo-2026')
+  await page.getByRole('button', { name: 'Guardar y entrar' }).click()
+  await page.waitForURL('**/onboarding**')
+  // Sale y vuelve a entrar con la contraseña.
+  await page.evaluate(() => localStorage.clear())
+  await page.goto('/login')
+  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(numero)
+  await page.getByLabel('Tu contraseña').fill('mi-campo-2026')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'))
 })
 
 test('A3: con un número que ya tiene cuenta, avisa y ofrece entrar', async ({ page }) => {
@@ -92,6 +135,10 @@ test('A4: el invitado entra por el link con su código y queda en la empresa, si
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(800)
   await page.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  // Es su primera vez: elige la contraseña y entra.
+  await page.waitForURL('**/login/contrasena')
+  await page.getByLabel('Tu contraseña').fill('la-de-paula-1')
+  await page.getByRole('button', { name: 'Guardar y entrar' }).click()
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
   await expect(page).not.toHaveURL(/\/onboarding/)
   // Al entrar queda registrado que aceptó los términos, y por dónde.
@@ -117,7 +164,8 @@ test('A4: si pide el código de nuevo, la invitación no se pierde', async ({ pa
   await expect(page.getByRole('button', { name: /^Mandarlo de nuevo en/ })).toBeVisible()
   await expect.poll(() => codigoDelLog(`549${numero}`)).not.toBe(primero)
   await page.locator('#codigo').fill(codigoDelLog(`549${numero}`))
-  await page.waitForURL((u) => !u.pathname.startsWith('/login'))
+  // La invitación se acepta al confirmar el código, antes de elegir la contraseña.
+  await page.waitForURL('**/login/contrasena')
   // Quedó adentro de la cuenta: la invitación figura usada.
   await page.goto(`/invitacion/${token}`)
   await expect(page.getByRole('heading', { name: 'Esta invitación ya se usó' }).filter({ visible: true }).first()).toBeVisible()

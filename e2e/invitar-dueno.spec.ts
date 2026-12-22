@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
-import { codigoDelLog, entrar } from './helpers'
+import { codigoDelLog, entrar, elegirContrasena } from './helpers'
 
 /**
  * Invitar como dueño (Lau, 10/12: la hija de Grancar con la misma jerarquía que el padre, para toda la app).
@@ -36,6 +36,7 @@ test('invitar a otro dueño: elige «Dueño, como vos», acepta y queda como due
   await otra.waitForURL('**/login/codigo')
   await otra.waitForTimeout(800)
   await otra.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(otra)
   await otra.waitForURL((u) => !u.pathname.startsWith('/login'))
   await expect(otra).not.toHaveURL(/\/onboarding/)
   expect(sql(`select m.rol || ':' || coalesce(m.niveles::text, 'null') from public.miembro_empresa m join auth.users u on u.id = m.user_id where u.phone = '549${numero}'`)).toBe('dueno:null')

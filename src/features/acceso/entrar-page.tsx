@@ -2,115 +2,124 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { useAuth } from '@/features/auth/auth-context'
-import { formatearCelularAR, formatearMientrasEscribe, normalizarCelularAR, queFaltaCelular } from '@/lib/telefono'
+import { formatearMientrasEscribe, normalizarCelularAR, queFaltaCelular } from '@/lib/telefono'
 import { AccesoLayout, Legales, Preguntas, TarjetaWhatsApp } from './acceso-layout'
 import { CampoCelular } from './campo-celular'
-import { leerEnvio, marcarEnviado, pedirCodigo } from './envio'
+import { CampoContrasena } from './campo-contrasena'
+import { entrarConContrasena, leerEnvio } from './envio'
 
-type Estado = 'base' | 'mandando' | 'sin-cuenta' | 'sin-senal' | 'error'
+type Estado = 'base' | 'entrando' | 'no-coincide' | 'sin-confirmar' | 'sin-senal' | 'esperar' | 'error'
 
-/** A1 · Entrar: el celular y «Recibir el código». */
+/** A1 · Entrar: el celular y la contraseña (22/12; antes era un código por WhatsApp). */
 export function EntrarPage() {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const inicial = (location.state as { celular?: string } | null)?.celular ?? leerEnvio()?.celular ?? ''
-  const [celular, setCelular] = useState(() =>
-    inicial ? formatearMientrasEscribe(inicial) : '',
-  )
+  const [celular, setCelular] = useState(() => (inicial ? formatearMientrasEscribe(inicial) : ''))
+  const [contrasena, setContrasena] = useState('')
   const [estado, setEstado] = useState<Estado>('base')
 
   if (!loading && session) return <Navigate to="/" replace />
 
   const e164 = normalizarCelularAR(celular)
 
-  async function mandar() {
-    if (!e164) return
-    setEstado('mandando')
-    const r = await pedirCodigo(e164)
-    if (r.ok || r.error.tipo === 'esperar') {
-      marcarEnviado(e164, {
-        alta: false,
-        esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined,
-      })
-      navigate('/login/codigo')
+  async function entrar() {
+    if (!e164 || !contrasena || estado === 'entrando') return
+    setEstado('entrando')
+    const r = await entrarConContrasena(e164, contrasena)
+    if (r.ok) {
+      // La regla de destino la aplican los guardas: sin empresa → onboarding.
+      navigate('/', { replace: true })
       return
     }
     setEstado(r.error.tipo === 'otro' ? 'error' : r.error.tipo)
   }
 
-  function cambiarCelular(v: string) {
-    setCelular(v)
-    if (estado !== 'mandando') setEstado('base')
+  function cambiar(set: (v: string) => void) {
+    return (v: string) => {
+      set(v)
+      if (estado !== 'entrando') setEstado('base')
+    }
   }
 
-  const principal = {
-    base: { texto: 'Recibir el código', icono: 'Celular' as const, accion: mandar },
-    mandando: { texto: 'Enviando el código…', icono: 'Celular' as const, accion: () => {} },
-    'sin-cuenta': {
-      texto: 'Crear la cuenta con este número',
-      icono: 'Celular' as const,
-      accion: () => navigate('/registro', { state: { celular: e164 } }),
-    },
-    'sin-senal': { texto: 'Probar de nuevo', icono: 'Reintentar' as const, accion: mandar },
-    error: { texto: 'Probar de nuevo', icono: 'Reintentar' as const, accion: mandar },
-  }[estado]
+  // «Me olvidé» sirve también para las cuentas de antes, que entraban con un código y no tienen contraseña.
+  const recuperar = () => navigate('/login/recuperar', { state: { celular: e164 ?? undefined } })
 
   return (
     <AccesoLayout
       tituloCompu="Tu campo, donde lo dejaste."
       tituloCelu="Entrá con tu celular."
       pie={<Legales sobreFoto />}
-      encabezado={{ titulo: 'Volvé a tu campo', bajada: 'Te mandamos un código y entrás.' }}
+      encabezado={{ titulo: 'Volvé a tu campo', bajada: 'Entrá con tu celular y tu contraseña.' }}
     >
       <form
         className="contents"
+        noValidate
         onSubmit={(ev) => {
           ev.preventDefault()
-          principal.accion()
+          void entrar()
         }}
       >
         <CampoCelular
           etiqueta="Tu celular, el que tiene WhatsApp"
           valor={celular}
-          onCambio={cambiarCelular}
-          invalido={estado === 'sin-cuenta'}
+          onCambio={cambiar(setCelular)}
+          invalido={estado === 'no-coincide'}
           autoFocus={!celular}
           falta={estado === 'base' && celular && !e164 ? (queFaltaCelular(celular) ?? undefined) : undefined}
         />
-        {estado === 'sin-cuenta' || estado === 'sin-senal' ? (
-          <TarjetaWhatsApp tipo={estado} />
+        <div className="flex flex-col gap-1.5">
+          <CampoContrasena
+            etiqueta="Tu contraseña"
+            autoComplete="current-password"
+            valor={contrasena}
+            onCambio={cambiar(setContrasena)}
+            error={estado === 'no-coincide' ? 'El celular o la contraseña no coinciden.' : undefined}
+            autoFocus={!!celular}
+          />
+          <BotonChico type="button" className="self-end border-0 bg-transparent px-1 text-[14px] font-semibold text-principal hover:bg-transparent" onClick={recuperar}>
+            Me olvidé la contraseña
+          </BotonChico>
+        </div>
+        {estado === 'no-coincide' ? (
+          <TarjetaWhatsApp
+            tipo="error"
+            titulo="No pudimos entrar"
+            pie="Revisá el número y la contraseña. Si antes entrabas con un código y nunca elegiste una contraseña, tocá «Me olvidé la contraseña» y la creás."
+          />
+        ) : estado === 'sin-confirmar' ? (
+          <TarjetaWhatsApp
+            tipo="error"
+            titulo="Falta confirmar tu celular"
+            pie="Tocá «Me olvidé la contraseña»: te mandamos un código, confirmás el celular y elegís la contraseña."
+          />
+        ) : estado === 'sin-senal' ? (
+          <TarjetaWhatsApp tipo="sin-senal" />
+        ) : estado === 'esperar' ? (
+          <TarjetaWhatsApp tipo="error" titulo="Muchos intentos seguidos" pie="Esperá un minuto y probá de nuevo." />
         ) : estado === 'error' ? (
-          <TarjetaWhatsApp tipo="error" pie="No pudimos mandar el código. Probá de nuevo en un rato." />
-        ) : (
-          <TarjetaWhatsApp />
-        )}
+          <TarjetaWhatsApp tipo="error" titulo="No pudimos entrar" pie="Probá de nuevo en un rato." />
+        ) : null}
         <BotonPrincipal
           type="submit"
-          icono={principal.icono}
-          cargando={estado === 'mandando'}
-          disabled={!e164 || estado === 'mandando'}
+          icono={estado === 'sin-senal' || estado === 'error' ? 'Reintentar' : 'Siguiente'}
+          cargando={estado === 'entrando'}
+          disabled={!e164 || !contrasena || estado === 'entrando'}
         >
-          {principal.texto}
+          {estado === 'entrando' ? 'Entrando…' : estado === 'sin-senal' || estado === 'error' ? 'Probar de nuevo' : 'Entrar'}
         </BotonPrincipal>
       </form>
       <Preguntas
         filas={[
-          ...(estado !== 'sin-cuenta'
-            ? [
-                {
-                  texto: '¿Primera vez?',
-                  boton: (
-                    <BotonChico
-                      type="button"
-                      onClick={() => navigate('/registro', { state: { celular: e164 ?? undefined } })}
-                    >
-                      Creá tu cuenta
-                    </BotonChico>
-                  ),
-                },
-              ]
-            : []),
+          {
+            texto: '¿Primera vez?',
+            boton: (
+              <BotonChico type="button" onClick={() => navigate('/registro', { state: { celular: e164 ?? undefined } })}>
+                Creá tu cuenta
+              </BotonChico>
+            ),
+          },
           {
             texto: '¿Cambiaste de número?',
             boton: (
@@ -121,11 +130,6 @@ export function EntrarPage() {
           },
         ]}
       />
-      {estado === 'sin-cuenta' && e164 && (
-        <p className="sr-only" role="status">
-          {formatearCelularAR(e164)} no tiene cuenta.
-        </p>
-      )}
     </AccesoLayout>
   )
 }

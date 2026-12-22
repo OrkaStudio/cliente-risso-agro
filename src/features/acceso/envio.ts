@@ -2,7 +2,7 @@ import type { Niveles } from '@/features/empresa/secciones'
 import { VERSION_LEGALES } from '@/features/legales/textos'
 import { guardarCuentaElegida } from '@/features/empresa/cuenta-activa'
 import { supabase } from '@/lib/supabase/client'
-import { errorAlPedir, REENVIO_MS, type ErrorAlPedir } from './reglas'
+import { errorAlEntrar, errorAlGuardarContrasena, errorAlPedir, REENVIO_MS, type ErrorAlEntrar, type ErrorAlPedir } from './reglas'
 
 // El recorrido A1 → A2 (o A3 → A2) en curso: a qué número se mandó el código,
 // cuándo y cuántas veces se erró. Vive en sessionStorage para que recargar la
@@ -19,6 +19,10 @@ export type Envio = {
   alta: boolean
   /** Token de la invitación (A4): al entrar se acepta y queda en la empresa. */
   invitacion?: string
+  /** Viene de «Me olvidé la contraseña»: confirmado el celular, elige una nueva. */
+  recuperar?: boolean
+  /** La invitación es para usar Troppero sólo por WhatsApp: no entra a la app, no elige contraseña. */
+  soloWhatsapp?: boolean
 }
 
 export function leerEnvio(): Envio | null {
@@ -57,20 +61,24 @@ export function marcarEnviado(
     alta,
     esperaSegundos,
     invitacion,
-  }: { alta: boolean; esperaSegundos?: number; invitacion?: string },
+    recuperar,
+    soloWhatsapp,
+  }: { alta: boolean; esperaSegundos?: number; invitacion?: string; recuperar?: boolean; soloWhatsapp?: boolean },
 ): Envio {
   const ahora = Date.now()
   const previo = leerEnvio()
   const mismo = previo?.celular === celular
   const envio: Envio =
     esperaSegundos === undefined
-      ? { celular, enviadoMs: ahora, fallidos: 0, alta, invitacion }
+      ? { celular, enviadoMs: ahora, fallidos: 0, alta, invitacion, recuperar, soloWhatsapp }
       : {
           celular,
           enviadoMs: mismo ? previo.enviadoMs : ahora - (REENVIO_MS - esperaSegundos * 1000),
           fallidos: mismo ? previo.fallidos : 0,
           alta: mismo ? previo.alta || alta : alta,
           invitacion: invitacion ?? (mismo ? previo.invitacion : undefined),
+          recuperar: recuperar ?? (mismo ? previo.recuperar : undefined),
+          soloWhatsapp: soloWhatsapp ?? (mismo ? previo.soloWhatsapp : undefined),
         }
   guardarEnvio(envio)
   return envio
@@ -79,9 +87,15 @@ export function marcarEnviado(
 type DatosAlta = { nombre: string; apellido: string; mail: string }
 
 /**
- * Pide el código. Supabase lo genera y lo manda por WhatsApp (hook
+ * Pide el código que confirma el celular: al crear la cuenta, al aceptar una
+ * invitación y al recuperar la contraseña. Supabase lo genera y lo manda (hook
  * enviar-codigo). Sin `alta`, un número sin cuenta no recibe nada y vuelve
  * «sin-cuenta»; con `alta`, se crea el usuario con su nombre y mail.
+ *
+ * La contraseña NO se manda acá: se elige después de confirmar el celular
+ * (guardarContrasena). Si se mandara en el alta, quien ocupa primero el número
+ * de otro deja puesta su contraseña y entra cuando el dueño real lo confirma
+ * (probado el 22/12: Supabase no la reemplaza en un segundo alta).
  */
 export async function pedirCodigo(
   celular: string,
@@ -132,6 +146,51 @@ export async function verificarCodigo(
     return 'ok'
   } catch {
     return 'sin-senal'
+  }
+}
+
+/** Entrar con celular y contraseña. */
+export async function entrarConContrasena(
+  celular: string,
+  contrasena: string,
+): Promise<{ ok: true } | { ok: false; error: ErrorAlEntrar }> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false)
+    return { ok: false, error: { tipo: 'sin-senal' } }
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ phone: celular, password: contrasena })
+    if (error || !data.session) return { ok: false, error: errorAlEntrar(error ?? {}) }
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: errorAlEntrar(e as Error) }
+  }
+}
+
+/**
+ * Dónde queda anotado que la persona eligió su contraseña. No alcanza con mirar si la cuenta
+ * tiene una: las cuentas creadas con código traen una al azar que nadie conoce (Supabase, 22/12).
+ */
+const CONTRASENA_ELEGIDA = 'contrasena_elegida_at'
+
+/** ¿La persona con la que entró ya eligió su contraseña? null si no se pudo saber. */
+export async function tengoContrasena(): Promise<boolean | null> {
+  const { data, error } = await supabase.auth.getUser()
+  if (error || !data.user) return null
+  return !!data.user.user_metadata?.[CONTRASENA_ELEGIDA]
+}
+
+/** Guarda la contraseña de la cuenta con la que entró (la primera vez o una nueva). */
+export async function guardarContrasena(contrasena: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false)
+    return { ok: false, mensaje: 'Sin señal. Probá de nuevo cuando tengas conexión.' }
+  try {
+    const { error } = await supabase.auth.updateUser({
+      password: contrasena,
+      data: { [CONTRASENA_ELEGIDA]: new Date().toISOString() },
+    })
+    if (error) return { ok: false, mensaje: errorAlGuardarContrasena(error) }
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, mensaje: errorAlGuardarContrasena(e as Error) }
   }
 }
 

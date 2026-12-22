@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { codigoDelLog } from './helpers'
+import { codigoDelLog, elegirContrasena } from './helpers'
 
 // Módulo 3 · Mapa del campo, contra Supabase local. Cada test arma su propia
 // empresa: onboarding con un campo de 100 ha y dos potreros (60 y 40).
@@ -16,6 +16,7 @@ async function empresaConOnboarding(page: Page) {
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(800)
   await page.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(page)
   await page.waitForURL('**/onboarding')
   await page.getByRole('button', { name: 'Crear mi empresa' }).click()
   await page.getByLabel('Cómo se llama').fill('La Porteña')

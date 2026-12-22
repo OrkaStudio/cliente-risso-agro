@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { CELULAR_E2E, CODIGO_E2E, entrar } from './helpers'
+import { entrar, llenarEntrar } from './helpers'
 import { borrarCampo } from './mapa-e2e'
 
 // Los campos que crea un test se borran al terminar: uno a medias trabaría la app (primero el mapa).
@@ -61,11 +61,7 @@ test('el Modo Campo no se abre desde la compu: ni botón ni URL', async ({ page 
 test('en el celular el Modo Campo sigue abriendo', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
-  await page.goto('/login')
-  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Recibir el código' }).click()
-  await page.waitForURL('**/login/codigo')
-  await page.locator('#codigo').fill(CODIGO_E2E)
+  await llenarEntrar(page)
   await expect(page.getByRole('navigation', { name: 'Modo Campo' })).toBeVisible()
   await expect(page).toHaveURL(/\/campo$/)
   await page.screenshot({ path: 'test-results/modo-campo-celular.png' })

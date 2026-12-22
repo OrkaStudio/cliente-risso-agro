@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
-import { CELULAR_E2E, CODIGO_E2E, despejarGuia, entrar } from './helpers'
+import { despejarGuia, entrar, llenarEntrar } from './helpers'
 
 /**
  * Los avisos por WhatsApp (09/12): cada uno elige qué le llega y a qué hora, y queda guardado. Van dentro de
@@ -46,11 +46,7 @@ test('avisos en el celular, dentro de Tu cuenta', async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const page = await ctx.newPage()
   await despejarGuia(page)
-  await page.goto('/login')
-  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Recibir el código' }).click()
-  await page.waitForURL('**/login/codigo')
-  await page.locator('#codigo').fill(CODIGO_E2E)
+  await llenarEntrar(page)
   await page.waitForURL(/\/campo/)
   await page.goto('/campo/configuracion?tab=cuenta')
   await expect(page.getByRole('switch', { name: /^Tareas/ })).toBeVisible()

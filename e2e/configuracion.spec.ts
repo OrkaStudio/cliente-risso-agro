@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { codigoDelLog, despejarGuia, entrar, invitarComoDueno } from './helpers'
+import { codigoDelLog, despejarGuia, entrar, invitarComoDueno, elegirContrasena } from './helpers'
 
 /** SQL directo en la base local (como servicio): para simular lo que carga el bot. */
 const sql = (q: string) => execSync('docker exec -i supabase_db_cliente-risso-agro psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q', { input: q })
@@ -60,6 +60,7 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   await inv.waitForURL('**/login/codigo')
   await inv.waitForTimeout(800)
   await inv.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(inv)
   await inv.waitForURL((u) => !u.pathname.startsWith('/login'))
   const barra = inv.getByRole('navigation', { name: 'Oficina' })
   await expect(barra.getByRole('link', { name: 'Hacienda' })).toBeVisible()
@@ -115,6 +116,7 @@ test('con «Ve» se mira sin cargar, y sin Campos no se cuentan cabezas ni se re
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(800)
   await page.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(page)
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
 
   // Hacienda: el rodeo se ve, los botones de cargar no.
@@ -229,12 +231,14 @@ test('invitar sin «Ve en la app» es por WhatsApp: sin link a la app, y si entr
   const otro = await browser.newContext()
   const vet = await otro.newPage()
   await despejarGuia(vet)
-  await vet.goto('/login')
+  // No tiene contraseña (la cuenta la armó el bot): entra por «Me olvidé la contraseña».
+  await vet.goto('/login/recuperar')
   await vet.getByLabel('Tu celular, el que tiene WhatsApp').fill(numero)
   await vet.getByRole('button', { name: 'Recibir el código' }).click()
   await vet.waitForURL('**/login/codigo')
   await vet.waitForTimeout(800)
   await vet.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(vet)
   await expect(vet.getByRole('heading', { name: 'Tu acceso es por WhatsApp' })).toBeVisible()
   await expect(vet.getByRole('button', { name: 'Abrir WhatsApp' })).toBeVisible()
   await otro.close()

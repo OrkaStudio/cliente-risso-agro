@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
-import { codigoDelLog, entrar } from './helpers'
+import { codigoDelLog, entrar, elegirContrasena } from './helpers'
 
 /**
  * Salir de una cuenta y entrar con otra persona en el mismo navegador (Lau, 10/12): Campos de Grancar
@@ -36,6 +36,7 @@ test('otra persona entra en el mismo navegador: ve sus campos, nunca los de la a
   await page.waitForURL('**/login/codigo')
   await page.waitForTimeout(1500)
   await page.locator('#codigo').fill(codigoDelLog('5492249990001'))
+  await elegirContrasena(page)
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
   await page.getByRole('link', { name: /^Campos/ }).first().click()
   await expect(page.getByText(/Falta terminar Malujaje/)).toBeVisible()

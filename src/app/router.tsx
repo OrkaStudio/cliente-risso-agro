@@ -7,10 +7,12 @@ import { ErrorNuevaVersion } from '@/app/error-nueva-version'
 import { NoEncontrada } from '@/app/pantalla-aviso'
 import { SeccionPermitida } from '@/app/seccion-permitida'
 import { CodigoPage } from '@/features/acceso/codigo-page'
+import { ContrasenaPage } from '@/features/acceso/contrasena-page'
 import { CrearCuentaPage } from '@/features/acceso/crear-cuenta-page'
 import { CambieDeNumeroPage } from '@/features/acceso/cambie-de-numero-page'
 import { EntrarPage } from '@/features/acceso/entrar-page'
 import { FondoAcceso } from '@/features/acceso/fondo-acceso'
+import { RecuperarPage } from '@/features/acceso/recuperar-page'
 import { TeInvitaronPage } from '@/features/acceso/te-invitaron-page'
 import { componenteOnboarding, onboardingListo, precargarOnboarding } from '@/features/onboarding/precarga'
 import { ProtectedRoute } from '@/features/auth/protected-route'
@@ -132,7 +134,8 @@ export const router = createBrowserRouter([
         { path: '/estilo/avisos', element: <Suspense fallback={null}><AvisosMuestra /></Suspense> },
       ]
     : []),
-  // Acceso (A1–A5): se entra con un código por WhatsApp, sin contraseñas. Comparten la foto
+  // Acceso (A1–A6): se entra con celular y contraseña; el código confirma el celular al crear
+  // la cuenta, al aceptar una invitación y al recuperar la contraseña. Comparten la foto
   // y el sello (FondoAcceso), que no se recargan al pasar de una pantalla a otra.
   {
     element: <FondoAcceso />,
@@ -140,6 +143,9 @@ export const router = createBrowserRouter([
     children: [
       { path: '/login', element: <EntrarPage /> },
       { path: '/login/codigo', element: <CodigoPage /> },
+      { path: '/login/recuperar', element: <RecuperarPage /> },
+      // A6: elegir la contraseña, ya con la sesión abierta.
+      { path: '/login/contrasena', element: <ContrasenaPage /> },
       { path: '/registro', element: <CrearCuentaPage /> },
       // A4: el link que manda el dueño desde Personas.
       { path: '/invitacion/:token', element: <TeInvitaronPage /> },
@@ -151,9 +157,9 @@ export const router = createBrowserRouter([
   { path: '/legales', element: <Suspense fallback={null}><LegalesPage doc="resumen" /></Suspense> },
   { path: '/terminos', element: <Suspense fallback={null}><LegalesPage doc="terminos" /></Suspense> },
   { path: '/privacidad', element: <Suspense fallback={null}><LegalesPage doc="privacidad" /></Suspense> },
-  // Sin contraseñas no hay nada que recuperar: los links viejos van a entrar.
-  { path: '/recuperar', element: <Navigate to="/login" replace /> },
-  { path: '/restablecer', element: <Navigate to="/login" replace /> },
+  // Los links viejos de recuperar van a la pantalla nueva.
+  { path: '/recuperar', element: <Navigate to="/login/recuperar" replace /> },
+  { path: '/restablecer', element: <Navigate to="/login/recuperar" replace /> },
   {
     element: <ProtectedRoute />,
     errorElement: <ErrorNuevaVersion />,

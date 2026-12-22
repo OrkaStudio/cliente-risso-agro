@@ -101,6 +101,7 @@ export function TeInvitaronPage() {
       marcarEnviado(inv.celular, {
         alta: false,
         invitacion: token,
+        soloWhatsapp: inv.acceso === 'whatsapp',
         esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined,
       })
       navigate('/login/codigo')
@@ -120,8 +121,8 @@ export function TeInvitaronPage() {
       encabezado={{
         // Lo personal va en el título del formulario: se ve también en el celular (27/11).
         titulo: comoDueno ? `${inv.invita} te sumó como dueño de ${inv.empresa}.` : `${inv.invita} te sumó a ${inv.empresa}.`,
-        // Sin prometer un código que hoy no llega solo (05/12): lo que importa es que no hay contraseña.
-        bajada: 'Entrás con tu celular, sin contraseña.',
+        // El código confirma que el número es el invitado; si no tenía contraseña, la elige después (A6).
+        bajada: 'Confirmás tu celular con un código y listo.',
       }}
     >
       {puede.length > 0 && (

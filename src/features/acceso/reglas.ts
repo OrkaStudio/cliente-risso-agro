@@ -95,6 +95,58 @@ export function errorAlPedir(error: {
   }
 }
 
+/** El largo mínimo de la contraseña. Tiene que coincidir con Supabase (Auth → Passwords). */
+export const MINIMO_CONTRASENA = 6
+
+/** Qué le falta a la contraseña que eligió, o null si ya sirve. */
+export function faltaEnContrasena(contrasena: string): string | null {
+  if (contrasena.length === 0) return 'Elegí una contraseña.'
+  if (contrasena.trim().length === 0) return 'La contraseña no puede ser sólo espacios.'
+  if (contrasena.length < MINIMO_CONTRASENA)
+    return `Tiene que tener al menos ${MINIMO_CONTRASENA} letras o números.`
+  return null
+}
+
+export type ErrorAlEntrar =
+  | { tipo: 'no-coincide' }
+  | { tipo: 'sin-confirmar' }
+  | { tipo: 'sin-senal' }
+  | { tipo: 'esperar'; segundos: number }
+  | { tipo: 'otro' }
+
+/**
+ * Traduce el error de Supabase Auth al entrar con contraseña. Un número sin cuenta,
+ * una cuenta que todavía no tiene contraseña y una contraseña equivocada dan el mismo
+ * «invalid_credentials»: la pantalla no dice cuál es (no se averigua quién tiene cuenta).
+ */
+export function errorAlEntrar(error: { code?: string; status?: number; message?: string; name?: string }): ErrorAlEntrar {
+  const msg = (error.message ?? '').toLowerCase()
+  if (error.code === 'invalid_credentials' || msg.includes('invalid login credentials')) return { tipo: 'no-coincide' }
+  if (error.code === 'phone_not_confirmed' || msg.includes('phone not confirmed')) return { tipo: 'sin-confirmar' }
+  if (error.status === 429 || error.code === 'over_request_rate_limit') {
+    const seg = Number(/after (\d+) seconds/.exec(error.message ?? '')?.[1] ?? 60)
+    return { tipo: 'esperar', segundos: seg }
+  }
+  if (error.name === 'AuthRetryableFetchError' || error.status === 0 || msg.includes('failed to fetch') || msg.includes('network'))
+    return { tipo: 'sin-senal' }
+  return { tipo: 'otro' }
+}
+
+/** Traduce el error de Supabase Auth al guardar la contraseña. */
+export function errorAlGuardarContrasena(error: { code?: string; status?: number; message?: string; name?: string }): string {
+  const msg = (error.message ?? '').toLowerCase()
+  // Primero la repetida: su mensaje («New password should be different…») también dice «password should».
+  if (error.code === 'same_password' || msg.includes('different from the old'))
+    return 'Es la misma que tenías. Elegí otra.'
+  if (error.code === 'weak_password' || msg.includes('should be at least'))
+    return `Tiene que tener al menos ${MINIMO_CONTRASENA} letras o números.`
+  if (error.code === 'reauthentication_needed' || msg.includes('reauthentication'))
+    return 'Para cambiarla hace falta confirmar tu celular de nuevo. Salí y entrá con «Me olvidé la contraseña».'
+  if (error.name === 'AuthRetryableFetchError' || error.status === 0 || msg.includes('failed to fetch') || msg.includes('network'))
+    return 'Sin señal. Probá de nuevo cuando tengas conexión.'
+  return 'No pudimos guardar la contraseña. Probá de nuevo en un rato.'
+}
+
 /** Un mail opcional: vacío vale; si se escribe, tiene que parecer un mail. */
 export function mailValido(mail: string): boolean {
   const m = mail.trim()
