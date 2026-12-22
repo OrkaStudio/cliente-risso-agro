@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { Icono } from '@/components/tropero/icono'
+import { Lista } from '@/components/tropero/lista'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { useCampoElegido } from '@/features/campos/campo-elegido'
 import { useAnimales, useAsignarCaravanas, useDeshacerCaravanas, usePotreros } from '@/features/hacienda/hooks'
@@ -26,7 +27,7 @@ const ORDEN = [...categoriasPorEspecie.bovino, ...categoriasPorEspecie.ovino, ..
 const CHICO = 'inline-flex h-10 items-center gap-1.5 self-start rounded-full border-[1.5px] border-principal bg-superficie px-4 text-[14.5px] font-bold text-principal hover:bg-principal-suave disabled:opacity-40'
 const PILL = 'inline-flex h-10 items-center gap-1.5 rounded-full border-[1.5px] px-3.5 text-[14.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40'
 const ELEGIDO = 'border-tinta bg-tinta text-superficie'
-const SEL = 'h-11 min-w-[200px] rounded-[12px] border-[1.5px] bg-superficie px-3 text-[15px] font-semibold text-texto outline-none focus:border-principal'
+const SEL = 'h-11 min-w-[200px] text-[15px]'
 const NUM = 'cifra h-11 w-24 rounded-[10px] border-[1.5px] border-borde bg-superficie px-2.5 text-[17px]'
 const plural = (c: Categoria, n = 2) => categoriaNombre(c, n)
 const enRango = (f: Fila, desde: string, hasta: string) => {
@@ -189,13 +190,14 @@ export function CargarCaravanas({ empresaId, abierto, onCerrar }: { empresaId: s
       <span className="inline-flex flex-wrap items-center gap-2">
         {archivo}
         {hojas.length > 1 && (
-          <select aria-label="Hoja" value={interp.hoja} onChange={(e) => aplicar(hojas, { ...interpretarSola([hojas[Number(e.target.value)]!]), hoja: Number(e.target.value) })} className="rounded-full border border-borde bg-superficie px-2 py-0.5 text-[14px]">
-            {hojas.map((h, i) => (
-              <option key={i} value={i}>
-                hoja «{h.nombre}»
-              </option>
-            ))}
-          </select>
+          <Lista
+            etiqueta="Hoja"
+            forma="pastilla"
+            valor={String(interp.hoja)}
+            onCambio={(v) => aplicar(hojas, { ...interpretarSola([hojas[Number(v)]!]), hoja: Number(v) })}
+            opciones={hojas.map((h, i) => ({ valor: String(i), texto: `hoja «${h.nombre}»` }))}
+            className="h-8 text-[14px]"
+          />
         )}
       </span>
     )
@@ -568,14 +570,7 @@ function PieSeguir({ faltan, onSeguir }: { faltan: number; onSeguir: () => void 
 
 function SelCategoria({ valor, onCambio, etiqueta }: { valor: string; onCambio: (c: Categoria | '') => void; etiqueta: string }) {
   return (
-    <select aria-label={etiqueta} value={valor} onChange={(e) => onCambio(e.target.value as Categoria | '')} className={cn(SEL, valor ? 'border-borde' : 'border-principal font-normal text-texto-suave')}>
-      <option value="">Elegí</option>
-      {ORDEN.map((c) => (
-        <option key={c} value={c}>
-          {categoriaLabel[c]}
-        </option>
-      ))}
-    </select>
+    <Lista etiqueta={etiqueta} forma="pastilla" valor={valor as Categoria | ''} onCambio={onCambio} opciones={ORDEN.map((c) => ({ valor: c, texto: categoriaLabel[c] }))} className={cn(SEL, !valor && 'border-principal')} />
   )
 }
 
@@ -583,14 +578,7 @@ function SelPotrero({ refs, valor, sugerido, onCambio, etiqueta }: { refs: Potre
   return (
     <>
       {sugerido && valor && <Sugerido />}
-      <select aria-label={etiqueta} value={valor} onChange={(e) => onCambio(e.target.value)} className={cn(SEL, valor ? 'border-borde' : 'border-principal font-normal text-texto-suave')}>
-        <option value="">Elegí</option>
-        {refs.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.nombre} · {p.campo}
-          </option>
-        ))}
-      </select>
+      <Lista etiqueta={etiqueta} forma="pastilla" valor={valor} onCambio={onCambio} opciones={refs.map((p) => ({ valor: p.id, texto: `${p.nombre} · ${p.campo}` }))} className={cn(SEL, !valor && 'border-principal')} />
     </>
   )
 }
@@ -791,29 +779,19 @@ function VistaPrevia({ hoja, interp, onCambio }: { hoja: Hoja; interp: Interpret
             {Array.from({ length: ancho }, (_, i) => (
               <th key={i} className="px-3 py-2.5 text-left align-top">
                 <span className="mb-1.5 block truncate text-[12.5px] font-medium text-texto-suave">«{celda(titulos[i]) || `columna ${i + 1}`}»</span>
-                <span className="relative inline-flex">
-                  <select
-                    aria-label={`Qué es la columna «${celda(titulos[i]) || i + 1}»`}
-                    value={que(i)}
-                    onChange={(e) => {
-                      const columnas = { ...interp.columnas }
-                      for (const k of Object.keys(columnas) as Columna[]) if (columnas[k] === i) delete columnas[k]
-                      if (e.target.value) columnas[e.target.value as Columna] = i
-                      onCambio({ ...interp, columnas })
-                    }}
-                    className={cn(
-                      'cursor-pointer appearance-none rounded-full border py-1 pr-8 pl-3 text-[14px] font-bold shadow-sm transition-colors hover:border-principal focus-visible:ring-2 focus-visible:ring-principal focus-visible:outline-none',
-                      que(i) ? 'border-principal bg-superficie text-principal' : 'border-dashed border-borde bg-transparent text-texto-suave',
-                    )}
-                  >
-                    {OPC.map(([v, t]) => (
-                      <option key={t} value={v}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                  <Icono nombre="Desplegar" tamano={16} className={cn('pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2', que(i) ? 'text-principal' : 'text-texto-suave')} />
-                </span>
+                <Lista
+                  etiqueta={`Qué es la columna «${celda(titulos[i]) || i + 1}»`}
+                  forma="pastilla"
+                  valor={que(i)}
+                  onCambio={(v) => {
+                    const columnas = { ...interp.columnas }
+                    for (const k of Object.keys(columnas) as Columna[]) if (columnas[k] === i) delete columnas[k]
+                    if (v) columnas[v as Columna] = i
+                    onCambio({ ...interp, columnas })
+                  }}
+                  opciones={OPC.map(([v, t]) => ({ valor: v as string, texto: t }))}
+                  className={cn('h-9 text-[14px] font-bold', que(i) ? 'border-principal text-principal' : 'border-dashed bg-transparent text-texto-suave')}
+                />
               </th>
             ))}
           </tr>
