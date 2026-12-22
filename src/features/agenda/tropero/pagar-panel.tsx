@@ -210,7 +210,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
           <CampoTexto className="mt-4" etiqueta={cambiando ? 'El monto nuevo' : pactado !== null ? 'Cuántos pesos fueron' : 'Cuánto fue'} inputMode="numeric" unidad="$" value={monto} onChange={(e) => setMonto(formatearNumero(e.target.value))} autoFocus={pactado === null} ayuda={pactado !== null ? (pactado ? `Lo pactado: ${pactado}.` : undefined) : `Lo previsto era ${pesos(v.monto)}.`} />
         )}
         </div>
-        {(datosDe(v).length > 0 || v.fechaVencimiento) && (
+        {!cambiando && (datosDe(v).length > 0 || v.fechaVencimiento) && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-t border-principal/15 bg-superficie/80 px-5 py-4 text-[14.5px]">
             {[...datosDe(v), ...(v.fechaVencimiento ? [[ya || v.fechaVencimiento < hoy ? 'Vencía' : 'Vence', fechaLarga(v.fechaVencimiento)] as [string, string]] : []), ...(esCheque ? [['Tipo', v.esEcheq ? 'eCheq' : 'De papel'] as [string, string]] : []), ...(autor(v.createdBy, v.canal, v.createdAt) ? [['Lo cargó', <Autor key="autor" {...autor(v.createdBy, v.canal, v.createdAt)!} className="justify-end" />] as [string, ReactNode]] : [])].map(([k, val]) => (
               <div key={k} className="contents">
