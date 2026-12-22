@@ -11,6 +11,9 @@ async function enQue(panel: Locator, nombre: string) {
 
 test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ page }) => {
   const desc = `E2E gasto ${Date.now()}`
+  // Distinto en cada corrida: con el mismo monto el mismo día, la app avisa que ya hay uno igual.
+  const monto = 10_000 + (Date.now() % 80_000)
+  const enPesos = `$${monto.toLocaleString('es-AR')}`
   await entrar(page)
 
   await page.getByRole('link', { name: 'Plata', exact: true }).click()
@@ -22,7 +25,7 @@ test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ pag
   await page.getByRole('button', { name: 'Anotar un movimiento' }).click()
   const panel = page.getByRole('dialog', { name: 'Anotar plata' })
   await panel.getByRole('radio', { name: 'Salió' }).click()
-  await panel.getByRole('textbox', { name: 'Cuánto' }).fill('12345')
+  await panel.getByRole('textbox', { name: 'Cuánto' }).fill(String(monto))
   // En pasos: sin decir en qué, no sigue: lo dice.
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await expect(panel.getByText('Tocá en qué se fue.')).toBeVisible()
@@ -34,7 +37,7 @@ test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ pag
   // El día viene en hoy, a la vista en el calendario.
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await panel.getByRole('textbox', { name: 'Qué fue' }).fill(desc)
-  await panel.getByRole('button', { name: 'Anotar $12.345' }).click()
+  await panel.getByRole('button', { name: `Anotar ${enPesos}` }).click()
   await expect(panel).toBeHidden()
 
   // En los movimientos del mes, y se encuentra buscándolo.
@@ -42,7 +45,7 @@ test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ pag
   await page.getByRole('textbox', { name: 'Buscar un movimiento' }).fill(desc)
   const fila = page.getByRole('listitem').filter({ hasText: desc })
   await expect(fila).toHaveCount(1)
-  await expect(fila).toContainText('−$12.345')
+  await expect(fila).toContainText(`−${enPesos}`)
   await expect(fila).toContainText('Combustible')
 })
 
@@ -263,12 +266,13 @@ test('plata: un sueldo que se repite queda con el mismo monto cada mes', async (
 
 test('plata: anular está a la vista y, después de corregir, el movimiento vuelve a abrir en el detalle (PLA-06, PLA-07)', async ({ page }) => {
   const desc = `E2E corregir ${Date.now()}`
+  const monto = 10_000 + (Date.now() % 80_000)
   await entrar(page)
   await page.getByRole('link', { name: 'Plata', exact: true }).click()
   await page.getByRole('button', { name: 'Anotar un movimiento' }).click()
   const anotar = page.getByRole('dialog', { name: 'Anotar plata' })
   await anotar.getByRole('radio', { name: 'Salió' }).click()
-  await anotar.getByRole('textbox', { name: 'Cuánto' }).fill('4321')
+  await anotar.getByRole('textbox', { name: 'Cuánto' }).fill(String(monto))
   await enQue(anotar, 'Combustible')
   await anotar.getByRole('button', { name: 'Seguir' }).click()
   await anotar.getByRole('group', { name: 'De qué campo' }).getByRole('button', { name: 'E2E Campo base' }).click()
@@ -280,7 +284,7 @@ test('plata: anular está a la vista y, después de corregir, el movimiento vuel
   if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/anotar.png` })
   await anotar.getByRole('button', { name: 'Seguir' }).click()
   await anotar.getByRole('textbox', { name: 'Qué fue' }).fill(desc)
-  await anotar.getByRole('button', { name: 'Anotar $4.321' }).click()
+  await anotar.getByRole('button', { name: `Anotar $${monto.toLocaleString('es-AR')}` }).click()
   await expect(anotar).toBeHidden()
 
   await page.getByRole('link', { name: 'Ver los movimientos' }).click()
