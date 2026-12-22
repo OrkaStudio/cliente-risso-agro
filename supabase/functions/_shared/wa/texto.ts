@@ -88,6 +88,28 @@ export function pesos(n: number): string {
   return `${signo}$${entero.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${centavos === '00' ? '' : `,${centavos}`}`
 }
 
+const PACTADO = /^(?:US\$ [\d.,]+|[\d.,]+ (?:kg|qq)(?: de [a-záéíóú]+)?)(?= \(|$)/i
+/** Lo que toca en un pago pactado en kilos, quintales o dólares: «70 kg de novillo», «US$ 5.000». */
+const pactadoEntero = (d?: string | null) => PACTADO.exec((d ?? '').split(' · ')[1] ?? '')?.[0] ?? null
+/**
+ * El monto de un pago o cobro; si se guardó sin monto (el alquiler en kilos, quintales o dólares), lo pactado
+ * («70 kg de novillo»). Nunca un monto calculado por nosotros (Lau, 21/12).
+ */
+export function montoTexto(m: { monto: number; descripcion?: string | null }, formato: (n: number) => string = pesos): string {
+  return Number(m.monto) > 0 ? formato(Number(m.monto)) : pactadoEntero(m.descripcion) ?? 'a definir'
+}
+/** Un total con lo que no está en pesos al lado: «$120.000 y 140 kg de novillo». */
+export function totalTexto(ms: { monto: number; descripcion?: string | null }[], formato: (n: number) => string = pesos): string {
+  const total = ms.reduce((a, m) => a + Number(m.monto), 0), suma = new Map<string, number>()
+  for (const m of ms) {
+    const x = Number(m.monto) > 0 ? null : /^(US\$ )?([\d.,]+)(.*)$/.exec(pactadoEntero(m.descripcion) ?? '')
+    if (x) suma.set(x[1] ?? x[3], (suma.get(x[1] ?? x[3]) ?? 0) + Number(x[2].replace(/\./g, '').replace(',', '.')))
+  }
+  const partes = [...suma].map(([u, n]) => { const t = n.toLocaleString('es-AR', { maximumFractionDigits: 2 }); return u.startsWith('US$') ? u + t : t + u })
+  const todo = [...(total > 0 || !partes.length ? [formato(total)] : []), ...partes]
+  return todo.length > 1 ? `${todo.slice(0, -1).join(', ')} y ${todo.at(-1)}` : todo[0]
+}
+
 /** mm con un decimal si hace falta: 22 → "22", 12.5 → "12,5" */
 export function mmTexto(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',')

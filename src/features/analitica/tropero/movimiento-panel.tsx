@@ -22,6 +22,7 @@ import { Autor } from './revisar-movimientos'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
+import { enLugarDelMonto } from '@/features/agenda/tropero/agenda'
 import { cn } from '@/lib/utils'
 
 /** El link de la foto del comprobante (guardada en privado): dura una hora. */
@@ -216,7 +217,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
             <span className={cn('grid size-11 shrink-0 place-items-center rounded-full text-[20px] font-bold', ingreso ? 'bg-estado-bien-suave text-estado-bien-texto' : 'bg-superficie-hundida text-texto')}>{ingreso ? '+' : '−'}</span>
             <div>
               <p className="text-[13px] font-semibold text-texto-suave">{ingreso ? 'Entró' : 'Salió'}{m.estado === 'anulado' ? ' · anulado' : ''}</p>
-              <p className={cn('t-numero', ingreso ? 'text-estado-bien-texto' : 'text-texto')}>{formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}</p>
+              <p className={cn('t-numero', ingreso ? 'text-estado-bien-texto' : 'text-texto')}>{Number(m.monto) > 0 ? formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '') : enLugarDelMonto(0, m.descripcion)}</p>
             </div>
           </div>
           {rastro && (

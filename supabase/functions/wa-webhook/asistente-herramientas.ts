@@ -1,7 +1,7 @@
 import type { HerramientaAsistente } from '../_shared/wa/asistente.ts'
 import type { Borrador, Contexto } from '../_shared/wa/tipos.ts'
 import { AGUA, ELECTRICO, PASTO, CATEGORIAS_MORTANDAD } from '../_shared/wa/tipos.ts'
-import { esFecha, norm } from '../_shared/wa/texto.ts'
+import { esFecha, montoTexto, norm } from '../_shared/wa/texto.ts'
 import { campoExacto, resolverCampo, resolverReferenciaPotrero, potreroEnPunto } from '../_shared/wa/resolver.ts'
 import { cargaSeccion, nivelDe, permiso, tieneSeccion, veSeccion, type Seccion } from '../_shared/wa/permisos.ts'
 import { potrerosDibujados, type Vinculo } from './db.ts'
@@ -15,13 +15,16 @@ import { diaConSemana } from '../_shared/wa/fechas-elegir.ts'
 
 type TareaAbierta = { id: string; descripcion: string; vence: string; estado: string; version: number; responsable_id: string; created_by: string
   campo_id: string; potrero_id: string | null; campo: string; potrero: string | null }
+/** El nombre de la categoría global del alquiler (la misma que usa la app). */
+const ALQUILER='Alquiler de campo'
+type PagoAbierto = { id:string; tipo:'gasto'|'ingreso'; monto:number; descripcion:string|null; contraparte:string|null; categoria:string|null; campo:string|null; campo_id:string|null; vence:string }
 type Animal = { id: string; identificador: string; categoria: string; estado: string; campo: string | null; potrero: string | null; potrero_id: string | null; visual:string|null; rfid:string|null }
 const cadena = { type: 'string', maxLength: 150 }
 const opcional = { type: ['string', 'null'], maxLength: 150 }
 const definir = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []): HerramientaAsistente =>
   ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } })
 const registro = {
-  tipo: { type: 'string', enum: ['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha'], description: 'observacion conserva hechos de campo, incluso animales muertos sin identificar o lugar pendiente. muerte es una baja formal de un animal individual previamente buscado; no es un sinónimo de informar un hallazgo. tarea: algo que hay que hacer más adelante, con responsable y vencimiento (un recordatorio). tarea_hecha: cerrar una tarea abierta, con su referencia en tarea.' },
+  tipo: { type: 'string', enum: ['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha','pago_hecho'], description: 'observacion conserva hechos de campo, incluso animales muertos sin identificar o lugar pendiente. muerte es una baja formal de un animal individual previamente buscado; no es un sinónimo de informar un hallazgo. tarea: algo que hay que hacer más adelante, con responsable y vencimiento (un recordatorio). tarea_hecha: cerrar una tarea abierta, con su referencia en tarea. pago_hecho: marcar como pagado (o cobrado) algo que ya estaba anotado en la Agenda, con su referencia en pago_agenda.' },
   fuente: { type: 'string', maxLength: 8000, description: 'Fragmento literal del productor o referencia de un archivo leído. No es una confirmación.' },
   referencia_propuesta: opcional, campo: opcional, potrero: opcional, destino: opcional, fecha: opcional,
   descripcion: { type: ['string','null'], maxLength: 8000 },
@@ -35,6 +38,8 @@ const registro = {
   vencimiento: { type: ['string','null'], description: 'Fecha de vencimiento AAAA-MM-DD tal como la dice el comprobante o la persona. El servidor calcula los días. En una tarea, para cuándo es: AAAA-MM-DD o como lo dijo («hoy», «mañana», «pasado mañana», «el jueves»); el servidor la calcula.' },
   responsable: { ...opcional, description: 'En una tarea: para quién es, el nombre como lo dijo («Juan», «Fran»); «yo» si es para quien escribe. null si no lo dijo: el servidor pregunta con opciones.' },
   tarea: { ...opcional, description: 'En tarea_hecha: la referencia (tarea:N) que devolvió consultar_registros tipo tareas.' },
+  pago_agenda: { ...opcional, description: 'En pago_hecho: la referencia (pago:N) que devolvió consultar_registros tipo vencimientos.' },
+  pago_aparte: { type: ['boolean','null'], description: 'En un gasto de alquiler: true sólo si la persona dijo que NO es ninguno de los pagos que ya están en la Agenda.' },
   motivo: { type: ['string','null'], enum: ['muerte','venta',null], description: 'En una salida: murieron o se vendieron.' },
   nota_ficha: { type: ['string','null'], maxLength: 300, description: 'En un alta: lo que dijo del animal («rengueando», «flaca»). Queda en su ficha.' },
   caravanas: { type: 'array', items: cadena, maxItems: 200, description: 'Sólo en un alta: los números de caravana que dijo la persona, uno por animal. El animal queda con esa caravana.' },
@@ -95,6 +100,19 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   const stocks=new Map<string,{estado:string;categorias:{categoria:string;cabezas:number}[]}>()
   // Tareas abiertas vistas en este turno (referencias tarea:N) y la gente de la cuenta (para el responsable).
   const tareas=new Map<string,TareaAbierta>()
+  // Lo que falta pagar o cobrar visto en este turno (referencias pago:N): para cerrarlo sin anotarlo dos veces.
+  const pagos=new Map<string,PagoAbierto>()
+  const verPago=(p:PagoAbierto)=>({referencia:referenciar(pagos,'pago',p),que:p.descripcion?.split(' · ')[0]||p.contraparte||p.categoria||'Pago',es:p.tipo==='gasto'?'a pagar':'a cobrar',
+    monto:montoTexto(p),...(p.monto>0?{}:{pesos:'sin definir: no los calcules, los dice la persona al pagar'}),campo:p.campo,vence:p.vence,vencido:p.vence<(ctx.fechaMensaje??ctx.hoy)})
+  /** Lo pendiente hasta una fecha y, de cada alquiler, su próximo pago aunque venza después. */
+  const pagosAbiertos=(hasta:string,campoId:string|null=null,soloAlquiler=false)=>store.leerDatos(v,'plata',tx=>tx<PagoAbierto[]>`
+    with p as (select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,ca.nombre as campo,m.campo_id,
+        m.fecha_vencimiento::text as vence,row_number() over (partition by c.nombre,m.campo_id,(m.fecha_vencimiento<=${hasta}::date) order by m.fecha_vencimiento) as orden
+      from movimiento_financiero m left join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
+      where m.empresa_id=${v.empresa_id} and m.estado::text='pendiente' and m.fecha_vencimiento is not null
+        and (${campoId}::uuid is null or m.campo_id=${campoId}::uuid) and (not ${soloAlquiler}::boolean or c.nombre=${ALQUILER}))
+    select id,tipo,monto,descripcion,contraparte,categoria,campo,campo_id,vence from p
+    where vence::date<=${hasta}::date or (categoria=${ALQUILER} and orden=1) order by (categoria is distinct from ${ALQUILER}),vence,id limit 30`)
   let gente:Miembro[]|null=null
   /** La gente de la cuenta con sus nombres, leída como la persona (RLS: nombres_de_empresa de la cuenta del vínculo). */
   const miembros=async()=>gente??=await store.conAlcance(v,tx=>store.datosComoPersona(tx,v,()=>tx<Miembro[]>`
@@ -349,6 +367,18 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           if (zona) return {estado:'consultado',clima_de_la_zona:{...zona,fuente:'clima de la zona del campo (la misma fuente que la app). Es el dato principal.',
             hoy_mm_nota:'hoy_mm es lo que va del día y lo pronosticado'},cargado_por_la_persona:{resultado,como_decirlo:'«tu pluviómetro», en una línea al final y sólo si cargó algo'}}
         }
+        if (tipo==='vencimientos'){
+          const hoyM=ctx.fechaMensaje??ctx.hoy
+          const abiertos=await pagosAbiertos(sumarDiasISO(hoyM,periodo==='mes'?30:periodo==='anio'?365:7),l.campo?.id??null)
+          return {estado:'consultado',resultado,pagos:abiertos.map(verPago),
+            nota:'pagos trae las referencias para pago_hecho y el próximo pago de cada alquiler, aunque venza más adelante.'}
+        }
+        if (tipo==='gastos'){
+          // El alquiler vencido sin pesos no está en la suma: si no se dice, el total parece completo (Lau, 21/12).
+          const faltan=(await pagosAbiertos(ctx.fechaMensaje??ctx.hoy,l.campo?.id??null,true)).filter(p=>p.tipo==='gasto'&&!(p.monto>0)&&p.vence<(ctx.fechaMensaje??ctx.hoy))
+          if (faltan.length) return {estado:'consultado',resultado,vencido_y_sin_pesos:faltan.map(verPago),
+            como_decirlo:'En una línea al final: ese alquiler venció y no está sumado porque faltan los pesos. Si dice cuánto fue, pago_hecho con su referencia.'}
+        }
         return {estado:'consultado',resultado}
       }
       if (nombre==='mostrar_mapa') {
@@ -390,19 +420,20 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const datos:Record<string,unknown>={...combinada}
         delete datos.referencia_propuesta
         const tipo=texto(datos,'tipo')
-        if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha'].includes(tipo??'')) return invalida()
+        if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha','pago_hecho'].includes(tipo??'')) return invalida()
         const tipoAnterior=anterior?.datos.tipo==='incompleta'?(anterior.datos.entrada as Record<string,unknown>|undefined)?.tipo:anterior?.datos.tipo
         if (tipoAnterior&&tipo!==tipoAnterior) return {estado:'requiere_propuesta_distinta',tipo_anterior:tipoAnterior,
           detalle:'Una corrección conserva el tipo de operación. Completá esa misma propuesta con su tipo original; no conviertas un aviso en una baja ni en otra carga. Una operación diferente sólo se prepara aparte si la persona la pidió.'}
 
         if (datos.seccion!=null&&!['hacienda','campos','plata'].includes(String(datos.seccion))) return invalida()
-        const seccion:Seccion=tipo==='gasto'||tipo==='ingreso'?'plata':['muerte','salida','movimiento','alta','vacunacion'].includes(tipo!)?'hacienda'
+        const seccion:Seccion=tipo==='gasto'||tipo==='ingreso'||tipo==='pago_hecho'?'plata':['muerte','salida','movimiento','alta','vacunacion'].includes(tipo!)?'hacienda'
           :tipo==='nota'&&['hacienda','plata'].includes(String(datos.seccion))?datos.seccion as Seccion:'campos'
         if (!tieneSeccion(niveles,seccion)) return {estado:'sin_permiso'}
         // Una tarea la anota quien carga en Campos (RLS tarea_crear); cerrarla, también quien sólo avisa si es suya.
         const esTarea=tipo==='tarea'||tipo==='tarea_hecha'
         if (tipo==='tarea'&&nivelDe(niveles,'campos')!=='carga') return {estado:'sin_permiso',detalle:'Las tareas las anota quien carga en Campos. Decilo simple y ofrecé dejarlo como aviso.'}
         if (tipo==='tarea_hecha'&&!cargaSeccion(niveles,'campos')) return {estado:'sin_permiso'}
+        if (tipo==='pago_hecho'&&nivelDe(niveles,'plata')!=='carga') return {estado:'sin_permiso',detalle:'Lo marca el dueño o quien anota la plata.'}
         // La fecha de una tarea es la de hoy (cuándo se pidió); para cuándo es va en vencimiento.
         if (esTarea){if(tipo==='tarea'&&!texto(datos,'vencimiento')&&texto(datos,'fecha'))datos.vencimiento=datos.fecha;delete datos.fecha}
         const l=lugares(datos)
@@ -435,6 +466,13 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         datos.fecha=fecha
         const descripcion=texto(datos,'descripcion')??fuente
         const op:Record<string,unknown>={tipo,fecha,fuente,descripcion,seccion,seccionNota:tipo==='nota'?seccion:undefined,campoId:l.campo?.id??null,potreroId:l.potrero?.id??null,entrada:datos}
+        // El alquiler ya está en la Agenda: anotarlo como un gasto nuevo lo contaba dos veces y dejaba el pago sin cerrar (Lau, 21/12).
+        if (tipo==='gasto'&&!anterior&&!io.sinControles&&datos.pago_aparte!==true
+          &&(norm(texto(datos,'categoria_gasto')??'')===norm(ALQUILER)||/\b(alquiler|arrendamiento|arriendo)\b.*\bcampo|\balquiler\b/i.test(texto(datos,'categoria_gasto')?'':`${descripcion} ${fuente}`))) {
+          const abiertos=(await pagosAbiertos(fecha,l.campo?.id??null,true).catch(e=>{if(e instanceof store.AccesoAsistente)return [];throw e})).filter(p=>p.tipo==='gasto')
+          if (abiertos.length&&nivelDe(niveles,'plata')==='carga') return {estado:'ya_esta_en_la_agenda',pagos:abiertos.slice(0,10).map(verPago),
+            detalle:'No anotes un gasto nuevo. Si ya lo pagó, proponé pago_hecho con la referencia y los pesos que dijo; si hay de varios campos y no dijo cuál, preguntá con opciones. Si todavía no lo pagó, decile que ya está anotado y cuándo vence. Sólo si dice que es otro pago, volvé a proponer el gasto con pago_aparte true.'}
+        }
         if (['lluvia','gasto','ingreso'].includes(tipo!)&&!l.campo) faltantes.push('campo')
         if (['observacion','alta','salida'].includes(tipo!)&&!l.potrero) faltantes.push('potrero')
         if(fuentesLeidas.has(fuente)){
@@ -587,6 +625,21 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           Object.assign(op,{tareaId:t.id,estadoAnterior:t.estado,campoId:t.campo_id,potreroId:t.potrero_id,descripcion:t.descripcion,vence:t.vence})
           resumenDeTarea=resumenTarea({descripcion:t.descripcion,para:nombreDe(t.responsable_id,lista),lugar:t.potrero?`${t.potrero} de ${t.campo}`:t.campo,hecha:true})
         }
+        let resumenDePago:string|undefined
+        if (tipo==='pago_hecho') {
+          const ref=texto(datos,'pago_agenda'),previo=anterior?.datos.pago as PagoAbierto|undefined
+          const p=ref&&pagos.has(ref)?pagos.get(ref):previo??(anterior?.datos.entrada as {pago?:PagoAbierto}|undefined)?.pago
+          if (!p) return {estado:'requiere_pago',detalle:'Primero consultá los vencimientos (consultar_registros tipo vencimientos) y usá la referencia de pagos. Si encajan varios, preguntá cuál con opciones; si ninguno, no cierres nada.'}
+          // Con pesos ya anotados valen esos, salvo que diga otros; en kilos o dólares, sólo los que dice la persona.
+          const monto=numero(datos,'monto')??(p.monto>0?p.monto:undefined)
+          if (monto==null) faltantes.push('monto')
+          else if (monto<=0||monto>1e12) return invalida()
+          const que=p.descripcion?.split(' · ')[0]||p.contraparte||p.categoria||'Pago'
+          datos.pago=p
+          Object.assign(op,{pago:p,monto:monto??null,campoId:p.campo_id,descripcion:que})
+          const pesosDe=monto==null?'$ ? ':`$ ${monto.toLocaleString('es-AR',{maximumFractionDigits:2})} `
+          resumenDePago=[`${pesosDe}${p.tipo==='gasto'?'pagado':'cobrado'}, ${que}${p.monto>0?'':` (${montoTexto(p)})`}, vencía el ${ddmm(p.vence)}`,p.campo??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ')
+        }
         const fichas=op.animales as {identificador:string}[]|undefined
         // ── Consecuencias (plan del 03/12): lo que el hecho implica, decidido acá con reglas del dominio, no por el modelo.
         // Se ejecutan con la misma confirmación; quien sólo avisa en Campos no cambia el estado de un potrero.
@@ -656,7 +709,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           :tipo==='vacunacion'?`${op.vacuna??'Vacuna por indicar'} para ${fichas?.length??'?'} animales`:descripcion
         // Ronda 3 (E2): «qué · dónde · cuándo», cada cosa una vez; el lugar no se repite dentro de la descripción.
         const que=tipo==='lluvia'?`Lluvia de ${op.mm??'?'} mm`:tipo==='vacunacion'||tipo==='muerte'||tipo==='salida'||tipo==='movimiento'||tipo==='alta'||tipo==='gasto'||tipo==='ingreso'?detalle:sinLugar(String(detalle??''),l)
-        const resumen=resumenDeTarea??[que,l.potrero?`${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?.nombre??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()
+        const resumen=resumenDeTarea??resumenDePago??[que,l.potrero?`${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?.nombre??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()
         const guardados=faltantes.length?{tipo:'incompleta',entrada:datos,faltantes,seccion,...(opcionesResponsable?{opciones:{responsable:opcionesResponsable.slice(0,10)}}:{})}:op
         const normalizada=Object.fromEntries(Object.entries(op).filter(([k])=>k!=='entrada').sort(([a],[b])=>a.localeCompare(b)))
         const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(normalizada)))

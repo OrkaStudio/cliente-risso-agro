@@ -13,7 +13,7 @@ import { hoyLocal } from '@/lib/fecha'
 import { minusculaInicial } from '@/lib/texto'
 import type { Database } from '@/lib/supabase/types'
 import { cn } from '@/lib/utils'
-import { PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
+import { enLoPactado, enLugarDelMonto, montoConSigno, PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
 import { sePuedeAnular, textosAnular } from './anular'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -33,8 +33,7 @@ const fechaLarga = (f: string) => `${Number(f.slice(8, 10))} de ${mesCorto(f)}`
 
 /**
  * «¿Lo pagaste?» (Figma página 35, «Agenda · ¿Lo pagaste?» y «Un eCheq»), en el
- * panel lateral. Sí, por lo previsto, o fue otro monto (las cuotas estimadas del
- * alquiler); cuándo; cómo; y la foto si quiere. Al marcarlo sale de la Agenda y
+ * panel lateral. Sí, por lo previsto, o fue otro monto; cuándo; cómo; y la foto si quiere. Al marcarlo sale de la Agenda y
  * queda en Plata, con «Deshacer» en el aviso. Si ya estaba pagado, se puede volver
  * a pendiente. Lo pendiente también se puede anular (AGE-02), con una pregunta antes.
  */
@@ -56,9 +55,10 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
   const [seguro, setSeguro] = useState(false)
   const archivo = useRef<HTMLInputElement>(null)
   const cobro = v.tipo === 'ingreso'
-  const estimado = /\best\.\s/.test(v.descripcion ?? '')
-  const [otroMonto, setOtroMonto] = useState(estimado)
-  const [monto, setMonto] = useState(formatearNumero(String(Math.round(v.monto))))
+  // Sin monto (el alquiler en kilos o en dólares): se ve lo pactado, y los pesos los pone quien paga.
+  const pactado = enLoPactado(v)
+  const [otroMonto, setOtroMonto] = useState(pactado !== null)
+  const [monto, setMonto] = useState(pactado !== null ? '' : formatearNumero(String(Math.round(v.monto))))
   const [cuando, setCuando] = useState<'hoy' | 'ayer' | 'otra' | ''>('')
   const [fecha, setFecha] = useState(hoyLocal())
   const [medio, setMedio] = useState<Medio | ''>(v.medio && v.medio !== 'otro' ? v.medio : '')
@@ -80,12 +80,12 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
     // El «plim»: después del «Listo», el aviso con su resumen y su Deshacer.
     return () => toast.success(`Listo: ${cobro ? 'cobraste' : 'pagaste'} ${minusculaInicial(titulo)}`, {
       description: `Pasó a Plata${v.categoria ? `, como ${v.categoria}` : ''}${v.campo ? ` de ${v.campo}` : ''}.`,
-      action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: v.id, fechaVencimiento: v.fechaVencimiento, fechaCobroPago: dia }) },
+      action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: v.id, fechaVencimiento: v.fechaVencimiento, fechaCobroPago: dia, sinMonto: pactado !== null }) },
     })
   }
 
   async function volverAPendiente() {
-    await revertir.mutateAsync(v)
+    await revertir.mutateAsync({ ...v, sinMonto: /^Alquiler .* · hasta \d{2}\/\d{2}\/\d{4}/.test(v.descripcion ?? '') && !!enLugarDelMonto(0, v.descripcion) })
     return () => toast.success(`Listo: ${minusculaInicial(titulo)} volvió a la Agenda`, { description: 'Sale de Plata hasta que lo marques de nuevo.' })
   }
 
@@ -158,8 +158,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
         <p className="text-[13px] font-bold tracking-[0.04em] text-texto-suave uppercase">{ya ? (cobro ? 'Cobraste' : 'Pagaste') : cobro ? 'Vas a cobrar' : 'Tenés que pagar'}</p>
         <div className="mt-1 flex items-end justify-between gap-3">
           <p className={cn('t-numero', ya ? 'text-texto-suave' : cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
-            {cobro ? '+' : '−'}
-            {pesos(ya ? v.monto : montoReal)}
+            {pactado !== null && !(montoReal > 0) ? montoConSigno(v, pesos) : `${cobro ? '+' : '−'}${pesos(ya ? v.monto : montoReal)}`}
           </p>
           {!ya && !otroMonto && carga && (
             <button type="button" onClick={() => setOtroMonto(true)} className="mb-1 h-10 shrink-0 rounded-full border-[1.5px] border-borde bg-superficie px-4 text-[14px] font-bold text-texto hover:border-principal hover:text-principal">
@@ -168,7 +167,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
           )}
         </div>
         {!ya && otroMonto && (
-          <CampoTexto className="mt-4" etiqueta={estimado ? 'Cuánto fue al precio de ese día' : 'Cuánto fue'} inputMode="numeric" unidad="$" value={monto} onChange={(e) => setMonto(formatearNumero(e.target.value))} autoFocus={!estimado} ayuda={estimado ? `Lo anotado era una estimación: ${pesos(v.monto)}.` : `Lo previsto era ${pesos(v.monto)}.`} />
+          <CampoTexto className="mt-4" etiqueta={pactado !== null ? 'Cuántos pesos fueron' : 'Cuánto fue'} inputMode="numeric" unidad="$" value={monto} onChange={(e) => setMonto(formatearNumero(e.target.value))} autoFocus={pactado === null} ayuda={pactado !== null ? (pactado ? `Lo pactado: ${pactado}.` : undefined) : `Lo previsto era ${pesos(v.monto)}.`} />
         )}
         </div>
         {(datosDe(v).length > 0 || v.fechaVencimiento) && (

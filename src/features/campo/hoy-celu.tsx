@@ -11,6 +11,9 @@ import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { ElegirCampo } from './elegir-campo'
 import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
 import { useLiquidar, useRevertirLiquidacion } from '@/features/agenda/hooks'
+import { enLugarDelMonto } from '@/features/agenda/tropero/agenda'
+import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
+import { CampoTexto } from '@/components/tropero/campo-texto'
 import { useDesmarcarRevisados, useMarcarRevisados } from '@/features/analitica/hooks'
 import { useAuth } from '@/features/auth/auth-context'
 import { useCampoElegido } from '@/features/campos/campo-elegido'
@@ -379,14 +382,20 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
   const navigate = useNavigate()
   const [confirmar, setConfirmar] = useState(false)
   const cobro = vencimiento?.tipo === 'ingreso'
+  // Sin monto (el alquiler en kilos o en dólares): se ve lo pactado, y los pesos los pone quien paga.
+  const pactado = vencimiento ? enLugarDelMonto(vencimiento.monto, vencimiento.descripcion) : null
+  const [pesosPagados, setPesosPagados] = useState('')
+  const faltanPesos = pactado !== null && !((numeroDeFormateado(pesosPagados) ?? 0) > 0)
   // Pagar saca la fila de lo vencido: eso confirma (sin «Listo»). Si no sale, lo dice el botón.
   const pagar = async (fecha: string) => {
     if (!vencimiento) return
-    await liquidar.mutateAsync({ id: vencimiento.id, fecha })
+    if (faltanPesos) return 'falta'
+    const monto = pactado !== null ? numeroDeFormateado(pesosPagados)! : undefined
+    await liquidar.mutateAsync({ id: vencimiento.id, fecha, monto })
     return () =>
       toast.success(cobro ? 'Listo: quedó cobrado' : 'Listo: quedó pagado', {
-        description: `${vencimiento.descripcion} · ${pesos(vencimiento.monto ?? 0)}. Ya no está en lo vencido.`,
-        action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: vencimiento.id, fechaVencimiento: vencimiento.fechaVencimiento, fechaCobroPago: fecha }) },
+        description: `${vencimiento.descripcion} · ${pesos(monto ?? vencimiento.monto ?? 0)}. Ya no está en lo vencido.`,
+        action: { label: 'Deshacer', onClick: () => revertir.mutate({ id: vencimiento.id, fechaVencimiento: vencimiento.fechaVencimiento, fechaCobroPago: fecha, sinMonto: pactado !== null }) },
       })
   }
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
@@ -403,17 +412,18 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
   const meta = c.datos.join(' · ').replace(/^./, (x) => x.toUpperCase())
   return (
     <li>
-      <Renglon icono={<Icono nombre={c.icono} tamano={16} />} iconoClase={ICONO_TONO[c.tono]} titulo={titulo} meta={meta} metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined} monto={vencimiento?.monto ? (cobro ? '+' : '') + plataCorta(vencimiento.monto) : null}>
+      <Renglon icono={<Icono nombre={c.icono} tamano={16} />} iconoClase={ICONO_TONO[c.tono]} titulo={titulo} meta={meta} metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined} monto={vencimiento ? (pactado ?? (cobro ? '+' : '') + plataCorta(vencimiento.monto ?? 0)) : null}>
         {/* Al tocar «Ya lo pagué», el mismo renglón pregunta cuándo: hoy o el día que vencía. */}
         {confirmar && vencimiento ? (
           <div className="mt-2 flex flex-col gap-2">
+            {pactado !== null && <CampoTexto etiqueta="Cuántos pesos fueron" inputMode="numeric" unidad="$" value={pesosPagados} onChange={(e) => setPesosPagados(formatearNumero(e.target.value))} />}
             <span className={BAJADA}>{cobro ? '¿Cuándo lo cobraste?' : '¿Cuándo lo pagaste?'}</span>
             <div className="flex flex-wrap items-center gap-2">
-              <BotonChico lleno accion={pagarHoy} disabled={pagarElDia.ocupado}>
+              <BotonChico lleno accion={pagarHoy} disabled={pagarElDia.ocupado || faltanPesos}>
                 Hoy
               </BotonChico>
               {vencimiento.fechaVencimiento && (
-                <BotonChico accion={pagarElDia} disabled={pagarHoy.ocupado}>
+                <BotonChico accion={pagarElDia} disabled={pagarHoy.ocupado || faltanPesos}>
                   El {fechaCorta(vencimiento.fechaVencimiento)}
                 </BotonChico>
               )}

@@ -1137,6 +1137,64 @@ await test('Esquema anterior: dueño conserva acceso, invitado sin niveles no he
 })
 /** Quién habla en los casos con modelo real: el dueño por defecto; el banco cambia al encargado «Avisa» (03/12). */
 let vReal:db.Vinculo=v1
+// ── El alquiler y lo que está en la Agenda (21/12): se cierra ese pago, no se anota otro gasto ─────────────────────
+const ALQ=id(62),enDias=(n:number)=>{const x=new Date(hoyAR()+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
+await admin`insert into categoria_movimiento(id,empresa_id,nombre) values(${ALQ},null,'Alquiler de campo')`
+/** Un alquiler en kilos (sin pesos) que vence dentro de `dias`. */
+async function alquiler(dias:number,n=1,empresa=E1,campo=C1){
+  const x=crypto.randomUUID()
+  await admin`insert into movimiento_financiero(id,empresa_id,campo_id,categoria_id,tipo,monto,fecha_devengo,fecha_vencimiento,estado,descripcion)
+    values(${x},${empresa},${campo},${ALQ},'gasto',0,${enDias(dias)},${enDias(dias)},'pendiente',${`Alquiler La Porteña · 70 kg de novillo · hasta 31/12/2028 (cuota ${n}/4)`})`
+  return x
+}
+const movs=()=>admin<{id:string;estado:string;monto:string;pago:string|null}[]>`select id,estado::text,monto::text,fecha_cobro_pago::text as pago from movimiento_financiero where empresa_id=${E1} and categoria_id=${ALQ} order by fecha_vencimiento`
+const sinAlquileres=()=>admin`delete from movimiento_financiero where categoria_id=${ALQ}`
+await test('Alquiler: el próximo pago se ve aunque venza en 80 días, en kilos y sin pesos calculados; el de otra cuenta, no',async()=>{
+  await sinAlquileres();await alquiler(80);await alquiler(170,2);await alquiler(5,1,E2,C2)
+  const d=await directo(v1,'cuándo vence el alquiler?')
+  const r=await d.t.ejecutar('consultar_registros',{tipo:'vencimientos'}) as {pagos:{referencia:string;que:string;monto:string;vence:string;pesos?:string}[]}
+  assert(r.pagos.filter(p=>/^Alquiler/.test(p.que)).length===1&&r.pagos[0].monto==='70 kg de novillo'&&r.pagos[0].vence===enDias(80)&&/no los calcules/.test(r.pagos[0].pesos??''),JSON.stringify(r))
+})
+await test('Alquiler: «pagué el alquiler, 900 mil» no anota otro gasto: cierra el de la Agenda con esos pesos y Deshacer lo vuelve a kilos',async()=>{
+  await sinAlquileres();await limpiarCargas();const a=await alquiler(-3),b=await alquiler(87,2)
+  const texto='pagué el alquiler de La Porteña, 900 mil'
+  const d=await directo(v1,texto)
+  const g=await d.t.ejecutar('proponer_registro',{tipo:'gasto',fuente:texto,campo:'La Porteña',monto:900000,categoria_gasto:'Alquiler de campo',pago:'campo'}) as {estado:string;pagos:{referencia:string}[]}
+  assert(g.estado==='ya_esta_en_la_agenda'&&g.pagos.length===2,JSON.stringify(g))
+  await limpiarCargas()
+  const salida=await rondasDelModelo(v1,texto,[[{nombre:'consultar_registros',entrada:{tipo:'vencimientos'}}],[{nombre:'proponer_registro',entrada:{tipo:'pago_hecho',pago_agenda:'pago:1',monto:900000,fuente:texto}}]])
+  const t=textoSalida(salida)
+  assert(/900\.000 pagado, Alquiler La Porteña \(70 kg de novillo\)/.test(t),t)
+  const ok=await pulsar(v1,botonesSalida(salida).find(x=>x.startsWith('waas|si|'))!)
+  let m=await movs()
+  assert(m.length===2&&m[0].id===a&&m[0].estado==='liquidado'&&Number(m[0].monto)===900000&&m[0].pago===hoyAR()&&m[1].id===b&&m[1].estado==='pendiente',JSON.stringify(m))
+  assert(/Guardado/.test(textoSalida(ok))&&/Plata/.test(textoSalida(ok)),textoSalida(ok))
+  await pulsar(v1,botonesSalida(ok).find(x=>x.startsWith('waas|deshacer|'))!)
+  m=await movs()
+  assert(m.length===2&&m[0].estado==='pendiente'&&Number(m[0].monto)===0&&m[0].pago===null,JSON.stringify(m))
+})
+await test('Alquiler: sin los pesos pregunta cuánto fue; con la respuesta completa el mismo pago',async()=>{
+  await sinAlquileres();await limpiarCargas();await alquiler(-3)
+  const s=await rondasDelModelo(v1,'ya pagué el alquiler',[[{nombre:'consultar_registros',entrada:{tipo:'vencimientos'}}],[{nombre:'proponer_registro',entrada:{tipo:'pago_hecho',pago_agenda:'pago:1',fuente:'ya pagué el alquiler'}}]])
+  assert(/Cuánto fue/.test(textoSalida(s))&&!/undefined|null|NaN/.test(textoSalida(s)),textoSalida(s))
+  const c=await rondasDelModelo(v1,'850 mil',[[{nombre:'ver_pendientes',entrada:{}}],[{nombre:'proponer_registro',entrada:{tipo:'pago_hecho',referencia_propuesta:'propuesta:1',monto:850000,fuente:'850 mil'}}]])
+  await pulsar(v1,botonesSalida(c).find(x=>x.startsWith('waas|si|'))!)
+  const m=await movs()
+  assert(m.length===1&&m[0].estado==='liquidado'&&Number(m[0].monto)===850000,JSON.stringify(m))
+})
+await test('Alquiler: vencido sin pesos, «cuánto gasté» avisa que falta; quien no carga Plata no lo marca; otro pago aparte sí se anota',async()=>{
+  await sinAlquileres();await limpiarCargas();await alquiler(-3)
+  const d=await directo(v1,'cuánto gasté este mes?')
+  const r=await d.t.ejecutar('consultar_registros',{tipo:'gastos',periodo:'mes'}) as {vencido_y_sin_pesos?:unknown[]}
+  assert(r.vencido_y_sin_pesos?.length===1,JSON.stringify(r))
+  const sin=await directo(v3,'pagué el alquiler')
+  const x=await sin.t.ejecutar('proponer_registro',{tipo:'pago_hecho',fuente:'pagué el alquiler',pago_agenda:'pago:1',monto:5}) as {estado:string}
+  assert(x.estado==='sin_permiso',JSON.stringify(x))
+  const otro=await directo(v1,'es otro alquiler, 50 mil')
+  const y=await otro.t.ejecutar('proponer_registro',{tipo:'gasto',fuente:'es otro alquiler, 50 mil',campo:'La Porteña',monto:50000,categoria_gasto:'Alquiler de campo',pago:'campo',pago_aparte:true}) as {estado:string}
+  assert(y.estado==='propuesta',JSON.stringify(y))
+  await sinAlquileres()
+})
 // ── Tareas por el asistente (09/12): crear, cerrar y Deshacer como cualquier carga ─────────────────────────────────
 const JUAN=id(14),JUAN2=id(15)
 const jueves=(()=>{const h=hoyAR(),d=new Date(h+'T12:00:00Z').getUTCDay();const n=(4-d+7)%7||7;const x=new Date(h+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)})()

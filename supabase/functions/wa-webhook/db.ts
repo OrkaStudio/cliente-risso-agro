@@ -892,7 +892,7 @@ export function resumenGastos(v: Vinculo, desde: string, hasta: string, campoId:
   return comoUsuario(v, (tx) => tx<{ campo: string; categoria: string; cantidad: number; total: number }[]>`
     select c.nombre as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total
     from movimiento_financiero m join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
-    where m.empresa_id=${v.empresa_id} and m.tipo='gasto' and m.estado<>'anulado'
+    where m.empresa_id=${v.empresa_id} and m.tipo='gasto' and m.estado<>'anulado' and m.monto>0
       and m.fecha_devengo between ${desde} and ${hasta}
       and (${campoId}::uuid is null or m.campo_id=${campoId}) and (${categoriaId}::uuid is null or m.categoria_id=${categoriaId})
     group by c.nombre,cat.nombre order by c.nombre,cat.nombre`)

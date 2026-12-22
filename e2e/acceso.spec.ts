@@ -102,6 +102,27 @@ test('A4: el invitado entra por el link con su código y queda en la empresa, si
   await expect(page.getByRole('heading', { name: 'Esta invitación ya se usó' }).filter({ visible: true }).first()).toBeVisible()
 })
 
+test('A4: si pide el código de nuevo, la invitación no se pierde', async ({ page }) => {
+  const numero = `22419${String(Date.now()).slice(-5)}`
+  const token = await invitarComoDueno(`549${numero}`, 'Reenvío Prueba', 'encargado')
+  await page.clock.install()
+  await page.goto(`/invitacion/${token}`)
+  await page.getByRole('button', { name: 'Entrar con mi celular' }).click()
+  await page.waitForURL('**/login/codigo')
+  const primero = codigoDelLog(`549${numero}`)
+  // Supabase local no manda otro antes de 5 segundos; el reloj de la pantalla pide un minuto.
+  await new Promise((r) => setTimeout(r, 5500))
+  await page.clock.fastForward(61_000)
+  await page.getByRole('button', { name: 'Mandarlo de nuevo', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^Mandarlo de nuevo en/ })).toBeVisible()
+  await expect.poll(() => codigoDelLog(`549${numero}`)).not.toBe(primero)
+  await page.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'))
+  // Quedó adentro de la cuenta: la invitación figura usada.
+  await page.goto(`/invitacion/${token}`)
+  await expect(page.getByRole('heading', { name: 'Esta invitación ya se usó' }).filter({ visible: true }).first()).toBeVisible()
+})
+
 test('A4: un link que no es de una invitación avisa', async ({ page }) => {
   await page.goto('/invitacion/no-existe')
   await expect(page.getByRole('heading', { name: 'Esta invitación ya no sirve' }).filter({ visible: true }).first()).toBeVisible()

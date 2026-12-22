@@ -91,6 +91,17 @@ describe('el resumen con la semana real de Orka Pruebas (7 al 13/12)',()=>{
   })
 })
 describe('lo que aparece sólo si pasa',()=>{
+  it('un alquiler sin monto se dice en kilos y no suma pesos inventados (Lau, 21/12)',()=>{
+    const s=semanaOrkaPruebas();s.tareas=[];s.eventos=[];s.cobrosVenta=[]
+    const alq={...s.pendientes[0],tipo:'gasto' as const,monto:0,contraparte:null,categoria:'Alquiler de campo',descripcion:'Alquiler La Loma · 70 kg de novillo · hasta 20/12/2027 (cuota 1/4)'}
+    s.pendientes=[{...alq,vence:s.periodo.corte}]
+    expect(armarResumen(s).viene!.titulo).toBe('Hoy pagás el alquiler.')
+    // Vencido y sin monto: no puede decir «Estás al día».
+    s.pendientes=[{...alq,vence:'2026-08-06'}]
+    const r=armarResumen(s)
+    expect(r.viene!.alDia).toBeUndefined()
+    expect(r.atrasado).toEqual({titulo:'Tenés un pago atrasado.',bajada:'Alquiler La Loma: debés 70 kg de novillo desde el 6 de agosto. Cuando lo pagues, mandame cuánto fue en pesos.',debes:0,teDeben:0})
+  })
   it('semana sin nada que vencer ni atrasos: un solo bloque «al día»',()=>{
     const s=semanaOrkaPruebas();s.pendientes=[];s.tareas=[];s.eventos=[];s.cobrosVenta=[]
     const r=armarResumen(s)
@@ -232,5 +243,26 @@ describe('cargas sin terminar, legibles',()=>{
     expect(lineaPendiente('monto por indicar, cobrado, Venta de hacienda · La Porteña · 07/12')).toBe('• Venta de hacienda en La Porteña, 07/12: cobrado, falta el monto')
     expect(lineaPendiente('Lluvia de 12 mm · Toimil · 15/12')).toBe('• Lluvia de 12 mm en Toimil, 15/12')
     expect(lineaPendiente('Tarea: arreglar el molino · 15/12')).toBe('• Tarea: arreglar el molino del 15/12')
+  })
+})
+
+describe('el alquiler en kilos en el resumen (22/12)',()=>{
+  const periodo = periodoSemana(new Date('2026-12-21T15:00:00-03:00'))
+  const alq = (vence: string, cuota: number) => ({ id:'a'+cuota, tipo:'gasto' as const, monto:0, descripcion:`Alquiler La Loma · 70 kg de novillo (1/ha por mes) · hasta 30/11/2027 (cuota ${cuota}/12)`, contraparte:null, categoria:'Alquiler de campo', fecha:vence, vence })
+  const semana = (pendientes: ReturnType<typeof alq>[]) => armarResumen({ ...semanaOrkaPruebas(), periodo, ve:undefined, pendientes, plata:[] })
+  it('atrasado sólo en kilos: sin «$0», qué es, cuánto y desde cuándo',()=>{
+    const r = semana([alq('2026-12-10',1)])
+    expect(r.atrasado).toEqual({ titulo:'Tenés un pago atrasado.', bajada:'Alquiler La Loma: debés 70 kg de novillo desde el 10 de diciembre. Cuando lo pagues, mandame cuánto fue en pesos.', debes:0, teDeben:0 })
+    expect(textoResumen(r)).not.toContain('$0. Te deben')
+  })
+  it('atrasado en pesos y en kilos: los kilos van en palabras, al lado',()=>{
+    const r = semana([alq('2026-12-10',1), { ...alq('2026-12-05',9), id:'p', monto:350000, descripcion:'Veterinaria' }])
+    expect(r.atrasado?.debes).toBe(350000)
+    expect(r.atrasado?.bajada).toBe('Lo más viejo es del 5 de diciembre. Además debés 70 kg de novillo.')
+  })
+  it('vence esta semana: el nombre arriba y lo pactado abajo, sin el contrato',()=>{
+    const r = semana([alq(periodo.corte,2)])
+    expect(r.viene?.titulo).toBe('Hoy pagás el alquiler.')
+    expect(r.viene?.hito).toMatchObject({ que:'La Loma', detalle:'70 kg de novillo' })
   })
 })

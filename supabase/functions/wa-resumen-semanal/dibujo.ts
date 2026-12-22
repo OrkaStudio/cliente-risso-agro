@@ -358,7 +358,8 @@ export async function dibujarResumen(r: Resumen, a: Archivos): Promise<Uint8Arra
     bajada(AT.bajada)
     y += 4
     const mx = Math.max(AT.debes, AT.teDeben), barra = AN - 86 - 12
-    for (const [t, n, c] of [['Debés', AT.debes, C.terra], ['Te deben', AT.teDeben, C.pasto]] as const) {
+    // Sólo lo pactado en kilos: sin barras de $0 (lo dice la bajada).
+    if (mx > 0) for (const [t, n, c] of [['Debés', AT.debes, C.terra], ['Te deben', AT.teDeben, C.pasto]] as const) {
       y += 10
       texto(t, X, y, F.r, 16, C.texto, { lh: 34 })
       const etiqueta = n ? plata(n) : '$0', min = F.b.widthOfTextAtSize(etiqueta, 17) + 24

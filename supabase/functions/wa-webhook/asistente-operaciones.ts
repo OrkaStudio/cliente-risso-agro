@@ -52,7 +52,7 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
   const d=p.datos,tipo=d.tipo,fecha=d.fecha
   if (typeof fecha!=='string'||!esFecha(fecha)||(tipo!=='nota'&&fecha>hoyAR())) throw Error('Revisá la fecha de la propuesta')
   const descripcion=typeof d.descripcion==='string'?d.descripcion:''
-  if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha'].includes(String(tipo))) throw Error('Operación no disponible')
+  if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha','pago_hecho'].includes(String(tipo))) throw Error('Operación no disponible')
   // Tareas (09/12): se escriben como la persona; la RLS y el disparador de 20261209120000 deciden quién puede.
   if (tipo==='tarea') {
     const campo=await campoValido(tx,v,d.campoId)
@@ -73,6 +73,18 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       where id=${d.tareaId} and empresa_id=${v.empresa_id} returning id`
     if (filas.length!==1) throw Error('No se pudo cerrar la tarea')
     return {tabla:'campo_tarea',id:d.tareaId,detalle:p.resumen,reversas:[{tipo:'reabrir_tarea',id:d.tareaId,estado:t.estado}] as Reversa[]}
+  }
+  // Cierra un pago o cobro de la Agenda con los pesos que dijo la persona (el alquiler en kilos no los trae). No crea otro movimiento.
+  if (tipo==='pago_hecho') {
+    const pago=d.pago as {id?:unknown}|undefined
+    if (typeof pago?.id!=='string') throw Error('Falta el pago')
+    if (typeof d.monto!=='number'||!Number.isFinite(d.monto)||d.monto<=0||d.monto>1e12) throw Error('Revisá el monto')
+    const [m]=await tx<{estado:string;monto:number}[]>`select estado::text as estado,monto::float8 as monto from movimiento_financiero where id=${pago.id} and empresa_id=${v.empresa_id} for update`
+    if (!m||m.estado!=='pendiente') throw Error('Ese pago ya no está pendiente')
+    const filas=await tx`update movimiento_financiero set estado='liquidado',fecha_cobro_pago=${fecha}::date,monto=${d.monto}
+      where id=${pago.id} and empresa_id=${v.empresa_id} and estado='pendiente' returning id`
+    if (filas.length!==1) throw Error('No se pudo marcar el pago')
+    return {tabla:'movimiento_financiero',id:pago.id,detalle:p.resumen,reversas:[{tipo:'pago_pendiente',id:pago.id,monto:m.monto}] as Reversa[]}
   }
   if (tipo==='salida') {
     const potrero=await potreroValido(tx,v,d.potreroId,d.campoId)
@@ -270,6 +282,12 @@ export async function aplicarReversas(tx:Tx,v:Vinculo,reversas:Reversa[]) {
     if (r.tipo==='borrar'&&['lluvia','observacion_potrero'].includes(String(r.tabla)))
       await tx`delete from ${tx(String(r.tabla))} where id=${String(r.id)} and empresa_id=${v.empresa_id}`
     else if (r.tipo==='anular_mov') await tx`update movimiento_financiero set estado='anulado' where id=${String(r.id)} and empresa_id=${v.empresa_id}`
+    // Vuelve a la Agenda como estaba: con su monto, o sin pesos si estaba en kilos.
+    else if (r.tipo==='pago_pendiente') {
+      const f=await tx`update movimiento_financiero set estado='pendiente',fecha_cobro_pago=null,monto=${Number(r.monto)}
+        where id=${String(r.id)} and empresa_id=${v.empresa_id} and estado='liquidado' returning id`
+      if (f.length!==1) throw Error('El pago ya cambió')
+    }
     else if (r.tipo==='observacion_previa') {
       const a=r.antes as {agua:string|null;pasto:string|null;electrico:string|null;conteo:number|null;novedad:string|null}
       await tx`update observacion_potrero set agua=${a.agua}::agua_estado,pasto=${a.pasto}::pasto_estado,electrico=${a.electrico}::electrico_estado,

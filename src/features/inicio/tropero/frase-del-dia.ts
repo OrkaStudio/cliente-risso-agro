@@ -60,7 +60,7 @@ function partesDeCampo(campoId: string, cosas: Cosa[], cargas: Cargado[], nombre
 function partesDePlata(cosas: Cosa[], cargas: Cargado[], nombreDe: (id: string) => string): Parte[] {
   const v = cosas.filter((c) => c.plata)
   const grupo = (xs: Cosa[], key: string, texto: (n: number) => string, tono: TonoParte, conMonto = true): Parte[] =>
-    xs.length ? [{ key, texto: texto(xs.length), dato: conMonto ? pesos(xs.reduce((s, c) => s + (c.plata?.monto ?? 0), 0)) : undefined, tono, cosas: xs, cargas: [] }] : []
+    xs.length ? [{ key, texto: texto(xs.length), dato: conMonto && xs.some((c) => c.plata?.monto) ? pesos(xs.reduce((s, c) => s + (c.plata?.monto ?? 0), 0)) : undefined, tono, cosas: xs, cargas: [] }] : []
   return [
     ...grupo(v.filter((c) => c.plata!.vencido && !c.plata!.cobro), 'pagos-vencidos', (n) => (n === 1 ? 'Pago vencido' : `${n} pagos vencidos`), 'urgente'),
     ...grupo(v.filter((c) => c.plata!.vencido && c.plata!.cobro), 'cobros-vencidos', (n) => (n === 1 ? 'Cobro atrasado' : `${n} cobros atrasados`), 'urgente'),

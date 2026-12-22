@@ -40,6 +40,12 @@ describe('loCargado', () => {
     expect(r.some((x) => /reintegro/i.test(x.titulo))).toBe(false)
   })
 
+  it('un alquiler cargado de una vez es una sola fila, con cuántos pagos son y el primero', () => {
+    const cuota = (n: number, venc: string) => ({ id: `c${n}`, created_at: '2026-12-21T13:00:00Z', created_by: FRAN, canal: 'app', tipo: 'gasto', estado: 'pendiente', monto: 0, descripcion: `Alquiler La Loma · 4.200 kg de novillo (60/ha por semestre) · hasta 31/12/2028 (cuota ${n}/3)`, contraparte: null, fecha_vencimiento: venc, campoId: C1 })
+    const r = loCargado({ ...vacio, movimientos: [cuota(2, '2027-06-30'), cuota(1, '2026-12-31'), cuota(3, '2027-12-31')] }, null)
+    expect(r.map((x) => [x.titulo, x.monto?.texto, x.detalle, x.movId])).toEqual([['Deuda · Alquiler La Loma', '4.200 kg', '3 pagos, desde el 31/12', 'c1']])
+  })
+
   it('la recorrida con el eléctrico cortado lo dice en el título', () => {
     const [r] = loCargado({ ...vacio, observaciones: [{ id: 'o', created_at: '2026-12-07T13:38:00Z', created_by: FRAN, canal: 'whatsapp', pasto: 'normal', agua: null, electrico: 'cortado', novedad: 'se cayó un poste', potreroId: 'p-2b', potrero: '2B', campoId: C1 }] }, null)
     expect(r!.titulo).toBe('Eléctrico cortado en el 2B')

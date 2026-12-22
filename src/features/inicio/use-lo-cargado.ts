@@ -27,7 +27,7 @@ export function useLoCargado({ empresaId, ve }: { empresaId: string; campoId?: s
           : nada,
         ve.campos ? supabase.from('lluvia').select('id, created_at, created_by, canal, mm, campo_id, campo(nombre)').eq('empresa_id', empresaId).gte('created_at', desde).order('created_at', { ascending: false }).limit(LIMITE) : nada,
         ve.plata
-          ? supabase.from('movimiento_financiero').select('id, created_at, created_by, canal, tipo, estado, monto, descripcion, contraparte, fecha_vencimiento, campo_id').eq('empresa_id', empresaId).neq('estado', 'anulado').gte('created_at', desde).order('created_at', { ascending: false }).limit(LIMITE)
+          ? supabase.from('movimiento_financiero').select('id, created_at, created_by, canal, tipo, estado, monto, descripcion, contraparte, fecha_vencimiento, campo_id').eq('empresa_id', empresaId).neq('estado', 'anulado').gte('created_at', desde).order('created_at', { ascending: false }).order('fecha_vencimiento').limit(LIMITE)
           : nada,
         ve.campos ? supabase.from('labor_potrero').select('id, created_at, created_by, canal, tipo, cultivo, potrero_id, potrero!inner(nombre, campo_id)').eq('empresa_id', empresaId).gte('created_at', desde).order('created_at', { ascending: false }).limit(LIMITE) : nada,
       ])

@@ -1,3 +1,4 @@
+import { FaltanGastos } from '@/features/analitica/tropero/faltan-gastos'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -17,6 +18,7 @@ import { useDolarHistorico } from './dolar'
 import { AnotarPlata } from './anotar-plata'
 import { MesAMes } from './mes-a-mes'
 import { ElegirPeriodo } from './elegir-periodo'
+import { montoDeLoQueViene, sinContrato } from '@/features/agenda/tropero/agenda'
 import { avisosParaMejorar, campanas as porCampana, comparacionCorta, contraDe, delPeriodo, gastosUsdPorCategoria, mesAMes, mesMasApretado, periodos, proximos, rangoDePeriodo, resumenPeriodo, type Aviso, type Periodo } from './plata'
 import { usePermiso } from '@/features/empresa/use-permiso'
 import { useNuevosPlata } from '@/features/analitica/hooks'
@@ -214,6 +216,8 @@ export function PlataPage() {
         </motion.div>
       )}
 
+      <FaltanGastos campoId={campoId} />
+
       {/* Para mejorar: lo que conviene mirar, cada cosa con adónde ir a hacer algo. */}
       {!vacio && avisos.length > 0 && (
         <motion.section {...entra(2)}>
@@ -261,9 +265,9 @@ export function PlataPage() {
                 <Fila
                   key={p.id}
                   color={p.tipo === 'ingreso' ? 'bg-estado-bien' : 'bg-acento'}
-                  titulo={p.descripcion}
+                  titulo={sinContrato(p.descripcion ?? '')}
                   detalle={diaYmes(p.fechaVencimiento!)}
-                  derecha={<span className={cn('t-cifra font-bold', p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{montoExacto((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0), true)}</span>}
+                  derecha={<span className={cn('t-cifra font-bold', p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{montoDeLoQueViene(p, (n) => montoExacto(n, true))}</span>}
                 />
               ))}
             </ul>

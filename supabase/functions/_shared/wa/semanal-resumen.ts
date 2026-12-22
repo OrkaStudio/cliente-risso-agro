@@ -8,7 +8,7 @@
 // - Sólo datos de la cuenta y la lluvia de la zona. Nada inventado, ni precios de afuera, ni calificativos («semana tranquila»).
 // - Nada depende del tamaño del campo: con 20 o con 1.000 animales se lee igual.
 import type { PendientePlata, SemanaCampo } from './semanal.ts'
-import { diasEntre, sumarDias } from './texto.ts'
+import { diasEntre, montoTexto, sumarDias, totalTexto } from './texto.ts'
 
 /** Los caracteres que entran en un renglón de título a 25 pt en el ancho del celular. */
 export const LARGO_TITULO = 22
@@ -202,7 +202,8 @@ function hacienda(s: SemanaCampo): Resumen['hacienda'] {
 }
 
 function plataSemana(s: SemanaCampo, conHacienda: boolean): Resumen['plata'] {
-  const ing = s.plata.filter((m) => m.tipo === 'ingreso'), gas = s.plata.filter((m) => m.tipo === 'gasto')
+  // Lo guardado sin monto (el alquiler en kilos) no es plata hasta que se paga.
+  const ing = s.plata.filter((m) => m.tipo === 'ingreso' && m.monto > 0), gas = s.plata.filter((m) => m.tipo === 'gasto' && m.monto > 0)
   const entro = ing.reduce((a, m) => a + m.monto, 0), gasto = gas.reduce((a, m) => a + m.monto, 0)
   // El título cuenta lo que entró con palabras de campo: si el cobro es de una venta anotada, «Cobraste 7 vacas.».
   const { desde, hasta } = s.periodo
@@ -327,11 +328,12 @@ function viene(s: SemanaCampo): { viene: Resumen['viene']; atrasado: Resumen['at
   const teDeben = vencidos.filter((p) => p.tipo === 'ingreso').reduce((a, p) => a + p.monto, 0)
 
   const pagos = despues.filter((p) => p.tipo === 'gasto'), cobros = despues.filter((p) => p.tipo === 'ingreso')
-  const suma = (xs: PendientePlata[]) => xs.reduce((a, p) => a + p.monto, 0)
+  /** « por $120.000 y 70 kg de novillo»: lo que no está en pesos va al lado, no convertido. */
+  const por = (xs: PendientePlata[]) => ` por ${totalTexto(xs, plata)}`
   const resto = pagos.length || cobros.length
     ? `Hasta el ${fechaLarga(mes30)} hay ${[
-      pagos.length && `**${pagos.length} ${pagos.length === 1 ? 'pago' : 'pagos'} más por ${plata(suma(pagos))}**`,
-      cobros.length ? `**${cobros.length} ${cobros.length === 1 ? 'cobro' : 'cobros'} por ${plata(suma(cobros))}**` : 'ningún cobro anotado',
+      pagos.length && `**${pagos.length} ${pagos.length === 1 ? 'pago' : 'pagos'} más${por(pagos)}**`,
+      cobros.length ? `**${cobros.length} ${cobros.length === 1 ? 'cobro' : 'cobros'}${por(cobros)}**` : 'ningún cobro anotado',
     ].filter(Boolean).join(' y ')}.`
     : null
 
@@ -343,24 +345,42 @@ function viene(s: SemanaCampo): { viene: Resumen['viene']; atrasado: Resumen['at
     const verbo = h.tipo === 'gasto' ? 'pagás' : 'cobrás'
     const cuando = diasEntre(corte, h.vence) === 0 ? 'Hoy' : `El ${diaSem(h.vence)}`
     // «Camioneta — cuota 6 de 6» → «Camioneta» y abajo «Cuota 6 de 6». Sin partes, la contraparte va abajo.
-    const desc = (h.descripcion || h.contraparte || h.categoria || (h.tipo === 'gasto' ? 'Un pago' : 'Un cobro')).trim().replace(/\.$/, '')
+    // «Alquiler La Loma · 70 kg de novillo (…) · hasta …»: el nombre arriba y lo pactado abajo, sin el contrato.
+    const contrato = (h.descripcion ?? '').includes(' · ')
+    // En la tarjeta del día entra poco: «Hoy pagás el alquiler.», «La Loma» y abajo «70 kg de novillo».
+    const alquiler = contrato && /^Alquiler\s+\S/.test(h.descripcion!)
+    const desc = (contrato ? h.descripcion!.split(' · ')[0].replace(alquiler ? /^Alquiler\s+/ : /^$/, '') : h.descripcion || h.contraparte || h.categoria || (h.tipo === 'gasto' ? 'Un pago' : 'Un cobro')).trim().replace(/\.$/, '')
     const [cab, ...cola] = desc.split(/\s+[—–-]\s+|,\s+|:\s+/)
     const corto = (t: string, n: number) => (t.length <= n ? t : t.slice(0, t.lastIndexOf(' ', n) > 8 ? t.lastIndexOf(' ', n) : n).trimEnd() + '…')
-    const debajo = cola.length ? mayus(cola.join(', ')) : h.contraparte && h.contraparte !== desc ? h.contraparte : `Vence el ${ddmm(h.vence)}`
+    const debajo = contrato && !(h.monto > 0) ? montoTexto(h, plata) : cola.length ? mayus(cola.join(', ')) : h.contraparte && h.contraparte !== desc ? h.contraparte : `Vence el ${ddmm(h.vence)}`
     v = {
-      titulo: `${cuando} ${verbo} ${plata(h.monto)}.`,
+      titulo: alquiler && !(h.monto > 0) ? `${cuando} ${verbo} el alquiler.` : `${cuando} ${verbo} ${montoTexto(h, plata).replace(/ de .*$/, '')}.`,
       hito: { dia: mayus(diaSem(h.vence).slice(0, 3)), num: dia(h.vence), que: corto(mayus(cab), 22), detalle: corto(debajo, 34) },
-      resto: [otros.length ? `${arrancaLunes(s) ? 'Esta semana' : 'En 7 días'} hay ${otros.length} ${otros.length === 1 ? 'vencimiento' : 'vencimientos'} más por ${plata(suma(otros))}.` : null, resto].filter(Boolean).join(' ') || null,
+      resto: [otros.length ? `${arrancaLunes(s) ? 'Esta semana' : 'En 7 días'} hay ${otros.length} ${otros.length === 1 ? 'vencimiento' : 'vencimientos'} más${por(otros)}.` : null, resto].filter(Boolean).join(' ') || null,
     }
-  } else if (debes || teDeben || resto) {
+  } else if (vencidos.length || resto) {
     v = { titulo: arrancaLunes(s) ? 'Esta semana no vence nada.' : 'No vence nada en 7 días.', hito: null, resto }
   }
 
   let atrasado: Resumen['atrasado'] = null
-  if (debes || teDeben) {
-    const viejo = vencidos.filter((p) => p.tipo === (debes ? 'gasto' : 'ingreso')).map((p) => p.vence).sort()[0]
+  if (vencidos.length) {
+    const viejo = vencidos.filter((p) => p.monto > 0 ? p.tipo === (debes ? 'gasto' : 'ingreso') : !debes && !teDeben).map((p) => p.vence).sort()[0]
+    // Lo pactado en kilos, quintales o dólares no se pasa a pesos: va en palabras, aparte de «Debés» y «Te deben».
+    const sinG = vencidos.filter((p) => !(p.monto > 0) && p.tipo === 'gasto'), sinI = vencidos.filter((p) => !(p.monto > 0) && p.tipo === 'ingreso')
+    const ademas = [sinG.length && `debés ${totalTexto(sinG, plata)}`, sinI.length && `te deben ${totalTexto(sinI, plata)}`].filter(Boolean).join(' y ')
     const cual = debes >= teDeben ? 'Debés más de lo que te deben.' : 'Te deben más de lo que debés.'
-    atrasado = { titulo: 'Tenés plata atrasada.', bajada: `${debes && teDeben ? cual + ' ' : ''}Lo más viejo es del ${fechaLarga(viejo)}.`, debes, teDeben }
+    if (debes || teDeben) {
+      atrasado = { titulo: 'Tenés plata atrasada.', bajada: `${debes && teDeben ? cual + ' ' : ''}Lo más viejo es del ${fechaLarga(viejo)}.${ademas ? ` Además ${ademas}.` : ''}`, debes, teDeben }
+    } else {
+      // Sólo lo pactado sin pesos (el alquiler en kilos): ni «$0» ni barras; qué es, cuánto y desde cuándo.
+      const n = vencidos.length, cobro = !sinG.length
+      const nombre = n === 1 ? (vencidos[0].descripcion ?? '').split(' · ')[0].trim() : ''
+      atrasado = {
+        titulo: n === 1 ? (cobro ? 'Tenés un cobro atrasado.' : 'Tenés un pago atrasado.') : `Tenés ${n} ${cobro ? 'cobros' : 'pagos'} atrasados.`,
+        bajada: `${nombre ? `${nombre}: ${ademas}` : mayus(ademas)} desde el ${fechaLarga(viejo)}. Cuando ${cobro ? 'lo cobres' : 'lo pagues'}, mandame cuánto fue en pesos.`,
+        debes: 0, teDeben: 0,
+      }
+    }
   } else if (!semana.length) {
     // Nada vence esta semana y no hay atrasos: una sola línea (en lugar de dos bloques vacíos).
     v = { titulo: 'Estás al día.', alDia: true, hito: null, resto: [`${arrancaLunes(s) ? 'Esta semana no vence nada' : 'No vence nada en los próximos 7 días'} y no hay plata atrasada.`, resto].filter(Boolean).join(' ') }
@@ -449,7 +469,7 @@ export function textoResumen(r: Resumen): string {
   if (r.pendientes) b.push([`*${r.pendientes.titulo}*`, ...r.pendientes.items.map((i) => `• ${i.titulo} ${i.detalle}`), r.pendientes.mas].filter(Boolean).join('\n'))
   const v = r.viene
   if (v) b.push([`*${v.titulo}*`, v.hito && `${v.hito.dia} ${v.hito.num}: ${v.hito.que}, ${v.hito.detalle}.`, v.resto && w(v.resto)].filter(Boolean).join('\n'))
-  if (r.atrasado) b.push(`*${r.atrasado.titulo}*\n${r.atrasado.bajada}\nDebés ${plata(r.atrasado.debes)}. Te deben ${plata(r.atrasado.teDeben)}.`)
+  if (r.atrasado) b.push([`*${r.atrasado.titulo}*`, r.atrasado.bajada, (r.atrasado.debes || r.atrasado.teDeben) && `Debés ${plata(r.atrasado.debes)}. Te deben ${plata(r.atrasado.teDeben)}.`].filter(Boolean).join('\n'))
   b.push([`*${r.gente.titulo}*`, r.gente.bajada, ...r.gente.personas.map((x) => `• ${x.nombre}${x.puesto ? ` (${x.puesto.toLowerCase()})` : ''}: ${x.detalle}.`), r.gente.mas].filter(Boolean).join('\n'))
   b.push(`El próximo resumen te llega el ${r.proximo}.`)
   return b.join('\n\n')

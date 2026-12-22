@@ -106,6 +106,8 @@ export function useEstadoPuestaAPunto() {
             .from('movimiento_financiero')
             .select('id, campo_id, categoria:categoria_movimiento!inner(nombre)')
             .eq('categoria.nombre', 'Alquiler de campo')
+            // Uno anulado no cuenta: el alquiler de ese campo sigue faltando.
+            .neq('estado', 'anulado')
             .order('id')
             .range(desde, hasta),
         ).then((filas) => new Set(filas.map((m) => m.campo_id))),

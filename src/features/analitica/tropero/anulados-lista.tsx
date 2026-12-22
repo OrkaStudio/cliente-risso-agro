@@ -1,5 +1,6 @@
 // Movimientos › Anulados (auditoría del 7/12, PLA-05): el rastro que promete «Anular».
 // Cada movimiento tachado, con quién y cuándo lo anuló. No suma en ningún lado.
+import { enLugarDelMonto } from '@/features/agenda/tropero/agenda'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { formatARS } from '@/features/analitica/compute'
 import { ordenarAnulados, rastroDeAnulado } from './anulados'
@@ -43,7 +44,7 @@ export function AnuladosLista({
               {(rastro.quien || rastro.cuando) && <span className="mt-0.5 block truncate text-[13px] font-semibold text-estado-problema-texto">{rastro.texto}</span>}
             </button>
             <span className="t-cifra shrink-0 text-right text-[16px] text-texto-suave line-through">
-              {`${ingreso ? '+' : '−'}${formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}`}
+              {Number(m.monto) > 0 ? `${ingreso ? '+' : '−'}${formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}` : enLugarDelMonto(0, m.descripcion)}
             </span>
           </li>
         )

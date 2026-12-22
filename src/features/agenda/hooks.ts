@@ -55,8 +55,8 @@ export function useAnularPendiente() {
 export function useRevertirLiquidacion() {
   const invalidar = useInvalidarMovimientos()
   return useMutation({
-    mutationFn: (v: Pick<Vencimiento, 'id' | 'fechaVencimiento' | 'fechaCobroPago'>) =>
-      revertirLiquidacion(v.id, v),
+    mutationFn: (v: Pick<Vencimiento, 'id' | 'fechaVencimiento' | 'fechaCobroPago'> & { sinMonto?: boolean }) =>
+      revertirLiquidacion(v.id, v, v.sinMonto),
     onSuccess: invalidar,
   })
 }

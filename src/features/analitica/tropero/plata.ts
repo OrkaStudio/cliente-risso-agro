@@ -1,3 +1,4 @@
+import { enLugarDelMonto, sumaPactada } from '@/features/agenda/tropero/agenda'
 import type { MovimientoConDetalle, Pendiente } from '@/features/analitica/api'
 import { fmtCompact as fmtPesos } from '@/features/analitica/compute'
 
@@ -213,7 +214,7 @@ export function avisosParaMejorar(x: {
       tono: 'mal',
       tema: `${mes.charAt(0).toUpperCase()}${mes.slice(1)} viene apretado`,
       titulo: `Faltan ${pesos(falta)}`,
-      detalle: kg ? `Son unos ${kg.toLocaleString('es-AR')} kg de gordo a precio de hoy. Adelantá una venta o corré un pago.` : 'Adelantá una venta o corré un pago.',
+      detalle: (x.apretado.ademas ? `Además pagás ${x.apretado.ademas}. ` : '') + (kg ? `Son unos ${kg.toLocaleString('es-AR')} kg de gordo a precio de hoy. Adelantá una venta o corré un pago.` : 'Adelantá una venta o corré un pago.'),
       barras: [
         { texto: 'Entra', valor: x.apretado.entra, muestra: pesos(x.apretado.entra), tono: 'entra' },
         { texto: 'Sale', valor: x.apretado.sale, muestra: pesos(x.apretado.sale), tono: 'sale' },
@@ -270,7 +271,7 @@ export function avisosParaMejorar(x: {
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 export const nombreMes = (ym: string) => MESES[Number(ym.slice(5, 7)) - 1] ?? ''
 
-export type Apretado = { mes: string; sale: number; entra: number; proximoIngreso: string | null }
+export type Apretado = { /** Lo que ese mes se paga en kilos, quintales o dólares: no está en `sale`. */ ademas?: string | null; mes: string; sale: number; entra: number; proximoIngreso: string | null }
 
 /**
  * El mes más apretado de lo que viene: el que más plata saca neta, de los
@@ -298,7 +299,9 @@ export function mesMasApretado(pendientes: Pendiente[], hoy: string): Apretado |
       .filter((p) => p.tipo === 'ingreso' && p.fechaVencimiento && p.fechaVencimiento >= hoy)
       .map((p) => p.fechaVencimiento!)
       .sort()[0] ?? null
-  return { mes: peor.mes, sale: peor.sale, entra: peor.entra, proximoIngreso }
+  const delMes = pendientes.filter((p) => p.tipo !== 'ingreso' && !!p.fechaVencimiento && (p.fechaVencimiento < hoy ? hoy : p.fechaVencimiento).slice(0, 7) === peor.mes && !!enLugarDelMonto(p.monto, p.descripcion))
+  const ademas = sumaPactada(delMes)
+  return { ...(ademas ? { ademas } : {}), mes: peor.mes, sale: peor.sale, entra: peor.entra, proximoIngreso }
 }
 
 /** Los próximos cobros y pagos con fecha, del más cercano al más lejano. */

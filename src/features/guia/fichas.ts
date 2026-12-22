@@ -128,9 +128,9 @@ export const FICHAS: Ficha[] = [
     categoria: 'plata',
     chip: '¿Cómo cargo el alquiler del campo?',
     respuesta:
-      'En Plata, con «Anotar un movimiento» → «¿Es el alquiler de un campo?»: elegís el campo y lo cargás como está en el contrato — kilos de novillo, quintales de soja o maíz, dólares o pesos; por hectárea o total; y cada cuánto se paga. Cada pago queda en la Agenda y, cuando lo pagás, se anota lo que pagaste de verdad.',
+      'En Plata, con «Anotar un movimiento» → «¿Es el alquiler de un campo?»: elegís el campo y lo cargás como está en el contrato — kilos de novillo, quintales de soja o maíz, dólares o pesos; por hectárea o por todo el campo; cada cuánto se paga y cuándo vence el contrato. Cada pago queda en la Agenda como lo pactaste. Los pesos los ponés cuando pagás, en la Agenda o por WhatsApp: «pagué el alquiler de La Loma, 900 mil».',
     celular:
-      'El alquiler se carga desde la compu, en Plata: «Anotar un movimiento» → «¿Es el alquiler de un campo?». Lo cargás como está en el contrato y cada pago queda en la Agenda.',
+      'El alquiler se carga desde la compu, en Plata: «Anotar un movimiento» → «¿Es el alquiler de un campo?». Cada pago queda anotado como lo pactaste. Cuando pagás, ponés los pesos en Plata o por WhatsApp: «pagué el alquiler de La Loma, 900 mil».',
     accion: { label: 'Cargar el alquiler', ruta: '/analitica', ancla: 'analitica-cargar' },
   },
   {
@@ -138,9 +138,9 @@ export const FICHAS: Ficha[] = [
     categoria: 'plata',
     chip: '¿De dónde sale el precio del novillo?',
     respuesta:
-      'Del Mercado Agroganadero de Cañuelas, todos los días hábiles. Es el que ves arriba en el ticker y el que se usa para pasar a pesos un alquiler pactado en kilos. No hay que cargarlo a mano.',
+      'Del Mercado Agroganadero de Cañuelas, todos los días hábiles. Es el que ves arriba de todo. No hay que cargarlo a mano.',
     celular:
-      'Del Mercado Agroganadero de Cañuelas, todos los días hábiles. En el celular lo ves en Hoy. Es el que se usa para pasar a pesos un alquiler pactado en kilos; no hay que cargarlo a mano.',
+      'Del Mercado Agroganadero de Cañuelas, todos los días hábiles. En el celular lo ves en Hoy. No hay que cargarlo a mano.',
   },
   {
     id: 'corregir-onboarding',

@@ -110,6 +110,8 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
       onEnvio(
         marcarEnviado(envio.celular, {
           alta: envio.alta,
+          // Sin esto entraba igual, pero quedaba afuera de la cuenta que lo invitó (21/12).
+          invitacion: envio.invitacion,
           esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined,
         }),
       )

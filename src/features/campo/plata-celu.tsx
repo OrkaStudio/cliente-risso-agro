@@ -1,3 +1,5 @@
+import { FaltanGastos } from '@/features/analitica/tropero/faltan-gastos'
+import { montoDeLoQueViene, sinContrato } from '@/features/agenda/tropero/agenda'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -213,6 +215,8 @@ function PlataNumeros({ carga }: { carga: boolean }) {
         </div>
       </motion.section>
 
+      {!cargando && <FaltanGastos campoId={campoId} />}
+
       {!cargando && !vacio && (
         <>
           {/* 3. Para mejorar: un renglón por aviso; tocándolo se ve por qué. */}
@@ -241,10 +245,10 @@ function PlataNumeros({ carga }: { carga: boolean }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       {/* Hasta dos renglones: cortado en uno no se sabía qué era cada pago (auditoría del 7/12, MOV-07). */}
-                      <span className="line-clamp-2 text-[15px] leading-snug font-semibold break-words text-texto">{(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
+                      <span className="line-clamp-2 text-[15px] leading-snug font-semibold break-words text-texto">{sinContrato(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
                       <span className={BAJADA}>{diaYmes(p.fechaVencimiento!)}</span>
                     </span>
-                    <span className={cn(MONTO, p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{conSigno((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0))}</span>
+                    <span className={cn(MONTO, p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{montoDeLoQueViene(p, conSigno)}</span>
                   </li>
                 ))}
               </ul>

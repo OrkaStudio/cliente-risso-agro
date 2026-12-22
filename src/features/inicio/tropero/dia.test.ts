@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PotreroAtencion } from '../para-atender-api'
 import type { Vencimiento } from '../api'
-import { delCampo, enCarriles, lluviaDelMes, escenaDelClima, lineaDePlata, chipsDelDia, porDondeVaElMapa, cosasParaHoy, fraseDelDia, inicioDeCampania, plataCorta, proximos30, saludo } from './dia'
+import { delCampo, enCarriles, lluviaDelMes, escenaDelClima, lineaDePlata, montoDelPunto, chipsDelDia, porDondeVaElMapa, cosasParaHoy, fraseDelDia, inicioDeCampania, plataCorta, proximos30, saludo } from './dia'
 
 const potrero = (nombre: string, nivel: 'atender' | 'prevenir', extra: Partial<PotreroAtencion> = {}): PotreroAtencion => ({
   key: nombre,
@@ -113,6 +113,13 @@ describe('la línea de la plata', () => {
     expect(l).toMatchObject({ entra: 18_900_000, sale: 5_400_000, queda: 13_500_000, vencido: 350_000, maximo: 18_900_000 })
     expect(l.vencidos.map((p) => p.id)).toEqual(['a'])
     expect(l.futuros.map((p) => p.id)).toEqual(['b', 'c'])
+  })
+  it('el alquiler en kilos se ve en la línea sin sumar pesos; lo que no dice qué se pactó, no', () => {
+    const kilos = { ...venc('k', 4, 'gasto', 0), descripcion: 'Alquiler La Loma · 70 kg de novillo · hasta 31/12/2028' }
+    const l = lineaDePlata([kilos, venc('b', 4), venc('x', 5, 'gasto', 0)])
+    expect(l.sale).toBe(350_000)
+    expect(l.futuros.map((p) => [p.id, p.descripcion, montoDelPunto(p, String)])).toEqual([['k', 'Alquiler La Loma', '70 kg'], ['b', 'Cosa b', '350000']])
+    expect(montoDelPunto({ ...l.futuros[0]!, monto: 350_000, grupo: l.futuros }, String)).toBe('350000 + 70 kg')
   })
   it('la tarjeta de un potrero dice dónde, qué y cuánto, y cómo marcarla', () => {
     const [c] = cosasParaHoy([potrero('11B', 'atender')], [], [])

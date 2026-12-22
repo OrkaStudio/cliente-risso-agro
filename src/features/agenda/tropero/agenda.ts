@@ -18,7 +18,7 @@ export const pagado = (v: Vencimiento) => v.estado === 'liquidado' && !!v.fechaC
 /** La fecha en que cae en la Agenda: el vencimiento si falta, el día que se pagó si ya está. */
 export const fechaDe = (v: Vencimiento) => (pendiente(v) ? v.fechaVencimiento! : (v.fechaCobroPago ?? v.fechaVencimiento ?? ''))
 
-/** El nombre de una fila: lo que se anotó, sin el «(cuota 2/6)» ni la estimación del alquiler. */
+/** El nombre de una fila: lo que se anotó, sin el «(cuota 2/6)» ni lo pactado del alquiler. */
 export function tituloDe(v: Vencimiento): string {
   const t = (v.descripcion || v.categoria || (v.tipo === 'ingreso' ? 'Cobro' : 'Pago')).replace(/\s*\(cuota \d+\/\d+\)$/i, '').split(' · ')[0]!
   // «eCheq» se escribe así: no se le pone mayúscula.
@@ -26,7 +26,55 @@ export function tituloDe(v: Vencimiento): string {
 }
 
 /** Lo pactado del alquiler («1.552 kg de novillo/mes»), si la descripción lo trae. */
-export const pactadoDe = (v: Vencimiento): string | null => (v.descripcion ?? '').split(' · ')[1] ?? null
+export const pactadoDe = (v: Vencimiento): string | null => (v.descripcion ?? '').replace(/\s*\(cuota \d+\/\d+\)$/i, '').split(' · ')[1] ?? null
+
+const PACTADO = /^(?:US\$ [\d.,]+|[\d.,]+ (?:kg|qq)(?: de [a-záéíóú]+)?)(?= \(|$)/i
+/** Lo que toca en un pago, entero: «70 kg de novillo», «US$ 5.000». */
+const pactadoEntero = (descripcion: string | null | undefined) => PACTADO.exec((descripcion ?? '').split(' · ')[1] ?? '')?.[0] ?? null
+/**
+ * Un pago sin monto (Lau, 21/12: «no nos la podemos jugar a poner un monto nosotros»): el alquiler en kilos,
+ * quintales o dólares se guarda en 0 y los pesos se ponen al pagarlo. Devuelve lo que se muestra en lugar del
+ * monto: lo pactado («4.200 kg», «US$ 5.000»), o vacío si no se sabe: nunca «sin monto». Con monto, null.
+ */
+export function enLugarDelMonto(monto: number | null | undefined, descripcion: string | null | undefined): string | null {
+  if ((monto ?? 0) > 0) return null
+  return (pactadoEntero(descripcion) ?? '').replace(/ de .*$/, '')
+}
+export const enLoPactado = (v: Vencimiento): string | null => (pendiente(v) ? enLugarDelMonto(v.monto, v.descripcion) : null)
+/** El monto de una fila con su signo: «−$4.200», «−70 kg»; vacío si no hay qué mostrar. */
+export function montoConSigno(v: Vencimiento, formato: (n: number) => string): string {
+  const x = enLoPactado(v)
+  return x === '' ? '' : `${v.tipo === 'ingreso' ? '+' : '−'}${x ?? formato(v.monto)}`
+}
+/** Lo que se debe en kilos, quintales o dólares, sumado: «140 kg de novillo». Va al lado del total en pesos, que no lo incluye. */
+export const ademasDePesos = (items: Vencimiento[]): string | null => sumaPactada(items.filter((v) => enLoPactado(v) !== null))
+/** La suma de lo pactado en otra cosa que pesos, por unidad. */
+export function sumaPactada(items: { descripcion: string | null }[]): string | null {
+  const suma = new Map<string, number>()
+  for (const v of items) {
+    const m = /^(US\$ )?([\d.,]+)(.*)$/.exec(pactadoEntero(v.descripcion) ?? '')
+    if (!m) continue
+    const unidad = m[1] ?? m[3]!
+    suma.set(unidad, (suma.get(unidad) ?? 0) + Number(m[2]!.replace(/\./g, '').replace(',', '.')))
+  }
+  const partes = [...suma].map(([u, n]) => { const x = n.toLocaleString('es-AR', { maximumFractionDigits: 2 }); return u.startsWith('US$') ? `${u}${x}` : `${x}${u}` })
+  return partes.length ? enLista(partes) : null
+}
+/** «a», «a y b», «a, b y c». */
+const enLista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}` : xs[0] ?? '')
+/** «Alquiler La Loma (cuota 1/4)»: sin lo pactado ni hasta cuándo, que en una lista tapan de qué es. */
+export const sinContrato = (d: string): string => d.replace(/ · .+ · hasta \d{2}\/\d{2}\/\d{4}/, '')
+/**
+ * Lo que ya venció y no está en los gastos porque nadie puso los pesos (Lau, 21/12): el alquiler en kilos,
+ * quintales o dólares. Del más viejo al más nuevo. Lo que vence hoy todavía no falta.
+ */
+export function gastosSinPesos(items: Vencimiento[], hoy: string, campoId: string | null = null): Vencimiento[] {
+  return items
+    .filter((v) => v.tipo === 'gasto' && enLoPactado(v) !== null && v.fechaVencimiento! < hoy && (!campoId || v.campoId === campoId))
+    .sort((a, b) => a.fechaVencimiento!.localeCompare(b.fechaVencimiento!))
+}
+/** Hasta cuándo es el contrato del alquiler, si lo dice. */
+export const contratoHasta = (v: Vencimiento): string | null => / · hasta (\d{2}\/\d{2}\/\d{4})/.exec(v.descripcion ?? '')?.[1] ?? null
 
 /** Los próximos 30 días: lo que se cobra, lo que se paga y lo vencido (también cuenta: hay que pagarlo). */
 export function proximos30(items: Vencimiento[], hoy: string) {
@@ -254,7 +302,15 @@ export function datosDe(v: Vencimiento): [string, string][] {
     [cobro ? 'Te paga' : 'A quién', v.contraparte],
     ['Cuota', cuotaDe(v)],
     ['Pactado', pactadoDe(v)],
+    ['Contrato hasta', contratoHasta(v)],
     ['Cómo', medioDe(v)],
   ]
   return filas.filter((f): f is [string, string] => !!f[1])
+}
+
+/** El monto en «Lo que viene» de Plata: con signo, o lo pactado («−70 kg») si no está en pesos. */
+export function montoDeLoQueViene(p: { tipo: string | null; monto: number | null; descripcion: string | null }, formato: (conSigno: number) => string): string {
+  const x = enLugarDelMonto(p.monto, p.descripcion)
+  if (x === null) return formato((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0))
+  return x && `${p.tipo === 'ingreso' ? '+' : '−'}${x}`
 }

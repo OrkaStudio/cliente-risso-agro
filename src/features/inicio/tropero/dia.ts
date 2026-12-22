@@ -1,3 +1,4 @@
+import { enLugarDelMonto, sinContrato } from '@/features/agenda/tropero/agenda'
 import type { NombreIcono } from '@/components/tropero/icono'
 import type { CampoSinRecorrer, ParaAtenderData, PotreroAtencion, TipoSenal } from '../para-atender-api'
 import type { CategoriaConteo, PanoramaInicio, Vencimiento } from '../api'
@@ -269,7 +270,7 @@ export function chipsDelDia({
   return chips.slice(0, 3)
 }
 
-export type PuntoPlata = { id: string; dia: number; monto: number; cobro: boolean; descripcion: string; fecha: string | null; /** Varios del mismo día, juntos en una burbuja. */ grupo?: PuntoPlata[] }
+export type PuntoPlata = { id: string; dia: number; monto: number; /** Lo que va en lugar del monto si no está en pesos: «70 kg». */ pactado?: string; cobro: boolean; descripcion: string; fecha: string | null; /** Varios del mismo día, juntos en una burbuja. */ grupo?: PuntoPlata[] }
 
 /**
  * La plata de los próximos días como línea de tiempo: lo que entra (arriba),
@@ -278,8 +279,12 @@ export type PuntoPlata = { id: string; dia: number; monto: number; cobro: boolea
  */
 export function lineaDePlata(vencimientos: Vencimiento[], horizonte = 30) {
   const puntos: PuntoPlata[] = vencimientos
-    .filter((v) => v.diasParaVencer !== null && v.diasParaVencer <= horizonte && (v.monto ?? 0) > 0)
-    .map((v) => ({ id: v.id, dia: v.diasParaVencer!, monto: v.monto!, cobro: v.tipo === 'ingreso', descripcion: v.descripcion, fecha: v.fechaVencimiento }))
+    .filter((v) => v.diasParaVencer !== null && v.diasParaVencer <= horizonte && ((v.monto ?? 0) > 0 || !!enLugarDelMonto(v.monto, v.descripcion)))
+    .map((v) => {
+      // El alquiler en kilos o dólares también se ve (Lau, 21/12); no suma pesos.
+      const pactado = enLugarDelMonto(v.monto, v.descripcion)
+      return { id: v.id, dia: v.diasParaVencer!, monto: v.monto ?? 0, cobro: v.tipo === 'ingreso', descripcion: sinContrato(v.descripcion), fecha: v.fechaVencimiento, ...(pactado ? { pactado } : {}) }
+    })
   const futuros = puntos.filter((p) => p.dia >= 0)
   const entra = futuros.filter((p) => p.cobro).reduce((s, p) => s + p.monto, 0)
   const sale = futuros.filter((p) => !p.cobro).reduce((s, p) => s + p.monto, 0)
@@ -293,6 +298,13 @@ export function lineaDePlata(vencimientos: Vencimiento[], horizonte = 30) {
     futuros,
     maximo: Math.max(1, ...puntos.map((p) => p.monto)),
   }
+}
+
+/** El monto de un punto (o de varios del mismo día) para leer: «$350 mil», «70 kg», «$350 mil + 70 kg». */
+export function montoDelPunto(p: PuntoPlata, formato: (n: number) => string): string {
+  const pactados = (p.grupo ?? [p]).flatMap((x) => (x.pactado ? [x.pactado] : []))
+  const partes = [...(p.monto > 0 ? [formato(p.monto)] : []), ...pactados]
+  return partes.length > 2 ? `${partes[0]} y ${partes.length - 1} más` : partes.join(' + ')
 }
 
 export type Cielo = 'sol' | 'nubes' | 'nublado' | 'lluvia' | 'tormenta' | 'noche'

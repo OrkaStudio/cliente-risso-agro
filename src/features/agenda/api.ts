@@ -119,9 +119,9 @@ export async function listVencimientos(): Promise<Vencimiento[]> {
 
 /**
  * Marca un movimiento como cobrado/pagado: setea la fecha y pasa a liquidado.
- * `monto` (opcional) corrige el importe al liquidar — una cuota estimada (el
- * alquiler en kilos de novillo, en dólares) recién sabe cuánto fue el día
- * que se paga. Lo que entra a la Analítica es lo que se pagó, no la estimación.
+ * `monto` (opcional) pone el importe al liquidar — el alquiler en kilos de
+ * novillo o en dólares se guarda sin monto y recién sabe cuánto fue el día que
+ * se paga.
  */
 export async function liquidarMovimiento(
   id: string,
@@ -158,6 +158,8 @@ export async function liquidarMovimiento(
 export async function revertirLiquidacion(
   id: string,
   fechas: Pick<Vencimiento, 'fechaVencimiento' | 'fechaCobroPago'>,
+  /** Lo que se había guardado sin monto (el alquiler en kilos) vuelve a quedar sin monto. */
+  sinMonto = false,
 ): Promise<void> {
   const { error } = await supabase
     .from('movimiento_financiero')
@@ -165,6 +167,7 @@ export async function revertirLiquidacion(
       fecha_cobro_pago: null,
       estado: 'pendiente',
       fecha_vencimiento: fechas.fechaVencimiento ?? fechas.fechaCobroPago,
+      ...(sinMonto ? { monto: 0 } : {}),
     })
     .eq('id', id)
   if (error) throw errorDeBase(error)
