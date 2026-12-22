@@ -1,4 +1,3 @@
-import { useId } from 'react'
 import { FileText, HandCoins, ListChecks, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
@@ -22,7 +21,7 @@ const AVISOS: { tipo: TipoAviso; titulo: string; icono: NombreIcono | LucideIcon
   { tipo: 'cobros', titulo: 'Cobros', icono: HandCoins, cuando: 'El día antes', ejemplo: 'Mañana se cobra: venta de vacas', delDia: true },
   { tipo: 'tareas', titulo: 'Tareas', icono: ListChecks, cuando: 'El día que vence', ejemplo: 'Hoy te toca: vacunar la recría del 7B', delDia: true },
   { tipo: 'urgente', titulo: 'Lo urgente', icono: TriangleAlert, cuando: 'En el momento', ejemplo: 'Fran cargó: murió una vaca en el 3D', delDia: false },
-  { tipo: 'resumen', titulo: 'Resumen de la semana', icono: FileText, cuando: 'Los lunes', ejemplo: 'Lo que entró, salió y se cargó', delDia: false },
+  { tipo: 'resumen', titulo: 'Resumen de la semana', icono: FileText, cuando: 'Los lunes, a tu hora', ejemplo: 'Lo que entró, salió y se cargó', delDia: false },
 ]
 const HORAS = [7, 8, 9, 10]
 const horaEnPalabras = (h: number) => `${h} de la mañana`
@@ -40,7 +39,6 @@ function AvisosElegir({ celular }: { celular: boolean }) {
   const empresaId = membresia?.empresa_id ?? ''
   const prefs = usePreferenciasAvisos(empresaId)
   const guardar = useGuardarAvisos(empresaId)
-  const idHora = useId()
   const dueno = esDueno(membresia)
   const plata = veePlata(membresia)
   const visibles = AVISOS.filter((a) =>
@@ -113,41 +111,45 @@ function AvisosElegir({ celular }: { celular: boolean }) {
         })}
       </ul>
 
-      {/* La hora no es un aviso: va aparte, en su bloque, y dice en palabras que es a la mañana (Lau, 10/12). */}
+      {/* La hora (Lau, 13/12: el desplegable tapaba todo y no se entendía para qué era): botones de Troppero, a la vista. */}
       {delDia.length > 0 && (
-        <div className={cn('border-t border-borde bg-superficie-hundida/60', pad, celular ? 'py-3' : 'py-4')}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <label htmlFor={idHora} className={cn('font-bold text-texto', celular ? 'text-[15px]' : 'text-[16px]')}>
-              Los avisos del día te llegan a las
-            </label>
-            {/* Un desplegable común, con su flecha: se ve que se puede cambiar. */}
-            <span className="relative inline-flex">
-              <select
-                id={idHora}
-                value={hora}
-                onChange={(e) => {
-                  const h = Number(e.target.value)
-                  cambiar(
-                    AVISOS.filter((a) => a.delDia).map((a) => ({ tipo: a.tipo, activo: de(a.tipo)?.activo ?? true, hora: h })),
-                    `Te llegan a las ${horaEnPalabras(h)}`,
-                  )
-                }}
-                className={cn(
-                  'h-11 cursor-pointer rounded-full border-[1.5px] border-neutro-300 bg-superficie pr-10 pl-4 font-bold text-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-principal',
-                  'appearance-none',
-                  celular ? 'text-[15px]' : 'text-[15.5px]',
-                )}
-              >
-                {HORAS.map((h) => (
-                  <option key={h} value={h}>
-                    {horaEnPalabras(h)}
-                  </option>
-                ))}
-              </select>
-              <Icono nombre="Desplegar" tamano={16} className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-texto-suave" />
-            </span>
+        <div className={cn('border-t border-borde bg-superficie-hundida/60', pad, celular ? 'py-3.5' : 'py-4')}>
+          <p className={cn('font-bold text-texto', celular ? 'text-[15px]' : 'text-[16px]')}>¿A qué hora te escribimos?</p>
+          <p className={cn('mt-0.5 text-texto-suave', celular ? 'text-[13px]' : 'text-[14px]')}>
+            {(() => {
+              const t = lista([...delDia.map((a) => a.titulo.toLowerCase()), ...(visibles.some((a) => a.tipo === 'resumen') ? ['el resumen de los lunes'] : [])])
+              return t.charAt(0).toUpperCase() + t.slice(1)
+            })()}{' '}
+            te llegan a esa hora.
+          </p>
+          <div role="radiogroup" aria-label="Hora de los avisos del día" className="mt-3 inline-flex rounded-full bg-superficie p-1 shadow-[inset_0_0_0_1px_var(--borde)]">
+            {HORAS.map((h) => {
+              const si = h === hora
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  role="radio"
+                  aria-checked={si}
+                  onClick={() =>
+                    !si &&
+                    cambiar(
+                      // El resumen de los lunes también sale a esta hora (Lau, 13/12).
+                      AVISOS.filter((a) => a.delDia || a.tipo === 'resumen').map((a) => ({ tipo: a.tipo, activo: de(a.tipo)?.activo ?? a.tipo !== 'resumen', hora: h })),
+                      `Te llegan a las ${horaEnPalabras(h)}`,
+                    )
+                  }
+                  className={cn(
+                    'h-10 min-w-[64px] rounded-full px-3 font-bold tabular-nums transition-colors',
+                    celular ? 'text-[14.5px]' : 'text-[15px]',
+                    si ? 'bg-principal text-principal-texto' : 'text-texto hover:bg-superficie-hundida',
+                  )}
+                >
+                  {h} hs
+                </button>
+              )
+            })}
           </div>
-          <p className={cn('mt-1 text-texto-suave', celular ? 'text-[13px]' : 'text-[14px]')}>Vale para {lista(delDia.map((a) => a.titulo.toLowerCase()))}.</p>
         </div>
       )}
     </section>

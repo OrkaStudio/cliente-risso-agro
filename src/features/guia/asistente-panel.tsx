@@ -15,7 +15,7 @@ import { useEstadoPuestaAPunto } from '@/features/guia/checklist'
 import { nombreDe } from '@/features/guia/nombre-usuario'
 import { linkWhatsapp } from '@/features/guia/whatsapp'
 import { abrirPanel, cerrarPanel, useHayAyudaLocal, usePanelAbierto } from '@/features/guia/guia-store'
-import { FICHAS, type CategoriaFicha } from '@/features/guia/fichas'
+import { FICHAS, fichasDelCelular, type CategoriaFicha } from '@/features/guia/fichas'
 import { NOMBRE_SECCION, seccionDeRuta, type SeccionGuia } from '@/features/guia/secciones'
 import { useMapa } from '@/features/mapa/api'
 import { useMapaPendiente } from '@/features/mapa/bloqueo'
@@ -94,14 +94,15 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
   // Lo que ve quien pregunta: el asistente no sugiere ni contesta lo que no tiene habilitado.
   const ve = React.useMemo(() => ({ plata: veePlata(empresa.data), hacienda: puedeVer(empresa.data, 'hacienda'), campos: puedeVer(empresa.data, 'campos') }), [empresa.data])
   // Las fichas de ayuda: sólo de lo que ve, y el botón sólo si lleva a algo que puede hacer.
-  const fichas = React.useMemo(
-    () =>
-      FICHAS.filter((f) => f.categoria === 'celular' || ve[f.categoria]).map((f) => {
-        const s = f.accion ? seccionDeRutaApp(f.accion.ruta) : null
-        return f.accion && s && !puedeCargar(empresa.data, s) ? { ...f, accion: undefined } : f
-      }),
-    [ve, empresa.data],
-  )
+  // En el celular, la respuesta de ahí: sin mandar a botones de la compu (MOV-02).
+  const fichas = React.useMemo(() => {
+    const visibles = FICHAS.filter((f) => f.categoria === 'celular' || ve[f.categoria])
+    if (celular) return fichasDelCelular(visibles)
+    return visibles.map((f) => {
+      const s = f.accion ? seccionDeRutaApp(f.accion.ruta) : null
+      return f.accion && s && !puedeCargar(empresa.data, s) ? { ...f, accion: undefined } : f
+    })
+  }, [ve, empresa.data, celular])
   const estado = useEstadoPuestaAPunto()
   const { data: campos } = useMapa(empresa.data?.empresa_id)
   const nombre = nombreDe(user?.user_metadata)
@@ -783,10 +784,11 @@ function TextoDeLaBarra({ texto, visible, estado, celular }: { texto: string; vi
   )
 }
 
-/** La sección del celular, para las dudas que sugiere: Hoy, la recorrida y la plata. */
+/** La sección del celular, para las dudas que sugiere: Hoy, Campos, Hacienda y Plata. */
 function seccionDelCelular(pathname: string): SeccionGuia | null {
   if (pathname === '/campo') return 'inicio'
-  if (pathname.startsWith('/campo/recorrida')) return 'campos'
+  if (pathname.startsWith('/campo/campos')) return 'campos'
+  if (pathname.startsWith('/campo/hacienda')) return 'hacienda'
   if (pathname.startsWith('/campo/plata')) return 'agenda'
   return null
 }

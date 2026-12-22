@@ -121,3 +121,44 @@ test('plata: un sueldo que se repite queda con el mismo monto cada mes', async (
   await expect(repite).toBeHidden()
   await expect(page.getByText(/Listo: 6 pagos de \$2\.900\.000/)).toBeVisible()
 })
+
+test('plata: anular está a la vista y, después de corregir, el movimiento vuelve a abrir en el detalle (PLA-06, PLA-07)', async ({ page }) => {
+  const desc = `E2E corregir ${Date.now()}`
+  await entrar(page)
+  await page.getByRole('link', { name: 'Plata', exact: true }).click()
+  await page.getByRole('button', { name: 'Anotar un movimiento' }).click()
+  const anotar = page.getByRole('dialog', { name: 'Anotar plata' })
+  await anotar.getByRole('radio', { name: 'Salió' }).click()
+  await anotar.getByRole('textbox', { name: 'Cuánto' }).fill('4321')
+  await enQue(anotar, 'Combustible')
+  await anotar.getByRole('button', { name: 'Seguir' }).click()
+  await anotar.getByRole('group', { name: 'De qué campo' }).getByRole('button', { name: 'E2E Campo base' }).click()
+  await anotar.getByRole('group', { name: 'Cómo' }).getByRole('button', { name: 'Efectivo' }).click()
+  await anotar.getByRole('group', { name: 'Cuándo' }).getByRole('button', { name: 'Hoy' }).click()
+  await anotar.getByRole('button', { name: 'Seguir' }).click()
+  await anotar.getByRole('textbox', { name: 'Qué fue' }).fill(desc)
+  await anotar.getByRole('button', { name: 'Anotar $4.321' }).click()
+  await expect(anotar).toBeHidden()
+
+  await page.getByRole('link', { name: 'Ver los movimientos' }).click()
+  await page.getByRole('textbox', { name: 'Buscar un movimiento' }).fill(desc)
+  const fila = page.getByRole('listitem').filter({ hasText: desc })
+  await fila.getByRole('button').first().click()
+
+  // PLA-06: en el detalle, «Anular» es un botón a la vista; al corregir, también está.
+  const detalle = page.getByRole('dialog', { name: desc })
+  await expect(detalle.getByRole('button', { name: 'Anular este movimiento' })).toBeVisible()
+  await detalle.getByRole('button', { name: 'Corregir', exact: true }).click()
+  const corregir = page.getByRole('dialog', { name: 'Corregir el movimiento' })
+  await expect(corregir.getByRole('button', { name: 'Anular este movimiento' })).toBeVisible()
+  await corregir.getByLabel('Monto').fill('5000')
+  await corregir.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Listo: el movimiento quedó corregido')).toBeVisible()
+  await expect(corregir).toBeHidden()
+
+  // PLA-07: abrirlo de nuevo, sin recargar, muestra el detalle y no «Corregir».
+  await fila.getByRole('button').first().click()
+  await expect(page.getByRole('dialog', { name: desc })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Corregir el movimiento' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: desc }).getByRole('button', { name: 'Anular este movimiento' })).toBeVisible()
+})

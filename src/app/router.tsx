@@ -258,6 +258,10 @@ export const router = createBrowserRouter([
                   { path: 'campo/hacienda/:id', element: <AnimalCelu /> },
                   // El Historial se reemplazó por «Lo que cargaste» en Hoy (Lau, 16/11).
                   { path: 'campo/historial', element: <Navigate to="/campo" replace /> },
+                  // El celular no tiene Agenda propia (auditoría del 7/12, MOV-03): los pagos y cobros que
+                  // vienen están en Plata, en «Lo que viene». La dirección lleva ahí, no a «No encontramos».
+                  { path: 'campo/agenda', element: <Navigate to="/campo/plata#lo-que-viene" replace /> },
+                  { path: 'campo/cheques', element: <Navigate to="/campo/plata#lo-que-viene" replace /> },
                   ],
                   },
                   // Configuración (el engranaje del encabezado): la tiene todo el que entra, sin permisos de sección.

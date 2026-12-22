@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, useEffect } from 'react'
+import { usePermiso } from '@/features/empresa/use-permiso'
 import { useSearchParams } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { toast } from 'sonner'
@@ -16,7 +17,7 @@ import { haceLabel, useParaAtender, type Nivel } from '@/features/inicio/para-at
 import { SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
-import { cheques, fechaDeCosa, keyDe, pendiente, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
+import { cheques, fechaDeCosa, keyDe, pendiente, semanasHastaElUltimo, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
 import { FilaTareaAgenda } from '@/features/tareas/fila-tarea'
 import { useTareas } from '@/features/tareas/hooks'
 import { Dia } from '@/features/analitica/tropero/revisar-movimientos'
@@ -65,7 +66,6 @@ export function AgendaPage() {
   const hoy = hoyLocal()
   const [abierto, setAbierto] = useState<Vencimiento | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('todo')
-  const [cuantas, setCuantas] = useState(5)
   // El calendario es lo principal (Lau, 05/11); la lista por semana, la otra forma. Se recuerda en este navegador.
   // Un link con ?mes=2026-12 (desde «Para mejorar» de Plata) abre el calendario en ese mes.
   const [paramsMes] = useSearchParams()
@@ -80,7 +80,8 @@ export function AgendaPage() {
     }
   }
   // Desde el Inicio («Marcar los pagos vencidos»): ?revisar=1 abre «¿Ya pagaste esto?».
-  const [revisar, setRevisar] = useState(() => new URLSearchParams(window.location.search).get('revisar') === '1')
+  const cargaPlata = usePermiso('plata').carga
+  const [revisar, setRevisar] = useState(() => cargaPlata && new URLSearchParams(window.location.search).get('revisar') === '1')
   // Si el detalle se abrió desde «¿Ya pagaste esto?», tiene «Volver a la lista».
   const [desdeRevisar, setDesdeRevisar] = useState(false)
 
@@ -92,7 +93,10 @@ export function AgendaPage() {
   const vencidos = useMemo(() => todos.filter((v) => pendiente(v) && v.fechaVencimiento! < hoy).sort((a, b) => a.fechaVencimiento!.localeCompare(b.fechaVencimiento!)), [todos, hoy])
   // Las tareas no son plata: van con «Todo» y no con los filtros de pagos, cobros o cheques.
   const tareasVistas = useMemo(() => (filtro === 'todo' ? (tareasQ.data ?? []) : []), [filtro, tareasQ.data])
-  const semanas = useMemo(() => semanasQueVienen(items, hoy, cuantas, tareasVistas), [items, hoy, cuantas, tareasVistas])
+  // Con el filtro Cheques la lista llega hasta el último cheque pendiente: el resumen de arriba los suma a todos (AGE-03).
+  // La lista entera, dividida por semana (Lau, 13/12: «Ver 4 semanas más» confundía): hasta lo último pendiente.
+  const hastaCheques = Math.min(104, Math.max(5, semanasHastaElUltimo(items, hoy)))
+  const semanas = useMemo(() => semanasQueVienen(items, hoy, hastaCheques, tareasVistas), [items, hoy, hastaCheques, tareasVistas])
   const cuatro = semanasQueVienen(todos, hoy, 4)
   const sale4 = cuatro.reduce((s, x) => s + x.sale, 0)
   const entra4 = cuatro.reduce((s, x) => s + x.entra, 0)
@@ -139,7 +143,13 @@ export function AgendaPage() {
               'No hay nada por pagar ni cobrar en las próximas 4 semanas.'
             )}
           </p>
-          {vencidos.length > 0 && (
+          {vencidos.length > 0 && !cargaPlata && (
+            <p className="mt-3 inline-flex items-center gap-2 text-[14.5px] font-bold text-estado-problema-texto">
+              <span className="size-2 rounded-full bg-estado-problema" />
+              {vencidos.length === 1 ? 'Una vencida sin marcar' : `${vencidos.length} vencidas sin marcar`}
+            </p>
+          )}
+          {vencidos.length > 0 && cargaPlata && (
             <button type="button" onClick={() => setRevisar(true)} className="group mt-3 inline-flex h-10 items-center gap-2.5 rounded-full bg-estado-problema-suave pr-3 pl-4 text-[14.5px] font-bold text-estado-problema-texto transition-colors hover:bg-[#f0cfc9]">
               <span className="size-2 rounded-full bg-estado-problema" />
               {vencidos.length === 1 ? 'Una vencida sin marcar' : `${vencidos.length} vencidas sin marcar`}
@@ -204,6 +214,7 @@ export function AgendaPage() {
       {enCartera && (
         <p className="-mt-2 text-[15px] text-texto-suave">
           Cheques: tenés <b className="t-cifra text-estado-bien-texto">{fmtCompact(enCartera.enCartera)}</b> para cobrar y diste <b className="t-cifra text-estado-problema-texto">{fmtCompact(enCartera.emitidos)}</b> que te van a debitar.
+          {enCartera.vencidos > 0 && ` Sin contar ${enCartera.vencidos === 1 ? '1 vencido' : `${enCartera.vencidos} vencidos`} sin marcar.`}
         </p>
       )}
 
@@ -232,9 +243,6 @@ export function AgendaPage() {
         )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-borde px-6 py-4">
           <p className="text-[14.5px] text-texto-suave">Lo que ya pagaste o cobraste está en Plata, en los movimientos.</p>
-          <button type="button" onClick={() => setCuantas((c) => c + 4)} className="h-11 rounded-full border-[1.5px] border-principal px-5 text-[15px] font-bold text-principal hover:bg-principal-suave">
-            Ver 4 semanas más
-          </button>
         </div>
       </motion.section>
 

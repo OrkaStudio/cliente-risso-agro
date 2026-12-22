@@ -277,3 +277,27 @@ export async function getNovilloCanuelas(): Promise<NovilloCanuelas> {
   if (!data || 'error' in data) throw new Error((data as { error?: string })?.error ?? 'Sin precio')
   return data
 }
+
+export type RubroHacienda = 'NOVILLOS' | 'NOVILLITOS' | 'VAQUILLONAS' | 'VACAS' | 'TOROS' | 'MEJ'
+export type RemateCanuelas = {
+  fecha: string
+  fuente: string
+  cotizaciones: { rubro: RubroHacienda; valor: number; cabezas: number }[]
+}
+
+export type MercadoCanuelas = {
+  novillo: NovilloCanuelas | null
+  remate: RemateCanuelas | null
+  anterior: RemateCanuelas | null
+}
+
+/** Vista de la barra. La consulta de novillo que usa el alquiler conserva su contrato. */
+export async function getMercadoCanuelas(): Promise<MercadoCanuelas> {
+  const { data, error } = await supabase.functions.invoke<MercadoCanuelas | NovilloCanuelas>('precio-novillo?vista=mercado', {
+    method: 'GET',
+  })
+  if (error) throw errorDeBase(error)
+  if (!data) throw new Error('Sin cotizaciones')
+  // Mientras se publica la nueva Edge Function puede contestar con el formato anterior.
+  return 'remate' in data ? data : { novillo: data, remate: null, anterior: null }
+}

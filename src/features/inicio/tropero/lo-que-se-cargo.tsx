@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Autor } from '@/components/tropero/autor'
 import { Icono } from '@/components/tropero/icono'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
 import { porDia, type Cargado, type Destino, type Tono } from '../lo-cargado'
-import { Flecha } from './fila-plegable'
+import { botonFila } from './boton-fila'
+import { FichaPlata } from './ficha-plata'
+import { ALTO_LISTA } from './alto-lista'
+import { Flecha, Paginador } from './fila-plegable'
 
 const TONO: Record<Tono, string> = {
   hacienda: 'bg-principal-suave text-principal',
@@ -23,9 +26,13 @@ const TODAS = 30
  */
 export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando = false }: { filas: Cargado[]; anterior: string | null; yo: string | null; onIr: (d: Destino) => void; celu?: boolean; cargando?: boolean }) {
   const { autor } = useNombres()
-  const [todas, setTodas] = useState(false)
+  const [pagina, setPagina] = useState(0)
   const hoy = hoyLocal()
-  const visibles = filas.slice(0, todas ? TODAS : PRIMERAS)
+  // De a 4, con páginas abajo (Lau, 13/12): la tarjeta no se estira.
+  const lista = filas.slice(0, TODAS)
+  const paginas = Math.max(1, Math.ceil(lista.length / PRIMERAS))
+  const actual = Math.min(pagina, paginas - 1)
+  const visibles = lista.slice(actual * PRIMERAS, actual * PRIMERAS + PRIMERAS)
   const pad = celu ? 'px-4' : 'px-6'
   if (cargando) return <div className={cn('flex flex-col gap-3 py-5', pad)} aria-busy>{[0, 1, 2].map((i) => <span key={i} className="h-10 animate-pulse rounded-[12px] bg-superficie-hundida" />)}</div>
   if (!filas.length)
@@ -37,48 +44,84 @@ export function LoQueSeCargo({ filas, anterior, yo, onIr, celu = false, cargando
         <p className="text-[14px] text-texto-suave">Lo que se mande por WhatsApp o se cargue en la app aparece acá, con quién lo cargó.</p>
       </div>
     )
-  // En la compu, sin títulos de día: la fecha ya va en el sello y así cada fila queda a la par de «Para atender» (Lau, 11/12).
-  const grupos = celu ? porDia(visibles, hoy) : [{ dia: 'todas', nombre: '', filas: visibles }]
+  // Por día también en la compu (muestra C, Lau 15/12): es un registro, no una lista de cosas para hacer. El alto es fijo:
+  // lo abierto se desliza adentro y «Para atender» no se mueve.
+  const grupos = porDia(visibles, hoy)
   return (
     <div className="flex flex-1 flex-col">
+      <div className={cn(!celu && ALTO_LISTA)}>
       {grupos.map((g) => (
         <div key={g.dia}>
-          {celu && <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>}
+          {celu ? (
+            <p className={cn('pt-3 pb-1 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase', pad)}>{g.nombre}</p>
+          ) : (
+            <p className="border-b border-borde bg-fondo px-6 py-1.5 text-[12px] font-bold tracking-[0.08em] text-texto-suave uppercase">{g.nombre}</p>
+          )}
           <ul className="divide-y divide-borde">
-            {g.filas.map((x) => {
-              const nueva = !!anterior && x.cuando > anterior && x.createdBy !== yo
-              const a = autor(x.createdBy, x.canal, x.cuando)
-              return (
-                <li key={x.key}>
-                  <button type="button" onClick={() => onIr(x.destino)} className={cn('group flex w-full items-center gap-3 text-left transition-colors hover:bg-superficie-hundida/50', celu ? 'min-h-11 px-4 py-2.5' : 'min-h-[74px] px-5 py-3')}>
-                    <span className={cn('relative grid size-10 shrink-0 place-items-center rounded-[12px]', TONO[x.tono])}>
-                      <Icono nombre={x.icono} tamano={16} />
-                      {nueva && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-principal ring-2 ring-superficie" aria-label="Nueva" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] leading-snug font-semibold text-texto">{x.titulo}</span>
-                      <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-texto-suave">
-                        {a && <Autor {...a} className="shrink-0 font-semibold text-texto" />}
-                        {x.detalle && <span className="truncate">{a ? '· ' : ''}{x.detalle}</span>}
-                      </span>
-                    </span>
-                    {/* El monto a la derecha, como en «Para atender». */}
-                    {x.monto && <b className={cn('t-cifra shrink-0 text-[18px] font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
-                    <Flecha className="group-hover:text-principal" />
-                  </button>
-                </li>
-              )
-            })}
+            {g.filas.map((x) => (
+              <FilaCargada key={x.key} x={x} nueva={!!anterior && x.cuando > anterior && x.createdBy !== yo} a={autor(x.createdBy, x.canal, x.cuando)} celu={celu} onIr={onIr} />
+            ))}
           </ul>
         </div>
       ))}
-      {filas.length > PRIMERAS && (
-        <div className="mt-auto flex justify-center border-t border-borde py-3">
-          <button type="button" onClick={() => setTodas((t) => !t)} aria-expanded={todas} className="inline-flex min-h-10 items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie px-4 text-[14px] font-bold text-texto hover:bg-superficie-hundida">
-            {todas ? 'Ver menos' : `Ver ${Math.min(filas.length, TODAS) - PRIMERAS} más`}
+      </div>
+      {paginas > 1 && <Paginador actual={actual} paginas={paginas} onIr={setPagina} />}
+    </div>
+  )
+}
+
+/** A dónde lleva el botón de adentro: lo dice entero (Lau: cada botón con su destino). */
+const IR: Record<Destino['a'], string> = { animal: 'Ver el animal', potrero: 'Ver el potrero', pago: 'Ver el pago', movimiento: 'Ver en Plata', clima: 'Ver la lluvia' }
+
+/**
+ * Una fila de «Lo nuevo»: se toca y se abre ahí mismo, como en «Para atender» (Lau, 14/12: «no debería redireccionar
+ * a Plata»). Adentro va lo que en la fila se corta (el título entero y el detalle) y el botón a su lugar; quién, por dónde y
+ * cuándo ya lo dice el sello, que no se repite.
+ */
+function FilaCargada({ x, nueva, a, celu, onIr }: { x: Cargado; nueva: boolean; a: ReturnType<ReturnType<typeof useNombres>['autor']>; celu: boolean; onIr: (d: Destino) => void }) {
+  const [abierta, setAbierta] = useState(false)
+  const id = useId()
+  const fila = useRef<HTMLLIElement>(null)
+  // Al abrir, si queda cortada dentro de la lista de alto fijo, la lista se corre para mostrarla entera.
+  useEffect(() => {
+    if (!abierta) return
+    const r = requestAnimationFrame(() => fila.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    return () => cancelAnimationFrame(r)
+  }, [abierta])
+  return (
+    <li ref={fila} className={cn(abierta && 'bg-superficie-hundida/40')}>
+      <button
+        type="button"
+        aria-expanded={abierta}
+        aria-controls={id}
+        onClick={() => setAbierta((v) => !v)}
+        className={cn('group flex w-full items-center gap-3 text-left transition-colors hover:bg-superficie-hundida/50', celu ? 'min-h-11 px-4 py-2.5' : 'min-h-[74px] px-5 py-3')}
+      >
+        <span className={cn('relative grid size-10 shrink-0 place-items-center rounded-[12px]', TONO[x.tono])}>
+          <Icono nombre={x.icono} tamano={16} />
+          {nueva && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-principal ring-2 ring-superficie" aria-label="Nueva" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          {/* El monto en el renglón del título: así quién y cuándo tienen todo el ancho de abajo y no se pisan (Lau, 14/12). */}
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className={cn('min-w-0 flex-1 text-[15px] leading-snug font-semibold text-texto', !abierta && 'truncate')}>{x.titulo}</span>
+            {x.monto && <b className={cn('t-cifra shrink-0 text-[17px] leading-none font-bold', x.monto.mas ? 'text-estado-bien-texto' : 'text-texto')}>{x.monto.texto}</b>}
+          </span>
+          <span className="mt-1 flex min-w-0 items-center gap-2 overflow-hidden text-[13px] text-texto-suave">
+            {a && <Autor {...a} className="min-w-0 font-semibold text-texto" />}
+            {x.detalle && !abierta && <span className="min-w-0 truncate">{a ? '· ' : ''}{x.detalle}</span>}
+          </span>
+        </span>
+        <Flecha abierta={abierta} className="group-hover:text-principal" />
+      </button>
+      {abierta && (
+        <div id={id} className={cn('flex flex-col items-start gap-2 pb-3.5', celu ? 'pr-4 pl-[68px]' : 'pr-5 pl-[72px]')}>
+          {x.movId ? <FichaPlata id={x.movId} conAutor={false} /> : x.detalle && <p className="text-[14px] text-texto">{x.detalle}</p>}
+          <button type="button" onClick={() => onIr(x.destino)} className={cn(botonFila(true), 'self-start')}>
+            {IR[x.destino.a]}
           </button>
         </div>
       )}
-    </div>
+    </li>
   )
 }

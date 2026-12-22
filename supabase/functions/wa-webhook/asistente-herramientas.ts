@@ -331,12 +331,23 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           fecha:fecha??null,periodo:periodo as Borrador['periodo']})
         if (tipo!=='cargas') seccionesLeidas.add(seccion)
         // La lluvia de la zona según el clima, aparte de lo cargado: «¿llovió hoy?» tiene respuesta aunque nadie la midiera.
+        // Sin campo nombrado («¿cuánto llovió esta semana?»), el clima de la zona de cada campo: antes sólo llegaba lo cargado
+        // y el modelo, sin el dato, lo sacaba de respuestas viejas («Más temprano, en el resumen de hoy…», Lau 17/12).
+        if (tipo==='lluvia'&&!l.campo&&!l.potrero&&ctx.campos.length){
+          const hoyM=ctx.fechaMensaje??ctx.hoy
+          const zonas=(await Promise.all(ctx.campos.slice(0,8).map(async c=>({campo:c.nombre,...((await lluviaDeLaZona(v,c.id,hoyM).catch(()=>null))??{})}))))
+            .filter((z):z is {campo:string;ultimos_7_dias_mm:number;hoy_mm:number|null}=>'ultimos_7_dias_mm' in z)
+          if (zonas.length) return {estado:'consultado',clima_de_la_zona:{por_campo:zonas,fuente:'clima de la zona de cada campo (la misma fuente que la app). Es el dato principal.',
+            hoy_mm_nota:'hoy_mm es lo que va del día y lo pronosticado',
+            como_decirlo:'Empezá por la zona. Si los campos dan parecido (hasta 5 mm de diferencia), un solo número para todos y aparte el que se despegue. Nunca empieces por lo que no se cargó.'},
+            cargado_por_la_persona:{resultado,como_decirlo:'«tu pluviómetro», en una línea al final y sólo si cargó algo'}}
+        }
         if (tipo==='lluvia'&&l.campo){
           const zona=await lluviaDeLaZona(v,l.campo.id,ctx.fechaMensaje??ctx.hoy).catch(()=>null)
           // Lau, 01/12: «nos basamos principalmente en el pronóstico, no en lo que carga el usuario». El clima va primero;
           // lo cargado es «tu pluviómetro», un dato aparte que se menciona si existe.
           if (zona) return {estado:'consultado',clima_de_la_zona:{...zona,fuente:'clima de la zona del campo (la misma fuente que la app). Es el dato principal.',
-            hoy_mm_nota:'hoy_mm es lo que va del día y lo pronosticado'},cargado_por_la_persona:{resultado,como_decirlo:'«tu pluviómetro» o «lo que cargaste», aparte del clima'}}
+            hoy_mm_nota:'hoy_mm es lo que va del día y lo pronosticado'},cargado_por_la_persona:{resultado,como_decirlo:'«tu pluviómetro», en una línea al final y sólo si cargó algo'}}
         }
         return {estado:'consultado',resultado}
       }
@@ -576,7 +587,6 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           Object.assign(op,{tareaId:t.id,estadoAnterior:t.estado,campoId:t.campo_id,potreroId:t.potrero_id,descripcion:t.descripcion,vence:t.vence})
           resumenDeTarea=resumenTarea({descripcion:t.descripcion,para:nombreDe(t.responsable_id,lista),lugar:t.potrero?`${t.potrero} de ${t.campo}`:t.campo,hecha:true})
         }
-        const donde=l.potrero?`en el ${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?`en ${l.campo.nombre}`:''
         const fichas=op.animales as {identificador:string}[]|undefined
         // ── Consecuencias (plan del 03/12): lo que el hecho implica, decidido acá con reglas del dominio, no por el modelo.
         // Se ejecutan con la misma confirmación; quien sólo avisa en Campos no cambia el estado de un potrero.
@@ -635,7 +645,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         }
         if(consecuencias.length)op.consecuencias=consecuencias
         if(efectos.length)op.efectos=efectos
-        const pesos=(n:unknown)=>typeof n==='number'?`$ ${n.toLocaleString('es-AR',{maximumFractionDigits:2})}`:'$ ?'
+        const pesos=(n:unknown)=>typeof n==='number'?`$ ${n.toLocaleString('es-AR',{maximumFractionDigits:2})}`:'monto por indicar,'
         const estadoPago=op.pago==='a_pagar'?`a pagar${typeof op.venceDias==='number'?` el ${ddmm(sumarDiasISO(fecha,op.venceDias))}`:''}`:op.pago==='yo'?'pagado por vos':op.pago==='campo'?'pagado':'sin decir si se pagó'
         const estadoCobro=op.cobro==='a_cobrar'?`a cobrar${typeof op.venceDias==='number'?` el ${ddmm(sumarDiasISO(fecha,op.venceDias))}`:''}`:op.cobro==='cobrado'?'cobrado':'sin decir si se cobró'
         const detalle=tipo==='ingreso'?`${pesos(op.monto)} ${estadoCobro}, ${op.categoriaNombre??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`:tipo==='lluvia'?`${op.mm??'?'} mm`:tipo==='gasto'?`${pesos(op.monto)} ${estadoPago}, ${texto(datos,'categoria_gasto')??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`

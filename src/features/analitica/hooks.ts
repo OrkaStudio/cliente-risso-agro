@@ -4,6 +4,10 @@ import * as api from '@/features/analitica/api'
 export const useMovimientos = () =>
   useQuery({ queryKey: ['movimientos'], queryFn: api.listMovimientos })
 
+/** Lo anulado, aparte: no entra en ningún total (PLA-05). Se refresca con lo demás de Movimientos. */
+export const useAnulados = () =>
+  useQuery({ queryKey: ['movimientos', 'anulados'], queryFn: api.listAnulados })
+
 export const useCategorias = () =>
   useQuery({ queryKey: ['categorias-mov'], queryFn: api.listCategorias })
 

@@ -15,7 +15,8 @@ export const SECCIONES: { id: Seccion; texto: string; ruta: string; icono: Nombr
   { id: 'hacienda', texto: 'Hacienda', ruta: '/hacienda', icono: 'Hacienda', queVe: 'Los animales, entradas y salidas' },
   { id: 'campos', texto: 'Campos', ruta: '/campos', icono: 'Campos', queVe: 'El mapa, los potreros y las labores' },
   { id: 'plata', texto: 'Plata', ruta: '/analitica', icono: 'Plata', queVe: 'Lo que entra y sale, y qué rinde' },
-  { id: 'agenda', texto: 'Agenda', ruta: '/agenda', icono: 'Agenda', queVe: 'Los pagos y cobros que vencen' },
+  // El celular no tiene Agenda propia (auditoría del 7/12, MOV-08): lo que vence está en Plata, en «Lo que viene».
+  { id: 'agenda', texto: 'Agenda', ruta: '/agenda', icono: 'Agenda', queVe: 'Los pagos y cobros que vencen.' },
 ]
 
 /** Las secciones que el dueño habilita. El Inicio lo tienen todos; la Agenda son montos: va con la Plata. */
@@ -38,22 +39,35 @@ export function accesoDeNiveles(n: Niveles | null): 'app' | 'whatsapp' {
   return Object.values(n).some((v) => v === 've' || v === 'carga') ? 'app' : 'whatsapp'
 }
 
-/** Cómo se lo explicamos al productor (spec, «Los niveles»). */
+/**
+ * Los invitados cargan sólo por WhatsApp y, si se les da, miran en la app (Lau, 15/12).
+ * Cada nivel es una combinación de dos cosas: si lo ve (en la app y preguntándole al
+ * bot) y si te lo manda por WhatsApp. Los cuatro de la base calzan justo:
+ * no = nada · ve = sólo mira · solo_manda = sólo manda · carga = mira y manda.
+ */
 export const NIVELES: { id: Nivel; texto: string; explica: string }[] = [
   { id: 'no', texto: 'No ve', explica: 'No le aparece en la app y el bot no le contesta sobre esto.' },
-  { id: 've', texto: 'Ve', explica: 'Mira, pero no puede cambiar nada.' },
-  { id: 'carga', texto: 'Ve y carga', explica: 'Mira y anota. Lo que carga queda con su nombre.' },
-  { id: 'solo_manda', texto: 'Solo manda', explica: 'Te manda novedades por WhatsApp, pero no ve lo que hay ni lo que cargaron otros.' },
+  { id: 've', texto: 'Mira', explica: 'Lo ve en la app y le pregunta al bot. No te manda nada.' },
+  { id: 'solo_manda', texto: 'Manda', explica: 'Te lo manda por WhatsApp, pero no ve cómo está.' },
+  { id: 'carga', texto: 'Mira y manda', explica: 'Lo ve en la app y te lo manda por WhatsApp.' },
 ]
+/** Si lo ve (app y bot) y si lo manda (WhatsApp), y al revés. */
+export const veNivel = (n: Nivel | undefined) => n === 've' || n === 'carga'
+export const mandaNivel = (n: Nivel | undefined) => n === 'solo_manda' || n === 'carga'
+export const nivelDeDos = (ve: boolean, manda: boolean): Nivel => (ve ? (manda ? 'carga' : 've') : manda ? 'solo_manda' : 'no')
 export const nombreNivel = (n: Nivel) => NIVELES.find((x) => x.id === n)!.texto
 
-/** Los que se tocan; cualquier otro lo escribe el dueño («Contador») y se guarda tal cual. Sólo nombran. */
-export type RolConocido = 'encargado' | 'peon' | 'vet'
+/**
+ * Los que se tocan; cualquier otro lo escribe el dueño y se guarda tal cual. Cada uno
+ * trae propuesto lo que suele hacer (Lau, 15/12), y el dueño lo cambia en la tabla.
+ */
+export type RolConocido = 'encargado' | 'peon' | 'vet' | 'contador'
 export type Rol = RolConocido | (string & {})
-export const ROLES: { valor: RolConocido; texto: string }[] = [
-  { valor: 'encargado', texto: 'Encargado' },
-  { valor: 'peon', texto: 'Peón' },
-  { valor: 'vet', texto: 'Veterinario' },
+export const ROLES: { valor: RolConocido; texto: string; propuesto: Niveles }[] = [
+  { valor: 'encargado', texto: 'Encargado', propuesto: { hacienda: 'carga', campos: 'carga', plata: 'carga' } },
+  { valor: 'peon', texto: 'Peón', propuesto: { hacienda: 'carga', campos: 'carga', plata: 'solo_manda' } },
+  { valor: 'vet', texto: 'Veterinario', propuesto: { hacienda: 'carga', campos: 'no', plata: 'no' } },
+  { valor: 'contador', texto: 'Contador', propuesto: { hacienda: 'no', campos: 'no', plata: 've' } },
 ]
 export const nombreRol = (r: string) => (r === 'dueno' ? 'Dueño' : (ROLES.find((x) => x.valor === r)?.texto ?? r))
 
@@ -78,30 +92,34 @@ export function puedeVer(m: Membresia | null | undefined, s: Seccion): boolean {
   return n === 've' || n === 'carga'
 }
 
-/** ¿Puede cargar y corregir desde la app? «Solo manda» carga sólo por WhatsApp. */
+/**
+ * ¿Puede cargar y corregir desde la app? Sólo el dueño: los invitados cargan por
+ * WhatsApp y en la app miran (Lau, 15/12). Sin membresía todavía, no se esconde nada.
+ */
 export function puedeCargar(m: Membresia | null | undefined, s: Seccion): boolean {
-  const p = permisoDe(s)
-  return p ? nivelDe(m, p) === 'carga' : true
+  void s
+  return !m || esDueno(m) || !m.niveles
+}
+
+/** ¿Te lo manda por WhatsApp? */
+export function mandaPorWhatsapp(m: Membresia | null | undefined, s: SeccionConPermiso): boolean {
+  return mandaNivel(nivelDe(m, s))
 }
 
 /** Ve la plata (para el Inicio: los pagos y cobros). */
 export const veePlata = (m: Membresia | null | undefined) => puedeVer(m, 'plata')
 
-/** En una frase, lo que va a poder hacer: «Ve y carga la Hacienda y ve los Campos. No ve la Plata y Agenda.» */
+/**
+ * En dos frases cortas, lo que va a poder hacer, dicho por las dos cosas que se eligen:
+ * «Mira la Hacienda y los Campos. Te manda por WhatsApp la Hacienda, los Campos y la Plata y la Agenda.»
+ */
 export function resumenNiveles(n: Niveles): string {
   const art: Record<SeccionConPermiso, string> = { hacienda: 'la Hacienda', campos: 'los Campos', plata: 'la Plata y la Agenda' }
-  const grupo = (nivel: Nivel) => SECCIONES_CON_PERMISO.filter((s) => n[s.id] === nivel).map((s) => art[s.id])
   const y = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}` : (xs[0] ?? ''))
-  const partes = [
-    grupo('carga').length ? `ve y carga ${y(grupo('carga'))}` : '',
-    grupo('ve').length ? `ve ${y(grupo('ve'))}` : '',
-    grupo('solo_manda').length ? `manda por WhatsApp lo de ${y(grupo('solo_manda'))}` : '',
-  ].filter(Boolean)
-  const no = grupo('no')
-  const frase = partes.length ? `${y(partes).charAt(0).toUpperCase()}${y(partes).slice(1)}.` : ''
-  // «No ve la Hacienda ni la Plata y la Agenda», no «… y la Plata y la Agenda».
-  const ni = no.length > 1 ? `${no.slice(0, -1).join(', ')} ni ${no.at(-1)}` : (no[0] ?? '')
-  return [frase, no.length ? `No ve ${ni}.` : ''].filter(Boolean).join(' ')
+  const mira = SECCIONES_CON_PERMISO.filter((s) => veNivel(n[s.id])).map((s) => art[s.id])
+  const manda = SECCIONES_CON_PERMISO.filter((s) => mandaNivel(n[s.id])).map((s) => art[s.id])
+  const frases = [mira.length ? `Mira ${y(mira)}.` : '', manda.length ? `Te manda por WhatsApp ${y(manda)}.` : '']
+  return frases.filter(Boolean).join(' ') || 'Todavía no ve ni manda nada.'
 }
 
 /** La sección de una ruta de la Oficina (null si no es de ninguna, como Configuración). */

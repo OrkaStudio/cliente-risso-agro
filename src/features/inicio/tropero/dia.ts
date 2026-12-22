@@ -29,6 +29,8 @@ export type Cosa = {
   campo?: string
   /** Vencimientos: si es un cobro, el monto y si ya venció. */
   plata?: { cobro: boolean; monto: number; vencido: boolean }
+  /** El movimiento, para abrir su ficha al tocar la fila (Lau, 15/12). */
+  movId?: string
   /** Una tarea del bot o del asistente que vence hoy o ya venció (10/12): la fila la arma FilaTareaInicio. */
   tarea?: Tarea
 }
@@ -94,6 +96,7 @@ export function cosasParaHoy(
       que: v.descripcion,
       datos: [d < 0 ? `venció hace ${dias(-d)}` : d === 0 ? 'vence hoy' : d === 1 ? 'vence mañana' : `vence en ${dias(d)}`],
       plata: { cobro, monto: v.monto ?? 0, vencido: d < 0 },
+      movId: v.id,
     }
   }
   const deTarea = (t: Tarea): Cosa => ({

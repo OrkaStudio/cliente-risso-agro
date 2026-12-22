@@ -1112,6 +1112,8 @@ export type Database = {
         Row: {
           actividad: Database["public"]["Enums"]["actividad_movimiento"] | null
           animal_id: string | null
+          anulado_at: string | null
+          anulado_por: string | null
           audio_url: string | null
           campo_id: string
           categoria_id: string
@@ -1151,6 +1153,8 @@ export type Database = {
           revisado_at?: string | null
           actividad?: Database["public"]["Enums"]["actividad_movimiento"] | null
           animal_id?: string | null
+          anulado_at?: string | null
+          anulado_por?: string | null
           audio_url?: string | null
           campo_id: string
           categoria_id: string
@@ -1188,6 +1192,8 @@ export type Database = {
           revisado_at?: string | null
           actividad?: Database["public"]["Enums"]["actividad_movimiento"] | null
           animal_id?: string | null
+          anulado_at?: string | null
+          anulado_por?: string | null
           audio_url?: string | null
           campo_id?: string
           categoria_id?: string

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import trigal from '@/assets/tropero/trigal.webp'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
@@ -14,7 +15,7 @@ import { puedeCargar, veePlata } from '@/features/empresa/secciones'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
-import { PlataPage } from './plata-page'
+import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
 import { BAJADA, MONTO, TARJETA } from './sistema'
 import { Chevron, PanelDeDondeSale, VerDeDondeSale } from '@/features/analitica/tropero/de-donde-sale'
 import { origenes, type Origen } from '@/features/analitica/tropero/origen'
@@ -42,27 +43,39 @@ const ICONO_AVISO: Record<string, NombreIcono> = { apretado: 'Agenda', subio: 'P
 
 export function PlataCelu() {
   const { data: membresia } = useEmpresa()
-  const [anotar, setAnotar] = useState<null | 'teclado' | 'foto'>(null)
   const ve = veePlata(membresia)
   const carga = puedeCargar(membresia, 'plata')
-  // Carga pero no ve los números (un encargado): el teclado es toda su Plata.
-  if (!ve) return <PlataPage />
+  // En el celular no se anota en la app: se anota por WhatsApp, con el bot (Lau, 13/12).
+  if (!ve) return <AnotarPorWhatsApp />
   return (
-    <>
-      {/* El shell no scrollea: cada pantalla trae el suyo (como Hoy). */}
-      <div className="h-full overflow-y-auto">
-        <PlataNumeros carga={carga} onAnotar={setAnotar} />
-      </div>
-      {anotar && (
-        <div role="dialog" aria-modal="true" aria-label="Anotar un movimiento" className="fixed inset-0 z-[60] flex flex-col bg-fondo">
-          <PlataPage onCerrar={() => setAnotar(null)} conFoto={anotar === 'foto'} />
-        </div>
-      )}
-    </>
+    // El shell no scrollea: cada pantalla trae el suyo (como Hoy).
+    <div className="h-full overflow-y-auto">
+      <PlataNumeros carga={carga} />
+    </div>
   )
 }
 
-function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 'teclado' | 'foto') => void }) {
+/** Quien carga la plata pero no la ve (un encargado): en el celular, todo va por WhatsApp. */
+function AnotarPorWhatsApp() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
+      <span className="grid size-14 place-items-center rounded-full bg-[#25d366]/15 text-[#128c4a]"><Icono nombre="Plata" /></span>
+      <p className="text-[18px] font-bold text-texto">Los gastos e ingresos se anotan por WhatsApp</p>
+      <p className="text-[15px] text-texto-suave">Mandale a Troppero qué fue, cuánto y de qué campo. Con una foto del comprobante también sirve.</p>
+      <BotonWhatsApp />
+    </div>
+  )
+}
+
+function BotonWhatsApp() {
+  return (
+    <a href={`https://wa.me/${WHATSAPP_TROPERO}`} target="_blank" rel="noopener noreferrer" className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#1f9d55] text-[15px] font-bold text-white">
+      Anotar por WhatsApp
+    </a>
+  )
+}
+
+function PlataNumeros({ carga }: { carga: boolean }) {
   const empresaId = useEmpresa().data?.empresa_id ?? ''
   const movs = useMovimientos()
   const pend = usePendientes()
@@ -121,6 +134,16 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
   const ganando = anio.resultado >= 0
   const comparacion = comparacionCorta(anio)
   const verbo = periodo.enCurso ? (ganando ? 'Van ganando' : 'Van perdiendo') : ganando ? 'Ganaron' : 'Perdieron'
+
+  // Desde /campo/agenda (MOV-03) se llega con #lo-que-viene: una vez cargado, baja a esa tarjeta.
+  const { hash } = useLocation()
+  const bajo = useRef(false)
+  const hayViene = !cargando && !vacio
+  useEffect(() => {
+    if (hash !== '#lo-que-viene' || !hayViene || bajo.current) return
+    bajo.current = true
+    requestAnimationFrame(() => document.getElementById('lo-que-viene')?.scrollIntoView({ block: 'start', behavior: reducir ? 'auto' : 'smooth' }))
+  }, [hash, hayViene, reducir])
 
   return (
     <>
@@ -181,14 +204,10 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
               )}
             </div>
           )}
-          {/* Anotar: el teclado del celular, o con la foto del comprobante. */}
+          {/* En el celular se anota por WhatsApp, con el bot (Lau, 13/12: «no se pueden anotar cosas desde mobile»). */}
           {carga && (
-            // Un solo botón (Lau, 24/11): gasto o ingreso se elige adentro, y la foto también está adentro.
             <div className="border-t border-borde pt-4">
-              <button type="button" onClick={() => onAnotar('teclado')} className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-principal text-[15px] font-bold text-principal-texto">
-                <Icono nombre="Agregar" tamano={16} />
-                Anotar un movimiento
-              </button>
+              <BotonWhatsApp />
             </div>
           )}
         </div>
@@ -209,7 +228,7 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
           )}
 
           {/* 4. Lo que viene. */}
-          <motion.section {...entra(3)} aria-labelledby="plata-viene" className={cn(TARJETA, 'p-4')}>
+          <motion.section {...entra(3)} id="lo-que-viene" aria-labelledby="plata-viene" className={cn(TARJETA, 'scroll-mt-[calc(var(--enc,0px)+12px)] p-4')}>
             <Encabezado id="plata-viene" titulo="Lo que viene" bajada="Los próximos pagos y cobros anotados" />
             {viene.length === 0 ? (
               <p className={cn(BAJADA, 'mt-3')}>No hay cobros ni pagos con fecha. Cuando anotes uno que vence, aparece acá.</p>
@@ -221,7 +240,8 @@ function PlataNumeros({ carga, onAnotar }: { carga: boolean; onAnotar: (modo: 't
                       <Icono nombre="Plata" tamano={16} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-texto">{(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
+                      {/* Hasta dos renglones: cortado en uno no se sabía qué era cada pago (auditoría del 7/12, MOV-07). */}
+                      <span className="line-clamp-2 text-[15px] leading-snug font-semibold break-words text-texto">{(p.descripcion ?? '').replace(/^./, (x) => x.toLocaleUpperCase('es-AR'))}</span>
                       <span className={BAJADA}>{diaYmes(p.fechaVencimiento!)}</span>
                     </span>
                     <span className={cn(MONTO, p.tipo === 'ingreso' ? 'text-estado-bien-texto' : 'text-texto')}>{conSigno((p.tipo === 'ingreso' ? 1 : -1) * (p.monto ?? 0))}</span>

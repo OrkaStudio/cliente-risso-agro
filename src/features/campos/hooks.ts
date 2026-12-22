@@ -1,7 +1,10 @@
+import { useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '@/features/campos/api'
 import type { TablesUpdate } from '@/lib/supabase/types'
 import { useEmpresa } from '@/features/empresa/use-empresa'
+import { usePermiso } from '@/features/empresa/use-permiso'
+import { usoVisible } from '@/features/campos/use-campo-mapa'
 
 export const useCampos = () =>
   useQuery({ queryKey: ['campos'], queryFn: api.listCampos })
@@ -15,6 +18,18 @@ export function useCamposConPotreros() {
     queryFn: api.listCamposConPotreros,
     enabled: !!empresaId,
   })
+}
+
+/**
+ * Qué se muestra de cada potrero, igual en la compu y en el celular (CAM-02). Las cabezas son ciertas cuando se ve
+ * Hacienda y la cuenta ya tiene animales cargados: recién ahí un potrero «ganadero» con 0 cabezas se muestra
+ * descansando. Sin eso se respeta el estado que se eligió a mano.
+ */
+export function useUsoVisible() {
+  const hacienda = usePermiso('hacienda')
+  const { data } = useCamposConPotreros()
+  const ciertas = hacienda.ve && (data ?? []).some((c) => c.totalCabezas > 0)
+  return useCallback((p: Parameters<typeof usoVisible>[0]) => usoVisible(p, ciertas), [ciertas])
 }
 
 export const useCampo = (id: string) =>

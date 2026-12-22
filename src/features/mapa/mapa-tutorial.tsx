@@ -7,7 +7,7 @@ import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 if (typeof window !== 'undefined') (window as unknown as { L: typeof L }).L = L
 await import('@geoman-io/leaflet-geoman-free')
 import { cn } from '@/lib/utils'
-import type { LatLng, PotreroMapa } from './reglas'
+import { hectareasDe, type LatLng, type PotreroMapa } from './reglas'
 import { ponerSatelite } from './satelite'
 
 // Colores de Troppero (Leaflet dibuja en SVG: no lee las clases de Tailwind).
@@ -63,6 +63,10 @@ export const MapaTutorial = forwardRef<
     borrador?: LatLng[] | null
     borradorNombre?: string
     borradorQue?: string
+    /** Qué va a tener el potrero dibujado: lo pinta de ese color. Sin tipo, sólo el contorno. */
+    borradorTipo?: PotreroMapa['tipo']
+    /** Al corregir viene un acercamiento: los puntos esperan a que termine (si no, aparecen y se corren). */
+    encuadreEnCamino?: boolean
     /** Lo de afuera del borde se apaga: la vista va al campo. */
     foco?: boolean
     /** Compu: lo que dice la pastilla que sigue al mouse mientras se dibuja. */
@@ -73,6 +77,8 @@ export const MapaTutorial = forwardRef<
     onDibujo?: (p: LatLng[]) => void
     onPuntos?: (n: number) => void
     onAjuste?: (p: LatLng[]) => void
+    /** Mientras se arrastra un punto, el borde como va quedando (null al soltar): las hectáreas se ven en vivo (Lau, 14/12). */
+    onAjustando?: (p: LatLng[] | null) => void
     /** Modo «tocar»: el punto donde tocó (para buscar la parcela). */
     onToque?: (lat: number, lng: number) => void
     /** Una parcela propuesta (catastro), en trigo, esperando confirmación. */
@@ -108,6 +114,8 @@ export const MapaTutorial = forwardRef<
     borrador,
     borradorNombre,
     borradorQue,
+    borradorTipo,
+    encuadreEnCamino,
     foco,
     pistaCursor,
     pueblo,
@@ -115,6 +123,7 @@ export const MapaTutorial = forwardRef<
     onDibujo,
     onPuntos,
     onAjuste,
+    onAjustando,
     onToque,
     candidato,
     partes,
@@ -133,9 +142,11 @@ export const MapaTutorial = forwardRef<
 ) {
   const host = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
+  // Qué se está corrigiendo ahora (campo o potrero), para no esperar de nuevo tras cada punto movido.
+  const ajusteVivo = useRef<string | null>(null)
   const capas = useRef<L.LayerGroup | null>(null)
-  const cb = useRef({ onDibujo, onPuntos, onAjuste, onToque, onLinea, onArrastre, onMovio })
-  cb.current = { onDibujo, onPuntos, onAjuste, onToque, onLinea, onArrastre, onMovio }
+  const cb = useRef({ onDibujo, onPuntos, onAjuste, onAjustando, onToque, onLinea, onArrastre, onMovio })
+  cb.current = { onDibujo, onPuntos, onAjuste, onAjustando, onToque, onLinea, onArrastre, onMovio }
   const modoRef = useRef(modo)
   modoRef.current = modo
   const contar = useRef<(n: number, primero?: L.LatLng) => void>(() => {})
@@ -250,6 +261,8 @@ export const MapaTutorial = forwardRef<
     const g = capas.current
     if (!g) return
     g.clearLayers()
+    // Las etiquetas de potreros y piezas, con su tamaño: las de los chicos ceden si se pisan (Lau, 15/12).
+    const etiquetas: { l: L.Polygon; ha: number }[] = []
     if (contorno && foco) {
       // El mundo con un agujero del tamaño del campo.
       const mundo: LatLng[] = [
@@ -290,13 +303,14 @@ export const MapaTutorial = forwardRef<
       if (!p.poligono || p.poligono === borrador || ocultos?.includes(p.id)) continue
       const c = COLOR[p.tipo ?? 'vacio']
       const si = p.id === elegido
-      L.polygon(p.poligono, { color: si ? TRIGO : HUESO, weight: si ? 4.5 : 2, fillColor: c.fill, fillOpacity: elegido && !si ? c.op * 0.55 : c.op, interactive: false })
+      const lp = L.polygon(p.poligono, { color: si ? TRIGO : HUESO, weight: si ? 4.5 : 2, fillColor: c.fill, fillOpacity: elegido && !si ? c.op * 0.55 : c.op, interactive: false })
         .bindTooltip(`<b>${p.nombre}</b><span>${p.que}</span>`, {
           permanent: true,
           direction: 'center',
           className: `tropero-etiqueta tropero-etiqueta--${p.tipo ?? 'vacio'}`,
         })
         .addTo(g)
+      etiquetas.push({ l: lp, ha: hectareasDe(p.poligono) })
     }
     if (pueblo) {
       L.marker([pueblo.lat, pueblo.lon], {
@@ -328,16 +342,26 @@ export const MapaTutorial = forwardRef<
       } as L.MarkerOptions).addTo(g)
     }
     for (const pz of piezas ?? []) {
-      L.polygon(pz.poligono, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.55, interactive: false })
+      const lz = L.polygon(pz.poligono, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.55, interactive: false })
         .bindTooltip(`<b>${pz.nombre}</b>${pz.que ? `<span>${pz.que}</span>` : ''}`, {
           permanent: true,
           direction: 'center',
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
         .addTo(g)
+      // Lo que se está decidiendo va primero: nunca cede.
+      etiquetas.push({ l: lz, ha: Infinity })
     }
     if (borrador) {
-      const l = L.polygon(borrador, { color: HUESO, weight: 2.5, fillColor: TERRACOTA, fillOpacity: 0.88, interactive: false }).addTo(g)
+      // Del color de lo que va a tener (Lau, 15/12: «no me gusta ese naranja»); sin saberlo, sólo el contorno en trigo.
+      const c = borradorTipo ? COLOR[borradorTipo] : null
+      const l = L.polygon(borrador, {
+        color: c ? HUESO : TRIGO,
+        weight: c ? 2.5 : 3,
+        fillColor: c?.fill ?? TRIGO,
+        fillOpacity: c ? Math.max(c.op, 0.7) : 0.18,
+        interactive: false,
+      }).addTo(g)
       if (borradorNombre)
         l.bindTooltip(`<b>${borradorNombre}</b>${borradorQue ? `<span>${borradorQue}</span>` : ''}`, {
           permanent: true,
@@ -345,7 +369,32 @@ export const MapaTutorial = forwardRef<
           className: 'tropero-etiqueta tropero-etiqueta--activa',
         })
     }
-  }, [contorno, otrasPartes, nombresPartes, potreros, borrador, borradorNombre, borradorQue, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
+    // Que no se pisen: de la más grande a la más chica, la que choca con una ya puesta primero pierde el detalle
+    // («Vacío») y, si igual choca, se esconde. Se vuelve a acomodar al acercar o alejar.
+    const map = mapa.current
+    const acomodar = () => {
+      const puestas: DOMRect[] = []
+      const choca = (r: DOMRect) => puestas.some((o) => r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)
+      for (const { l } of [...etiquetas].sort((a, b) => b.ha - a.ha)) {
+        const el = l.getTooltip()?.getElement()
+        if (!el) continue
+        el.classList.remove('tropero-etiqueta--sin-detalle', 'tropero-etiqueta--oculta')
+        let r = el.getBoundingClientRect()
+        if (choca(r)) {
+          el.classList.add('tropero-etiqueta--sin-detalle')
+          r = el.getBoundingClientRect()
+        }
+        if (choca(r)) el.classList.add('tropero-etiqueta--oculta')
+        else puestas.push(r)
+      }
+    }
+    const cuadro = requestAnimationFrame(acomodar)
+    map?.on('zoomend', acomodar)
+    return () => {
+      cancelAnimationFrame(cuadro)
+      map?.off('zoomend', acomodar)
+    }
+  }, [contorno, otrasPartes, nombresPartes, potreros, borrador, borradorNombre, borradorQue, borradorTipo, foco, pueblo, modo, candidato, partes, guia, editable, ocultos, piezas, elegido])
 
   // El modo: dibujar el borde o un potrero, o ajustar el borde arrastrando puntos.
   useEffect(() => {
@@ -366,20 +415,70 @@ export const MapaTutorial = forwardRef<
       return () => map.pm.disableDraw()
     }
     const objetivo = editable ?? contorno
+    // Sólo la primera vez de cada corrección se espera al mapa quieto: después de mover un punto
+    // el efecto se rehace y los puntos tienen que seguir ahí, sin apagarse.
+    const sesion = modo === 'ajustar' && objetivo ? (editable ? 'potrero' : 'campo') : null
+    // «Ya se estaba corrigiendo» sólo si los puntos llegaron a aparecer: React corre el efecto dos
+    // veces al montar en desarrollo, y la segunda no tiene que saltearse la espera.
+    const seguido = sesion !== null && ajusteVivo.current === sesion
+    if (sesion === null) ajusteVivo.current = null
     if (modo === 'ajustar' && objetivo) {
       // Un potrero se corrige en trigo: el terracota es el borde del campo, que queda atrás.
       const tono = editable ? TRIGO : TERRACOTA
       const l = L.polygon(objetivo, { color: tono, weight: 3, fillColor: tono, fillOpacity: editable ? 0.22 : 0.12 }).addTo(map)
-      // Un potrero se engancha a los vecinos: el alambrado es el mismo.
-      l.pm.enable({ allowSelfIntersection: false, snappable: !!editable })
-      const avisar = () => cb.current.onAjuste?.(ring(l))
+      // Los puntos aparecen con el mapa quieto: si salían mientras se acercaba, quedaban
+      // amontonados en el lugar viejo y saltaban (Lau, 15/12). Un potrero se engancha a los vecinos.
+      let encendido = false
+      let moviendo = false
+      const encender = () => {
+        if (encendido || moviendo) return
+        encendido = true
+        ajusteVivo.current = sesion
+        l.pm.enable({ allowSelfIntersection: false, snappable: !!editable })
+      }
+      // Recién cuando el mapa lleva un rato quieto: el acercamiento puede empezar después de
+      // abrirse el paso, o venir en dos tramos.
+      let espera = setTimeout(encender, seguido ? 0 : encuadreEnCamino ? 2500 : 300)
+      const empieza = () => {
+        moviendo = true
+        clearTimeout(espera)
+      }
+      const termina = () => {
+        moviendo = false
+        clearTimeout(espera)
+        if (!encendido) espera = setTimeout(encender, 220)
+      }
+      map.on('movestart zoomstart', empieza)
+      map.on('moveend', termina)
+      if (seguido) encender()
+      // En vivo, una vez por cuadro: el número sigue al dedo sin trabar el arrastre.
+      let cuadro = 0
+      const enVivo = () => {
+        if (cuadro) return
+        cuadro = requestAnimationFrame(() => {
+          cuadro = 0
+          cb.current.onAjustando?.(ring(l))
+        })
+      }
+      const avisar = () => {
+        cancelAnimationFrame(cuadro)
+        cuadro = 0
+        cb.current.onAjustando?.(null)
+        cb.current.onAjuste?.(ring(l))
+      }
+      l.on('pm:markerdrag', enVivo)
       l.on('pm:edit', avisar)
       l.on('pm:markerdragend', avisar)
       return () => {
-        l.pm.disable()
+        clearTimeout(espera)
+        map.off('movestart zoomstart', empieza)
+        map.off('moveend', termina)
+        cancelAnimationFrame(cuadro)
+        if (encendido) l.pm.disable()
         map.removeLayer(l)
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- encuadreEnCamino sólo cuenta al abrir
   }, [modo, contorno, editable])
 
   useImperativeHandle(api, () => ({
@@ -413,7 +512,7 @@ export const MapaTutorial = forwardRef<
       return { x: pt.x, y: pt.y }
     },
     encuadrar(p) {
-      mapa.current?.flyToBounds(L.latLngBounds(p), { ...margen(), duration: 0.8 })
+      mapa.current?.flyToBounds(L.latLngBounds(p), { ...margen(), duration: 0.9, easeLinearity: 0.2 })
     },
   }))
 

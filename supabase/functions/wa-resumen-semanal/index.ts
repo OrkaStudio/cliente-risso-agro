@@ -1,4 +1,4 @@
-import { horarioSemanal, periodoSemana } from '../_shared/wa/semanal.ts'
+import { horaSemanal, periodoSemana } from '../_shared/wa/semanal.ts'
 import * as meta from '../wa-webhook/meta.ts'
 import * as store from './store.ts'
 import { enviarProgramado } from './servicio.ts'
@@ -12,11 +12,12 @@ Deno.serve(async req => {
   if(diff) return new Response('forbidden',{status:401})
   if(Deno.env.get('WA_WEEKLY_ENABLED')!=='true') return Response.json({status:'desactivado'})
   const now=new Date()
-  if(!horarioSemanal(now)) return Response.json({status:'fuera_de_horario',timezone:'America/Argentina/Buenos_Aires'})
+  const hora=horaSemanal(now)
+  if(hora===null) return Response.json({status:'fuera_de_horario',timezone:'America/Argentina/Buenos_Aires'})
   const template=Deno.env.get('WA_WEEKLY_TEMPLATE_NAME') || 'util_resumen_semanal_v1'
   try {
     if(!await meta.plantillaSemanalAprobada(template)) return Response.json({status:'requiere_plantilla_aprobada'},{status:503})
-    const periodo=periodoSemana(now),recipients=await store.destinatarios(periodo)
+    const periodo=periodoSemana(now),recipients=await store.destinatarios(periodo,hora)
     const results=[]
     for(const v of recipients) results.push({vinculo_id:v.id,result:await enviarProgramado(v,periodo,template)})
     return Response.json({periodo,results})

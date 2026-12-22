@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process'
 import { test, expect, type Page } from '@playwright/test'
-import { CELULAR_E2E, CODIGO_E2E, despejarGuia, entrar } from './helpers'
+import { CELULAR_E2E, CODIGO_E2E, despejarGuia, entrar, filaEnPaginas } from './helpers'
 
 // Las tareas del bot y del asistente (10/12): se ven en la Agenda el día que vencen y en «Para atender» del Inicio
 // (compu y celular), y se marcan con «Listo» y su Deshacer. Las crea este archivo por psql y las borra al terminar.
@@ -30,14 +30,12 @@ test.afterAll(() => {
   psql(`delete from campo_tarea where descripcion like '${PREFIJO}%'`)
 })
 
-/** «Para atender»: la fila puede estar debajo de «Ver N más». */
+/** «Para atender»: la fila puede estar en otra página (13/12: la lista va de a páginas). */
 async function filaEnParaAtender(page: Page, scope: ReturnType<Page['locator']>, nombre: string) {
-  const fila = scope.getByRole('button', { name: new RegExp(nombre.replace(/[[\]]/g, '\\$&')) })
-  const mas = scope.getByRole('button', { name: /^Ver \d+ más$/ })
-  await expect(fila.or(mas).first()).toBeVisible()
-  if (!(await fila.count())) await mas.click()
-  await expect(fila.first()).toBeVisible()
-  return fila.first()
+  await expect(scope.getByRole('listitem').first()).toBeVisible()
+  const fila = await filaEnPaginas(scope, scope.getByRole('button', { name: new RegExp(nombre.replace(/[[\]]/g, '\\$&')) }))
+  await expect(fila).toBeVisible()
+  return fila
 }
 
 test('tareas en el Inicio de la compu: se ven, se marcan «Listo» y se deshacen', async ({ page }) => {

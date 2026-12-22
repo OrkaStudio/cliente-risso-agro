@@ -3,6 +3,7 @@ import {
   cargarGordo,
   getDolarBlue,
   getGordoActual,
+  getMercadoCanuelas,
   getNovilloCanuelas,
   getTiempoDelCampo,
   type Clima,
@@ -57,6 +58,15 @@ export const useNovilloCanuelas = () =>
     queryKey: ['novillo-canuelas'],
     queryFn: getNovilloCanuelas,
     staleTime: 12 * 60 * 60 * 1000,
+    retry: 1,
+  })
+
+export const useMercadoCanuelas = () =>
+  useQuery({
+    queryKey: ['mercado-canuelas'],
+    queryFn: getMercadoCanuelas,
+    staleTime: 15 * 60 * 1000,
+    refetchInterval: 15 * 60 * 1000,
     retry: 1,
   })
 

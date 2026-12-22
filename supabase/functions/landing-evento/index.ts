@@ -31,6 +31,7 @@ function pasado(ip: string): boolean {
 }
 
 const texto = (v: unknown, max: number) =>
+  // eslint-disable-next-line no-control-regex -- saca caracteres de control de lo que manda la landing
   typeof v === 'string' && v.trim() ? v.trim().replace(/[\u0000-\u001f]/g, '').slice(0, max) : null
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 1 })

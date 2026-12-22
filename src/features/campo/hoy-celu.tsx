@@ -5,6 +5,8 @@ import { useMovimiento } from '@/components/tropero/boton-movimiento'
 import { Giro, Texto } from '@/components/tropero/boton-partes'
 import { useAccion, type Accion } from '@/components/tropero/use-accion'
 import tranquera from '@/assets/tropero/tranquera.webp'
+import { Autor } from '@/components/tropero/autor'
+import { cuandoAR } from '@/components/tropero/autor-datos'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { ElegirCampo } from './elegir-campo'
 import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
@@ -24,15 +26,18 @@ import { usePanoramaInicio } from '@/features/inicio/hooks'
 import { useParaAtender } from '@/features/inicio/para-atender-api'
 import { cosasParaHoy, delCampo, plataCorta, proximos30, saludo, type Cosa } from '@/features/inicio/tropero/dia'
 import { botonFila } from '@/features/inicio/tropero/boton-fila'
+import { FichaPlata } from '@/features/inicio/tropero/ficha-plata'
 import { FilaPlegable } from '@/features/inicio/tropero/fila-plegable'
 import { FraseEnPastillas } from '@/features/inicio/tropero/frase-celu'
 import { frasesDelDia } from '@/features/inicio/tropero/frase-del-dia'
 import { IconoDia, SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { LoQueSeCargo } from '@/features/inicio/tropero/lo-que-se-cargo'
+import { Paginador } from '@/features/inicio/tropero/fila-plegable'
 import { bajadaCargado, nuevas, type Destino } from '@/features/inicio/lo-cargado'
 import { useFilasCargadas, useVisitaAnterior } from '@/features/inicio/use-lo-cargado'
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { TarjetaLluvia } from './tarjeta-lluvia'
 import { useGenteParaRevisar, useLluviasRegistradas, type CargaDeOtro } from './hoy-datos'
 import { FilaTareaInicio } from '@/features/tareas/fila-tarea'
 import { useTareas } from '@/features/tareas/hooks'
@@ -82,7 +87,6 @@ const COLOR_CATEGORIA: Partial<Record<CategoriaConteo['categoria'], string>> = {
 }
 const OTRO_COLOR = '#c8c1b4'
 const PRIMERAS = 4
-const DIA_CORTO = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
 const pesos = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('es-AR')}`
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
@@ -109,7 +113,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const manual = useGordoActual(membresia?.empresa_id ?? '')
   const { nombreDe } = useNombres()
   const reducir = useReducedMotion()
-  const [todas, setTodas] = useState(false)
+  const [pagina, setPagina] = useState(0)
 
   const ve = { campos: puedeVer(membresia, 'campos'), hacienda: puedeVer(membresia, 'hacienda'), plata: veePlata(membresia) }
   const carga = { campos: puedeCargar(membresia, 'campos'), plata: puedeCargar(membresia, 'plata') }
@@ -145,7 +149,10 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   // que no sabe.
   const primeras = Math.max(1, cosas.findLastIndex((c) => !!c.tarea) + 1)
   const filas: Fila[] = [...cosas.slice(0, primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c })), ...deGente, ...cosas.slice(primeras).map((c): Fila => ({ tipo: 'cosa', cosa: c }))]
-  const visibles = todas ? filas : filas.slice(0, PRIMERAS)
+  // De a 4, con páginas abajo (Lau, 13/12: la tarjeta no se estira).
+  const paginas = Math.max(1, Math.ceil(filas.length / PRIMERAS))
+  const actual = Math.min(pagina, paginas - 1)
+  const visibles = filas.slice(actual * PRIMERAS, actual * PRIMERAS + PRIMERAS)
 
   // La bienvenida (opción B, 10/12): lo que hay que saber de cada campo y de la plata, como en la compu.
   const desdeNuevas = anterior ?? haceUnDia
@@ -155,7 +162,6 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
   const vencidos = vencimientos.filter((x) => (x.diasParaVencer ?? 0) < 0 && x.tipo !== 'ingreso')
   const t = tiempo.data
   const manana = t?.dias[1]
-  const lluviaMes = t ? t.pasado.slice(-30).reduce((s, d) => s + d.mm, 0) : null
   // El gordo: el más reciente entre Cañuelas y el cargado a mano (como la barra de la compu).
   const gordo = canuelas.data && (!manual.data || canuelas.data.fecha > manual.data.fecha) ? { valor: canuelas.data.valor, fecha: canuelas.data.fecha, fuente: 'Cañuelas' } : manual.data ? { valor: manual.data.valor, fecha: manual.data.fecha, fuente: 'Cargado por vos' } : null
   const fecha = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -253,14 +259,7 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
                 )}
               </ul>
             )}
-            {filas.length > PRIMERAS && (
-              <div className="mt-3 flex justify-center border-t border-borde pt-3">
-                <button type="button" onClick={() => setTodas((x) => !x)} aria-expanded={todas} className="inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-principal/55 px-4 text-[14px] font-bold text-principal">
-                  {todas ? 'Ver menos' : `Ver ${filas.length - PRIMERAS} más`}
-                  <Icono nombre="Desplegar" tamano={16} className={cn('transition-transform', todas && 'rotate-180')} />
-                </button>
-              </div>
-            )}
+            {paginas > 1 && <div className="mt-1 -mb-2"><Paginador actual={actual} paginas={paginas} onIr={setPagina} /></div>}
             </>)}
           </motion.section>
         )}
@@ -293,32 +292,11 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
           </motion.div>
         )}
 
-        {/* 5. El contexto: la lluvia, el mercado y el rodeo. */}
-        {t && (
-          <motion.section {...entra(4)} aria-labelledby="hoy-lluvia" className={cn(TARJETA, 'p-4')}>
-            <Encabezado id="hoy-lluvia" titulo="Lluvia" bajada="Los últimos 30 días y los próximos 7" />
-            <GraficoLluvia pasado={t.pasado} dias={t.dias} registradas={registradas.data ?? new Map()} />
-            <p className={cn(BAJADA, 'mt-2')}>
-              <b className={cn(MONTO, 'text-texto')}>{Math.round(lluviaMes ?? 0)} mm</b> en 30 días
-              {registradas.data && registradas.data.size > 0 && (
-                <>
-                  {' · '}
-                  <b className={cn(MONTO, 'text-texto')}>{Math.round([...registradas.data.values()].reduce((s, x) => s + x, 0))} mm</b> en tu pluviómetro
-                </>
-              )}
-              <ProximaLluvia dias={t.dias} />
-            </p>
-            <ul className="mt-3 grid grid-cols-5 border-t border-borde pt-3 text-center">
-              {t.dias.slice(1, 6).map((d) => (
-                <li key={d.fecha} className="flex flex-col items-center gap-0.5">
-                  <span className="text-[13px] font-semibold text-texto-suave">{DIA_CORTO[new Date(`${d.fecha}T12:00:00`).getDay()]}</span>
-                  <IconoDia d={d} />
-                  <span className={cn(MONTO, 'text-texto')}>{d.max}°</span>
-                  <span className={cn('text-[13px]', d.lluviaProb >= 40 ? 'font-bold text-sky' : 'text-texto-suave')}>{d.lluviaProb} %</span>
-                </li>
-              ))}
-            </ul>
-          </motion.section>
+        {/* 5. La lluvia por semana (14/12): del campo elegido o, con «Todos», de cada zona, rotando. */}
+        {clima.opciones.length > 0 && (
+          <motion.div {...entra(4)}>
+            <TarjetaLluvia lugares={campo ? clima.opciones.filter((o) => o.id === campo.id) : clima.opciones} hoy={hoy} registradas={registradas.data ?? null} />
+          </motion.div>
         )}
 
         {v && ve.hacienda && v.totalCabezas > 0 && (
@@ -446,6 +424,9 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
           </div>
         ) : (
           (accion || c.senal) && (
+            <div className="flex w-full flex-col items-start gap-2">
+            {/* Al abrir, lo que hay que saber antes de tocar el botón (Lau, 15/12). */}
+            {vencimiento ? <FichaPlata id={vencimiento.id} /> : c.detalle && <p className="text-[14px] text-texto">{c.detalle}</p>}
             <div className="flex flex-wrap items-center gap-2">
               {/* El potrero que pide ir: se va a verlo y, si ya está, se marca (revisión 09/12 y opción B del 10/12). */}
               {c.senal && (
@@ -460,6 +441,7 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
               )}
               {c.senal && empresaId && <SeSoluciono senal={c.senal} empresaId={empresaId} />}
             </div>
+            </div>
           )
         )}
       </Renglon>
@@ -468,7 +450,7 @@ function FilaCosa({ c, vencimiento, cargaPlata, cargaCampos, empresaId }: { c: C
 }
 
 /** Un renglón de lista: ícono, qué es y su dato, el monto a la derecha y, abajo, lo que se hace. */
-function Renglon({ icono, iconoClase, titulo, meta, metaClase, monto, montoClase, children }: { icono: React.ReactNode; iconoClase: string; titulo: string; meta: string; metaClase?: string; monto?: string | null; montoClase?: string; children?: React.ReactNode }) {
+function Renglon({ icono, iconoClase, titulo, meta, metaClase, monto, montoClase, children }: { icono: React.ReactNode; iconoClase: string; titulo: string; meta: React.ReactNode; metaClase?: string; monto?: string | null; montoClase?: string; children?: React.ReactNode }) {
   // La misma fila que la compu (opción B, 10/12): se toca y abre lo que se hace; sin nada que hacer, no se abre.
   return (
     <FilaPlegable celu icono={icono} iconoClase={iconoClase} titulo={titulo} meta={meta} metaClase={metaClase} monto={monto} montoClase={cn(MONTO, montoClase)}>
@@ -516,21 +498,17 @@ function FilaGente({ quien, cargas }: { quien: string; cargas: CargaDeOtro[] }) 
   )
   const porWhatsapp = cargas.some((c) => c.canal === 'whatsapp')
   const que = cargas.length === 1 ? mayuscula(cargas[0]!.descripcion) || 'Un gasto' : `${plural(cargas.length, 'carga', 'cargas')}: ${[...new Set(cargas.map((c) => c.descripcion.split(/[:·]/)[0]!.trim()).filter(Boolean))].slice(0, 2).join(', ')}`
-  const inicial = (
-    <>
-      {quien.charAt(0).toLocaleUpperCase('es-AR')}
-      {porWhatsapp && (
-        <span title="Por WhatsApp" className="absolute -right-1 -bottom-1 grid size-[17px] place-items-center rounded-full border-2 border-superficie bg-[#25d366] text-white">
-          <svg viewBox="0 0 24 24" className="size-[9px]" aria-hidden>
-            <path d="M5 19l1.2-3.6A7.5 7.5 0 1 1 9 18.3z" fill="currentColor" />
-          </svg>
-        </span>
-      )}
-    </>
-  )
   return (
     <li>
-      <Renglon icono={inicial} iconoClase="bg-[#f7e7bd] text-[14px] font-extrabold text-acento-texto" titulo={`Cargó ${quien}`} meta={`${que} · ${cuando(cargas[0]!.cuando)}`} monto={plataCorta(total)} montoClase={total < 0 ? 'text-texto' : 'text-estado-bien-texto'}>
+      {/* Qué es arriba y, abajo, el sello de siempre: quién, por dónde (logo de WhatsApp o de la app) y cuándo (Lau, 14/12). */}
+      <Renglon
+        icono={<Icono nombre="Plata" tamano={16} />}
+        iconoClase="bg-estado-bien-suave text-estado-bien-texto"
+        titulo={que}
+        meta={<Autor nombre={quien} whatsapp={porWhatsapp} cuando={cuandoAR(cargas[0]!.cuando)} className="font-semibold text-texto" />}
+        monto={plataCorta(total)}
+        montoClase={total < 0 ? 'text-texto' : 'text-estado-bien-texto'}
+      >
         {cargas.length === 1 ? (
           // Una sola carga: ya se ve entera en el renglón, se da por buena de una.
           <div className="mt-2">
@@ -585,64 +563,6 @@ function Franja({ cats, alto }: { cats: CategoriaConteo[]; alto: string }) {
         <span key={c.categoria} style={{ flexGrow: c.cabezas, background: COLOR_CATEGORIA[c.categoria] ?? OTRO_COLOR }} />
       ))}
     </span>
-  )
-}
-
-/** «· el martes vienen 13,6 mm», si en la semana viene algo que valga decir. */
-function ProximaLluvia({ dias }: { dias: DiaPronostico[] }) {
-  const d = dias.slice(1, 7).find((x) => x.lluviaMm >= 5)
-  if (!d) return null
-  const dia = d === dias[1] ? 'mañana' : `el ${new Date(`${d.fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long' })}`
-  return (
-    <>
-      {' · '}
-      {dia} vienen <b className={cn(MONTO, 'text-sky')}>{d.lluviaMm.toLocaleString('es-AR', { maximumFractionDigits: 1 })} mm</b>
-    </>
-  )
-}
-
-/**
- * Barras de lluvia: los últimos 30 días (lo que llovió, según el modelo) y
- * los próximos 7 (lo que viene, más claro), con la línea de hoy. Los días que
- * se anotó el pluviómetro, un punto terracota encima.
- */
-function GraficoLluvia({ pasado, dias, registradas }: { pasado: { fecha: string; mm: number }[]; dias: { fecha: string; lluviaMm: number }[]; registradas: Map<string, number> }) {
-  const atras = pasado.slice(-30)
-  const adelante = dias.slice(0, 7)
-  const todos = [...atras.map((d) => ({ ...d, futuro: false })), ...adelante.map((d) => ({ fecha: d.fecha, mm: d.lluviaMm, futuro: true }))]
-  const max = Math.max(5, ...todos.map((d) => d.mm), ...registradas.values())
-  const W = 330
-  const H = 84
-  const base = 62
-  const paso = W / Math.max(1, todos.length)
-  const ancho = Math.max(2.5, paso - 2)
-  const alto = (mm: number) => (mm <= 0.1 ? 0 : Math.max(2.5, (mm / max) * 52))
-  const hoyX = atras.length * paso - 1
-  const corta = (f?: string) => (f ? new Date(`${f}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : '')
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Lluvia de los últimos 30 días y los próximos 7" className="mt-2">
-      <line x1="0" y1={base} x2={W} y2={base} stroke="var(--borde)" />
-      {todos.map((d, i) => {
-        const h = alto(d.mm)
-        if (!h) return null
-        return <rect key={d.fecha} x={i * paso + 1} y={base - h} width={ancho} height={h} rx="1.5" fill={d.futuro ? 'var(--sky-soft)' : 'var(--sky)'} stroke={d.futuro ? 'var(--sky)' : 'none'} strokeWidth="0.8" strokeDasharray={d.futuro ? '2 2' : undefined} />
-      })}
-      {todos.map((d, i) => {
-        const r = registradas.get(d.fecha)
-        if (r == null || d.futuro) return null
-        return <circle key={`p-${d.fecha}`} cx={i * paso + 1 + ancho / 2} cy={base - alto(r) - 4} r="3.2" fill="var(--principal)" />
-      })}
-      <line x1={hoyX} y1="4" x2={hoyX} y2={base + 3} stroke="var(--texto)" strokeDasharray="3 3" />
-      <text x={hoyX + 4} y="11" fontSize="11" fill="var(--texto-suave)">
-        hoy
-      </text>
-      <text x="0" y={H - 4} fontSize="11" fill="var(--texto-suave)">
-        {corta(atras[0]?.fecha)}
-      </text>
-      <text x={W} y={H - 4} fontSize="11" textAnchor="end" fill="var(--texto-suave)">
-        {corta(adelante.at(-1)?.fecha)}
-      </text>
-    </svg>
   )
 }
 

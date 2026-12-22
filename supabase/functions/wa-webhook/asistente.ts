@@ -18,10 +18,11 @@ import { enLaCuenta } from '../_shared/wa/cuentas.ts'
 import { canalOriginal } from './asistente-medios.ts'
 import { marcar } from './reloj.ts'
 import { alertarEquipo } from './alertas.ts'
-import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
-import { elegirMapa,resumenDelCampo } from './resumen-campo.ts'
+import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDeLluvia,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
+import { elegirMapa,lluviaDeLaSemana,resumenDelCampo } from './resumen-campo.ts'
+import { armarRespuesta,controlDiseno } from '../_shared/wa/diseno-respuesta.ts'
 import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
-import { esFecha } from '../_shared/wa/texto.ts'
+import { esFecha,lineaPendiente } from '../_shared/wa/texto.ts'
 import type { Boton } from '../_shared/wa/tipos.ts'
 import { partesTarea } from '../_shared/wa/tareas.ts'
 import { leerBotonTarea } from '../_shared/wa/avisos-diarios.ts'
@@ -516,7 +517,7 @@ async function mapaSegunAcceso(v:Vinculo,campoId:string,niveles:Niveles):Promise
 /** «Quedaron 3 avisos de La Porteña del 13/11 sin guardar…»: con contexto, para que se entienda de qué se habla. */
 function textoPendientes(ps:store.PropuestaAsistente[]){
   const fechas=[...new Set(ps.map(p=>p.fecha).filter(Boolean))].map(f=>f!.slice(8,10)+'/'+f!.slice(5,7))
-  const lineas=ps.slice(0,5).map(p=>`• ${p.resumen.replace(/\s+/g,' ').slice(0,90)}`)
+  const lineas=ps.slice(0,5).map(p=>lineaPendiente(p.resumen))
   return `Quedaron ${ps.length===1?'una carga':`${ps.length} cargas`} sin terminar${fechas.length===1?` del ${fechas[0]}`:''}:\n\n${lineas.join('\n')}${ps.length>5?`\n• y ${ps.length-5} más`:''}`
 }
 const BOTONES_PENDIENTES=[{id:'wapend|ver',titulo:'Sí, terminarlas'},{id:'wapend|luego',titulo:'Mañana'}]
@@ -544,6 +545,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   consultar:(b:Borrador)=>Promise<string>
   enviarImagen:(bytes:Uint8Array,caption:string,campoId:string)=>Promise<void>
   textoPrevio?:string|null
+  /** Si lo dicho pide el resumen de una semana, lo manda y devuelve true. */
+  semanal?:(texto:string)=>Promise<boolean>
 }):Promise<void> {
   if(m.from!==v.telefono)throw new store.AccesoAsistente()
   // Los avisos que quedaron en cola mientras no escribía (fuera de las 24 h de WhatsApp), antes de responder.
@@ -599,6 +602,11 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     // Las opciones del saludo tienen la respuesta lista (ronda 2: «debería tener las respuestas ya armadas»).
     if(dijo==='Quiero cargar algo'){await io.responder({texto:PREGUNTA_CARGAR});return}
     if(dijo==='Mandame el mapa'){const r=await elegirMapa(v).catch(()=>null);if(r){await io.responder(r);return}}
+    // «¿Cuánto llovió esta semana?»: la zona y el pronóstico, armados (17/12). Si no hay datos, sigue el asistente.
+    if(esPedidoDeLluvia(dijo)){
+      const r=await lluviaDeLaSemana(v,ctx.fechaMensaje??ctx.hoy).catch(e=>(console.error('lluvia de la semana',e),null))
+      if(r){await io.responder(r);return}
+    }
     if(esPedidoDeResumen(dijo)){
       const r=await resumenDelCampo(v,ctx.fechaMensaje??ctx.hoy).catch(e=>(console.error('resumen del campo',e),null))
       if(r){await io.responder(r);return}
@@ -673,7 +681,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     }
   }
   if(botonAsistente(m)){
-    const partesBoton=boton(m)!.split('|'),[_,accion,id,revision]=partesBoton
+    const partesBoton=boton(m)!.split('|'),[,accion,id,revision]=partesBoton
     // Ronda 3: guardar, descartar, ver una por una o dejar para después todas las de una tarjeta.
     // Deshacer lo guardado (plan del 03/12): uno o el grupo, sólo lo propio y de las últimas 24 h.
     if(accion==='todas'&&id==='deshacer'&&partesBoton.length===4){
@@ -784,6 +792,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       await store.transcripcionGuardada(v,mensajeId,texto)
       if(archivo)await store.guardarEvidencia(v,mensajeId,{media:media!.id,nombre:archivo.evidencia.nombre,
         texto,estado:archivo.archivado?'archivada':'error'})
+      // Por audio, el resumen de una semana sale igual que escrito: sin el modelo.
+      if(await io.semanal?.(texto)){await store.finalizarTurno(v,mensajeId,{mensaje:{texto:'Le mandé el resumen semanal que pidió.'},secciones:[]});return}
     }
     marcar(mensajeId,'turno_y_original')
     const historia=await store.historial(v,mensajeId)
@@ -801,7 +811,6 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
         const imagen=await imagenMapa(datos,ctx.hoy,fetch,potreroId)
         if(!imagen)return {estado:'sin_geometria',potreros:datos.potreros.map(p=>p.nombre)}
         if(veSeccion(niveles,'hacienda'))herramientas?.seccionesLeidas.add('hacienda')
-        const potrero=datos.potreros.find(p=>p.id===potreroId)?.nombre
         const caption=leyendaMapa(datos,potreroId)+(imagen.faltantes.length?` Sin dibujo: ${imagen.faltantes.join(', ')}.`:'')
         imagenes.set(campoId+':'+(potreroId??''),{bytes:imagen.bytes,caption,campoId,potreroId})
         return {estado:'generado',faltantes:imagen.faltantes,
@@ -835,7 +844,11 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     })
     const pendientes=await store.propuestas(v)
     // Formato de WhatsApp y opciones como botones, lo hace el servidor (TASK-077).
-    const final=opcionesComoBotones(formatoWhatsApp(sinSegun(resultado.texto)))
+    // El diseño lo pone el servidor (17/12): las piezas que marcó el modelo se arman con un solo formato y lo que rompa
+    // las reglas se corrige antes de mandar. Lo corregido se anota para medir.
+    const disenio=controlDiseno(formatoWhatsApp(armarRespuesta(sinSegun(resultado.texto))))
+    if(disenio.correcciones.length)console.log('wa-diseno',JSON.stringify({mensaje:mensajeId,correcciones:disenio.correcciones,marcas:/^#\s*\p{L}+\s*:/mu.test(resultado.texto)}))
+    const final=opcionesComoBotones(disenio.texto)
     // Ronda 7 (B2): la lista dice qué se elige («Elegir campo», «Elegir potrero»), no un «Elegir» suelto.
     if(final.lista){
       const titulos=final.lista.filas.map(f=>f.titulo.toLowerCase()),es=(xs:string[])=>titulos.every(t=>xs.some(x=>x.toLowerCase().startsWith(t.replace(/…$/,''))))

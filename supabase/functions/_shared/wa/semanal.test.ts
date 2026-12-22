@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
-import { comandoSemanal, ejecutarEnvioSemana, horarioSemanal, lineasSemana, periodoSemana, variablesSemana, type EnvioSemanaDeps, type SemanaCampo } from './semanal'
+import { comandoSemanal, ejecutarEnvioSemana, horaSemanal, horarioSemanal, periodoSemana, variablesSemana, type EnvioSemanaDeps } from './semanal'
+import { archivoResumen, armarResumen, cruzarVentas, leyendaResumen, repetidos, textoResumen } from './semanal-resumen'
+import { lineaPendiente } from './texto'
+import { leerClima } from './clima-semana'
+import { semanaOrkaPruebas } from './__fixtures__/semana-orka-pruebas'
 import { payloadDocumento } from '../../wa-webhook/meta'
 
-const sample = (): SemanaCampo => ({ empresa:'Orka Pruebas',periodo:periodoSemana(new Date('2026-10-17T12:00:00Z')),
-  lluvia:[],recorridas:[],observaciones:[],gastos:[],ingresos:[],hacienda:[],vencimientos:[] })
 const deps = (): EnvioSemanaDeps => ({ reclamar:vi.fn(async()=>true),preparar:vi.fn(async()=>{}),listoParaEnviar:vi.fn(async()=>true),
   marcarEnviando:vi.fn(async()=>true),enviar:vi.fn(async()=>'wamid.real'),guardarEnviado:vi.fn(async()=>{}),fallo:vi.fn(async()=>{}) })
 
@@ -17,11 +19,12 @@ describe('semana y horario de Argentina',()=>{
   it('cruza mes y año sin perder siete días',()=>{
     expect(periodoSemana(new Date('2027-01-02T12:00:00Z')).desde).toBe('2026-12-26')
   })
-  it('lunes 08:59 aún no envía',()=>expect(horarioSemanal(new Date('2026-10-19T11:59:59Z'))).toBe(false))
+  it('lunes 06:59 aún no envía',()=>expect(horarioSemanal(new Date('2026-10-19T09:59:59Z'))).toBe(false))
+  it('lunes 08:59 ya está en la ventana (a las 8 para quien eligió 8 hs)',()=>expect(horaSemanal(new Date('2026-10-19T11:59:59Z'))).toBe(8))
   it('lunes 09:00 comienza el envío',()=>expect(horarioSemanal(new Date('2026-10-19T12:00:00Z'))).toBe(true))
   it('lunes 09:50 permite reintento de preparación',()=>expect(horarioSemanal(new Date('2026-10-19T12:50:00Z'))).toBe(true))
-  it('lunes 10:00 y otros días no envía',()=>{
-    expect(horarioSemanal(new Date('2026-10-19T13:00:00Z'))).toBe(false)
+  it('lunes 11:00 y otros días no envía',()=>{
+    expect(horarioSemanal(new Date('2026-10-19T14:00:00Z'))).toBe(false)
     expect(horarioSemanal(new Date('2026-10-17T12:00:00Z'))).toBe(false)
   })
   it('el lunes cubre de lunes a domingo de la semana anterior',()=>{
@@ -30,61 +33,129 @@ describe('semana y horario de Argentina',()=>{
 })
 describe('comandos explícitos del resumen',()=>{
   for (const [text,expected] of [['Activame el resumen semanal','activar'],['desactivar resumen','desactivar'],['Desactivar resumen.','desactivar'],['quiero recibir resumen semanal','activar'],
-    ['desactivar resumen semanal','desactivar'],['no quiero recibir el resumen semanal','desactivar'],
-    ['resumen semanal','ver'],['Mandame mi resumen semanal','ver'],['Mostrame el resumen de esta semana','ver'],['Quiero el resumen semanal del campo','ver']] as const)
+    ['desactivar resumen semanal','desactivar'],['no quiero recibir el resumen semanal','desactivar']] as const)
     it(text,()=>expect(comandoSemanal(text)).toBe(expected))
   it('no confunde cancelar una carga ni una novedad que menciona el resumen',()=>{
     expect(comandoSemanal('cancelar')).toBe(null)
     expect(comandoSemanal('En el resumen semanal me falta el potrero 5')).toBe(null)
   })
 })
-describe('contenido factual del documento',()=>{
-  it('ausencia de datos no afirma que no pasó nada en el campo',()=>{
-    const t=lineasSemana(sample()).map(l=>l.texto).join('\n')
-    expect(t).toContain('datos ausentes no significan')
-    expect(t).toContain('Sin mediciones manuales registradas')
-    expect(t).toContain('Sin recorridas registradas')
+describe('el resumen con la semana real de Orka Pruebas (7 al 13/12)',()=>{
+  const r=()=>armarResumen(semanaOrkaPruebas())
+  it('tapa fija: título, rango y los tres números',()=>{
+    expect(r().rango).toBe('Del 7 al 13 de diciembre')
+    expect(r().panel).toEqual({lluvia:51,vacunos:207,pendientes:3,anotadas:semanaOrkaPruebas().cargas.reduce((a,c)=>a+c.n,0)})
+    expect(r().proximo).toBe('lunes 21 de diciembre')
   })
-  it('la lluvia no suma todos los campos como un pluviómetro único',()=>{
-    const s=sample();s.lluvia=[{campo:'Don Gilberto',mediciones:2,mm:12.5},{campo:'Toimil',mediciones:1,mm:30}]
-    const t=lineasSemana(s).map(l=>l.texto).join('\n')
-    expect(t).toContain('Don Gilberto: 12,5 mm')
-    expect(t).toContain('Toimil: 30 mm')
-    expect(t).not.toContain('42,5 mm')
+  it('lluvia de la zona con la semana anterior y el pronóstico',()=>{
+    const l=r().lluvia!
+    expect(l.titulo).toBe('Llovieron 51 mm.')
+    expect(l.bajada).toContain('La semana anterior, 5 mm.')
+    expect(l.nota).toBe('Para esta semana se esperan **42 mm**, sobre todo el jueves.')
   })
-  it('incluye estados y novedad sin realizar una baja de animales',()=>{
-    const s=sample();s.observaciones=[{fecha:'2026-10-12',campo:'La Porteña',potrero:'3B',agua:'baja',pasto:null,electrico:'cortado',conteo:0,novedad:'vaca muerta, caravana 4521'}]
-    const t=lineasSemana(s).map(l=>l.texto).join('\n')
-    expect(t).toContain('conteo 0')
-    expect(t).toContain('caravana 4521')
-    expect(t).toContain('no realiza la baja')
+  it('hacienda al cierre, con lo que entró, salió y murió',()=>{
+    const h=r().hacienda!
+    expect(h.titulo).toBe('Tenés 207 vacunos.')
+    expect(h.lineas).toEqual(['Entraron 34 y vendiste 24.'])
+    expect(h.mal).toBe('Murieron 2 toros en Toimil.')
+    expect([h.hembras,h.machos]).toEqual([158,49])
+    expect(h.otras).toBe('Además: 12 ovinos.')
   })
-  it('gastos conservan centavos y declaran devengo',()=>{
-    const s=sample();s.gastos=[{campo:'Don Gilberto',categoria:'Combustible',cantidad:1,total:1200.5}]
-    const t=lineasSemana(s).map(l=>l.texto).join('\n')
-    expect(t).toContain('$1.200,50')
-    expect(t).toContain('no equivale al flujo de caja')
+  it('por campo: el cambio contra el lunes y los campos vacíos nombrados',()=>{
+    const c=r().hacienda!.campos!
+    expect(c.filas.map(f=>[f.nombre,f.n,f.cambio])).toEqual([['La Porteña',141,-19],['Toimil',34,4],['Los Pampas',19,6],['Prueba2',11,11],['Prueba',2,2]])
+    expect(c.sin).toBe('Don Gilberto y La Cubana: sin hacienda.')
   })
-  it('ingresos aparecen aparte de los gastos, con su total',()=>{
-    const s=sample();s.gastos=[{campo:'Don Gilberto',categoria:'Combustible',cantidad:1,total:1000}];s.ingresos=[{campo:'Don Gilberto',categoria:'Venta de hacienda',cantidad:2,total:2500000}]
-    const t=lineasSemana(s).map(l=>l.texto).join('\n')
-    expect(lineasSemana(s).filter(l=>l.tipo==='titulo').map(l=>l.texto)).toContain('Ingresos por devengo')
-    expect(t).toContain('Venta de hacienda: $2.500.000,00 (2 movimientos)')
-    expect(t).not.toContain('Excluye ingresos')
+  it('la plata cuenta el cobro como la venta que fue',()=>{
+    const p=r().plata!
+    expect([p.titulo,p.bajada]).toEqual(['Cobraste 7 vacas.','Es la venta del 7/12.'])
+    expect([p.entro,p.gasto,p.gastoAntes]).toEqual([9_800_000,440_000,24_375_000])
   })
-  it('hacienda es un estado al corte, no un movimiento neto semanal',()=>{
-    const s=sample();s.hacienda=[{campo:'Sin potrero asignado',categoria:'vaca',cabezas:2}]
-    expect(lineasSemana(s).map(l=>l.texto).join('\n')).toContain('No representa altas, bajas')
+  it('pendientes: ventas sin cobro, la factura cargada dos veces y la tarea vencida',()=>{
+    expect(r().pendientes!.items).toEqual([
+      {titulo:'¿Cobraste estas 2 ventas?',detalle:'3 vaquillonas el 7/12 y 14 vacas el 9/12. No tienen cobro anotado.'},
+      {titulo:'Pago cargado dos veces',detalle:'Veterinaria El Ombu, $275 mil del 27/11. Si es un error, pagás $275 mil menos.'},
+      {titulo:'Fumigar quedó sin hacer.',detalle:'Don Gilberto. Vencía el sábado 12/12.'},
+    ])
   })
-  it('incluye vencidos y próximos cobros/pagos',()=>{
-    const s=sample();s.vencimientos=[{fecha:'2026-10-01',tipo:'gasto',monto:900,descripcion:'Veterinario',contraparte:null,categoria:null},{fecha:'2026-10-20',tipo:'ingreso',monto:3000,descripcion:'Venta',contraparte:null,categoria:null}]
-    const t=lineasSemana(s).map(l=>l.texto).join('\n')
-    expect(t).toContain('01/10/2026 (vencido): Veterinario')
-    expect(t).toContain('$3.000,00 a cobrar')
+  it('lo que viene y lo atrasado',()=>{
+    const {viene,atrasado}=r()
+    expect(viene!.titulo).toBe('El viernes pagás $3,25 M.')
+    expect(viene!.hito).toEqual({dia:'Vie',num:18,que:'Camioneta',detalle:'Cuota 6 de 6'})
+    expect(viene!.resto).toBe('Hasta el 13 de enero hay **4 pagos más por $711 mil** y ningún cobro anotado.')
+    expect(atrasado).toEqual({titulo:'Tenés plata atrasada.',bajada:'Debés más de lo que te deben. Lo más viejo es del 6 de agosto.',debes:71_060_000,teDeben:47_900_000})
   })
-  it('no trunca novedades largas ni una semana con muchos registros',()=>{
-    const s=sample();s.observaciones=Array.from({length:150},(_,i)=>({fecha:'2026-10-12',campo:'La Porteña',potrero:String(i),agua:null,pasto:null,electrico:null,conteo:null,novedad:'nota '+i+' '+ 'detalle '.repeat(20)}))
-    expect(lineasSemana(s).map(l=>l.texto).join('\n')).toContain('nota 149')
+  it('ningún título pasa de un renglón',()=>{
+    const x=r()
+    for (const t of [x.lluvia!.titulo,x.hacienda!.titulo,x.plata!.titulo,x.pendientes!.titulo,x.viene!.titulo,x.atrasado!.titulo]) expect(t.length).toBeLessThanOrEqual(26)
+  })
+})
+describe('lo que aparece sólo si pasa',()=>{
+  it('semana sin nada que vencer ni atrasos: un solo bloque «al día»',()=>{
+    const s=semanaOrkaPruebas();s.pendientes=[];s.tareas=[];s.eventos=[];s.cobrosVenta=[]
+    const r=armarResumen(s)
+    expect(r.viene).toEqual({titulo:'Estás al día.',alDia:true,hito:null,resto:'Esta semana no vence nada y no hay plata atrasada.'})
+    expect(r.atrasado).toBeNull();expect(r.pendientes).toBeNull();expect(r.panel.pendientes).toBe(0)
+  })
+  it('sin clima: la lluvia sale sólo con el pluviómetro, o no sale',()=>{
+    const s=semanaOrkaPruebas();s.clima=null
+    expect(armarResumen(s).lluvia).toBeNull()
+    s.lluviaManual=[{campo:'Toimil',mm:30,mediciones:1}]
+    expect(armarResumen(s).lluvia!.titulo).toBe('Anotaste 30 mm.')
+  })
+  it('un solo campo: se nombra y no hay lista por campo',()=>{
+    const s=semanaOrkaPruebas();s.campos=['La Porteña'];s.hacienda=s.hacienda.map(h=>({...h,campo:'La Porteña'}))
+    const h=armarResumen(s).hacienda!
+    expect(h.lineas[0]).toBe('Todos en La Porteña.');expect(h.campos).toBeNull()
+  })
+  it('hasta 6 campos van todos en filas; con más, el resto dice qué es',()=>{
+    const s=semanaOrkaPruebas();s.hacienda.push({campo:'Don Gilberto',categoria:'vaca',cabezas:2,antes:2})
+    const c=armarResumen(s).hacienda!.campos!
+    expect(c.filas.map(f=>f.nombre)).toContain('Don Gilberto');expect(c.resto).toBeNull();expect(c.sin).toBe('La Cubana: sin hacienda.')
+    s.campos.push('Extra');s.hacienda.push({campo:'Extra',categoria:'vaca',cabezas:1,antes:1},{campo:'La Cubana',categoria:'vaca',cabezas:3,antes:3})
+    expect(armarResumen(s).hacienda!.campos!.resto).toBe('Y 3 campos más, con 5 vacunos entre todos.')
+  })
+  it('pedido un jueves, el próximo resumen sigue siendo el lunes',()=>{
+    const s=semanaOrkaPruebas();s.periodo={desde:'2026-12-10',hasta:'2026-12-16',corte:'2026-12-17',vencimientosHasta:'2026-12-23'}
+    expect(armarResumen(s).proximo).toBe('lunes 21 de diciembre')
+  })
+  it('1.000 animales se leen igual: los textos no crecen con el tamaño',()=>{
+    const s=semanaOrkaPruebas();s.hacienda=s.hacienda.map(h=>({...h,cabezas:h.cabezas*10,antes:h.antes*10}))
+    expect(armarResumen(s).hacienda!.titulo).toBe('Tenés 2.070 vacunos.')
+  })
+  it('varias personas: cada una con su puesto, hasta cuatro y el resto junto',()=>{
+    const s=semanaOrkaPruebas()
+    s.cargas=['Ana','Beto','Caro','Dani','Eli'].map((nombre,i)=>({nombre,rol:'Peón',canal:'whatsapp' as const,n:10-i}))
+    const g=armarResumen(s).gente
+    expect(g.bajada).toBe('Todo esto salió de lo que cargaron entre 5 personas.')
+    expect(g.personas.map(p=>p.puesto)).toEqual(['Peón','Peón','Peón','Peón']);expect(g.mas).toBe('Y 1 persona más con 6.')
+  })
+  it('una venta cobrada dentro de los 7 días no queda pendiente',()=>{
+    const s=semanaOrkaPruebas();s.cobrosVenta.push({fecha:'2026-12-12',campo:'La Porteña'})
+    expect(cruzarVentas(s).sin.map(v=>[v.fecha,v.n])).toEqual([['2026-12-07',2],['2026-12-07',1]])
+  })
+  it('la misma factura con otra descripción cuenta como repetida; cuotas de fechas distintas no',()=>{
+    expect(repetidos(semanaOrkaPruebas().pendientes).map(g=>g.length)).toEqual([2])
+  })
+})
+describe('si el PDF falla, el mismo resumen en texto',()=>{
+  it('lleva lo mismo, con negritas de WhatsApp y sin marcas sueltas',()=>{
+    const t=textoResumen(armarResumen(semanaOrkaPruebas()))
+    for (const x of ['*Resumen semanal · Orka Pruebas*','*Llovieron 51 mm.*','se esperan *42 mm*','*Tenés 207 vacunos.*','Murieron 2 toros en Toimil.','• La Porteña: 141 (−19)','*Cobraste 7 vacas.*','• ¿Cobraste estas 2 ventas?','Vie 18: Camioneta, Cuota 6 de 6.','*Tenés plata atrasada.*','El próximo resumen te llega el lunes 21 de diciembre.'])
+      expect(t).toContain(x)
+    expect(t).not.toContain('**')
+  })
+})
+describe('lluvia de la zona',()=>{
+  const time=Array.from({length:22},(_,i)=>`2026-12-${String(i).padStart(2,'0')}`).map((_,i)=>{const d=new Date(Date.UTC(2026,10,30+i));return d.toISOString().slice(0,10)})
+  it('separa la semana anterior, la semana y el pronóstico',()=>{
+    const mm=time.map((_,i)=>i)
+    const c=leerClima({time,mm},'2026-12-14')!
+    expect(c.semana).toEqual([7,8,9,10,11,12,13]);expect(c.antes).toBe(0+1+2+3+4+5+6);expect(c.pronostico).toEqual([14,15,16,17,18,19,20])
+  })
+  it('un día faltante deja la lluvia sin dato, no en cero',()=>{
+    const mm=time.map((_,i)=>i===10?null:1)
+    expect(leerClima({time,mm},'2026-12-14')).toBeNull()
   })
 })
 describe('documento de Meta',()=>{
@@ -132,5 +203,34 @@ describe('envío sin duplicar',()=>{
   it('si se pierde la confirmación de registro tras enviar el resultado sigue incierto',async()=>{
     const d=deps();d.guardarEnviado=vi.fn(async()=>{throw Error('db')})
     expect(await ejecutarEnvioSemana(d)).toBe('fallo');expect(d.enviar).toHaveBeenCalledTimes(1);expect(d.fallo).toHaveBeenCalledWith('envio',expect.any(Error))
+  })
+})
+
+describe('el mensaje que acompaña al PDF',()=>{
+  it('dice lo principal y el archivo tiene un nombre legible',()=>{
+    const r=armarResumen(semanaOrkaPruebas())
+    expect(leyendaResumen(r)).toBe(`*Resumen semanal de Orka Pruebas*
+Del lunes 7 al domingo 13 de diciembre
+
+🌧️ Llovieron *51 mm*
+🐄 Tenés *207 vacunos*
+💵 Entraron *$9,8 M* y gastaste *$440 mil*
+
+⚠️ *3 cosas para revisar*
+• ¿Cobraste estas 2 ventas?
+• Pago cargado dos veces
+• Fumigar quedó sin hacer`)
+    expect(archivoResumen('Orka Pruebas','2026-12-10','2026-12-16')).toBe('Resumen semanal Orka Pruebas, 10 al 16 dic.pdf')
+    expect(archivoResumen('Risso / Agro','2026-12-28','2027-01-03')).toBe('Resumen semanal Risso Agro, 28 dic al 3 ene.pdf')
+  })
+})
+
+describe('cargas sin terminar, legibles',()=>{
+  it('nunca «$ ?» ni puntos sueltos',()=>{
+    expect(lineaPendiente('$ 20.000.000 a cobrar, Venta de hacienda · La Porteña · 09/12')).toBe('• Venta de hacienda en La Porteña, 09/12: $20.000.000 a cobrar')
+    expect(lineaPendiente('$ ? a cobrar, Venta de hacienda · La Porteña · 09/12')).toBe('• Venta de hacienda en La Porteña, 09/12: a cobrar, falta el monto')
+    expect(lineaPendiente('monto por indicar, cobrado, Venta de hacienda · La Porteña · 07/12')).toBe('• Venta de hacienda en La Porteña, 07/12: cobrado, falta el monto')
+    expect(lineaPendiente('Lluvia de 12 mm · Toimil · 15/12')).toBe('• Lluvia de 12 mm en Toimil, 15/12')
+    expect(lineaPendiente('Tarea: arreglar el molino · 15/12')).toBe('• Tarea: arreglar el molino del 15/12')
   })
 })

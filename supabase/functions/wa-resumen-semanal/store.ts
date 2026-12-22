@@ -18,10 +18,12 @@ export async function configurar(v: Vinculo, activo: boolean): Promise<void> {
   await sql`insert into public.aviso_preferencia(user_id,empresa_id,tipo,activo) values(${v.user_id},${v.empresa_id},'resumen',${activo})
     on conflict(user_id,empresa_id,tipo) do update set activo=excluded.activo,updated_at=now()`
 }
-export async function destinatarios(p: PeriodoSemana): Promise<Vinculo[]> {
+// A la hora que cada uno eligió en la app (13/12): la del resumen; sin elegir, las 9.
+export async function destinatarios(p: PeriodoSemana, hora: number): Promise<Vinculo[]> {
   return await sql<Vinculo[]>`select v.id,v.telefono,v.user_id,c.empresa_id,v.pendiente,v.pendiente_at
     from public.wa_vinculo v join interno.wa_resumen_suscripcion c on c.vinculo_id=v.id
     where v.activo and c.activo and exists(select 1 from public.miembro_empresa where user_id=v.user_id and empresa_id=c.empresa_id)
+    and coalesce((select ap.hora from public.aviso_preferencia ap where ap.user_id=v.user_id and ap.empresa_id=c.empresa_id and ap.tipo='resumen'),9)=${hora}
     and not exists(select 1 from interno.wa_resumen_envio e where e.vinculo_id=v.id and e.empresa_id=c.empresa_id and e.desde=${p.desde} and e.hasta=${p.hasta}
       and not(e.estado='error_preparacion' and e.intentos<3 or e.estado='preparando' and e.actualizado_at<now()-interval '10 minutes' and e.intentos<3))
     order by v.id,c.empresa_id limit 25`

@@ -24,14 +24,12 @@ import { Giro, Texto, Tilde } from '@/components/tropero/boton-partes'
 import { Icono } from '@/components/tropero/icono'
 import { useAccion } from '@/components/tropero/use-accion'
 import { fotoAJpegBlob, type MedioPago, type TipoMov } from './plata/api'
+import { detallesSugeridos, SEPARADOR } from './plata/detalles'
 import { CChip, CLabel, CNumpad, CSheet, NotaVoz } from './ui'
 
 const fmt = (n: number) => `$${n.toLocaleString('es-AR')}`
 const fmtCorto = (n: number) =>
   n >= 1000 && n % 1000 === 0 ? `$${(n / 1000).toLocaleString('es-AR')}k` : fmt(n)
-
-// Detalles frecuentes: un toque en vez de tipear en la camioneta.
-const DETALLES = ['Gasoil', 'Repuestos', 'Veterinaria', 'Ferretería', 'Flete', 'Comida'] as const
 
 /**
  * Plata v2 (spec plata-carga-rapida): cargar un gasto común en <5 segundos.
@@ -40,8 +38,11 @@ const DETALLES = ['Gasoil', 'Repuestos', 'Veterinaria', 'Ferretería', 'Flete', 
  * chips-con-valor que abren hoja) y opcionales (foto · detalle · efectivo ·
  * transf · voz). "Otra vez lo mismo" repite la última carga en un toque.
  */
-/** `onCerrar`: abierto desde la Plata del celular, como una hoja con su ×. `conFoto`: arranca pidiendo la foto del comprobante. */
-export function PlataPage({ onCerrar, conFoto = false }: { onCerrar?: () => void; conFoto?: boolean } = {}) {
+/**
+ * `onCerrar`: abierto desde la Plata del celular, como una hoja con su ×. `conFoto`: arranca pidiendo la foto del comprobante.
+ * `campoInicial`: el campo elegido arriba; con «Todos tus campos» no viene y el campo se elige (MOV-06).
+ */
+export function PlataPage({ onCerrar, conFoto = false, campoInicial }: { onCerrar?: () => void; conFoto?: boolean; campoInicial?: string | null } = {}) {
   const p = usePlata()
 
   if (p.cargando) {
@@ -142,18 +143,22 @@ export function PlataPage({ onCerrar, conFoto = false }: { onCerrar?: () => void
         </div>
       )}
 
-      <PlataForm p={p} conFoto={conFoto} />
+      <PlataForm p={p} conFoto={conFoto} campoInicial={campoInicial ?? null} />
     </div>
   )
 }
 
 type Hoja = null | 'categoria' | 'campo'
 
-function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: boolean }) {
+function PlataForm({ p, conFoto, campoInicial }: { p: ReturnType<typeof usePlata>; conFoto: boolean; campoInicial: string | null }) {
   const [tipo, setTipo] = useState<TipoMov>('gasto')
   const [monto, setMonto] = useState('')
   const [categoriaId, setCategoriaId] = useState('')
-  const [campoId, setCampoId] = useState(p.campoDefault)
+  // El campo no viene puesto (auditoría del 7/12, MOV-06): con «Todos tus campos» se elige.
+  // Sí viene si arriba hay uno elegido, o si la cuenta tiene uno solo.
+  const [campoId, setCampoId] = useState(() =>
+    campoInicial && p.campos.some((c) => c.id === campoInicial) ? campoInicial : p.campos.length === 1 ? p.campos[0]!.id : '',
+  )
   const [medio, setMedio] = useState<MedioPago | null>(null)
   const [detalles, setDetalles] = useState<Set<string>>(new Set())
   const [detalleLibre, setDetalleLibre] = useState('')
@@ -178,6 +183,9 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
   const esGasto = tipo === 'gasto'
   const categoria = p.categorias.find((c) => c.id === categoriaId)
   const campo = p.campos.find((c) => c.id === campoId)
+  // Los detalles de un toque, de la categoría elegida (MOV-06); los ya tocados quedan a la vista.
+  const sugeridos = detallesSugeridos(categoria, p.historial)
+  const chips = [...sugeridos, ...[...detalles].filter((d) => !sugeridos.includes(d))]
 
   const cambiarTipo = (t: TipoMov) => {
     setTipo(t)
@@ -210,9 +218,10 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
     setCategoriaId(u.categoria_id)
     setCampoId(u.campo_id)
     setMedio(u.medio_pago)
-    const partes = (u.descripcion ?? '').split(' · ').filter(Boolean)
-    setDetalles(new Set(partes.filter((x) => (DETALLES as readonly string[]).includes(x))))
-    setDetalleLibre(partes.filter((x) => !(DETALLES as readonly string[]).includes(x)).join(' · '))
+    const partes = (u.descripcion ?? '').split(SEPARADOR).filter(Boolean)
+    const deLaCategoria = detallesSugeridos(p.categorias.find((c) => c.id === u.categoria_id), p.historial)
+    setDetalles(new Set(partes.filter((x) => deLaCategoria.includes(x))))
+    setDetalleLibre(partes.filter((x) => !deLaCategoria.includes(x)).join(SEPARADOR))
     setAviso(null)
   }
 
@@ -247,7 +256,7 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
       return 'falta' as const
     }
     if ('vibrate' in navigator) navigator.vibrate(50)
-    const descripcion = [...detalles, detalleLibre.trim()].filter(Boolean).join(' · ')
+    const descripcion = [...detalles, detalleLibre.trim()].filter(Boolean).join(SEPARADOR)
     const id = await p.guardar({
       tipo,
       monto: montoNum,
@@ -483,8 +492,9 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
         )}
         {abrirDetalle && (
           <div>
-            <div className="c-strip -mx-4 flex gap-1.5 px-4">
-              {DETALLES.map((d) => (
+            {chips.length > 0 && (
+            <div className="c-strip -mx-4 mb-1.5 flex gap-1.5 px-4">
+              {chips.map((d) => (
                 <CChip
                   key={d}
                   label={d}
@@ -494,12 +504,13 @@ function PlataForm({ p, conFoto }: { p: ReturnType<typeof usePlata>; conFoto: bo
                 />
               ))}
             </div>
+            )}
             <input
               value={detalleLibre}
               onChange={(e) => setDetalleLibre(e.target.value)}
               autoComplete="off"
-              placeholder="Otro detalle…"
-              className="mt-1.5 h-9 w-full rounded-lg border border-[var(--c-line-strong)] bg-[var(--c-panel)] px-3 text-[13.5px] text-[var(--c-ink)] outline-none focus:border-[var(--c-ok)]"
+              placeholder={chips.length > 0 ? 'Otro detalle…' : 'Qué fue…'}
+              className="h-9 w-full rounded-lg border border-[var(--c-line-strong)] bg-[var(--c-panel)] px-3 text-[13.5px] text-[var(--c-ink)] outline-none focus:border-[var(--c-ok)]"
             />
           </div>
         )}
@@ -616,7 +627,7 @@ function Selector({
       )}
     >
       <span className="min-w-0">
-        <CLabel className="!text-[9.5px]">{label}</CLabel>
+        <CLabel className="!text-[12.5px] leading-tight">{label}</CLabel>
         <span
           className={cn(
             'block truncate text-[14px] font-semibold leading-tight',
@@ -655,7 +666,7 @@ function Opcional({
       )}
     >
       {icon}
-      <span className="c-label !text-[9px] !text-current">{label}</span>
+      <span className="c-label !text-[12px] leading-tight !text-current">{label}</span>
     </button>
   )
 }

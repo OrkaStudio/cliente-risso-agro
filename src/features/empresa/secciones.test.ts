@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accesoDeNiveles, nivelDe, primeraRuta, puedeCargar, puedeVer, resumenNiveles, seccionDeRuta, veePlata, type Niveles } from './secciones'
+import { SECCIONES, accesoDeNiveles, mandaPorWhatsapp, nivelDe, primeraRuta, puedeCargar, puedeVer, resumenNiveles, seccionDeRuta, veePlata, type Niveles } from './secciones'
 import type { Membresia } from './use-empresa'
 
 const m = (rol: string, niveles: Niveles | null): Membresia => ({ empresa_id: 'e', rol, niveles, empresa: null })
@@ -10,9 +10,13 @@ describe('qué ve y qué carga cada uno (permisos, 13/11)', () => {
     expect(puedeCargar(m('dueno', null), 'hacienda')).toBe(true)
     expect(veePlata(m('dueno', null))).toBe(true)
   })
-  it('cada nivel: no ve, ve, ve y carga, solo manda', () => {
+  it('cada nivel: no ve, mira, mira y manda, manda', () => {
     const p = m('peon', { hacienda: 'carga', campos: 've', plata: 'solo_manda' })
-    expect(puedeVer(p, 'hacienda') && puedeCargar(p, 'hacienda')).toBe(true)
+    // Los invitados cargan sólo por WhatsApp (Lau, 15/12): en la app miran, aunque manden.
+    expect(puedeVer(p, 'hacienda')).toBe(true)
+    expect(puedeCargar(p, 'hacienda')).toBe(false)
+    expect(mandaPorWhatsapp(p, 'hacienda')).toBe(true)
+    expect(mandaPorWhatsapp(p, 'campos')).toBe(false)
     expect(puedeVer(p, 'campos')).toBe(true)
     expect(puedeCargar(p, 'campos')).toBe(false)
     // «Solo manda» carga por WhatsApp: en la app no ve ni carga.
@@ -23,6 +27,9 @@ describe('qué ve y qué carga cada uno (permisos, 13/11)', () => {
   it('la Agenda va con la Plata', () => {
     expect(puedeVer(m('contador', { plata: 've' }), 'agenda')).toBe(true)
     expect(puedeVer(m('peon', { plata: 'no' }), 'agenda')).toBe(false)
+  })
+  it('el dueño carga desde la app', () => {
+    expect(puedeCargar({ empresa_id: 'e', rol: 'dueno', empresa: null, niveles: null } as never, 'plata')).toBe(true)
   })
   it('una sección sin nivel elegido es «no ve»', () => {
     expect(puedeVer(m('vet', { hacienda: 'carga' }), 'campos')).toBe(false)
@@ -35,8 +42,9 @@ describe('qué ve y qué carga cada uno (permisos, 13/11)', () => {
     expect(primeraRuta(m('vet', { hacienda: 've' }))).toBe('/')
   })
   it('lo que va a poder hacer, en una frase', () => {
-    expect(resumenNiveles({ hacienda: 'carga', campos: 've', plata: 'no' })).toBe('Ve y carga la Hacienda y ve los Campos. No ve la Plata y la Agenda.')
-    expect(resumenNiveles({ hacienda: 'no', campos: 'solo_manda', plata: 'solo_manda' })).toBe('Manda por WhatsApp lo de los Campos y la Plata y la Agenda. No ve la Hacienda.')
+    expect(resumenNiveles({ hacienda: 'carga', campos: 've', plata: 'no' })).toBe('Mira la Hacienda y los Campos. Te manda por WhatsApp la Hacienda.')
+    expect(resumenNiveles({ hacienda: 'no', campos: 'solo_manda', plata: 'solo_manda' })).toBe('Te manda por WhatsApp los Campos y la Plata y la Agenda.')
+    expect(resumenNiveles({ hacienda: 'no' })).toBe('Todavía no ve ni manda nada.')
   })
   it('cada ruta es de su sección; Configuración no es de ninguna', () => {
     expect(seccionDeRuta('/')).toBe('inicio')
@@ -64,5 +72,13 @@ describe('accesoDeNiveles (un solo ingreso, 25/11): igual que public.acceso_de_n
   })
   it('el dueño (sin niveles) usa la app', () => {
     expect(accesoDeNiveles(null)).toBe('app')
+  })
+})
+
+describe('el Plan, «Qué incluye» (auditoría del 7/12, MOV-08)', () => {
+  it('la Agenda dice dónde está en el celular, que no tiene Agenda propia', () => {
+    const agenda = SECCIONES.find((s) => s.id === 'agenda')!
+    expect(agenda.queVe).toContain('Los pagos y cobros que vencen')
+    expect(agenda.queVe).toBe('Los pagos y cobros que vencen.')
   })
 })

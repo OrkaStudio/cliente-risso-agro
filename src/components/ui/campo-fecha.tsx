@@ -207,7 +207,7 @@ export function CampoFecha({
                   ...(pos.up ? { bottom: pos.bottom } : { top: pos.top }),
                   maxWidth: pos.maxW,
                 }}
-                className="z-[90] w-[304px] rounded-[14px] border border-border bg-card p-3 shadow-[0_18px_44px_rgba(16,24,19,0.18)]"
+                className="z-[90] w-[360px] rounded-[18px] border border-border bg-card p-4 shadow-[0_18px_44px_rgba(16,24,19,0.18)]"
               >
                 {/* Mes + navegación */}
                 <div className="mb-2 flex items-center justify-between">
@@ -219,7 +219,7 @@ export function CampoFecha({
                   >
                     <ChevronLeft className="size-4" />
                   </button>
-                  <span className="text-[13.5px] font-bold capitalize text-ink">
+                  <span className="text-[16px] font-bold capitalize text-ink">
                     {MESES[cursor.getMonth()]} {cursor.getFullYear()}
                   </span>
                   <button
@@ -236,7 +236,7 @@ export function CampoFecha({
                   {DIAS.map((d) => (
                     <span
                       key={d}
-                      className="py-1 text-center text-[10px] font-bold uppercase tracking-[0.06em] text-faint"
+                      className="py-1.5 text-center text-[11.5px] font-bold uppercase tracking-[0.06em] text-faint"
                     >
                       {d}
                     </span>
@@ -259,11 +259,12 @@ export function CampoFecha({
                           setOpen(false)
                         }}
                         className={cn(
-                          'tnum flex h-9 items-center justify-center rounded-lg text-[13px] font-semibold transition-colors',
+                          // Más grande y con «hoy» escrito debajo del número (Lau, 13/12).
+                          'tnum flex h-11 flex-col items-center justify-center rounded-xl text-[15px] leading-none font-semibold transition-colors',
                           sel
                             ? 'bg-primary text-white'
                             : esHoy
-                              ? 'bg-field-soft text-field-deep ring-1 ring-field-deep/30'
+                              ? 'bg-field-soft text-field-deep ring-2 ring-field-deep/40'
                               : delMes
                                 ? 'text-ink hover:bg-secondary'
                                 : 'text-faint hover:bg-secondary',
@@ -271,6 +272,7 @@ export function CampoFecha({
                         )}
                       >
                         {d.getDate()}
+                        {esHoy && <span className="mt-0.5 text-[9.5px] font-bold uppercase tracking-[0.04em]">hoy</span>}
                       </button>
                     )
                   })}

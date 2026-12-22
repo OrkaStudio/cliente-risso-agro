@@ -23,7 +23,9 @@ import { hoyLocal } from '@/lib/fecha'
 import { LoQueMandaste } from './lo-que-mandaste'
 import { LoQueSeCargo } from './lo-que-se-cargo'
 import { botonFila } from './boton-fila'
-import { ConMas, FilaPlegable } from './fila-plegable'
+import { ALTO_LISTA } from './alto-lista'
+import { FichaPlata } from './ficha-plata'
+import { FilaPlegable, Paginada } from './fila-plegable'
 import { FraseEnPastillas } from './frase-celu'
 import { frasesDelDia, type CampoDeLaFrase, type Renglon } from './frase-del-dia'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -196,8 +198,17 @@ export function ElDia() {
           {(veCampos || plata || tareas.length > 0) && <ParaAtenderHoy cosas={cosas} empresaId={empresaId} hoy={hoy} />}
           <section id="lo-cargado" aria-labelledby="lo-cargado-titulo" className={cn('flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie', !(veCampos || plata) && 'lg:col-span-2')}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
-              <h2 id="lo-cargado-titulo" className={T.titulo}>Lo que se cargó</h2>
-              <span className={T.bajada}>{bajadaCargado(cargado.filas, anterior, user?.id ?? null)}</span>
+              <h2 id="lo-cargado-titulo" className={cn(T.titulo, 'flex items-center gap-2.5')}>
+                Lo que se cargó
+                <span className="rounded-full bg-superficie-hundida px-2.5 py-0.5 font-sans text-[13px] font-bold text-texto-suave">7 días</span>
+              </h2>
+              <span className={cn(T.bajada, 'basis-full')}>
+                Lo que anotaron vos y tu equipo
+                {(() => {
+                  const b = bajadaCargado(cargado.filas, anterior, user?.id ?? null)
+                  return /últimos 7 días/i.test(b) ? '' : ` · ${b.replace(/^./, (x) => x.toLowerCase())}`
+                })()}
+              </span>
             </div>
             <LoQueSeCargo filas={cargado.filas} anterior={anterior} yo={user?.id ?? null} onIr={irA} cargando={cargado.isLoading} />
           </section>
@@ -511,11 +522,13 @@ const TONO = {
 function ParaAtenderHoy({ cosas, empresaId, hoy }: { cosas: Cosa[]; empresaId: string; hoy: string }) {
   return (
     <section id="para-atender" aria-labelledby="atender-hoy" className="flex min-w-0 scroll-mt-6 flex-col overflow-hidden rounded-[20px] border border-borde bg-superficie">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde px-6 py-4">
-        <h2 id="atender-hoy" className={T.titulo}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-borde bg-gradient-to-t from-superficie to-principal-suave/40 px-6 py-4">
+        <h2 id="atender-hoy" className={cn(T.titulo, 'flex items-center gap-2.5')}>
           Para atender
+          {cosas.length > 0 && <span className="rounded-full bg-estado-problema px-2.5 py-0.5 font-sans text-[13px] font-bold text-superficie tabular-nums">{cosas.length}</span>}
         </h2>
-        {cosas.length > 1 && <span className={T.bajada}>De lo más urgente a lo que puede esperar</span>}
+        {/* Qué es esta tarjeta, para no confundirla con la de al lado (Lau, 15/12). */}
+        <span className={cn(T.bajada, 'basis-full')}>Lo que te pide hacer algo, lo más urgente primero</span>
       </div>
       {cosas.length === 0 ? (
         <div className="flex items-center gap-4 px-6 py-5">
@@ -528,7 +541,7 @@ function ParaAtenderHoy({ cosas, empresaId, hoy }: { cosas: Cosa[]; empresaId: s
           </div>
         </div>
       ) : (
-        <ConMas items={cosas} render={(c) => (c.tarea ? <FilaTareaInicio key={c.key} t={c.tarea} hoy={hoy} /> : <FilaCosa key={c.key} c={c} empresaId={empresaId} />)} />
+        <Paginada items={cosas} minAlto={ALTO_LISTA} render={(c) => (c.tarea ? <FilaTareaInicio key={c.key} t={c.tarea} hoy={hoy} /> : <FilaCosa key={c.key} c={c} empresaId={empresaId} />)} />
       )}
     </section>
   )
@@ -542,6 +555,7 @@ function FilaCosa({ c, empresaId }: { c: Cosa; empresaId: string }) {
   return (
     <li>
       <FilaPlegable
+        franja={c.tono}
         icono={<Icono nombre={c.icono} />}
         iconoClase={t.icono}
         titulo={c.plata ? mayuscula(c.que) : <><b className="font-heading font-extrabold">{c.lugar}</b> · {c.que}</>}
@@ -550,6 +564,8 @@ function FilaCosa({ c, empresaId }: { c: Cosa; empresaId: string }) {
         monto={c.plata?.monto ? `${cobro ? '+' : ''}${plataCorta(cobro ? c.plata.monto : -c.plata.monto)}` : null}
         montoClase={cobro ? 'text-estado-bien-texto' : undefined}
       >
+        {/* Al abrir, lo que hay que saber antes de tocar el botón (Lau, 15/12). */}
+        {c.movId ? <FichaPlata id={c.movId} className="mb-1 basis-full" /> : !c.tarea && c.detalle && <p className="basis-full text-[14px] text-texto">{c.detalle}</p>}
         <button type="button" className={botonFila(true)} onClick={() => ir(c.accion.to)}>
           {c.accion.texto}
         </button>
@@ -563,7 +579,8 @@ const mayuscula = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
 
 /** «Se solucionó»: marca la señal de la recorrida. Queda confirmada en el lugar («Solucionado»)
  *  con «Deshacer» (deshacer existe de verdad: useDeshacerMarca); la lista se refresca después.
- *  Si algo no sale, el botón gira, se sacude y dice el motivo (el compacto, sólo con el ícono). */
+ *  Si algo no sale, el botón gira, se sacude y dice el motivo (el compacto, sólo con el ícono).
+ *  Todo lo que se toca acá mide 44 × 44 px como mínimo, también «Deshacer» (auditoría 7/12, MOV-11). */
 export function SeSoluciono({ senal, empresaId, compacto = false }: { senal: NonNullable<Cosa['senal']>; empresaId: string; compacto?: boolean }) {
   const qc = useQueryClient()
   const marcar = useMarcarSenal()
@@ -599,7 +616,7 @@ export function SeSoluciono({ senal, empresaId, compacto = false }: { senal: Non
           ref={refDeshacer}
           type="button"
           aria-busy={deshacerAccion.estado === 'cargando' || undefined}
-          className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[13px] text-principal hover:bg-principal-suave"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-[13px] text-principal hover:bg-principal-suave"
           onClick={() => void deshacerAccion.correr()}
         >
           {deshacerAccion.estado === 'cargando' && <Giro className="size-3.5" />}
@@ -616,7 +633,7 @@ export function SeSoluciono({ senal, empresaId, compacto = false }: { senal: Non
       aria-busy={marcarAccion.estado === 'cargando' || undefined}
       aria-label={fallo ? `No salió: ${marcarAccion.estado === 'motivo' ? marcarAccion.motivo : 'probá de nuevo'}` : 'Se solucionó'}
       title={marcarAccion.estado === 'motivo' ? marcarAccion.motivo : 'Se solucionó'}
-      className={compacto ? 'inline-grid size-9 shrink-0 place-items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie text-texto hover:bg-superficie-hundida' : botonFila()}
+      className={compacto ? 'inline-grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-neutro-300 bg-superficie text-texto hover:bg-superficie-hundida' : botonFila()}
     >
       {marcarAccion.estado === 'cargando' ? <Giro className="size-4" /> : <Icono nombre={fallo ? 'Reintentar' : 'Guardar'} tamano={16} />}
       {!compacto && (marcarAccion.estado === 'motivo' ? marcarAccion.motivo : marcarAccion.estado === 'fallo' ? 'Probar de nuevo' : 'Se solucionó')}

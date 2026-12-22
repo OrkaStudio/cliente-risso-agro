@@ -54,10 +54,10 @@ export async function atenderPiloto(d: { v: Vinculo; ctx: Contexto; mensajeId: s
   switch(comando.k) {
     case 'ajustar': {
       const carga = await store.ultimaCarga(v)
-      if (!carga) { await io.responder({ texto:'No encontré una última carga propia de lluvia o gasto que pueda cambiar por acá. Las recorridas y comprobantes se corrigen en la app.' }); break }
+      if (!carga) { await io.responder({ texto: ctx.niveles ? 'No encontré una última carga tuya de lluvia o gasto que pueda cambiar por acá. Para lo demás, pedile al dueño que lo corrija.' : 'No encontré una última carga propia de lluvia o gasto que pueda cambiar por acá. Las recorridas y comprobantes se corrigen en la app.' }); break }
       const { datos,tabla } = carga
       if (tabla==='movimiento_financiero' && (datos.comprobante_url || datos.neto_total != null || datos.iva_total != null)) {
-        await io.responder({ texto:'Ese gasto tiene comprobante o IVA. Revisalo desde la app para conservar sus importes consistentes.' }); break
+        await io.responder({ texto: ctx.niveles ? 'Ese gasto tiene comprobante o IVA: para que los importes queden bien, pedile al dueño que lo corrija desde la app.' : 'Ese gasto tiene comprobante o IVA. Revisalo desde la app para conservar sus importes consistentes.' }); break
       }
       const a: store.Accion = { k:'ajustar',id:String(datos.id),tabla,antes:datos,valor:comando.valor,anular:comando.anular }
       const anterior = tabla==='lluvia' ? `${datos.mm} mm` : pesos(Number(datos.monto))

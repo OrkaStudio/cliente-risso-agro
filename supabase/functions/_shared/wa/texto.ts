@@ -115,3 +115,20 @@ export function plural(palabra: string, n: number): string {
   if (n === 1) return palabra
   return /[aeiou]$/.test(palabra) ? `${palabra}s` : `${palabra}es`
 }
+
+/**
+ * Un renglón de «cargas sin terminar» a partir del resumen guardado («qué · dónde · dd/mm»). Lau, 17/12: «$ ? a cobrar,
+ * Venta de hacienda · La Porteña · 09/12» se leía roto. Queda «Venta de hacienda en La Porteña, 09/12: $20.000.000 a
+ * cobrar» y, sin monto, «…: a cobrar, falta el monto». Sirve también para los resúmenes ya guardados.
+ */
+export function lineaPendiente(resumen: string): string {
+  const partes = resumen.replace(/\s+/g, ' ').trim().split(' · ')
+  const fecha = /^\d{2}\/\d{2}$/.test(partes.at(-1) ?? '') ? partes.pop()! : null
+  let que = partes.shift() ?? ''
+  const lugar = partes.join(', ')
+  let plata: string | null = null
+  const m = /^(?:\$ ?(\?|[\d.,]+)|monto por indicar,) ((?:a cobrar|a pagar|cobrado|pagado|sin decir)[^,]*), (.+)$/.exec(que)
+  if (m) { que = m[3]; plata = !m[1] || m[1] === '?' ? `${m[2]}, falta el monto` : `$${m[1]} ${m[2]}` }
+  const donde = [lugar && `en ${lugar}`, fecha].filter(Boolean).join(', ')
+  return `• ${que}${donde ? (lugar ? ` ${donde}` : ` del ${donde}`) : ''}${plata ? `: ${plata}` : ''}`
+}

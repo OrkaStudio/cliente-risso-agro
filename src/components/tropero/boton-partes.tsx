@@ -71,7 +71,8 @@ export function Texto({ k, children }: { k: string; children: React.ReactNode })
   const conocido = anchos[k]
   const crece = typeof ancho === "number" && conocido !== undefined && conocido > ancho + 1
   return (
-    <motion.span className="relative grid justify-items-start overflow-hidden text-left whitespace-nowrap" initial={false} animate={{ width: ancho }} transition={{ ...CAMBIO_ANCHO, visualDuration: CAMBIO_ANCHO.visualDuration * f }}>
+    // min-w-max: el ancho animado nunca corta la palabra (Lau, 13/12: «Anotar $800.00» cortado en el celular).
+    <motion.span className="relative grid min-w-max justify-items-start overflow-hidden text-left whitespace-nowrap" initial={false} animate={{ width: ancho }} transition={{ ...CAMBIO_ANCHO, visualDuration: CAMBIO_ANCHO.visualDuration * f }}>
       {/* Copia invisible de la palabra actual: de acá sale el ancho al que tiene que llegar. */}
       <span ref={medida} aria-hidden className="invisible absolute top-0 left-0">{children}</span>
       <AnimatePresence initial={false}>

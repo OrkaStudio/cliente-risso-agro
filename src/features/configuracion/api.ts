@@ -119,6 +119,26 @@ export function celularLindo(c: string | null) {
   return c ? formatearCelularAR(`+${c.replace(/\D/g, '')}`) : null
 }
 
+// ---------------------------------------------------------------- Desde cuándo está en la cuenta (CFG-02)
+
+/**
+ * Desde cuándo está en esta cuenta: su fila de `miembro_empresa`, la misma fecha que
+ * Personas muestra para cada uno. No el alta del usuario en Auth, que puede ser
+ * anterior a la cuenta. La RLS (`miembro_select`) deja leer sólo la fila propia.
+ */
+export function useMiAlta(userId: string | undefined, empresaId: string | undefined) {
+  return useQuery({
+    queryKey: ['mi-alta', userId, empresaId],
+    enabled: !!userId && !!empresaId,
+    staleTime: Infinity,
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await supabase.from('miembro_empresa').select('created_at').eq('user_id', userId!).eq('empresa_id', empresaId!).maybeSingle()
+      if (error) throw error
+      return data?.created_at ?? null
+    },
+  })
+}
+
 // ---------------------------------------------------------------- Baja (Lau, 13/11)
 
 export type Baja = { id: number; pedidaAt: string; borrarDesde: string }

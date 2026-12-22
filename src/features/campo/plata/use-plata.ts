@@ -12,9 +12,6 @@ import {
 } from './api'
 import { hoyLocal } from '@/lib/fecha'
 
-// Campo por defecto (el último usado): sobrevive entre sesiones.
-const CAMPO_KEY = 'plata-campo-default'
-
 /**
  * Lo que se le dice cuando algo cargado sin señal no se pudo subir. Si mientras tanto el
  * dueño le sacó el permiso de cargar la plata, la base lo rechaza: se dice eso, no el
@@ -195,7 +192,6 @@ export function usePlata() {
         error: null,
         created_at: Date.now(),
       })
-      localStorage.setItem(CAMPO_KEY, n.campoId)
       void sincronizar()
       return id
     },
@@ -237,11 +233,6 @@ export function usePlata() {
     .filter((o) => o.tipo === 'ingreso')
     .reduce((s, o) => s + o.monto, 0)
 
-  // El último campo usado, si es de esta cuenta (un veterinario puede estar en varias, 14/11).
-  const ultimoCampo = localStorage.getItem(CAMPO_KEY)
-  const campoDefault =
-    (refs?.campos.some((c) => c.id === ultimoCampo) ? ultimoCampo : null) ?? refs?.campos[0]?.id ?? ''
-
   // Montos frecuentes: los que más se repiten en el historial local; hasta
   // completar 4 con redondos típicos. Un toque carga el monto.
   const frecuencia = new Map<number, number>()
@@ -260,7 +251,8 @@ export function usePlata() {
     error,
     categorias: refs?.categorias ?? [],
     campos: refs?.campos ?? [],
-    campoDefault,
+    // Lo cargado desde este teléfono: de acá salen los detalles que ya se usaron (MOV-06).
+    historial: lista,
     sinSubir,
     errores,
     ultimo,

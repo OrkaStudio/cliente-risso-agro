@@ -21,6 +21,11 @@ const FOCO =
   "outline-none focus-visible:ring-3 focus-visible:ring-principal/40 focus-visible:ring-offset-2 focus-visible:ring-offset-fondo"
 const BASE = `inline-flex shrink-0 items-center justify-center whitespace-nowrap select-none transition-[background-color,border-color,color,box-shadow,opacity] duration-200 disabled:pointer-events-none disabled:opacity-50 ${FOCO}`
 
+/** Para los botones hechos a mano (filas, chips, herramientas): el color cambia despacio y se
+ * hunden apenas al tocarlos, sin el rebote de los principales (Lau, 15/12: «más soft»). */
+export const SUAVE =
+  'transition-[background-color,color,border-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100'
+
 const botonVariantes = cva(BASE, {
   variants: {
     tipo: {

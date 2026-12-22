@@ -344,12 +344,32 @@ export function enRango(m: MovimientoConDetalle, r: Rango, hoy: string, fechas?:
 }
 
 /** Busca por proveedor, detalle, categoría o CUIT, sin tildes ni mayúsculas. */
+const normal = (s: string | null | undefined) => (s ?? '').toLocaleLowerCase('es-AR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const palabras = (s: string | null | undefined) => normal(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+/** ¿Cada palabra buscada arranca alguna palabra del texto? «qa» encuentra «QA futuro», no «Iraqa». */
+const arranca = (texto: string, buscadas: string[]) => {
+  const ps = palabras(texto)
+  return buscadas.every((b) => ps.some((p) => p.startsWith(b)))
+}
+
+/**
+ * Dónde coincide la búsqueda: en lo que muestra la fila (el detalle, la categoría o el campo), en
+ * el proveedor o en el CUIT. Cada palabra buscada tiene que ser el principio de una palabra (PLA-11,
+ * auditoría del 7/12: buscar «QA» traía «GASOIL - 1 unidad» sin que se viera por qué).
+ */
+export function dondeCoincide(m: MovimientoConDetalle, q: string): 'fila' | 'proveedor' | 'cuit' | null {
+  const buscadas = palabras(q)
+  if (!buscadas.length) return 'fila'
+  const digitos = q.replace(/\D/g, '')
+  const fila = [m.descripcion, m.categoria?.nombre, m.campo?.nombre].join(' ')
+  if (arranca(fila, buscadas)) return 'fila'
+  if (arranca(`${fila} ${m.contraparte ?? ''}`, buscadas)) return 'proveedor'
+  if (digitos.length >= 3 && digitos.length === q.replace(/[\s.-]/g, '').length && (m.cuit_contraparte ?? '').replace(/\D/g, '').includes(digitos)) return 'cuit'
+  return null
+}
+
 export function coincide(m: MovimientoConDetalle, q: string): boolean {
-  const n = (s: string | null | undefined) => (s ?? '').toLocaleLowerCase('es-AR').normalize('NFD').replace(/[̀-ͯ]/g, '')
-  const t = n(q).trim()
-  if (!t) return true
-  const digitos = t.replace(/\D/g, '')
-  return [m.contraparte, m.descripcion, m.categoria?.nombre, m.campo?.nombre].some((x) => n(x).includes(t)) || (!!digitos && (m.cuit_contraparte ?? '').replace(/\D/g, '').includes(digitos))
+  return dondeCoincide(m, q) !== null
 }
 
 const MEDIO: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheque: 'Cheque', mercadopago: 'Mercado Pago', otro: 'Otro' }

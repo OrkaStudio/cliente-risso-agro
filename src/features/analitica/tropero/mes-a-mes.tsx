@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { montoExacto } from '@/features/analitica/compute'
 import { fmtCompact } from '@/features/analitica/compute'
 import { cn } from '@/lib/utils'
 import { nombreMes, type Apretado, type Mes } from './plata'
@@ -98,13 +99,13 @@ export function MesAMes({ meses, apretado: aprieta, onTocar, marcado = null }: {
         </p>
         <p className="flex flex-wrap gap-x-6 text-[13.5px] text-texto-suave">
           <span>
-            {m.futuro ? 'Entra' : 'Entró'} <b className="t-cifra text-texto">{fmtCompact(m.entro)}</b>
+            {m.futuro ? 'Entra' : 'Entró'} <b className="t-cifra text-texto" title={montoExacto(m.entro)}>{fmtCompact(m.entro)}</b>
           </span>
           <span>
-            {m.futuro ? 'Sale' : 'Salió'} <b className="t-cifra text-texto">{fmtCompact(m.salio)}</b>
+            {m.futuro ? 'Sale' : 'Salió'} <b className="t-cifra text-texto" title={montoExacto(m.salio)}>{fmtCompact(m.salio)}</b>
           </span>
           <span>
-            {m.futuro ? 'Queda' : 'Quedó'} <b className={cn('t-cifra', neto >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{conSigno(neto)}</b>
+            {m.futuro ? 'Queda' : 'Quedó'} <b className={cn('t-cifra', neto >= 0 ? 'text-estado-bien-texto' : 'text-estado-problema-texto')} title={montoExacto(neto, true)}>{conSigno(neto)}</b>
           </span>
         </p>
           </>
