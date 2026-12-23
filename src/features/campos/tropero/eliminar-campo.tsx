@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
-import { Opciones, PanelLateral } from '@/components/tropero/panel-lateral'
+import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { Motivo, useAccion } from '@/components/tropero/use-accion'
 import { useMovimientos } from '@/features/analitica/hooks'
 import { eliminarCampo, type QueHacer } from '@/features/campos/api'
@@ -12,7 +12,7 @@ import { ElegirCampo, Potreros } from '@/features/hacienda/tropero/entradas-sali
 import type { CampoMapa } from '@/features/mapa/reglas'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
-import { plataDelCampo, rangoDeMeses, tituloDelTramo, type Tramo } from './plata-del-campo'
+import { mesYAnio, plataDelCampo, tituloDelTramo, type Tramo } from './plata-del-campo'
 
 const pesos = (n: number) => `$ ${Math.round(n).toLocaleString('es-AR')}`
 const cabezasDe = (c: CampoMapa) => c.potreros.reduce((s, p) => s + p.cabezas, 0)
@@ -41,6 +41,7 @@ export function EliminarCampo({ campo, campos, onCerrar, onListo }: { campo: Cam
   const cargando = !alDia || movs.isLoading
 
   const cabezas = cabezasDe(campo)
+  const conAnimales = campo.potreros.filter((p) => p.cabezas > 0).length
   const { pagado, falta } = plataDelCampo(movs.data ?? [], campo.id, hoyLocal())
   const destinos = campos.filter((c) => c.id !== campo.id && c.potreros.length > 0)
 
@@ -111,21 +112,27 @@ export function EliminarCampo({ campo, campos, onCerrar, onListo }: { campo: Cam
       ) : (
         <>
           {cabezas > 0 && (
-            <Parte icono="Vaca" titulo={losN}>
-              <Opciones
-                etiqueta="Qué pasa con los animales"
-                opciones={[...(destinos.length ? [{ valor: 'pasar' as const, texto: cabezas === 1 ? 'Pasarlo a otro campo' : 'Pasarlos a otro campo' }] : []), { valor: 'borrar' as const, texto: cabezas === 1 ? 'Borrarlo' : 'Borrarlos' }]}
-                elegidas={que ? [que] : []}
-                onTocar={(v) => (setQue(v), setError(null))}
-              />
+            <Decision
+              icono="Vaca"
+              pregunta={cabezas === 1 ? '¿Qué hacemos con el animal?' : '¿Qué hacemos con los animales?'}
+              dato={`${animales(cabezas)} en ${conAnimales === 1 ? '1 potrero' : `${conAnimales} potreros`}`}
+            >
+              <div role="group" aria-label="Qué pasa con los animales" className={cn('grid gap-2.5', destinos.length > 0 && 'sm:grid-cols-2')}>
+                {destinos.length > 0 && (
+                  <Opcion icono="Campos" tono="queda" titulo={cabezas === 1 ? 'Pasarlo a otro campo' : 'Pasarlos a otro campo'} pasa={cabezas === 1 ? 'Sigue en tu hacienda, con su historia.' : 'Siguen en tu hacienda, con su historia.'} elegida={que === 'pasar'} onClick={() => (setQue('pasar'), setError(null))} />
+                )}
+                <Opcion icono="Borrar" tono="seva" titulo={cabezas === 1 ? 'Borrarlo' : 'Borrarlos'} pasa="Salen de tu hacienda. Si los vendiste, anotá la venta antes." elegida={que === 'borrar'} onClick={() => (setQue('borrar'), setError(null))} />
+              </div>
               {!destinos.length && <p className="mt-3 text-[14.5px] text-texto-suave">Para conservarlos, sumá primero el campo adonde van.</p>}
-              {que === 'borrar' && <p className="mt-3 text-[14.5px] text-texto-suave">Se borran con sus caravanas y su historia. Si los vendiste, anotá la venta antes.</p>}
               {que === 'pasar' && (
-                <div className="mt-5 flex flex-col gap-5">
-                  <ElegirCampo titulo="¿A qué campo van?" identidad={identidad} campos={destinos} valor={destId} onCambio={(id) => (setDestId(id), setPotreroId(null), setError(null))} nota={(id) => animales(cabezasDe(destinos.find((c) => c.id === id)!))} />
+                <div className="mt-5 flex flex-col gap-5 border-t border-borde pt-5">
+                  <div>
+                    {destinos.length > 4 && <p className="mb-2.5 text-[15.5px] font-bold text-texto">¿A qué campo van?</p>}
+                    <ElegirCampo titulo={destinos.length > 4 ? 'Campo' : '¿A qué campo van?'} identidad={identidad} campos={destinos} valor={destId} onCambio={(id) => (setDestId(id), setPotreroId(null), setError(null))} nota={(id) => animales(cabezasDe(destinos.find((c) => c.id === id)!))} />
+                  </div>
                   {dest && (
                     <div>
-                      <p className="mb-2.5 text-[14.5px] font-bold text-texto">¿A qué potrero de {dest.nombre}? Tocalo</p>
+                      <p className="mb-2.5 text-[15.5px] font-bold text-texto">¿A qué potrero de {dest.nombre}? Tocalo</p>
                       <div className={cn('rounded-[18px] transition-shadow', !potrero && 'ring-3 ring-acento')}>
                         <Potreros campo={dest} elegido={potreroId} onElegir={(id) => (setPotreroId(id), setError(null))} dato={(p) => (p.id === potreroId ? `${p.cabezas} + ${cabezas}` : p.cabezas ? animales(p.cabezas) : 'vacío')} />
                       </div>
@@ -139,29 +146,21 @@ export function EliminarCampo({ campo, campos, onCerrar, onListo }: { campo: Cam
                   )}
                 </div>
               )}
-            </Parte>
+            </Decision>
           )}
 
           {(pagado.cuantos > 0 || falta.cuantos > 0) && (
-            <Parte icono="Plata" titulo={`La plata de ${campo.nombre}`}>
-              {/* La línea de tiempo: lo que ya pasó, hoy, y lo que viene. */}
-              <ol aria-label="Antes y después de hoy" className="flex flex-col">
+            <Decision icono="Plata" pregunta="¿Qué hacemos con la plata?" dato={`Lo que cargaste en ${campo.nombre}`}>
+              <LineaDeTiempo desde={pagado.desde} hasta={falta.hasta} />
+              <div className={cn('mt-5 grid gap-6', pagado.cuantos > 0 && falta.cuantos > 0 && 'sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-borde')}>
                 {pagado.cuantos > 0 && (
-                  <Momento paso="antes" titulo={tituloDelTramo(movs.data ?? [], campo.id, 'pagado')} tramo={pagado} valor={conPagado} onElegir={(v) => (setConPagado(v), setError(null))} guardar={`Queda en Plata como «${campo.nombre} (eliminado)». Tus totales no cambian.`} borrar="Se borra de Plata. Tus totales cambian." />
+                  <Lado titulo={tituloDelTramo(movs.data ?? [], campo.id, 'pagado')} tramo={pagado} rotulos={['Pagaste', 'Cobraste']} valor={conPagado} onElegir={(v) => (setConPagado(v), setError(null))} guardar="Sigue en Plata. Tus totales no cambian." borrar="Sale de Plata. Tus totales cambian." />
                 )}
-                <li className="flex items-center gap-4 py-1">
-                  <span className="relative grid w-[14px] shrink-0 place-items-center self-stretch">
-                    {pagado.cuantos > 0 && <span aria-hidden className="absolute top-0 h-1/2 w-[3px] bg-principal" />}
-                    {falta.cuantos > 0 && <span aria-hidden className="absolute bottom-0 h-1/2 border-l-[3px] border-dashed border-neutro-300" />}
-                    <span aria-hidden className="relative size-[14px] rounded-full bg-tinta" />
-                  </span>
-                  <span className="rounded-full bg-tinta px-3 py-1 text-[13px] font-bold text-superficie">Hoy, {new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}</span>
-                </li>
                 {falta.cuantos > 0 && (
-                  <Momento paso="despues" titulo={tituloDelTramo(movs.data ?? [], campo.id, 'falta')} tramo={falta} valor={conFalta} onElegir={(v) => (setConFalta(v), setError(null))} guardar="Queda en la Agenda, cada uno con su fecha." borrar="Se borra de la Agenda." />
+                  <Lado titulo={tituloDelTramo(movs.data ?? [], campo.id, 'falta')} tramo={falta} rotulos={['A pagar', 'A cobrar']} valor={conFalta} onElegir={(v) => (setConFalta(v), setError(null))} guardar="Sigue en la Agenda, con sus fechas." borrar="Sale de la Agenda. No te avisamos más." />
                 )}
-              </ol>
-            </Parte>
+              </div>
+            </Decision>
           )}
         </>
       )}
@@ -179,58 +178,101 @@ export function BotonEliminarCampo({ onClick }: { onClick: () => void }) {
   )
 }
 
-function Parte({ icono, titulo, children }: { icono: NombreIcono; titulo: string; children: React.ReactNode }) {
+/** Una decisión: qué se pregunta, sobre cuánto, y las opciones. */
+function Decision({ icono, pregunta, dato, children }: { icono: NombreIcono; pregunta: string; dato: string; children: React.ReactNode }) {
   return (
-    <section aria-label={titulo} className="border-t border-borde py-6 first:border-t-0 first:pt-0">
-      <h3 className="mb-3.5 flex items-center gap-2.5 text-[17px] font-bold text-texto">
-        <Icono nombre={icono} className="text-principal" />
-        {titulo}
-      </h3>
+    <section aria-label={pregunta} className="mb-4 rounded-[22px] border-[1.5px] border-borde bg-superficie p-5 last:mb-0">
+      <div className="mb-4 flex items-center gap-3.5">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-principal-suave text-principal">
+          <Icono nombre={icono} tamano={24} />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[20px] leading-tight font-bold text-texto">{pregunta}</h3>
+          <p className="mt-0.5 text-[15px] text-texto-suave">{dato}</p>
+        </div>
+      </div>
       {children}
     </section>
   )
 }
 
-/** Un tramo de la línea de tiempo: qué es, de cuándo a cuándo, cuánto, y guardar o borrar. */
-function Momento({ paso, titulo, tramo: t, valor, onElegir, guardar, borrar }: { paso: 'antes' | 'despues'; titulo: string; tramo: Tramo; valor: QueHacer | null; onElegir: (v: QueHacer) => void; guardar: string; borrar: string }) {
-  const montos = [t.sale > 0 ? `${t.entra > 0 ? '−' : ''}${pesos(t.sale)}` : null, t.entra > 0 ? `${t.sale > 0 ? '+' : ''}${pesos(t.entra)}` : null].filter(Boolean)
-  const cuantos = [paso === 'antes' ? `${t.cuantos} ${t.cuantos === 1 ? 'movimiento' : 'movimientos'}` : `${t.cuantos} ${t.cuantos === 1 ? 'pendiente' : 'pendientes'}`, t.vencidos ? `${t.vencidos} ${t.vencidos === 1 ? 'vencido' : 'vencidos'}` : null, t.sinPesos ? `${t.sinPesos} sin pesos todavía` : null].filter(Boolean)
+/** Una opción con lo que pasa si se elige: verde si queda, rojo si se va. */
+function Opcion({ icono, tono, titulo, pasa, elegida, onClick }: { icono: NombreIcono; tono: 'queda' | 'seva'; titulo: string; pasa: string; elegida: boolean; onClick: () => void }) {
+  const queda = tono === 'queda'
   return (
-    <li className="flex gap-4">
-      <span aria-hidden className="relative flex w-[14px] shrink-0 justify-center">
-        {paso === 'antes' ? <span className="absolute top-7 bottom-0 w-[3px] bg-principal" /> : <span className="absolute top-0 h-7 border-l-[3px] border-dashed border-neutro-300" />}
-        <span className={cn('relative mt-[22px] size-[14px] rounded-full', paso === 'antes' ? 'bg-principal' : 'border-[3px] border-neutro-300 bg-fondo')} />
+    <button
+      type="button"
+      aria-pressed={elegida}
+      onClick={onClick}
+      className={cn(
+        'flex min-h-[92px] w-full items-start gap-3 rounded-[16px] border-[1.5px] p-3.5 text-left transition-colors',
+        !elegida ? 'border-borde bg-fondo hover:border-neutro-300' : queda ? 'border-listo-fuerte bg-listo-suave' : 'border-estado-problema bg-estado-problema-suave',
+      )}
+    >
+      <span className={cn('grid size-9 shrink-0 place-items-center rounded-full', !elegida ? 'bg-superficie text-texto' : queda ? 'bg-listo-fuerte text-superficie' : 'bg-estado-problema text-superficie')}>
+        <Icono nombre={icono} tamano={16} />
       </span>
-      <div role="group" aria-label={titulo} className={cn('my-1.5 min-w-0 flex-1 rounded-[20px] border-[1.5px] p-4 transition-colors', valor === 'guardar' ? 'border-listo bg-listo-suave' : valor === 'borrar' ? 'border-estado-problema/35 bg-estado-problema-suave' : 'border-borde bg-superficie')}>
-        <p className="text-[13.5px] font-semibold text-texto-suave">{rangoDeMeses(t.desde, t.hasta)}</p>
-        <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-          <h4 className="text-[16.5px] font-bold text-texto">{titulo}</h4>
-          {montos.length > 0 && <p className={cn('text-[16.5px] font-bold tabular-nums', valor === 'borrar' ? 'text-estado-problema-texto line-through' : 'text-texto')}>{montos.join('  ')}</p>}
-        </div>
-        <p className="text-[14px] text-texto-suave">{cuantos.join(' · ')}</p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {(['guardar', 'borrar'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={valor === v}
-              onClick={() => onElegir(v)}
-              className={cn(
-                'inline-flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] text-[15px] font-bold transition-colors',
-                valor !== v ? 'border-borde bg-superficie text-texto hover:border-neutro-300' : v === 'guardar' ? 'border-listo-fuerte bg-listo-fuerte text-superficie' : 'border-estado-problema bg-estado-problema text-superficie',
-              )}
-            >
-              <Icono nombre={v === 'guardar' ? 'Guardar' : 'Borrar'} tamano={16} />
-              {v === 'guardar' ? 'Guardar' : 'Borrar'}
-            </button>
-          ))}
-        </div>
-        {valor && (
-          <p role="status" className={cn('mt-3 text-[14.5px] font-semibold', valor === 'guardar' ? 'text-listo-texto' : 'text-estado-problema-texto')}>
-            {valor === 'guardar' ? guardar : borrar}
-          </p>
+      <span className="min-w-0">
+        <span className="block text-[15.5px] leading-tight font-bold text-texto">{titulo}</span>
+        <span className="mt-1 block text-[14px] leading-snug text-texto-suave">{pasa}</span>
+      </span>
+    </button>
+  )
+}
+
+/** Lo que ya pasó a la izquierda de hoy, lo que falta a la derecha. */
+function LineaDeTiempo({ desde, hasta }: { desde: string | null; hasta: string | null }) {
+  return (
+    <div className="rounded-[16px] bg-fondo px-4 py-3.5">
+      <div aria-hidden className="flex items-center">
+        {desde && (
+          <>
+            <span className="size-3.5 shrink-0 rounded-full bg-principal" />
+            <span className="h-[3px] flex-1 bg-principal" />
+          </>
+        )}
+        <span className="shrink-0 rounded-full bg-tinta px-3.5 py-1 text-[13.5px] font-bold text-superficie">Hoy</span>
+        {hasta && (
+          <>
+            <span className="flex-1 border-t-[3px] border-dashed border-neutro-300" />
+            <span className="size-3.5 shrink-0 rounded-full border-[3px] border-neutro-300" />
+          </>
         )}
       </div>
-    </li>
+      <div className="mt-1.5 flex justify-between text-[13.5px] font-semibold text-texto-suave">
+        <span>{desde && mesYAnio(desde)}</span>
+        <span>{hasta && (hasta < hoyLocal() ? 'Ya venció' : mesYAnio(hasta))}</span>
+      </div>
+    </div>
+  )
+}
+
+/** Un lado de la línea: cuánto es y si se guarda o se borra. */
+function Lado({ titulo, tramo: t, rotulos, valor, onElegir, guardar, borrar }: { titulo: string; tramo: Tramo; rotulos: [string, string]; valor: QueHacer | null; onElegir: (v: QueHacer) => void; guardar: string; borrar: string }) {
+  const montos = [
+    { que: rotulos[0], n: t.sale },
+    { que: rotulos[1], n: t.entra },
+  ].filter((m) => m.n > 0)
+  return (
+    <div role="group" aria-label={titulo} className="flex min-w-0 flex-col sm:first:pr-5 sm:last:pl-5 sm:only:px-0">
+      <h4 className="text-[17px] font-bold text-texto">{titulo}</h4>
+      <p className="text-[14px] text-texto-suave">
+        {t.cuantos.toLocaleString('es-AR')} {t.cuantos === 1 ? 'movimiento' : 'movimientos'}
+        {t.vencidos > 0 && `, ${t.vencidos.toLocaleString('es-AR')} ${t.vencidos === 1 ? 'vencido' : 'vencidos'}`}
+      </p>
+      <dl className="mt-3 mb-4 flex flex-1 flex-col gap-1.5">
+        {montos.map((m) => (
+          <div key={m.que} className="flex items-baseline justify-between gap-3">
+            <dt className="text-[14.5px] text-texto-suave">{m.que}</dt>
+            <dd className={cn('text-[17px] font-bold tabular-nums', valor === 'borrar' ? 'text-estado-problema-texto line-through' : 'text-texto')}>{pesos(m.n)}</dd>
+          </div>
+        ))}
+        {!montos.length && <p className="text-[14.5px] text-texto-suave">Todavía sin los pesos</p>}
+      </dl>
+      <div className="flex flex-col gap-2">
+        <Opcion icono="Guardar" tono="queda" titulo="Guardar" pasa={guardar} elegida={valor === 'guardar'} onClick={() => onElegir('guardar')} />
+        <Opcion icono="Borrar" tono="seva" titulo="Borrar" pasa={borrar} elegida={valor === 'borrar'} onClick={() => onElegir('borrar')} />
+      </div>
+    </div>
   )
 }

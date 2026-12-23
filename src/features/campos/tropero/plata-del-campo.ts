@@ -39,20 +39,17 @@ export function plataDelCampo(movs: MovimientoConDetalle[], campoId: string, hoy
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-/** «Diciembre de 2026», «Marzo a diciembre de 2026», «Noviembre de 2026 a mayo de 2030». */
-export function rangoDeMeses(desde: string | null, hasta: string | null): string {
-  if (!desde || !hasta) return ''
-  const mes = (f: string) => MESES[Number(f.slice(5, 7)) - 1]!
-  const [a, b] = [desde.slice(0, 4), hasta.slice(0, 4)]
-  const t = desde.slice(0, 7) === hasta.slice(0, 7) ? `${mes(desde)} de ${a}` : a === b ? `${mes(desde)} a ${mes(hasta)} de ${a}` : `${mes(desde)} de ${a} a ${mes(hasta)} de ${b}`
-  return t.charAt(0).toUpperCase() + t.slice(1)
+/** «Junio de 2025»: las puntas de la línea de tiempo. */
+export function mesYAnio(f: string): string {
+  const m = MESES[Number(f.slice(5, 7)) - 1]!
+  return `${m.charAt(0).toUpperCase()}${m.slice(1)} de ${f.slice(0, 4)}`
 }
 
-/** «Lo que ya pagaste», «Lo que falta cobrar»…: según haya salidas, entradas o las dos. */
+/** «Lo que ya pagaste», «Lo que falta cobrar»…; con las dos, «Lo que ya pasó» y «Lo que falta». */
 export function tituloDelTramo(movs: MovimientoConDetalle[], campoId: string, cual: 'pagado' | 'falta'): string {
   const suyos = movs.filter((m) => m.campo_id === campoId && m.estado === (cual === 'pagado' ? 'liquidado' : 'pendiente'))
   const sale = suyos.some((m) => m.tipo !== 'ingreso')
   const entra = suyos.some((m) => m.tipo === 'ingreso')
-  if (cual === 'pagado') return `Lo que ya ${sale && entra ? 'pagaste y cobraste' : entra ? 'cobraste' : 'pagaste'}`
-  return `Lo que falta ${sale && entra ? 'pagar y cobrar' : entra ? 'cobrar' : 'pagar'}`
+  if (cual === 'pagado') return sale && entra ? 'Lo que ya pasó' : entra ? 'Lo que ya cobraste' : 'Lo que ya pagaste'
+  return sale && entra ? 'Lo que falta' : entra ? 'Lo que falta cobrar' : 'Lo que falta pagar'
 }
