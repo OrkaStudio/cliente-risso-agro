@@ -314,10 +314,8 @@ export function AlquilerDialog({
             <Grupo titulo="¿Cuándo empezó el contrato? (opcional)">
               <CampoFecha value={inicio} onChange={(v) => cambiarFechas({ inicio: v })} ariaLabel="Cuándo empezó el contrato" conBorrar haciaAtras />
               <p className="mt-2.5 text-[14px] text-texto-suave">
-                {/* Vacío dice para qué sirve; con una fecha pasada, qué se carga y qué no (Lau, 23/12). */}
-                {inicio && inicio < primerPago
-                  ? `Se cargan los pagos desde el ${fechaLarga(primerPago)}. Los que ya hiciste, no.`
-                  : 'Si ya venía de antes, poné la fecha y te calculamos cuándo vence.'}
+                {/* Es un dato: no carga nada hacia atrás (Lau, 23/12). */}
+                Es sólo un dato informativo. No cargamos los pagos anteriores{inicio && inicio < primerPago ? ` al ${fechaLarga(primerPago)}` : ''}.
               </p>
             </Grupo>
             <Grupo titulo="¿Cuándo vence el contrato?">
