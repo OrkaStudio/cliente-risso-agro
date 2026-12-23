@@ -13,6 +13,7 @@
 
 import postgres from 'npm:postgres@3.4.5'
 import { API_MP, armarPreapproval, emailValido, estadoMp } from '../_shared/cobro/mercado-pago.ts'
+import { asegurarCotizacion } from '../_shared/cobro/cotizacion.ts'
 import { cancelarEnMp, quienPide } from '../_shared/cobro/sesion.ts'
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 1 })
@@ -23,6 +24,8 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+
+const elMasTarde = (a: string | null, b: string | null) => (!a ? b : !b ? a : new Date(a) > new Date(b) ? a : b)
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -39,10 +42,12 @@ Deno.serve(async (req) => {
   if (!emailValido(email)) return json({ error: 'Necesitamos un mail para Mercado Pago.', falta: 'email' }, 400)
 
   try {
-    const [c] = await sql<{ empresa_id: string; nombre: string; monto: string; prueba_hasta: string | null; exenta: boolean; mp_preapproval_id: string | null; mp_estado: string | null; estado: string }[]>`
+    await asegurarCotizacion(sql)
+    const [c] = await sql<{ empresa_id: string; nombre: string; monto: string | null; tipo_precio: string; pagado_hasta: string | null; prueba_hasta: string | null; exenta: boolean; mp_preapproval_id: string | null; mp_estado: string | null; estado: string }[]>`
       select p.*, interno.estado_de_cuenta(p.empresa_id) as estado from interno.preparar_suscripcion(${quien.id}::uuid) p`
     if (!c) return json({ error: 'Sólo el dueño de la cuenta se puede suscribir.' }, 403)
     if (c.exenta) return json({ error: 'Esta cuenta no paga: no hace falta suscribirse.' }, 409)
+    if (!c.monto) return json({ error: 'No pudimos calcular el precio en pesos. Probá de nuevo en un rato.' }, 503)
     // Con la suscripción activa y al día no hace falta otra. Si el cobro no sale (pago pendiente o
     // pausada), suscribirse de nuevo es pagar con otra tarjeta: la vieja se cancela abajo.
     const reemplaza = c.estado === 'pago_pendiente' || c.estado === 'pausada'
@@ -50,7 +55,8 @@ Deno.serve(async (req) => {
 
     const cuerpoMp = armarPreapproval({
       empresaId: c.empresa_id, nombre: c.nombre, email, monto: Number(c.monto),
-      pruebaHasta: c.prueba_hasta, ahora: new Date(), appUrl: Deno.env.get('APP_URL') ?? 'https://app.troppero.com',
+      // Lo que ya está pago tampoco se cobra dos veces (del anual al mensual).
+      pruebaHasta: elMasTarde(c.prueba_hasta, c.pagado_hasta), ahora: new Date(), appUrl: Deno.env.get('APP_URL') ?? 'https://app.troppero.com',
     })
     const r = await fetch(`${API_MP}/preapproval`, {
       method: 'POST',
@@ -70,7 +76,7 @@ Deno.serve(async (req) => {
         .catch(() => console.error('mp-suscribir: no se pudo cancelar la suscripción anterior'))
     }
 
-    await sql`select interno.guardar_preapproval(${c.empresa_id}::uuid, ${mp.id}, ${estadoMp(mp.status) ?? 'pending'}, ${email}, ${Number(c.monto)})`
+    await sql`select interno.guardar_preapproval(${c.empresa_id}::uuid, ${mp.id}, ${estadoMp(mp.status) ?? 'pending'}, ${email}, ${Number(c.monto)}, ${c.tipo_precio})`
     return json({ url: mp.init_point })
   } catch (e) {
     const mensaje = e instanceof Error ? e.message : String(e)

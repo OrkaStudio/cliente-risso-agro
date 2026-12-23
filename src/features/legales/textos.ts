@@ -7,13 +7,17 @@
  * 25/11 (Lau): mientras Troppero sea gratis no hace falta sociedad ni CUIT; los
  * responsables son Lautaro Risso y Francisco Lerra. La videollamada del alta se graba.
  *
+ * 22/12 (Lau): planes pagos, novedades y ofertas propias, y cuentas en pausa. Queda en
+ * BORRADOR hasta que lo revise el abogado. Al publicarlo: fecha del día en las dos
+ * constantes y BORRADOR en false, para que todos acepten la versión nueva.
+ *
  * Al cambiar algo que importe, subir `VERSION_LEGALES`: a todos se les pide
  * aceptar la versión nueva la próxima vez que entran.
  */
 
-export const VERSION_LEGALES = '2026-11-25'
-export const FECHA_LEGALES = '25 de noviembre de 2026'
-export const BORRADOR = false
+export const VERSION_LEGALES = '2026-12-22'
+export const FECHA_LEGALES = '22 de diciembre de 2026'
+export const BORRADOR = true
 
 /** Lo que falta decidir. null = «a definir». */
 export const DATOS: Record<string, string | null> = {
@@ -38,21 +42,30 @@ export const RESUMEN = {
     { titulo: 'Los usamos para que Troppero funcione', texto: 'Anotar lo que cargás, mostrártelo, mandarte avisos y ayudarte cuando nos escribís.' },
     { titulo: 'Trabajamos con proveedores de confianza', texto: 'Para guardar los datos, mandar los WhatsApp y que la IA entienda tus mensajes. Sólo para eso.' },
     { titulo: 'Te los devolvemos cuando quieras', texto: 'Pedinos una copia y te la mandamos en un formato que puedas abrir, como Excel.' },
+    { titulo: 'Te contamos novedades y ofertas de Troppero', texto: 'Por WhatsApp o por mail, sólo nuestras. Si no las querés, nos avisás y no te escribimos más.' },
     { titulo: 'Sacamos números generales, sin nombres', texto: 'Promedios de muchos campos juntos, sin que se pueda saber de quién son, para mejorar Troppero.' },
   ],
   noHacemos: [
     { titulo: 'No vendemos tus datos', texto: 'Ni lo que producís, ni tu plata, ni dónde está tu campo.' },
-    { titulo: 'No hay publicidad', texto: 'No le pasamos tus datos a anunciantes ni te mostramos avisos.' },
+    { titulo: 'No hay publicidad de otros', texto: 'No le pasamos tus datos a anunciantes ni te mostramos avisos de terceros.' },
     { titulo: 'No entrenan IA con tus datos', texto: 'Los proveedores de IA que usamos, según sus condiciones, no entrenan sus modelos con lo que les mandamos.' },
     { titulo: 'No le escribimos a nadie por vos', texto: 'Troppero sólo le escribe a quien se vinculó o a quien invitaste.' },
   ],
   saber: [
+    'Los primeros 30 días son gratis. Después elegís un plan, y te avisamos antes de cada cobro.',
     'La IA puede equivocarse: revisá lo que anota antes de decidir con eso.',
     'Los mapas y las hectáreas son aproximados: sirven para manejar el campo, no para una mensura.',
     'El dueño de la cuenta decide quién entra y responde por lo que hace su gente.',
     'Si te das de baja, tenés {diasBorrado} días para pedir tu copia; después borramos todo.',
   ],
 }
+
+/** Lo que se le dice a quien ya tenía cuenta al pedirle que acepte. Sin esconder nada. */
+export const LO_QUE_CAMBIA = [
+  'Troppero pasa a tener planes pagos. Sólo pagás si elegís uno.',
+  'Te podemos escribir con novedades y ofertas nuestras. Si no las querés, nos avisás.',
+  'Seguimos sin vender tus datos ni pasárselos a anunciantes.',
+]
 
 export const TERMINOS: Seccion[] = [
   {
@@ -130,17 +143,29 @@ export const TERMINOS: Seccion[] = [
   },
   {
     id: 'plan',
-    titulo: 'Es gratis',
+    titulo: 'La prueba, los planes y los pagos',
     bloques: [
-      'Por ahora Troppero es gratis y no te pedimos tarjeta.',
-      'Si en algún momento empezamos a cobrar, te avisamos antes, te contamos el precio y qué incluye, y sólo pagás si lo aceptás. Si no, podés pedir la copia de tus datos y darte de baja sin costo.',
+      'Los primeros 30 días son gratis y no hace falta dejar una tarjeta. Si no elegís un plan, al terminar no se te cobra nada y la cuenta queda en pausa.',
+      'Hay dos planes, por mes y por año. El precio es por cuenta, sin importar hectáreas, animales ni personas. Lo ves en Configuración → Plan antes de pagar.',
+      'El precio está fijado en dólares y se cobra en pesos, al valor de venta del dólar blue. Antes de pagar ves el monto en pesos. En una transferencia, ese monto vale 48 horas.',
+      [
+        'Por mes: lo cobra Mercado Pago solo, todos los meses. Tres días antes te avisamos la fecha y el monto. Si te suscribís durante la prueba, el primer cobro sale cuando termina.',
+        'Por año: es un solo pago, con Mercado Pago o por transferencia, y no se renueva solo. Te avisamos antes de que venza. Si renovás antes, no perdés días.',
+      ],
+      'Si pagás por transferencia, revisamos el comprobante en hasta 3 días hábiles. Mientras tanto usás todo.',
+      'Precio de fundador: las primeras 100 cuentas que pagan tienen 25% de descuento sobre el precio de lista mientras sigan renovando. Se pierde si no se paga una renovación dentro de los 7 días, si das de baja la cuenta o si te arrepentís y te devolvemos el pago.',
+      'Si un pago no sale o el plan vence, tenés 7 días para ponerte al día y en ese tiempo usás todo. Después la cuenta queda en pausa: no se puede ver ni cargar, pero no se borra nada, y vuelve cuando pagás.',
+      'Podés dejar de pagar cuando quieras, desde Configuración → Plan. Seguís usando Troppero hasta el final de lo que ya pagaste y no se te cobra más.',
+      'Botón de arrepentimiento: dentro de los 10 días de contratar podés arrepentirte, sin dar explicaciones, y te devolvemos todo lo que pagaste. Fuera de ese plazo no devolvemos la parte del período que no usaste, salvo que la ley diga otra cosa.',
+      'Si cambia el precio de lista, te avisamos antes de tu próximo pago. Lo que ya pagaste no cambia.',
     ],
   },
   {
     id: 'baja',
     titulo: 'Baja y tu copia',
     bloques: [
-      'Podés darte de baja cuando quieras, sin dar explicaciones, desde la aplicación (Configuración → Plan → Dar de baja), escribiéndonos a {mail} o por WhatsApp. Te damos un número de trámite.',
+      'Podés darte de baja cuando quieras, sin dar explicaciones, desde la aplicación (Configuración → Tu cuenta → Dar de baja), escribiéndonos a {mail} o por WhatsApp. Te damos un número de trámite.',
+      'Dar de baja no es lo mismo que dejar de pagar: si dejás de pagar, la cuenta queda en pausa y guardamos lo que cargaste; si das de baja, se corta cualquier cobro y se borra.',
       'Después de la baja, tenés {diasBorrado} días para pedirnos una copia de tus datos. Pasado ese plazo los borramos, salvo lo que la ley nos obligue a guardar.',
     ],
   },
@@ -212,6 +237,7 @@ export const PRIVACIDAD: Seccion[] = [
     bloques: [
       [
         'Tu cuenta: nombre, apellido, celular, mail si lo diste, y la empresa a la que pertenecés con tu rol.',
+        'Tus pagos: plan, montos, fechas y los comprobantes de transferencia que nos mandes.',
         'Tu campo: lo que cargás o nos mandás (campos, potreros y sus límites en el mapa, hacienda, sanidad, lluvias, movimientos de plata, comprobantes, tareas).',
         'WhatsApp: tu número y los mensajes, fotos y audios que le mandás a Troppero, y lo que nos escribís para coordinar el alta.',
         'La videollamada para armar tu campo: la grabamos, y te avisamos al empezar, para no perder nada de lo que nos contás y cargarlo bien. La grabación la ve sólo nuestro equipo y la borramos cuando nos lo pidas.',
@@ -230,9 +256,11 @@ export const PRIVACIDAD: Seccion[] = [
         'Entender tus mensajes de WhatsApp y tus comprobantes con inteligencia artificial, y mostrarte lo que entendió para que lo confirmes.',
         'Ayudarte cuando nos escribís y avisarte cambios importantes del servicio.',
         'Cuidar la seguridad de las cuentas y prevenir abusos.',
+        'Cobrarte el plan, avisarte de los pagos y mandarte el comprobante.',
         'Mejorar Troppero, con estadísticas de muchos campos juntos y sin datos que te identifiquen.',
       ],
-      'Usamos tus datos porque los necesitamos para prestarte el servicio que contrataste y porque nos diste tu consentimiento al aceptar esta política. No los usamos para publicidad.',
+      'Usamos tus datos porque los necesitamos para prestarte el servicio que contrataste y porque nos diste tu consentimiento al aceptar esta política.',
+      'Te podemos escribir con novedades y ofertas de Troppero, por WhatsApp o por mail, también si dejaste de usarlo. Para eso usamos sólo tu nombre, tu celular y tu mail, nunca lo que cargaste de tu campo. No le pasamos tus datos a nadie para que te venda algo. Si no querés recibirlas, nos avisás y no te escribimos más. Los avisos de tu cuenta y de tus pagos te siguen llegando.',
     ],
   },
   {
@@ -245,6 +273,7 @@ export const PRIVACIDAD: Seccion[] = [
         'Vercel: publica la aplicación web y la página de Troppero, y cuenta las visitas a la página sin cookies ni datos que te identifiquen.',
         'Google: la videollamada para armar tu campo, su grabación y nuestro mail.',
         'Meta (WhatsApp Business): transporta los mensajes y los códigos para entrar.',
+        'Mercado Pago: cobra los planes. Los datos de tu tarjeta los cargás ahí; nosotros no los vemos ni los guardamos. Le pasamos el nombre de tu campo y el monto.',
         'Anthropic: entiende los mensajes y lee las fotos de comprobantes y planillas.',
         'OpenAI: pasa a texto los audios.',
         'Google y Esri: muestran las imágenes satelitales; reciben qué zona del mapa estás mirando, no tus datos.',
@@ -260,7 +289,7 @@ export const PRIVACIDAD: Seccion[] = [
     bloques: [
       [
         'No vendemos ni alquilamos tus datos.',
-        'No se los damos a anunciantes ni te mostramos publicidad.',
+        'No se los damos a anunciantes ni te mostramos publicidad de otros.',
         'No le escribimos por WhatsApp a quien no se vinculó a Troppero ni fue invitado.',
       ],
       'Si nos escribe un número que no está vinculado a ninguna cuenta, guardamos sólo el registro técnico de que llegó un mensaje, sin su contenido, y le respondemos una única vez cómo vincularse.',
@@ -270,7 +299,8 @@ export const PRIVACIDAD: Seccion[] = [
     id: 'tiempo',
     titulo: 'Cuánto tiempo los guardamos',
     bloques: [
-      'Mientras tu cuenta esté activa. Si te das de baja, tenés {diasBorrado} días para pedir una copia y después los borramos, salvo lo que una ley nos obligue a conservar, por el plazo que esa ley indique.',
+      'Mientras tengas tu cuenta, aunque esté en pausa: guardamos lo que cargaste para que lo encuentres si volvés. Cuando quieras, podés pedirnos que lo borremos.',
+      'Si te das de baja, tenés {diasBorrado} días para pedir una copia y después los borramos, salvo lo que una ley nos obligue a conservar, por el plazo que esa ley indique.',
     ],
   },
   {

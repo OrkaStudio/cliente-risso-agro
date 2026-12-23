@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { PlanOficina } from '@/features/cobro/plan-oficina'
+import { PantallaPlan } from '@/features/cobro/plan/pantalla-plan'
+import { ResultadoCopia } from '@/features/cobro/pedir-copia'
+import { usePedirCopia } from '@/features/cobro/use-pedir-copia'
+import { BajaPedida, DarDeBaja } from './baja'
 import { Boton } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -9,25 +12,19 @@ import { Icono } from '@/components/tropero/icono'
 import { Logo } from '@/components/tropero/logo'
 import type { NombreIcono } from '@/components/tropero/iconos-svg'
 import { useAuth } from '@/features/auth/auth-context'
-import { ROLES, SECCIONES, esDueno, nombreRol, resumenNiveles, type Rol } from '@/features/empresa/secciones'
+import { ROLES, esDueno, nombreRol, resumenNiveles, type Rol } from '@/features/empresa/secciones'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { nombreDe } from '@/features/guia/nombre-usuario'
-import { linkWhatsapp } from '@/features/guia/whatsapp'
-import { useAnimales } from '@/features/hacienda/hooks'
-import { useMapa } from '@/features/mapa/api'
-import { useCamposConPotreros } from '@/features/campos/hooks'
 import { useMapaPendiente } from '@/features/mapa/bloqueo'
 import { cn } from '@/lib/utils'
-import { celularLindo, useBaja, useCambiarNombre, useMiAlta, usePersonas, whatsappInvitacion, type Persona } from './api'
+import { celularLindo, useCambiarNombre, useMiAlta, usePersonas, whatsappInvitacion, type Persona } from './api'
 import { fechaLarga } from './fecha-alta'
 import { nombrePropio } from '@/lib/texto'
-import { Baja } from './baja'
 import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
 import { PESTANAS, type Pestana } from './pestanas'
 import { Avisos } from './avisos'
-import { TarjetaPlan } from '@/features/cobro/tarjeta-plan'
 import { EditarPanel, InvitarPanel } from './personas-paneles'
 
 const meta = (partes: (string | null | false | undefined)[]) => partes.filter(Boolean).join(' · ')
@@ -77,7 +74,7 @@ export function ConfiguracionPage() {
       <div role={dueno ? 'tabpanel' : undefined} aria-label={PESTANAS.find((p) => p.id === tab)!.texto}>
         {tab === 'personas' && <Personas empresa={membresia?.empresa?.nombre ?? ''} />}
         {tab === 'cuenta' && <TuCuenta empresa={membresia?.empresa?.nombre ?? ''} rol={membresia?.rol ?? ''} />}
-        {tab === 'plan' && <Plan />}
+        {tab === 'plan' && <PantallaPlan compu />}
       </div>
     </div>
   )
@@ -229,12 +226,15 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
 
   // Desde cuándo está en esta cuenta, como en Personas (CFG-02), no el alta del usuario.
   const { data: membresia } = useEmpresa()
+  const dueno = esDueno(membresia)
+  const copia = usePedirCopia('Configuración, Tu cuenta')
   const alta = useMiAlta(user?.id, membresia?.empresa_id)
   const desde = alta.data ? fechaLarga(alta.data) : null
   const inicial = (guardado || empresa || 'T').charAt(0).toUpperCase()
 
   return (
     <div className="flex flex-col gap-5">
+      {dueno && <BajaPedida />}
       {/* La ficha: quién sos para Troppero y con qué entrás (Lau, 25/11: más detalle). */}
       <section aria-label="Tu ficha" className="relative flex flex-wrap items-center gap-x-8 gap-y-5 overflow-hidden rounded-[24px] border border-principal/25 bg-gradient-to-br from-terracota-50 via-trigo-50 to-trigo-100 p-6 text-texto sm:p-7">
         <Logo soloIsotipo tono="hueso" alto={180} className="pointer-events-none absolute -right-6 -bottom-10 opacity-40" />
@@ -277,6 +277,14 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
           )}
         </Ajuste>
         {antesDeSalir}
+        {dueno && (
+          <Ajuste icono="Descargar" titulo="Pedinos tu copia en Excel" bajada="Todo lo que cargaste, en una planilla.">
+            <button type="button" onClick={copia.pedir} disabled={copia.yendo} className={BOTON_CHICO}>
+              {copia.yendo ? 'Pidiendo…' : 'Pedir la copia'}
+            </button>
+            <ResultadoCopia tramite={copia.tramite} motivo={copia.motivo} className="w-full sm:pl-16" />
+          </Ajuste>
+        )}
         <Ajuste icono="Salir" titulo={enCelular ? 'Salir en este celular' : 'Salir en esta compu'} bajada="Para volver a entrar te pedimos un código nuevo.">
           <button type="button" onClick={() => void signOut()} className={BOTON_CHICO}>
             <Icono nombre="Salir" tamano={16} />
@@ -287,6 +295,7 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
 
       {/* Qué te llega por WhatsApp (Lau, 10/12: dentro de Tu cuenta; por ahora, sólo el piloto). */}
       {!enCelular && <Avisos />}
+      {dueno && <DarDeBaja seccion="Configuración, Tu cuenta" />}
     </div>
   )
 }
@@ -303,95 +312,6 @@ function Ajuste({ icono, titulo, bajada, children }: { icono: NombreIcono; titul
         <p className="mt-0.5 text-[14.5px] text-texto-suave">{bajada}</p>
       </div>
       {children}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------- Plan: el estado y el uso
-
-/** Lo que es verdad hoy: el piloto, sin cargo, y lo que ya usa (Lau, 05/11: sin precios inventados). */
-/** `celular`: la misma pantalla, más compacta (Lau, 19/11: nada tan maximizado). */
-export function Plan({ celular = false }: { celular?: boolean } = {}) {
-  const { user } = useAuth()
-  const { data: membresia } = useEmpresa()
-  const mapa = useMapa(membresia?.empresa_id)
-  const animales = useAnimales()
-  const personas = usePersonas(true)
-  const baja = useBaja(membresia?.empresa_id)
-  const cabezas = (animales.data ?? []).filter((a) => a.estado === 'activo').length
-  const desde = membresia?.empresa?.created_at ? fechaLarga(membresia.empresa.created_at) : null
-  const whatsapp = linkWhatsapp({ nombre: nombreDe(user?.user_metadata), empresa: membresia?.empresa?.nombre ?? null, seccion: 'Configuración, el plan', consulta: 'Quiero saber sobre mi plan.' })
-  // Cada número con lo que lo explica (Lau, 25/11: más detalle), sólo con datos que hay.
-  const campos = useCamposConPotreros()
-  const ha = (campos.data ?? []).reduce((t, c) => t + (c.hectareas ?? 0), 0)
-  const gente = (personas.data ?? []).filter((p) => p.userId)
-  const porWa = gente.filter((p) => p.acceso === 'whatsapp').length
-  const uso: { titulo: string; valor: string; icono: NombreIcono; detalle: string | null }[] = [
-    // El precio es fijo por cuenta (Lau, 14/12): esto es lo que tiene, no lo que paga. Sin el detalle de potreros.
-    { titulo: 'Campos', valor: String(mapa.data?.length ?? '—'), icono: 'Campos', detalle: ha > 0 ? `${Math.round(ha).toLocaleString('es-AR')} ha` : null },
-    { titulo: 'Cabezas', valor: animales.data ? cabezas.toLocaleString('es-AR') : '—', icono: 'Hacienda', detalle: null },
-    { titulo: 'Personas', valor: String(personas.data ? gente.length : '—'), icono: 'Usuario', detalle: personas.data ? meta([`${gente.length - porWa} en la app`, porWa ? `${porWa} por WhatsApp` : null]) : null },
-  ]
-  // Rediseño en curso (Lau, 19/12): en la compu, la pantalla nueva con el lenguaje del Inicio.
-  if (!celular) return <PlanOficina empresa={membresia?.empresa?.nombre ?? 'tu campo'} />
-  return (
-    <div className={cn('flex flex-col', celular ? 'gap-4' : 'gap-5')}>
-      {/* El plan, como una tarjeta: según el estado de la cuenta y el cobro (COB-07). */}
-      <TarjetaPlan celular={celular} desde={desde} baja={!!baja.data} whatsapp={whatsapp} />
-
-      <section aria-label="Lo que tenés">
-        <h2 className={cn('t-tarjeta text-texto', celular ? 'mb-2 px-1 !text-[16px]' : 'mb-3')}>Lo que tenés</h2>
-        {/* En el celular, los tres números en una sola fila. */}
-        {celular ? (
-          <dl className="grid grid-cols-3 divide-x divide-borde rounded-[20px] bg-superficie py-3.5 shadow-[inset_0_0_0_1px_var(--borde)]">
-            {uso.map((u) => (
-              <div key={u.titulo} className="flex flex-col items-center gap-1 px-2">
-                <dt className="flex items-center gap-1.5 text-[12.5px] font-semibold text-texto-suave">
-                  <Icono nombre={u.icono} tamano={16} />
-                  {u.titulo}
-                </dt>
-                <dd className="t-seccion text-texto tabular-nums">{u.valor}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-        <dl className="grid gap-3 sm:grid-cols-3">
-          {uso.map((u) => (
-            <div key={u.titulo} className="flex items-center gap-4 rounded-[20px] border border-borde bg-superficie px-5 py-4">
-              <span className="grid size-11 place-items-center rounded-full bg-superficie-hundida text-texto">
-                <Icono nombre={u.icono} />
-              </span>
-              <div className="min-w-0">
-                <dt className="text-[14px] font-semibold text-texto-suave">{u.titulo}</dt>
-                <dd className="t-numero text-texto">{u.valor}</dd>
-                {u.detalle && <dd className="truncate text-[13.5px] text-texto-suave">{u.detalle}</dd>}
-              </div>
-            </div>
-          ))}
-        </dl>
-        )}
-      </section>
-
-      <section aria-label="Qué incluye" className={cn('border border-borde bg-superficie', celular ? 'rounded-[20px] p-4' : 'rounded-[24px] p-6')}>
-        <h2 className={cn('t-tarjeta text-texto', celular && '!text-[16px]')}>Qué incluye</h2>
-        <p className={cn('mt-1 text-texto-suave', celular ? 'text-[13.5px]' : 'text-[15px]')}>Todo Troppero, para toda tu gente.</p>
-        {/* Cada sección con su ícono, su nombre y qué tiene (Lau, 25/11). */}
-        <ul className={cn('grid sm:grid-cols-2', celular ? 'mt-3 gap-2' : 'mt-5 gap-x-6 gap-y-4 lg:grid-cols-3')}>
-          {[...SECCIONES.map((s) => ({ icono: s.icono, texto: s.texto, que: s.queVe })), { icono: 'Asistente' as NombreIcono, texto: 'El asistente', que: 'Para tus dudas, en cada pantalla' }].map((t) => (
-            <li key={t.texto} className="flex items-start gap-3">
-              <span className={cn('grid shrink-0 place-items-center rounded-full bg-principal-suave text-principal', celular ? 'size-8' : 'size-10')}>
-                <Icono nombre={t.icono} tamano={celular ? 16 : 24} />
-              </span>
-              <span className="min-w-0">
-                <span className={cn('block font-bold text-texto', celular ? 'text-[14px]' : 'text-[15.5px]')}>{t.texto}</span>
-                <span className={cn('block text-texto-suave', celular ? 'text-[13px]' : 'text-[14px]')}>{t.que}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <Baja empresaId={membresia?.empresa_id} empresa={membresia?.empresa?.nombre ?? 'tu campo'} nombre={nombreDe(user?.user_metadata)} />
     </div>
   )
 }

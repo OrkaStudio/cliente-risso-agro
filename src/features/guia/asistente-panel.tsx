@@ -393,7 +393,9 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
   // Al bajar por la página la barra se achica al orbe y el número: no tapa la tabla.
   // Abierto, la barra se recoge al orbe (el panel ya tiene su ×): no queda «Cerrar» estirado (Lau, 07/11).
   // En el celular, sólo el orbe: la barra con texto tapaba los botones de la pantalla (17/11).
-  const verTexto = !celular && !abierto && (!compacta || sobre || !!globo)
+  // En Configuración, también sólo el orbe: el globo tapaba lo de pagar (Lau, 23/12).
+  const discreto = location.pathname.startsWith('/configuracion')
+  const verTexto = !celular && !abierto && (sobre || (!discreto && (!compacta || !!globo)))
   const etiqueta = nAvisos > 0 ? `El asistente de Troppero: notó ${nAvisos === 1 ? 'una cosa' : `${nAvisos} cosas`}` : 'El asistente de Troppero'
   // Debajo de los diálogos (z-50) mientras espera; arriba cuando está abierto o trabajando.
   const arriba = abierto || !!marca

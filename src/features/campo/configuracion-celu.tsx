@@ -16,7 +16,11 @@ import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { useAccion } from '@/components/tropero/use-accion'
 import { useAuth } from '@/features/auth/auth-context'
 import { celularLindo, useCambiarNombre } from '@/features/configuracion/api'
-import { Personas, Plan } from '@/features/configuracion/configuracion-page'
+import { Personas } from '@/features/configuracion/configuracion-page'
+import { BajaPedida, DarDeBaja } from '@/features/configuracion/baja'
+import { PantallaPlan } from '@/features/cobro/plan/pantalla-plan'
+import { ResultadoCopia } from '@/features/cobro/pedir-copia'
+import { usePedirCopia } from '@/features/cobro/use-pedir-copia'
 import { PESTANAS, type Pestana } from '@/features/configuracion/pestanas'
 import { Avisos } from '@/features/configuracion/avisos'
 import { ListaCambiarCuenta } from '@/features/empresa/elegir-cuenta'
@@ -191,6 +195,8 @@ function TuCuentaCelu() {
   const celular = user?.phone ? celularLindo(user.phone) : null
   const [panel, setPanel] = useState<'nombre' | 'cuentas' | 'numero' | null>(null)
   const [salir, setSalir] = useState(false)
+  const dueno = esDueno(membresia)
+  const copia = usePedirCopia('Configuración, Tu cuenta')
   const cambioDeNumero = whatsappCambioDeNumero({ nombre: nombre || null, empresa: empresa || null, actual: celular })
   const soporte = linkWhatsapp({ nombre: nombre || null, empresa: empresa || null, seccion: 'Configuración', consulta: '' })
 
@@ -231,9 +237,16 @@ function TuCuentaCelu() {
         </div>
       )}
 
-      <div className={GRUPO}>
-        <Fila icono="Salir" tono="aviso" titulo={salir ? 'Tocá de nuevo para salir' : 'Salir en este celular'} onClick={() => (salir ? void signOut() : setSalir(true))} />
+      {dueno && <BajaPedida />}
+
+      <div>
+        <div className={GRUPO}>
+          {dueno && <Fila icono="Descargar" titulo={copia.yendo ? 'Pidiendo…' : 'Pedinos tu copia en Excel'} onClick={copia.pedir} />}
+          <Fila icono="Salir" tono="aviso" titulo={salir ? 'Tocá de nuevo para salir' : 'Salir en este celular'} onClick={() => (salir ? void signOut() : setSalir(true))} />
+        </div>
+        <ResultadoCopia tramite={copia.tramite} motivo={copia.motivo} className="mt-2 px-1" />
       </div>
+      {dueno && <DarDeBaja seccion="Configuración, Tu cuenta" />}
 
       {/* Tu número: lo cambia el equipo (Lau, 25/11). Se dice por qué y se escribe con un toque. */}
       <PanelLateral
@@ -314,7 +327,7 @@ export function ConfiguracionCelu() {
         <div role={dueno ? 'tabpanel' : undefined} aria-label={PESTANAS.find((p) => p.id === tab)!.texto}>
           {tab === 'cuenta' && <TuCuentaCelu />}
           {tab === 'personas' && <Personas empresa={membresia?.empresa?.nombre ?? ''} />}
-          {tab === 'plan' && <Plan celular />}
+          {tab === 'plan' && <PantallaPlan />}
         </div>
       </div>
     </div>

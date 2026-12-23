@@ -21,6 +21,8 @@ insert into wa_vinculo (id, telefono, user_id, empresa_id) values ('a9b00000-000
 -- Que ninguna otra cuenta de la base local se meta en las cuentas de este test.
 update suscripcion set exenta = true where empresa_id <> 'e9b00000-0000-0000-0000-000000000001';
 
+insert into interno.cotizacion (ars, fuente) values (1690, 'test');
+
 create temp view aviso as select * from interno.avisos_de_cobro_pendientes() where empresa_id = 'e9b00000-0000-0000-0000-000000000001';
 
 do $$

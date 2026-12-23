@@ -16,7 +16,7 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   await page.getByRole('link', { name: 'Configuración' }).click()
   await expect(page.getByRole('heading', { name: 'Configuración', level: 1 })).toBeVisible()
   await page.getByRole('tab', { name: /Plan/ }).click()
-  await expect(page.getByRole('region', { name: 'Tu plan' })).toContainText('Piloto, sin cargo')
+  await expect(page.getByRole('region', { name: 'Tu plan' })).toContainText('Sin cargo')
   await page.getByRole('tab', { name: /Personas/ }).click()
 
   // Invitar: nada viene elegido, ni con un rol (el rol sólo nombra).
@@ -92,17 +92,19 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   await expect(page.getByRole('region', { name: 'Quién ve qué' }).getByRole('listitem').filter({ hasText: nombre })).toHaveCount(0)
 })
 
-test('Plan: el dueño se da de baja, ve el trámite y la deshace', async ({ page }) => {
+test('Tu cuenta: el dueño se da de baja, ve el trámite y la deshace', async ({ page }) => {
   await entrar(page)
-  await page.goto('/configuracion?tab=plan')
-  await page.getByRole('button', { name: 'Dar de baja' }).click()
-  await expect(page.getByText('Esto va a pasar')).toBeVisible()
-  await page.getByRole('button', { name: 'Sí, dar de baja' }).click()
-  await expect(page.getByRole('heading', { name: /Pediste la baja el/ })).toBeVisible()
-  await expect(page.getByText(/Número de trámite: \d+/)).toBeVisible()
+  await page.goto('/configuracion?tab=cuenta')
+  const pedir = page.getByRole('button', { name: 'Dar de baja la cuenta' })
+  await pedir.click()
+  const panel = page.getByRole('dialog', { name: /¿Damos de baja/ })
+  await expect(panel.getByText('Tu cuenta sigue activa y te podés arrepentir')).toBeVisible()
+  await panel.getByRole('button', { name: 'Dar de baja la cuenta' }).click()
+  await expect(page.getByRole('heading', { name: /Te podés arrepentir hasta el/ })).toBeVisible()
+  await expect(page.getByText(/Trámite \d+/)).toBeVisible()
   // Deshacerla deja todo como estaba.
-  await page.getByRole('button', { name: 'Deshacer la baja' }).click()
-  await expect(page.getByRole('button', { name: 'Dar de baja' })).toBeVisible()
+  await page.getByRole('button', { name: 'Seguir con mi cuenta' }).click()
+  await expect(pedir).toBeVisible()
 })
 
 test('con «Ve» se mira sin cargar, y sin Campos no se cuentan cabezas ni se recorre (permisos, 13/11)', async ({ page }) => {

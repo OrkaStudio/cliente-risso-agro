@@ -34,7 +34,7 @@ import { usePermiso } from '@/features/empresa/use-permiso'
 import { precargarPlata } from '@/features/analitica/precargar'
 import { BarraLateral } from './barra-lateral'
 import { useCuantasHoy } from '@/features/inicio/tropero/use-dia'
-import { AvisoFinDePrueba } from '@/features/cobro/require-cuenta-activa'
+import { FranjaDelPlan } from '@/features/cobro/plan/franja'
 
 function fechaHoy(): string {
   const s = new Date().toLocaleDateString('es-AR', {
@@ -183,7 +183,7 @@ export function AppShell() {
             className="w-full px-4 pb-28 pt-7 sm:px-10 sm:pt-8"
             style={bienvenida && !contenidoListo ? { opacity: 0 } : undefined}
           >
-            <AvisoFinDePrueba />
+            <FranjaDelPlan className="mb-6" />
             <SoloMirar className="mb-5" />
             <Suspense fallback={<SeccionCargando />}>
               <Outlet />

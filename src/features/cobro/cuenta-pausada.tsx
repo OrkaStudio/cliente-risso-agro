@@ -1,58 +1,32 @@
-import { useNavigate } from 'react-router-dom'
 import { PantallaAviso } from '@/app/pantalla-aviso'
 import { useAuth } from '@/features/auth/auth-context'
 import { ListaCambiarCuenta } from '@/features/empresa/elegir-cuenta'
 import { esDueno } from '@/features/empresa/secciones'
 import { useCuentas, useEmpresa } from '@/features/empresa/use-empresa'
 import { useIsMobile } from '@/lib/use-is-mobile'
-import { useNombreDelDueno, useSinSubir, useSuscripcion } from './api'
+import { useNombreDelDueno, useSinSubir } from './api'
 import { textoSinSubirPausada } from './reglas'
-import { PedirCopia } from './pedir-copia'
+import { Pausa } from './plan/pausa'
 
 /**
  * La cuenta está pausada (COB-03, TRO-96; Lau, 14/12: «se bloquea con el call
  * to action para que abone o sino puede pedir los datos»). Tapa toda la app
  * salvo Configuración. Los datos quedan guardados: se dice.
  *
- * El dueño va al Plan a suscribirse (el pago en sí es COB-05) o pide su copia.
+ * El dueño paga desde ahí mismo o pide su copia (plan/pausa.tsx).
  * Un invitado no puede pagar: se le dice quién, y si está en otras cuentas, cambia.
  */
 export function CuentaPausada() {
-  const navigate = useNavigate()
   const movil = useIsMobile()
   const { signOut } = useAuth()
   const { data: membresia } = useEmpresa()
   const { data: cuentas } = useCuentas()
-  const { data: suscripcion } = useSuscripcion()
   const sinSubir = textoSinSubirPausada(useSinSubir())
   const duenio = useNombreDelDueno()
   const empresa = membresia?.empresa?.nombre ?? 'tu campo'
-  const plan = movil ? '/campo/configuracion' : '/configuracion?tab=plan'
 
-  if (esDueno(membresia)) {
-    // Nunca pagó: terminó la prueba. Si ya había pagado, se cortó el pago.
-    const terminoLaPrueba = !suscripcion?.pagado_hasta
-    return (
-      <PantallaAviso
-        pantallaEntera
-        titulo={terminoLaPrueba ? 'Terminó tu prueba gratis' : `La cuenta de ${empresa} está pausada`}
-        texto={`Lo que cargaste en ${empresa} está guardado. Para seguir cargando, suscribite al plan.`}
-        etiqueta={{ texto: 'Cuenta pausada', tono: 'trigo' }}
-        animo="piensa"
-        subrayar={terminoLaPrueba ? 'gratis' : 'pausada'}
-        accion="Ver el plan y suscribirme"
-        icono="Comprobante"
-        onAccion={() => navigate(plan)}
-        secundaria={{ texto: 'Salir', onClick: () => void signOut() }}
-        detalle={
-          <div className="flex flex-col gap-3 text-left">
-            {sinSubir && <Nota>{sinSubir}</Nota>}
-            <PedirCopia seccion="la cuenta pausada" className="w-full" />
-          </div>
-        }
-      />
-    )
-  }
+  // El dueño paga ahí mismo, sin pasar por Configuración (TASK-083).
+  if (esDueno(membresia)) return <Pausa empresa={empresa} sinSubir={sinSubir} compu={!movil} />
 
   const varias = (cuentas?.cuentas.length ?? 0) > 1
   return (

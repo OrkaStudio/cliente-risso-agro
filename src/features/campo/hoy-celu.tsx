@@ -17,6 +17,7 @@ import { useCampoElegido } from '@/features/campos/campo-elegido'
 import { useCampoClima } from '@/features/cotizaciones/campo-clima'
 import { useDolarBlue, useGordoActual, useNovilloCanuelas, useTiempo } from '@/features/cotizaciones/hooks'
 import type { DiaPronostico } from '@/features/cotizaciones/api'
+import { FranjaDelPlan } from '@/features/cobro/plan/franja'
 import { esDueno, puedeCargar, puedeVer, veePlata } from '@/features/empresa/secciones'
 import { useNombres } from '@/features/empresa/use-nombres'
 import { useCuentas, useEmpresa } from '@/features/empresa/use-empresa'
@@ -176,6 +177,9 @@ export function HoyCelu({ antes }: { antes?: React.ReactNode }) {
       </div>
 
       <div className="flex flex-col gap-8 px-4 pt-[calc(var(--enc,0px)+12px)] pb-[calc(var(--barra,0px)+24px)]">
+
+        {/* Lo del plan, sólo si hay algo que saber o pagar (Lau, 22/12). */}
+        <FranjaDelPlan celular className="-mb-4" />
 
         {/* 1. La portada: la tranquera con el saludo en el cielo y el clima encima. */}
         <motion.div {...entra(0)} className="relative z-10 h-[310px] rounded-[20px] shadow-[0_16px_34px_-18px_rgba(90,40,15,0.5)]">

@@ -1156,3 +1156,26 @@
   from { width: 0%; }
   to { width: 100%; }
 }
+
+/* El botón de pagar (Lau, 23/12): cada tanto lo cruza una luz y, cuando llega, la flecha avanza. */
+.boton-pagar { position: relative; overflow: hidden; }
+.boton-pagar::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  background: linear-gradient(100deg, transparent, rgb(255 236 200 / 0.34), transparent);
+  transform: translateX(-120%);
+  animation: boton-pagar-luz 5.5s cubic-bezier(0.45, 0, 0.3, 1) 1.2s infinite;
+  pointer-events: none;
+}
+.boton-pagar > span:last-child { transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.boton-pagar > span:last-child svg { animation: boton-pagar-flecha 5.5s ease-in-out 1.2s infinite; }
+.boton-pagar:hover > span:last-child { transform: scale(1.07); }
+.boton-pagar[aria-busy='true']::before, .boton-pagar[aria-busy='true'] > span:last-child svg:first-child { animation-play-state: paused; }
+@keyframes boton-pagar-luz { 0% { transform: translateX(-120%); } 24%, 100% { transform: translateX(300%); } }
+@keyframes boton-pagar-flecha { 0%, 15%, 34%, 100% { transform: translateX(0); } 23% { transform: translateX(5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .boton-pagar::before { animation: none; opacity: 0; }
+  .boton-pagar > span:last-child svg { animation: none; }
+}

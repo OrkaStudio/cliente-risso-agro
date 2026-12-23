@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
+import { env } from '@/lib/env'
 
 /**
  * Lee la sesión que supabase-js persiste en localStorage, SIN tocar la red.
@@ -16,28 +17,18 @@ import type { Session } from '@supabase/supabase-js'
  */
 export function leerSesionPersistida(): Session | null {
   try {
-    // supabase-js guarda bajo `sb-<ref>-auth-token`. No hardcodeamos el ref.
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i)
-      if (!key || !/^sb-.*-auth-token$/.test(key)) continue
+    // Sólo la clave que usa el cliente. Antes se tomaba cualquier `sb-*-auth-token`: con una
+    // vieja de otra base guardada, la app se creía adentro, los pedidos salían sin sesión y
+    // «Entrar de nuevo» volvía siempre al mismo aviso, porque salir sólo borra la propia (23/12).
+    const raw = localStorage.getItem(env.supabaseStorageKey)
+    if (!raw) return null
 
-      const raw = localStorage.getItem(key)
-      if (!raw) continue
+    const parsed = JSON.parse(raw)
+    // Formato actual: la sesión va directo. Legacy: envuelta en currentSession.
+    const session: unknown = parsed?.access_token ? parsed : parsed?.currentSession
 
-      const parsed = JSON.parse(raw)
-      // Formato actual: la sesión va directo. Legacy: envuelta en currentSession.
-      const session: unknown = parsed?.access_token
-        ? parsed
-        : parsed?.currentSession
-
-      if (
-        session &&
-        typeof session === 'object' &&
-        'access_token' in session &&
-        'user' in session
-      ) {
-        return session as Session
-      }
+    if (session && typeof session === 'object' && 'access_token' in session && 'user' in session) {
+      return session as Session
     }
   } catch {
     /* storage bloqueado o JSON corrupto: sin sesión persistida */

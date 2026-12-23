@@ -30,9 +30,12 @@ export type Database = {
           fecha: string | null
           id: number
           monto: number | null
-          mp_cobro_id: string
+          mp_cobro_id: string | null
           mp_payment_id: string | null
-          mp_preapproval_id: string
+          mp_preapproval_id: string | null
+          orden_id: string | null
+          origen: 'mp_suscripcion' | 'mp_unico' | 'transferencia'
+          plan: 'mensual' | 'anual'
         }
         Insert: never
         Update: never
@@ -45,7 +48,32 @@ export type Database = {
         Relationships: []
       }
       precio_plan: {
-        Row: { desde: string; monto: number; nota: string | null }
+        Row: { desde: string; plan: 'mensual' | 'anual'; tipo: 'lista' | 'fundador'; usd: number }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      orden_pago: {
+        Row: {
+          comprobante: string | null
+          cotizacion: number
+          created_at: string
+          empresa_id: string
+          enviada_at: string | null
+          estado: 'esperando' | 'en_revision' | 'confirmada' | 'rechazada'
+          id: string
+          medio: 'mp_unico' | 'transferencia'
+          monto: number
+          monto_recibido: number | null
+          motivo: string | null
+          mp_payment_id: string | null
+          plan: 'anual'
+          resuelta_at: string | null
+          resuelta_por: string | null
+          tipo: 'lista' | 'fundador'
+          usd: number
+          vence_at: string
+        }
         Insert: never
         Update: never
         Relationships: []
@@ -55,11 +83,16 @@ export type Database = {
           actualizado_at: string
           cancelada_at: string | null
           created_at: string
-          descuento_pct: number
           empresa_id: string
+          fundador_at: string | null
+          fundador_numero: number | null
+          metodo: 'mp_auto' | 'manual' | null
+          plan: 'mensual' | 'anual' | null
+          precio_aceptado: 'lista' | 'fundador' | null
           exenta: boolean
           monto: number | null
           mp_estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
+          mp_preapproval_at: string | null
           mp_preapproval_id: string | null
           pagado_hasta: string | null
           payer_email: string | null
@@ -1995,10 +2028,9 @@ export type Database = {
       deshacer_baja: { Args: never; Returns: undefined }
       estado_cuenta: {
         Args: { p_empresa: string }
-        Returns: 'baja' | 'exenta' | 'al_dia' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada' | null
+        Returns: 'baja' | 'exenta' | 'al_dia' | 'por_vencer' | 'en_revision' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada' | null
       }
       cuenta_habilitada: { Args: { p_empresa: string }; Returns: boolean }
-      precio_de_lista: { Args: never; Returns: number | null }
       pedir_copia_de_datos: {
         Args: never
         Returns: { empresa_id: string; enviado_at: string | null; id: number; pedido_at: string; pedido_por: string }
@@ -2007,16 +2039,33 @@ export type Database = {
         Args: never
         Returns: {
           empresa_id: string
-          estado: 'baja' | 'exenta' | 'al_dia' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada'
-          precio_lista: number | null
-          descuento_pct: number
-          precio: number | null
+          estado: 'baja' | 'exenta' | 'al_dia' | 'por_vencer' | 'en_revision' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada'
+          plan: 'mensual' | 'anual' | null
+          metodo: 'mp_auto' | 'manual' | null
+          tipo_precio: 'lista' | 'fundador'
+          fundador_numero: number | null
+          lugares_libres: number
+          mensual_usd: number
+          mensual: number | null
+          mensual_lista_usd: number
+          mensual_lista: number | null
+          anual_usd: number
+          anual: number | null
+          anual_lista_usd: number
+          anual_lista: number | null
+          tope_para_pagar: string | null
+          transferencia: boolean
           prueba_hasta: string | null
           pagado_hasta: string | null
           mp_estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
           payer_email: string | null
         }[]
       }
+      pagar_por_transferencia: {
+        Args: never
+        Returns: { orden_id: string; monto: number; usd: number; vence_at: string; cbu: string; alias: string; titular: string; recibido: number | null }[]
+      }
+      mandar_comprobante: { Args: { p_archivo: string; p_orden: string }; Returns: undefined }
       nombres_de_empresa: { Args: never; Returns: { user_id: string; nombre: string; rol: string }[] }
       aceptar_legales: { Args: { p_version: string; p_via: string }; Returns: undefined }
       crear_invitacion: {

@@ -4,7 +4,7 @@
  * El estado lo decide la base (`estado_cuenta`, COB-01): acá sólo se usa.
  */
 
-export type EstadoCuenta = 'baja' | 'exenta' | 'al_dia' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada'
+export type EstadoCuenta = 'baja' | 'exenta' | 'al_dia' | 'por_vencer' | 'en_revision' | 'pago_pendiente' | 'prueba' | 'sin_fecha' | 'pausada'
 
 /**
  * Con la cuenta pausada se puede entrar a Configuración (para pagar, ver Tu
@@ -23,6 +23,9 @@ export function diasQueQuedan(pruebaHasta: string | null | undefined, ahora: Dat
   if (Number.isNaN(fin)) return null
   return Math.max(0, Math.ceil((fin - ahora.getTime()) / DIA))
 }
+
+/** Los días para pagar cuando algo no salió (los mismos que `dias_de_gracia()` en la base). */
+export const DIAS_DE_GRACIA = 7
 
 /** Desde cuántos días antes del final se avisa arriba de todo. */
 export const AVISO_DESDE_DIAS = 7

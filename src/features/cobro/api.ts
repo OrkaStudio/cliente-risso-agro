@@ -6,6 +6,9 @@ import { platadb } from '@/features/campo/plata/db'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import type { EstadoCuenta } from './reglas'
 
+/** Sólo en desarrollo: `?muestra=al_dia_mes` muestra la pantalla de ese momento sin tocar la base. */
+const planDeMuestra = async () => (await import('./plan/muestra')).planDeMuestra()
+
 /**
  * El estado de la cuenta con la que se trabaja (COB-01). Lo decide la base:
  * `estado_cuenta`. Sin red o con error no se sabe, y no se bloquea (la base
@@ -20,6 +23,8 @@ export function useEstadoCuenta() {
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<EstadoCuenta | null> => {
+      const muestra = import.meta.env.DEV ? await planDeMuestra() : null
+      if (muestra) return muestra.estado
       const { data, error } = await supabase.rpc('estado_cuenta', { p_empresa: empresaId! })
       if (error) throw error
       return data
@@ -74,6 +79,8 @@ export function useMiPlan() {
     enabled: !!membresia?.empresa_id && dueno,
     staleTime: 60_000,
     queryFn: async () => {
+      const muestra = import.meta.env.DEV ? await planDeMuestra() : null
+      if (muestra) return muestra
       const { data, error } = await supabase.rpc('mi_plan')
       if (error) throw error
       return data?.[0] ?? null
@@ -83,14 +90,14 @@ export function useMiPlan() {
 
 /**
  * Crea la suscripción en Mercado Pago y devuelve el link donde se pone la
- * tarjeta (mp-suscribir). Si falta el mail, el error lo dice con `falta`.
+ * tarjeta (mp-suscribir).
  */
-export async function suscribirme(email?: string): Promise<{ url: string } | { error: string; falta?: 'email' }> {
-  const { data, error } = await supabase.functions.invoke('mp-suscribir', { body: email ? { email } : {} })
+export async function suscribirme(): Promise<{ url: string } | { error: string }> {
+  const { data, error } = await supabase.functions.invoke('mp-suscribir', { body: {} })
   if (error) {
     // La función contesta el motivo en el cuerpo, en castellano.
     const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null)
-    return { error: cuerpo?.error ?? 'No salió. Probá de nuevo en un rato.', falta: cuerpo?.falta }
+    return { error: cuerpo?.error ?? 'No salió. Probá de nuevo en un rato.' }
   }
   return data as { url: string }
 }
@@ -102,6 +109,7 @@ export function usePagos(abierto: boolean) {
     queryKey: ['pagos', membresia?.empresa_id],
     enabled: abierto && !!membresia?.empresa_id && membresia.rol === 'dueno',
     queryFn: async () => {
+      if (import.meta.env.DEV && (await planDeMuestra())) return (await import('./plan/muestra')).pagosDeMuestra()
       const { data, error } = await supabase.from('pago').select('id, estado, monto, fecha, created_at')
         .eq('empresa_id', membresia!.empresa_id).order('fecha', { ascending: false, nullsFirst: false }).limit(36)
       if (error) throw error
@@ -128,4 +136,66 @@ export async function pedirCopiaDeDatos(): Promise<number> {
   const { data, error } = await supabase.rpc('pedir_copia_de_datos')
   if (error) throw errorDeBase(error)
   return data.id
+}
+
+/** El pago del año, de una vez, en Mercado Pago. Devuelve el link (mp-pagar-anio). */
+export async function pagarElAnio(): Promise<{ url: string } | { error: string }> {
+  const { data, error } = await supabase.functions.invoke('mp-pagar-anio', { body: {} })
+  if (error) {
+    const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null)
+    return { error: cuerpo?.error ?? 'No salió. Probá de nuevo en un rato.' }
+  }
+  return data as { url: string }
+}
+
+/** A dónde transferir y cuánto (todo, o la diferencia si ya llegó una parte): el monto queda fijo hasta `vence_at` (48 h). Pedirlo de nuevo trae el mismo. */
+export function useTransferencia(abierto: boolean) {
+  const { data: membresia } = useEmpresa()
+  return useQuery({
+    queryKey: ['transferencia', membresia?.empresa_id],
+    enabled: abierto && !!membresia?.empresa_id,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      if (import.meta.env.DEV && (await planDeMuestra())) return (await import('./plan/muestra')).transferenciaDeMuestra()
+      const { data, error } = await supabase.rpc('pagar_por_transferencia')
+      if (error) throw errorDeBase(error)
+      return data?.[0] ?? null
+    },
+  })
+}
+
+/** La última transferencia con comprobante: para verlo, o para saber por qué no se confirmó. */
+export function useUltimaTransferencia() {
+  const { data: membresia } = useEmpresa()
+  return useQuery({
+    queryKey: ['ultima-transferencia', membresia?.empresa_id],
+    enabled: !!membresia?.empresa_id && membresia.rol === 'dueno',
+    queryFn: async () => {
+      if (import.meta.env.DEV && (await planDeMuestra())) return (await import('./plan/muestra')).ultimaTransferencia()
+      const { data, error } = await supabase.from('orden_pago').select('id, estado, monto, monto_recibido, motivo, comprobante, enviada_at, resuelta_at')
+        .eq('empresa_id', membresia!.empresa_id).eq('medio', 'transferencia').order('created_at', { ascending: false }).limit(1).maybeSingle()
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+const BUCKET = 'comprobantes-plan'
+export const TOPE_COMPROBANTE_MB = 10
+
+/** Sube el comprobante y deja la transferencia en revisión. */
+export async function mandarComprobante(p: { empresaId: string; ordenId: string; archivo: File }): Promise<void> {
+  const ext = /\.([a-z0-9]{2,5})$/i.exec(p.archivo.name)?.[1]?.toLowerCase() ?? (p.archivo.type === 'application/pdf' ? 'pdf' : 'jpg')
+  const ruta = `${p.empresaId}/${crypto.randomUUID()}.${ext}`
+  const subida = await supabase.storage.from(BUCKET).upload(ruta, p.archivo, { contentType: p.archivo.type || undefined })
+  if (subida.error) throw new Error('No pudimos subir el archivo. Probá de nuevo.')
+  const { error } = await supabase.rpc('mandar_comprobante', { p_orden: p.ordenId, p_archivo: ruta })
+  if (error) throw errorDeBase(error)
+}
+
+/** Un link que dura un minuto para ver el comprobante propio. */
+export async function linkDelComprobante(ruta: string): Promise<string | null> {
+  const { data } = await supabase.storage.from(BUCKET).createSignedUrl(ruta, 60)
+  return data?.signedUrl ?? null
 }

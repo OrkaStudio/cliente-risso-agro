@@ -43,7 +43,10 @@ export function ResponsiveShell() {
   // falta dibujar en el teléfono es /mapa, que no pasa por acá.
   if (isMobile && !modoCampo) {
     const campo = new URLSearchParams(location.search).get('campo')
-    const destino = location.pathname.startsWith('/campos') ? (campo ? `/campo/campos/${campo}` : '/campo/campos') : '/campo'
+    // Mercado Pago vuelve a /configuracion?tab=plan&volvio=1: en el teléfono es su propia Configuración.
+    const destino = location.pathname === '/configuracion'
+      ? `/campo/configuracion${location.search}`
+      : location.pathname.startsWith('/campos') ? (campo ? `/campo/campos/${campo}` : '/campo/campos') : '/campo'
     return <Navigate to={destino} replace state={{ regresoResponsive: rutaOficina }} />
   }
 

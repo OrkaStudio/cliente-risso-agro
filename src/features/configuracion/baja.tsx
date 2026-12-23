@@ -1,102 +1,109 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Boton, BotonPrincipal } from '@/components/tropero/boton'
+import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { useBaja, useDeshacerBaja, usePedirBaja } from './api'
 import { useQueryClient } from '@tanstack/react-query'
-import { cancelarSuscripcion } from '@/features/cobro/api'
-import { PedirCopia } from '@/features/cobro/pedir-copia'
+import { cancelarSuscripcion, useMiPlan } from '@/features/cobro/api'
+import { ResultadoCopia } from '@/features/cobro/pedir-copia'
+import { usePedirCopia } from '@/features/cobro/use-pedir-copia'
+import { BotonAccion } from '@/features/cobro/plan/hojas'
+import { dolares, fecha as dia } from '@/features/cobro/plan/momento'
+import { CAJA, Etiqueta, FilaPlan, Filas, Pasos, SUAVE, TuLugar } from '@/features/cobro/plan/piezas'
+import { useEmpresa } from '@/features/empresa/use-empresa'
+import { cn } from '@/lib/utils'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
 
-/**
- * Darse de baja, en el Plan (Lau, 13/11; lo exige la ley). Se ve sin buscarla, pero
- * no compite con el resto: un texto y un botón secundario. Antes de confirmar dice
- * qué va a pasar; después, desde cuándo y hasta cuándo se puede deshacer.
- */
-export function Baja({ empresaId, empresa }: { empresaId: string | undefined; empresa: string; nombre?: string | null }) {
-  const baja = useBaja(empresaId)
-  const pedir = usePedirBaja(empresaId)
-  const deshacer = useDeshacerBaja(empresaId)
-  const [abierto, setAbierto] = useState(false)
-  const qc = useQueryClient()
-  // Pedir la baja y deshacerla cambian la pantalla (el aviso de la baja aparece o se va): eso
-  // confirma, sin «Listo». Si algo no sale, el motivo lo dice el botón.
-  const pedirAccion = useAccion(
-    async () => {
-      await pedir.mutateAsync(undefined)
-      // Desde hoy no se cobra nada (COB-08): se cancela la suscripción de Mercado Pago. Si no sale
-      // ahora, la cancela el barrido programado de mp-cancelar.
-      void cancelarSuscripcion().then(() => qc.invalidateQueries({ queryKey: ['mi-plan'] }))
-      return () => toast.success('Listo: pediste la baja', { description: 'Lo ves en el Plan, con la fecha y el número de trámite. Lo podés deshacer ahí.' })
-    },
-    { sinListo: true, alTerminar: () => setAbierto(false) },
-  )
-  const deshacerAccion = useAccion(
+/** La baja ya pedida: hasta cuándo se puede deshacer y cómo. Va en el Plan y en Tu cuenta. */
+export function BajaPedida() {
+  const { data: membresia } = useEmpresa()
+  const baja = useBaja(membresia?.empresa_id)
+  const deshacer = useDeshacerBaja(membresia?.empresa_id)
+  const accion = useAccion(
     async () => {
       await deshacer.mutateAsync(undefined)
-      return () => toast.success('Listo: seguís con Troppero', { description: 'Deshiciste la baja. No cambia nada.' })
+      return () => toast.success('Listo: seguís con Troppero', { description: 'Deshiciste la baja. Si pagabas por mes, volvé a suscribirte en Plan.' })
     },
     { sinListo: true },
   )
-
-  if (baja.data)
-    return (
-      <section aria-label="Baja" className="flex flex-col gap-4 rounded-[24px] border border-estado-problema/40 bg-estado-problema-suave p-6">
-        <div>
-          <h2 className="t-tarjeta text-estado-problema-texto">Pediste la baja el {fecha(baja.data.pedidaAt)}</h2>
-          <p className="mt-1 text-[15px] text-estado-problema-texto">
-            Desde ese día no se cobra nada. Hasta el {fecha(baja.data.borrarDesde)} todo sigue como está; después borramos los datos de {empresa}. Número de trámite: {baja.data.id}.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          <Boton icono="Reintentar" accion={deshacerAccion} className="h-11 gap-2 rounded-full px-5 text-[15px] font-bold">
-            Deshacer la baja
-          </Boton>
-          <PedirCopia seccion="Configuración, la baja" className="h-11 px-5 text-[15px]" />
-        </div>
-      </section>
-    )
-
+  if (!baja.data) return null
   return (
-    <section aria-label="Darte de baja" className="flex flex-wrap items-center justify-between gap-4 border-t border-borde pt-5">
-      <div className="max-w-[560px]">
-        <h2 className="text-[16px] font-bold text-texto">Darte de baja</h2>
-        <p className="mt-0.5 text-[14.5px] text-texto-suave">Si ya no querés usar Troppero, la das de baja acá. Tenés 30 días para arrepentirte o pedir una copia de tus datos.</p>
+    <section aria-label="Baja" className={cn(CAJA, 'flex flex-col gap-3.5 p-4')}>
+      <div>
+        <Etiqueta tono="problema">Baja pedida</Etiqueta>
+        <h2 className="mt-3 font-heading text-[19px] leading-tight font-extrabold tracking-[-0.015em] text-texto">Te podés arrepentir hasta el {fecha(baja.data.borrarDesde)}</h2>
+        <p className={cn(SUAVE, 'mt-1')}>Hasta ese día tu cuenta sigue activa y no se te cobra nada. Después se borra lo que cargaste. Trámite {baja.data.id}.</p>
       </div>
-      <button type="button" onClick={() => setAbierto(true)} className="inline-flex h-11 items-center rounded-full border-[1.5px] border-borde bg-superficie px-5 text-[15px] font-bold text-texto hover:border-estado-problema hover:text-estado-problema-texto">
-        Dar de baja
-      </button>
+      <BotonPrincipal icono="Reintentar" accion={accion}>Seguir con mi cuenta</BotonPrincipal>
+    </section>
+  )
+}
 
+/**
+ * Dar de baja: en chico y al final de Tu cuenta (Lau, 22/12). La ley pide que
+ * se encuentre fácil, así que está siempre a la vista; antes de decidir dice qué pierde.
+ */
+export function DarDeBaja({ seccion }: { seccion: string }) {
+  const qc = useQueryClient()
+  const { data: membresia } = useEmpresa()
+  const empresa = membresia?.empresa?.nombre ?? 'tu campo'
+  const baja = useBaja(membresia?.empresa_id)
+  const pedir = usePedirBaja(membresia?.empresa_id)
+  const { data: plan } = useMiPlan()
+  const copia = usePedirCopia(seccion)
+  const [abierto, setAbierto] = useState(false)
+  const [en30] = useState(() => new Date(Date.now() + 30 * 86_400_000).toISOString())
+  const accion = useAccion(
+    async () => {
+      await pedir.mutateAsync(undefined)
+      // Se cierra acá: con la baja pedida el botón se desmonta y el panel reaparecía al deshacerla.
+      setAbierto(false)
+      // Si no sale ahora, la suscripción la cancela el barrido programado de mp-cancelar.
+      void cancelarSuscripcion().then(() => ['mi-plan', 'estado-cuenta'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] })))
+    },
+    { sinListo: true },
+  )
+  if (baja.isLoading || baja.data) return null
+  return (
+    <>
+      <button type="button" onClick={() => setAbierto(true)} className="min-h-11 self-center px-3.5 text-[14px] text-texto-suave underline decoration-texto-suave/40 underline-offset-[3px]">
+        Dar de baja la cuenta
+      </button>
       <PanelLateral
         abierto={abierto}
         onCerrar={() => setAbierto(false)}
-        chico
-        titulo={`¿Das de baja ${empresa}?`}
-        bajada="Sirve para dejar de usar Troppero. Lo podés deshacer durante 30 días."
+        titulo={`¿Damos de baja ${empresa}?`}
+        bajada={plan?.mp_estado === 'authorized' ? 'Si sólo querés cortar el cobro, alcanza con dejar de pagar.' : undefined}
         pie={
-          <BotonPrincipal icono="Cerrar" accion={pedirAccion}>
-            Sí, dar de baja
-          </BotonPrincipal>
+          <div className="flex flex-col gap-2.5">
+            <BotonPrincipal icono="Siguiente" onClick={() => setAbierto(false)}>Seguir con mi cuenta</BotonPrincipal>
+            <BotonAccion accion={accion}>Dar de baja la cuenta</BotonAccion>
+          </div>
         }
       >
-        <div className="flex flex-col gap-2.5">
-          <p className="text-[14px] font-bold text-texto">Esto va a pasar</p>
-          <ul className="flex flex-col gap-2 text-[15px] text-texto">
-            {[
-              'Desde hoy no se cobra nada.',
-              'Durante 30 días todo sigue igual: podés pedir tu copia o arrepentirte.',
-              `Pasados los 30 días borramos los datos de ${empresa}, también los de tu gente.`,
-            ].map((t) => (
-              <li key={t} className="flex gap-2.5">
-                <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-principal" />
-                {t}
-              </li>
-            ))}
-          </ul>
+        <div className="flex flex-col gap-3">
+          <section className={cn(CAJA, 'p-4')}>
+            <Pasos
+              pasos={[
+                { titulo: 'Hoy', texto: 'No se te cobra nada más', hecho: true },
+                { titulo: `Hasta el ${dia.diaMes(en30)}`, texto: 'Tu cuenta sigue activa y te podés arrepentir', hecho: true },
+                { titulo: 'Después', texto: 'Se borra todo lo que cargaste, también lo de tu gente' },
+              ]}
+            />
+          </section>
+          {plan && (
+            <TuLugar numero={plan.fundador_numero} titulo="Perdés tu lugar de fundador">
+              Volver sale USD {dolares(plan.mensual_lista_usd)}, no USD {dolares(plan.mensual_usd)}
+            </TuLugar>
+          )}
+          <Filas>
+            <FilaPlan icono="Descargar" onClick={copia.pedir}>{copia.yendo ? 'Pidiendo…' : 'Pedinos tu copia en Excel'}</FilaPlan>
+          </Filas>
+          <ResultadoCopia tramite={copia.tramite} motivo={copia.motivo} className="px-1" />
         </div>
       </PanelLateral>
-    </section>
+    </>
   )
 }

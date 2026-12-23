@@ -194,3 +194,8 @@
 .plata-nueva .c-display {
   font-stretch: 100%;
 }
+
+/* Mientras está el botón de pagar, ocupa el lugar de la barra (TASK-083). */
+.campo:has([data-pie-de-pago]) > nav[aria-label='Modo Campo'] {
+  display: none;
+}
