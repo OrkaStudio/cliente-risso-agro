@@ -62,6 +62,7 @@ import { asistenteHabilitado,atenderAsistente,botonAsistente } from './asistente
 import { conContextoRecorrida } from '../_shared/wa/recorrida-turno.ts'
 import { poligonoMapa } from '../_shared/wa/mapa-svg.ts'
 import { colaHabilitada, tomarTrabajo, terminarTrabajo, canalesConTrabajo, reclamarCaidos, cerrarTurnoCaido } from './cola.ts'
+import { atenderComprobante } from './comprobantes.ts'
 import { atenderPiloto } from './piloto.ts'
 import { atenderInfra, cargarEnUbicacion, ofrecerCarga, type IOInfra } from './infra.ts'
 import { potreroCercano } from '../_shared/wa/infraestructura.ts'
@@ -246,6 +247,8 @@ async function responder(v: db.Vinculo | null, to: string, m: Mensaje): Promise<
 type Previo = { texto: string | null; porAudio: boolean; elegida: boolean }
 
 async function procesar(m: MensajeMeta, mensajeId: string, v: db.Vinculo | null, previo?: Previo): Promise<void> {
+  // El comprobante del plan (23/12): lo que contesta el equipo, y la foto del dueño que nos debe uno.
+  if (!previo && await atenderComprobante(m, mensajeId, v, (original, id) => procesarMensaje(original as MensajeMeta, id, v))) return
   await procesarMensaje(m, mensajeId, v, previo)
   // Con todo resuelto, si otro campo lo invitó, se le ofrece (como mucho una vez por día).
   if (v && !previo) await ofrecerInvitacion(m.from).catch((e) => console.error('ofrecer invitación', e))

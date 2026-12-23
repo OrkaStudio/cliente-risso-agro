@@ -332,3 +332,13 @@ export async function firmaValida(cuerpoCrudo: string, cabecera: string | null):
   for (let i = 0; i < esperado.length; i++) diff |= esperado.charCodeAt(i) ^ recibido.charCodeAt(i)
   return diff === 0
 }
+
+/** Una foto (JPG o PNG) con botones debajo: el comprobante del plan que revisa el equipo (23/12). */
+export async function enviarImagenConBotones(to: string, mediaId: string, texto: string, botones: { id: string; titulo: string }[]) {
+  const p = payload(to, { texto, botones }) as { interactive: Record<string, unknown> }
+  const cuerpo = { ...p, interactive: { ...p.interactive, header: { type: 'image', image: { id: mediaId } } } }
+  const r = await graph(`${phoneId()}/messages`, cuerpo)
+  const wamid = (r.messages as { id: string }[] | undefined)?.[0]?.id
+  if (!wamid) throw new Error('Meta no devolvió ID de la imagen')
+  return { wamid, cuerpo }
+}

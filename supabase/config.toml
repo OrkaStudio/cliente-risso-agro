@@ -459,6 +459,10 @@ verify_jwt = false
 [functions.wa-avisos-cobro]
 verify_jwt = false
 
+# El token propio lo verifica la función (WA_COMPROBANTES_JOB_TOKEN).
+[functions.wa-comprobantes]
+verify_jwt = false
+
 # El bot de WhatsApp: lo llama Meta (firmado con su secreto), no el navegador.
 [functions.wa-webhook]
 verify_jwt = false
