@@ -632,10 +632,10 @@ async function laLomaEliminada(h: Ayuda, borrado = false) {
   await h.sql`insert into campo_eliminado_registro(empresa_id,nombre,eliminado_at,animales,pagado,pendiente)
     values(${e.id},'La Loma','2026-12-20T15:00:00Z',${borrado ? 'borrados' : 'movidos'},${borrado ? 'borrar' : 'guardar'},${borrado ? 'borrar' : 'guardar'})`
   if (borrado) return
-  await h.sql`insert into evento(empresa_id,animal_id,tipo,datos) select a.empresa_id,a.id,'movimiento','{"potrero_origen":"1G","potrero_destino":"1C","campo_eliminado":"La Loma"}'::jsonb
+  await h.sql`insert into evento(empresa_id,animal_id,created_by,tipo,datos) select a.empresa_id,a.id,null,'movimiento',jsonb_build_object('potrero_origen','1G','potrero_destino','1C','campo_eliminado','La Loma')
     from animal a join potrero p on p.id=a.potrero_id where p.nombre='1C'`
-  await h.sql`insert into movimiento_financiero(id,empresa_id,campo_eliminado,categoria_id,tipo,monto,fecha_devengo,fecha_vencimiento,estado,descripcion)
-    select gen_random_uuid(),${e.id},'La Loma',c.id,x.tipo,x.monto,current_date+x.dias,current_date+x.dias,x.estado,x.que
+  await h.sql`insert into movimiento_financiero(id,empresa_id,campo_eliminado,categoria_id,tipo,monto,fecha_devengo,fecha_vencimiento,estado,descripcion,created_by)
+    select gen_random_uuid(),${e.id},'La Loma',c.id,x.tipo,x.monto,current_date+x.dias,current_date+x.dias,x.estado,x.que,null
     from (values ('gasto',1000000,0,'liquidado','Vacunas'),('gasto',2000000,5,'pendiente','Pasturas'),('ingreso',5000000,6,'pendiente','Venta de terneros')) x(tipo,monto,dias,estado,que)
     cross join (select id from categoria_movimiento where nombre='Sanidad' limit 1) c`
 }
