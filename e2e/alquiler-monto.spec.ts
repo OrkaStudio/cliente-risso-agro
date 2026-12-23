@@ -123,6 +123,13 @@ test('alquiler ya cargado: se agrega cuándo empezó el contrato, en todos los p
 })
 
 test('alquiler nuevo: con el inicio puesto, «5 años» cuenta desde ahí', async ({ page }) => {
+  // Como en Chrome nuevo, donde los scroll devuelven una promesa (a Lau se le rompió la pantalla, 22/12).
+  await page.addInitScript(() => {
+    for (const k of ['scrollTo', 'scrollBy', 'scrollIntoView'] as const) {
+      const original = Element.prototype[k] as (...a: unknown[]) => void
+      Object.defineProperty(Element.prototype, k, { configurable: true, writable: true, value(this: Element, ...a: unknown[]) { original.apply(this, a); return Promise.resolve() } })
+    }
+  })
   await entrar(page)
   await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /^Todos tus campos/ }).click()
   await page.getByRole('link', { name: 'Plata', exact: true }).click()

@@ -104,7 +104,10 @@ export function AlquilerDialog({
 
   // Cada paso arranca arriba: «Así queda» se abría a mitad de la lista, con el resumen tapado.
   const formulario = useRef<HTMLFormElement>(null)
-  useEffect(() => formulario.current?.parentElement?.scrollTo(0, 0), [sub])
+  // Con llaves: en Chrome nuevo `scrollTo` devuelve una promesa, y React la tomaría por la limpieza del efecto.
+  useEffect(() => {
+    formulario.current?.parentElement?.scrollTo(0, 0)
+  }, [sub])
 
   const u = UNIDADES.find((x) => x.valor === unidad) ?? null
   const esMoneda = unidad === 'pesos' || unidad === 'dolares'
