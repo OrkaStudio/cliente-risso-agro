@@ -121,7 +121,7 @@ export function EliminarCampo({ campo, campos, onCerrar, onListo }: { campo: Cam
                 {destinos.length > 0 && (
                   <Opcion icono="Campos" tono="queda" titulo={cabezas === 1 ? 'Pasarlo a otro campo' : 'Pasarlos a otro campo'} pasa={cabezas === 1 ? 'Sigue en tu hacienda, con su historia.' : 'Siguen en tu hacienda, con su historia.'} elegida={que === 'pasar'} onClick={() => (setQue('pasar'), setError(null))} />
                 )}
-                <Opcion icono="Borrar" tono="seva" titulo={cabezas === 1 ? 'Borrarlo' : 'Borrarlos'} pasa="Salen de tu hacienda. Si los vendiste, anotá la venta antes." elegida={que === 'borrar'} onClick={() => (setQue('borrar'), setError(null))} />
+                <Opcion icono="Borrar" tono="seva" titulo={cabezas === 1 ? 'Borrarlo' : 'Borrarlos'} pasa={cabezas === 1 ? 'Sale de tu hacienda, con su historia.' : 'Salen de tu hacienda, con su historia.'} elegida={que === 'borrar'} onClick={() => (setQue('borrar'), setError(null))} />
               </div>
               {!destinos.length && <p className="mt-3 text-[14.5px] text-texto-suave">Para conservarlos, sumá primero el campo adonde van.</p>}
               {que === 'pasar' && (
@@ -250,8 +250,8 @@ function LineaDeTiempo({ desde, hasta }: { desde: string | null; hasta: string |
 /** Un lado de la línea: cuánto es y si se guarda o se borra. */
 function Lado({ titulo, tramo: t, rotulos, valor, onElegir, guardar, borrar }: { titulo: string; tramo: Tramo; rotulos: [string, string]; valor: QueHacer | null; onElegir: (v: QueHacer) => void; guardar: string; borrar: string }) {
   const montos = [
-    { que: rotulos[0], n: t.sale },
-    { que: rotulos[1], n: t.entra },
+    { que: rotulos[0], n: t.sale, entra: false },
+    { que: rotulos[1], n: t.entra, entra: true },
   ].filter((m) => m.n > 0)
   return (
     <div role="group" aria-label={titulo} className="flex min-w-0 flex-col sm:first:pr-5 sm:last:pl-5 sm:only:px-0">
@@ -260,13 +260,22 @@ function Lado({ titulo, tramo: t, rotulos, valor, onElegir, guardar, borrar }: {
         {t.cuantos.toLocaleString('es-AR')} {t.cuantos === 1 ? 'movimiento' : 'movimientos'}
         {t.vencidos > 0 && `, ${t.vencidos.toLocaleString('es-AR')} ${t.vencidos === 1 ? 'vencido' : 'vencidos'}`}
       </p>
-      <dl className="mt-3 mb-4 flex flex-1 flex-col gap-1.5">
-        {montos.map((m) => (
-          <div key={m.que} className="flex items-baseline justify-between gap-3">
-            <dt className="text-[14.5px] text-texto-suave">{m.que}</dt>
-            <dd className={cn('text-[17px] font-bold tabular-nums', valor === 'borrar' ? 'text-estado-problema-texto line-through' : 'text-texto')}>{pesos(m.n)}</dd>
-          </div>
-        ))}
+      {/* Rojo lo que sale, verde lo que entra, como en Movimientos. Lo que se borra queda gris y tachado. */}
+      <dl className="mt-3 mb-4 flex flex-1 flex-col gap-2">
+        {montos.map((m) => {
+          const seBorra = valor === 'borrar'
+          return (
+            <div key={m.que} className={cn('flex items-center gap-3 rounded-[14px] px-3 py-2.5 transition-colors', seBorra ? 'bg-superficie-hundida' : m.entra ? 'bg-estado-bien-suave' : 'bg-estado-problema-suave')}>
+              <span aria-hidden className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[19px] leading-none font-bold text-superficie', seBorra ? 'bg-neutro-300' : m.entra ? 'bg-estado-bien' : 'bg-estado-problema')}>
+                {m.entra ? '+' : '−'}
+              </span>
+              <div className="min-w-0">
+                <dt className={cn('text-[13.5px] leading-tight font-semibold', seBorra ? 'text-texto-suave' : m.entra ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{m.que}</dt>
+                <dd className={cn('text-[18px] leading-tight font-bold tabular-nums', seBorra ? 'text-texto-suave line-through' : m.entra ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>{pesos(m.n)}</dd>
+              </div>
+            </div>
+          )
+        })}
         {!montos.length && <p className="text-[14.5px] text-texto-suave">Todavía sin los pesos</p>}
       </dl>
       <div className="flex flex-col gap-2">
