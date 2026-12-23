@@ -100,6 +100,7 @@ export function AlquilerDialog({
   const [vence, setVence] = useState('')
   // Opcional (Grancar, 22/12): si el contrato ya venía andando, los años se cuentan desde acá y no desde el próximo pago.
   const [inicio, setInicio] = useState('')
+  const [guardado, setGuardado] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Cada paso arranca arriba: «Así queda» se abría a mitad de la lista, con el resumen tapado.
@@ -117,6 +118,7 @@ export function AlquilerDialog({
   // Lo que suma todo el campo en el período pactado, y de ahí lo que toca en cada pago.
   const unidadesPeriodo = cant !== null ? cant * (base === 'ha' ? (hectareas ?? 0) : 1) : null
   const fechas = frecuencia && vence ? fechasDePago(primerPago, MESES[frecuencia], vence) : []
+  const atrasados = fechas.filter((f) => f < hoyISO()).length
   const unidadesCuota = unidadesPeriodo !== null && frecuencia ? (unidadesPeriodo * MESES[frecuencia]) / MESES[periodo] : null
 
   // Cargarlo dos veces duplica todos los pagos: se avisa antes de guardar, sin frenar una renovación.
@@ -171,6 +173,8 @@ export function AlquilerDialog({
         fechas,
         descripcion: conInicio(`Alquiler ${campo.nombre.replace(/\s*·\s*/g, ' ')} · ${porPago}${contrato} · hasta ${vence.split('-').reverse().join('/')}`, inicio || null),
       })
+      // Antes de refrescar: si no, el aviso de «ya tiene un alquiler» salta por el que se acaba de guardar (Lau, 22/12).
+      setGuardado(true)
       invalidar()
       const nombre = campo.nombre
       const cuantos = fechas.length
@@ -309,6 +313,7 @@ export function AlquilerDialog({
             </Grupo>
             <Grupo titulo="¿Cuándo empezó el contrato? · si lo sabés">
               <CampoFecha value={inicio} onChange={(v) => cambiarFechas({ inicio: v })} ariaLabel="Cuándo empezó el contrato" conBorrar haciaAtras />
+              <p className="mt-2.5 text-[14px] text-texto-suave">Es para contar los años del contrato. No carga los pagos anteriores ni cambia tus gastos.</p>
             </Grupo>
             <Grupo titulo="¿Cuándo vence el contrato?">
               {anios.length > 0 && <p className="mb-2.5 text-[14px] text-texto-suave">Tocá de cuántos años es, contando desde {inicio ? `que empezó, el ${fechaLarga(inicio)}` : 'el próximo pago'}, o poné la fecha.</p>}
@@ -320,7 +325,7 @@ export function AlquilerDialog({
 
         {sub === 'resumen' && u && (
           <>
-            {yaHasta && campo && (
+            {yaHasta && campo && !guardado && (
               <p role="status" className="mb-4 rounded-[14px] bg-estado-atencion-suave px-4 py-3 text-[15px] text-texto">
                 <b>{campo.nombre} ya tiene un alquiler cargado</b>, con pagos hasta el {fechaLarga(yaHasta)}. Si es el mismo, no lo guardes de nuevo.
               </p>
@@ -331,6 +336,12 @@ export function AlquilerDialog({
             {inicio && (
               <p className="mt-2 text-[15px] text-texto-suave">
                 El contrato {inicio > hoyISO() ? 'empieza' : 'empezó'} el {fechaLarga(inicio)}.{inicio < primerPago ? ` Se cargan los pagos desde el ${fechaLarga(primerPago)}; los anteriores, no.` : ''}
+              </p>
+            )}
+            {/* Un próximo pago en el pasado carga deuda vieja al valor de hoy: se dice antes de guardar. */}
+            {atrasados > 0 && !guardado && (
+              <p role="status" className="mt-4 rounded-[14px] bg-estado-atencion-suave px-4 py-3 text-[15px] text-texto">
+                <b>{atrasados === 1 ? 'Hay 1 pago con fecha anterior a hoy' : `Hay ${atrasados} pagos con fecha anterior a hoy`}</b>. {atrasados === 1 ? 'Queda vencido' : 'Quedan vencidos'} en la Agenda{unidad === 'pesos' ? ', con este mismo monto' : ''}. Si ya {atrasados === 1 ? 'lo pagaste' : 'los pagaste'}, volvé y poné la fecha del próximo.
               </p>
             )}
             <ul aria-label="Los pagos" className="mt-5 border-t border-borde">
