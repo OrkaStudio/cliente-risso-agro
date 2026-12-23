@@ -25,3 +25,14 @@ export function finEnAnios(desde: string, anios: number): string {
   const f = new Date(y, m - 1, d - 1)
   return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`
 }
+
+/** Los atajos de «¿Cuándo vence?»: años enteros contados desde que empezó el contrato, sin los que ya vencieron. */
+export function vencimientosPosibles(desde: string, proximoPago: string): { anios: number; vence: string }[] {
+  return [1, 2, 3, 5].map((anios) => ({ anios, vence: finEnAnios(desde, anios) })).filter((x) => x.vence >= proximoPago)
+}
+
+/** Si el vencimiento era un atajo («5 años»), al cambiar desde cuándo se cuenta sigue siendo de esos años. */
+export function mismaDuracion(vence: string, antes: { desde: string; proximoPago: string }, ahora: { desde: string; proximoPago: string }): string {
+  const n = vencimientosPosibles(antes.desde, antes.proximoPago).find((x) => x.vence === vence)?.anios
+  return n ? (vencimientosPosibles(ahora.desde, ahora.proximoPago).find((x) => x.anios === n)?.vence ?? '') : vence
+}

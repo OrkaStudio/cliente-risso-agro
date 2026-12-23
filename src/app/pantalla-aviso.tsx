@@ -139,7 +139,7 @@ export function PantallaAviso({
           <h1 className="t-pagina mt-5 text-texto md:mt-0 md:text-[52px]">{titulo}</h1>
           <p className="mt-4 max-w-[460px] text-[18px] leading-snug text-texto-suave">{texto}</p>
           {detalle && <div className="mt-6 w-full max-w-[460px]">{detalle}</div>}
-          <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             {principalWhatsapp ? (
               <button
                 type="button"
@@ -156,13 +156,13 @@ export function PantallaAviso({
               </BotonPrincipal>
             )}
             {secundaria && (
-              <button type="button" onClick={secundaria.onClick} className="inline-flex h-14 items-center justify-center gap-2 rounded-full border-[1.5px] border-borde bg-superficie px-6 text-[16px] font-bold text-texto hover:border-principal hover:text-principal">
+              <button type="button" onClick={secundaria.onClick} className="inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-full border-[1.5px] border-borde whitespace-nowrap bg-superficie px-6 text-[16px] font-bold text-texto hover:border-principal hover:text-principal">
                 {secundaria.volver && <Icono nombre="Atrás" tamano={16} />}
                 {secundaria.texto}
               </button>
             )}
             {whatsapp && (
-              <a href={whatsapp.href} target="_blank" rel="noopener noreferrer" className="inline-flex h-14 items-center justify-center gap-2 rounded-full border-[1.5px] border-borde bg-superficie px-6 text-[16px] font-bold text-texto hover:border-principal">
+              <a href={whatsapp.href} target="_blank" rel="noopener noreferrer" className="inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-full border-[1.5px] border-borde whitespace-nowrap bg-superficie px-6 text-[16px] font-bold text-texto hover:border-principal">
                 <LogoWhatsapp className="size-[18px] text-[#1fae55]" />
                 {whatsapp.texto}
               </a>

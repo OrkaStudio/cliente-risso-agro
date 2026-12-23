@@ -139,7 +139,7 @@ export type Arranque = { borrador: Borrador } | { respuesta: string; estado: 're
 function campoNoContraparte(it: Interpretacion, ctx: Contexto): Interpretacion {
   const campo = campoExacto(it.contraparte, ctx.campos)
   if (!campo) return it
-  const nombrado = it.campo ? resolverCampo(it.campo, ctx.campos) : null
+  const nombrado = it.campo ? resolverCampo(it.campo, ctx.campos, ctx.eliminados) : null
   if (nombrado && !('ok' in nombrado && nombrado.ok.id === campo.id)) return it
   return { ...it, campo: it.campo ?? it.contraparte, contraparte: null }
 }
@@ -386,7 +386,7 @@ export function leer(
       return { k: 'nuevo', abandona: p.capturaId }
     }
     case 'campo': {
-      const r = resolverCampo(texto, ctx.campos)
+      const r = resolverCampo(texto, ctx.campos, ctx.eliminados)
       if ('ok' in r) return elegirCampo(p, r.ok.id, ctx)
       if (NO.test(t) && t.length <= 12) return { k: 'cancelar', capturaId: p.capturaId }
       return { k: 'nuevo', abandona: p.capturaId }
@@ -701,7 +701,7 @@ export function siguientePaso(capturaId: string, b0: Borrador, ctx: Contexto, co
 
   // 1. Resolver lo que nombró.
   if (b.campoMencion && !b.campoId) {
-    const r = resolverCampo(b.campoMencion, ctx.campos)
+    const r = resolverCampo(b.campoMencion, ctx.campos, ctx.eliminados)
     if ('ok' in r) {
       b.campoId = r.ok.id
       b.campoMencion = null

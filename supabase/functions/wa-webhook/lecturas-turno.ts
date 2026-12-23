@@ -38,7 +38,7 @@ export function lecturasDelTurno(ctx: Contexto, leerStock: (b: Borrador) => Prom
       if (!resolver) return { estado: 'sin_permiso' }
       if (!entradaValida(input?.potrero) || (input.campo !== undefined && !entradaValida(input.campo)))
         return { estado: 'referencia_invalida' }
-      const campo = input.campo ? resolverCampo(input.campo, ctx.campos) : null
+      const campo = input.campo ? resolverCampo(input.campo, ctx.campos, ctx.eliminados) : null
       if (campo && 'varios' in campo) return { estado: 'ambiguo', campos: campo.varios.slice(0, 10).map(c => c.nombre) }
       if (campo && 'ninguno' in campo) return { estado: 'no_encontrado' }
 

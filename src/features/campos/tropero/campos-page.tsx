@@ -36,6 +36,7 @@ import { MapaCampos } from './mapa-campos'
 import { ProgresoMapa } from './progreso-mapa'
 import type { EntradaEditor } from './editor-campo'
 import { AvisoCorto } from './aviso-corto'
+import { BotonEliminarCampo, EliminarCampo } from './eliminar-campo'
 import { bordeDistinto, cruceHectareas, haCorta, leerHectareas, textoHectareas } from './hectareas'
 import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Aviso, type Lluvia, type Observacion } from './panorama'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
@@ -135,7 +136,7 @@ export function CamposPage() {
   const pendiente = pendienteMapa
   // Llegó desde una sección que todavía no se abrió: se dice por qué, hasta el primer paso.
   const bloqueada = (useLocation().state as { bloqueada?: string } | null)?.bloqueada
-  const [panel, setPanel] = useState<'campo' | 'potrero' | null>(null)
+  const [panel, setPanel] = useState<'campo' | 'potrero' | 'eliminar' | null>(null)
   /** El potrero se abrió desde la lista de «Corregir el campo»: al cerrarlo se vuelve ahí. */
   const [desdeCampo, setDesdeCampo] = useState(false)
   // Elegir otro campo en la barra (o desde un link): se deja el que se estaba armando (Lau, 07/12) y no queda
@@ -359,7 +360,11 @@ export function CamposPage() {
         haBorde={mapa.contorno ? hectareasDelBorde(partesDe(mapa)) : null}
         onAccion={dibujarDesdePanel}
         onPotrero={(id) => (setPotreroId(id), setDesdeCampo(true), setPanel('potrero'))}
+        onEliminar={() => setPanel('eliminar')}
       />
+      {panel === 'eliminar' && quien.dueno && (
+        <EliminarCampo campo={mapa} campos={mapaQ.data ?? []} onCerrar={() => setPanel('campo')} onListo={() => (setPanel(null), setPotreroId(null), elegirEnBarra(null), void qc.invalidateQueries())} />
+      )}
       {potrero && (
         <CorregirPotrero
           campoId={campo.id}
@@ -756,8 +761,10 @@ function CorregirCampo({
   haBorde,
   onAccion,
   onPotrero,
+  onEliminar,
 }: {
   campo: CampoConPotreros
+  onEliminar: () => void
   abierto: boolean
   onCerrar: () => void
   empresaId: string
@@ -972,6 +979,9 @@ function CorregirCampo({
             </ul>
           </section>
         )}
+        <div className="border-t border-borde pt-4">
+          <BotonEliminarCampo onClick={onEliminar} />
+        </div>
       </fieldset>
     </PanelLateral>
   )

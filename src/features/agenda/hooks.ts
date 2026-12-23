@@ -3,6 +3,7 @@ import {
   getVencimiento,
   listVencimientos,
   liquidarMovimiento,
+  ponerInicioContrato,
   ponerMonto,
   revertirLiquidacion,
   volverMontos,
@@ -90,6 +91,14 @@ export function useVolverMontos() {
   const invalidar = useInvalidarMovimientos()
   return useMutation({
     mutationFn: ({ antes, monto }: { antes: Vencimiento[]; monto: number }) => volverMontos(antes, monto),
+    onSuccess: invalidar,
+  })
+}
+
+export function useInicioContrato() {
+  const invalidar = useInvalidarMovimientos()
+  return useMutation({
+    mutationFn: ({ serieId, inicio }: { serieId: string; inicio: string | null }) => ponerInicioContrato(serieId, inicio),
     onSuccess: invalidar,
   })
 }

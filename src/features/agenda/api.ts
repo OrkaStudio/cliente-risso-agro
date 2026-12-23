@@ -1,5 +1,6 @@
 import { subirComprobante } from '@/features/analitica/api'
 import { supabase } from '@/lib/supabase/client'
+import { conInicio } from '@/features/agenda/tropero/agenda'
 import type { Database } from '@/lib/supabase/types'
 import { errorDeBase } from '@/lib/error-de-base'
 import { todasLasFilas } from '@/lib/todas-las-filas'
@@ -53,12 +54,12 @@ export function medioLabel(m: MedioPago | null, esEcheq = false): string {
 }
 
 const SELECT_VENCIMIENTO =
-  'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)'
+  'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, campo_eliminado, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)'
 
 type FilaVencimiento = {
   id: string; tipo: TipoMov; estado: EstadoMov; monto: number | string; fecha_vencimiento: string | null; fecha_cobro_pago: string | null
   medio_pago: MedioPago | null; es_echeq: boolean; cheque_numero: string | null; cheque_banco: string | null; contraparte: string | null
-  descripcion: string | null; serie_id: string | null; campo_id: string | null; comprobante_url: string | null; created_by: string | null
+  descripcion: string | null; serie_id: string | null; campo_id: string | null; campo_eliminado: string | null; comprobante_url: string | null; created_by: string | null
   canal: string; created_at: string | null; revisado_at: string | null; categoria: unknown; campo: unknown
 }
 
@@ -78,7 +79,7 @@ function aVencimiento(m: FilaVencimiento): Vencimiento {
     descripcion: m.descripcion,
     categoria: (m.categoria as { nombre: string } | null)?.nombre ?? null,
     campoId: m.campo_id,
-    campo: (m.campo as { nombre: string } | null)?.nombre ?? null,
+    campo: (m.campo as { nombre: string } | null)?.nombre ?? (m.campo_eliminado ? `${m.campo_eliminado} (eliminado)` : null),
     serieId: m.serie_id,
     conComprobante: !!m.comprobante_url,
     createdBy: m.created_by,
@@ -200,5 +201,18 @@ export async function volverMontos(antes: Pick<Vencimiento, 'id' | 'monto'>[], m
       const { error } = await supabase.from('movimiento_financiero').update({ monto }).in('id', ids.slice(i, i + 100)).eq('estado', 'pendiente').eq('monto', montoNuevo)
       if (error) throw errorDeBase(error)
     }
+  }
+}
+
+/** Cuándo empezó el contrato del alquiler, en todos sus pagos (también los hechos: es un dato, no toca la plata). */
+export async function ponerInicioContrato(serieId: string, inicio: string | null): Promise<void> {
+  const { data, error } = await supabase.from('movimiento_financiero').select('id, descripcion').eq('serie_id', serieId).neq('estado', 'anulado')
+  if (error) throw errorDeBase(error)
+  const cambian = data.map((m) => ({ id: m.id, antes: m.descripcion ?? '', ahora: conInicio(m.descripcion ?? '', inicio) })).filter((m) => m.ahora !== m.antes)
+  // Cada pago tiene su texto («cuota 2/15»): van de a uno, en tandas. Si se corta, repetirlo completa los que faltan.
+  for (let i = 0; i < cambian.length; i += 10) {
+    const tanda = await Promise.all(cambian.slice(i, i + 10).map((m) => supabase.from('movimiento_financiero').update({ descripcion: m.ahora }).eq('id', m.id)))
+    const mal = tanda.find((r) => r.error)
+    if (mal?.error) throw errorDeBase(mal.error)
   }
 }

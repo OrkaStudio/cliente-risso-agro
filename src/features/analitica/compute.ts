@@ -44,6 +44,9 @@ export type LineaCampo = {
   resultado: number
 }
 
+/** Su campo, o el eliminado del que quedó la plata: dos eliminados no se mezclan. */
+export const claveDeCampo = (m: Pick<MovimientoConDetalle, 'campo_id' | 'campo_eliminado'>) => m.campo_id ?? `eliminado:${m.campo_eliminado ?? ''}`
+
 /** Ingresos, gastos y resultado por campo. */
 export function porCampo(
   movs: MovimientoConDetalle[],
@@ -52,7 +55,7 @@ export function porCampo(
   const map = new Map<string, LineaCampo>()
   for (const m of movs) {
     if (!entra(m, modo)) continue
-    const id = m.campo_id
+    const id = claveDeCampo(m)
     const prev = map.get(id) ?? {
       campoId: id,
       nombre: m.campo?.nombre ?? 'Sin campo',
@@ -350,7 +353,7 @@ export function porPotrero(
     const prev = map.get(m.potrero_id) ?? {
       potreroId: m.potrero_id,
       nombre: m.potrero?.nombre ?? 'Potrero',
-      campoId: m.campo_id,
+      campoId: claveDeCampo(m),
       campoNombre: m.campo?.nombre ?? '',
       ingresos: 0,
       gastos: 0,

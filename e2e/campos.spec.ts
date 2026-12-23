@@ -43,8 +43,8 @@ test('campos: sumar un campo, y si todavía no está en el mapa, ubicarlo', asyn
   // Sumado por error y sin hacienda: desde su mapa se saca.
   await barra.getByRole('radio', { name: new RegExp(campo) }).click()
   await page.getByRole('link', { name: 'Campos', exact: true }).click()
-  await page.getByRole('button', { name: 'Sumé este campo por error: sacarlo' }).click()
-  await page.getByRole('button', { name: `Sí, sacar ${campo}` }).click()
+  await page.getByRole('button', { name: 'Eliminar este campo' }).click()
+  await page.getByRole('dialog', { name: `Eliminar ${campo}` }).getByRole('button', { name: `Eliminar ${campo}` }).click()
   await expect(barra.getByRole('radio', { name: new RegExp(campo) })).toHaveCount(0)
 })
 

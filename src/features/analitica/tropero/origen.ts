@@ -1,3 +1,4 @@
+import { claveDeCampo } from '@/features/analitica/compute'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { fmtCompact, montoExacto } from '@/features/analitica/compute'
 import { nombreMes } from './plata'
@@ -32,7 +33,7 @@ export const origenes = {
     // Igual que gastosPorCategoria: sin categoría se agrupa como «Sin categoría».
     movs: ordenar(doce.filter((m) => !esIngreso(m) && (m.categoria?.nombre ?? 'Sin categoría') === nombre)),
   }),
-  campo: (doce: MovimientoConDetalle[], campoId: string, nombre: string): Origen => ({ clave: `campo:${campoId}`, titulo: nombre, movs: ordenar(doce.filter((m) => m.campo_id === campoId)) }),
+  campo: (doce: MovimientoConDetalle[], campoId: string, nombre: string): Origen => ({ clave: `campo:${campoId}`, titulo: nombre, movs: ordenar(doce.filter((m) => claveDeCampo(m) === campoId)) }),
   actividad: (doce: MovimientoConDetalle[], key: string, nombre: string): Origen => ({ clave: `act:${key}`, titulo: nombre, movs: ordenar(doce.filter((m) => (m.actividad ?? 'sin') === key)) }),
   /** Un mes del gráfico: lo pagado o cobrado ese mes (como mesAMes), sin importar el período elegido. */
   mes: (movs: MovimientoConDetalle[], ym: string): Origen => ({

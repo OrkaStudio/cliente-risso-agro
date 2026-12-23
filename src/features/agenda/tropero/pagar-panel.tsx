@@ -7,13 +7,13 @@ import { Icono } from '@/components/tropero/icono'
 import { Grupo, Opciones, PanelLateral } from '@/components/tropero/panel-lateral'
 import { CampoFecha } from '@/components/ui/campo-fecha'
 import type { Vencimiento } from '@/features/agenda/api'
-import { useAnularPendiente, useCambiarMonto, useLiquidar, useRevertirLiquidacion, useVencimientos, useVolverMontos } from '@/features/agenda/hooks'
+import { useAnularPendiente, useCambiarMonto, useInicioContrato, useLiquidar, useRevertirLiquidacion, useVencimientos, useVolverMontos } from '@/features/agenda/hooks'
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { hoyLocal } from '@/lib/fecha'
 import { minusculaInicial } from '@/lib/texto'
 import { LARGO_OTRO_MEDIO, MEDIOS, datoDelMedio, type Medio } from '@/lib/medios-pago'
 import { cn } from '@/lib/utils'
-import { enLoPactado, enLugarDelMonto, montoConSigno, PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
+import { contratoDesde, contratoHasta, enLoPactado, enLugarDelMonto, montoConSigno, PILDORA, datosDe, estadoTexto, mesCorto, tituloDe } from './agenda'
 import { losQueSiguen, loQueVaAPasar, seActualiza } from './alquiler-monto'
 import { sePuedeAnular, textosAnular } from './anular'
 import { usePermiso } from '@/features/empresa/use-permiso'
@@ -72,6 +72,14 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
   const [cambiando, setCambiando] = useState(false)
   const [alcance, setAlcance] = useState<'todos' | 'este' | ''>('')
   const siguen = losQueSiguen(v, venc.data ?? [])
+  // Cuándo empezó el contrato: se agrega o se cambia acá, y vale para todos los pagos de ese alquiler.
+  const ponerInicio = useInicioContrato()
+  const aIso = (f: string | null) => f?.split('/').reverse().join('-') ?? ''
+  const inicioGuardado = aIso(contratoDesde(v))
+  const venceContrato = aIso(contratoHasta(v))
+  const [poniendoInicio, setPoniendoInicio] = useState(false)
+  const [inicio, setInicio] = useState(inicioGuardado)
+  const aparte = cambiando || poniendoInicio
   const nuevo = Math.round(montoReal)
   const cambio = nuevo > 0 && nuevo !== Math.round(v.monto)
   const pregunta = !ya && otroMonto && cambio && siguen.length > 0
@@ -113,6 +121,19 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
     setError(null)
   }
 
+  async function guardarInicio() {
+    setError(null)
+    if (!inicio && !inicioGuardado) { setError('Elegí cuándo empezó.'); return 'falta' }
+    if (inicio >= venceContrato) { setError('Tiene que ser antes de que venza el contrato.'); return 'falta' }
+    const serieId = v.serieId!
+    await ponerInicio.mutateAsync({ serieId, inicio: inicio || null })
+    return () => toast.success(inicio ? 'Listo: quedó cuándo empezó el contrato' : 'Listo: sacaste cuándo empezó el contrato', {
+      description: 'Lo ves en cada pago de este alquiler. Los montos y las fechas de pago no cambian.',
+      action: { label: 'Deshacer', onClick: () => ponerInicio.mutate({ serieId, inicio: inicioGuardado || null }) },
+    })
+  }
+  const salirDeInicio = () => (setPoniendoInicio(false), setInicio(inicioGuardado), setError(null))
+
   async function volverAPendiente() {
     await revertir.mutateAsync({ ...v, sinMonto: /^Alquiler .* · hasta \d{2}\/\d{2}\/\d{4}/.test(v.descripcion ?? '') && !!enLugarDelMonto(0, v.descripcion) })
     return () => toast.success(`Listo: ${minusculaInicial(titulo)} volvió a la Agenda`, { description: 'Sale de Plata hasta que lo marques de nuevo.' })
@@ -129,6 +150,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
 
   const marcarAccion = useAccion(marcar, { alTerminar: onCerrar })
   const cambiarAccion = useAccion(cambiar, { alTerminar: onCerrar })
+  const inicioAccion = useAccion(guardarInicio, { alTerminar: onCerrar })
   const anularAccion = useAccion(anularlo, { sinListo: true, alTerminar: onCerrar })
   const volverAccion = useAccion(volverAPendiente, { alTerminar: onCerrar })
 
@@ -139,13 +161,18 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
     <PanelLateral chico={ya}
       abierto={abierto}
       onCerrar={onCerrar}
-      onVolver={cambiando ? () => entrarACambiar(false) : onVolver}
-      volverTexto={cambiando ? 'Volver al pago' : 'Volver a la lista'}
+      onVolver={poniendoInicio ? salirDeInicio : cambiando ? () => entrarACambiar(false) : onVolver}
+      volverTexto={aparte ? 'Volver al pago' : 'Volver a la lista'}
       titulo={titulo}
-      bajada={<span className={cn('inline-block rounded-full px-2.5 py-0.5 text-[13px] font-bold', PILDORA[estado.clase])}>{estado.texto}</span>}
+      bajada={!poniendoInicio && <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-[13px] font-bold', PILDORA[estado.clase])}>{estado.texto}</span>}
       pie={
         !carga ? (
           <p className="text-center text-[14px] text-texto-suave">Lo marca como {cobro ? 'cobrado' : 'pagado'} quien carga la plata.</p>
+        ) : poniendoInicio ? (
+          <>
+            {aviso}
+            <BotonPrincipal icono="Siguiente" accion={inicioAccion}>Guardar la fecha</BotonPrincipal>
+          </>
         ) : ya ? (
           <>
             {aviso}
@@ -188,7 +215,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
       }
     >
       {/* Lo que es, en la tarjeta de Troppero (la misma de las invitaciones): arriba el monto, abajo sus datos. */}
-      <div className="overflow-hidden rounded-[22px] border border-principal/25">
+      <div className={cn('overflow-hidden rounded-[22px] border border-principal/25', poniendoInicio && 'hidden')}>
         <div className={cn('px-5 pt-5 pb-5', ya ? 'bg-superficie-hundida/70' : 'bg-gradient-to-br from-terracota-50 to-trigo-100')}>
         <p className="text-[13px] font-bold tracking-[0.04em] text-texto-suave uppercase">{cambiando ? 'Hoy está en' : ya ? (cobro ? 'Cobraste' : 'Pagaste') : cobro ? 'Vas a cobrar' : 'Tenés que pagar'}</p>
         <div className="mt-1 flex items-end justify-between gap-3">
@@ -205,9 +232,9 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
           <CampoTexto className="mt-4" etiqueta={cambiando ? 'El monto nuevo' : pactado !== null ? 'Cuántos pesos fueron' : 'Cuánto fue'} inputMode="numeric" unidad="$" value={monto} onChange={(e) => setMonto(formatearNumero(e.target.value))} autoFocus={pactado === null} ayuda={pactado !== null ? (pactado ? `Lo pactado: ${pactado}.` : undefined) : `Lo previsto era ${pesos(v.monto)}.`} />
         )}
         </div>
-        {!cambiando && (datosDe(v).length > 0 || v.fechaVencimiento) && (
+        {!aparte && (datosDe(v).length > 0 || v.fechaVencimiento) && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 border-t border-principal/15 bg-superficie/80 px-5 py-4 text-[14.5px]">
-            {[...datosDe(v), ...(v.fechaVencimiento ? [[ya || v.fechaVencimiento < hoy ? 'Vencía' : 'Vence', fechaLarga(v.fechaVencimiento)] as [string, string]] : []), ...(esCheque ? [['Tipo', v.esEcheq ? 'eCheq' : 'De papel'] as [string, string]] : []), ...(autor(v.createdBy, v.canal, v.createdAt) ? [['Lo cargó', <Autor key="autor" {...autor(v.createdBy, v.canal, v.createdAt)!} className="justify-end" />] as [string, ReactNode]] : [])].map(([k, val]) => (
+            {[...datosDe(v).filter(([k]) => !(carga && v.serieId && k.startsWith('Contrato '))), ...(carga && v.serieId && venceContrato ? [['Contrato desde', <button key="inicio" type="button" onClick={() => (setError(null), setPoniendoInicio(true))} className="font-bold text-principal underline-offset-4 hover:underline">{contratoDesde(v) ? `${contratoDesde(v)} · Cambiar` : 'Agregar la fecha'}</button>] as [string, ReactNode], ['Contrato hasta', contratoHasta(v)] as [string, ReactNode]] : []), ...(v.fechaVencimiento ? [[ya || v.fechaVencimiento < hoy ? 'Vencía' : 'Vence', fechaLarga(v.fechaVencimiento)] as [string, string]] : []), ...(esCheque ? [['Tipo', v.esEcheq ? 'eCheq' : 'De papel'] as [string, string]] : []), ...(autor(v.createdBy, v.canal, v.createdAt) ? [['Lo cargó', <Autor key="autor" {...autor(v.createdBy, v.canal, v.createdAt)!} className="justify-end" />] as [string, ReactNode]] : [])].map(([k, val]) => (
               <div key={k} className="contents">
                 <dt className="text-texto-suave">{k}</dt>
                 <dd className="truncate text-right font-semibold text-texto">{val}</dd>
@@ -217,15 +244,22 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
         )}
       </div>
 
+      {poniendoInicio && (
+        <Grupo titulo="¿Cuándo empezó el contrato?">
+          <CampoFecha value={inicio} onChange={(x) => (setInicio(x), setError(null))} ariaLabel="Cuándo empezó el contrato" max={venceContrato} conBorrar={!!inicioGuardado} haciaAtras />
+          <p className="mt-3 text-[14.5px] text-texto-suave">Vence el {contratoHasta(v)}. Tus pagos quedan como están.</p>
+        </Grupo>
+      )}
+
       {/* Le avisaron el aumento y todavía no lo paga: se cambia desde acá, sin marcarlo pagado. */}
-      {!ya && carga && !cambiando && !otroMonto && seActualiza(v) && (
+      {!ya && carga && !aparte && !otroMonto && seActualiza(v) && (
         <button type="button" onClick={() => entrarACambiar(true)} className="mt-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-[16px] border-[1.5px] border-borde bg-superficie px-4 py-2.5 text-left text-[14.5px] font-bold text-texto hover:border-principal hover:text-principal">
           ¿Cambió el alquiler? Poné el monto nuevo
           <Icono nombre="Siguiente" tamano={16} />
         </button>
       )}
 
-      {carga && !ya && siguen.length > 0 && (cambiando || pregunta) && (
+      {carga && !ya && siguen.length > 0 && !poniendoInicio && (cambiando || pregunta) && (
         <Grupo titulo={cambiando ? '¿Para cuáles vale?' : siguen.length === 1 ? '¿El que sigue también es de ese monto?' : '¿Los que siguen también son de ese monto?'} className="mt-6">
           <Opciones
             etiqueta="Para cuáles vale el monto nuevo"
@@ -245,7 +279,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
         </div>
       )}
 
-      {!ya && carga && !cambiando && (
+      {!ya && carga && !aparte && (
         <>
           <Grupo titulo={cobro ? '¿Cuándo lo cobraste?' : '¿Cuándo lo pagaste?'} className="mt-6">
             <Opciones etiqueta="Cuándo" opciones={[{ valor: 'hoy', texto: 'Hoy' }, { valor: 'ayer', texto: 'Ayer' }, { valor: 'otra', texto: 'Otro día' }]} elegidas={[cuando]} onTocar={setCuando} />

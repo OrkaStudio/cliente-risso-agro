@@ -339,7 +339,7 @@ const cita=(...xs:string[])=>xs.filter(Boolean).map(x=>`> ${x}`).join('\n')
 // Lau, ronda 5: «le falta tener en cuenta cosas que ya sabe». Preguntaba el campo del 2D (sólo existe en Los Pampas),
 // la fecha de «llovieron 7 mm», y leía otra foto. Lo que el servidor sabe se lo da resuelto.
 /** Los potreros y campos que nombra el mensaje, con el campo de cada potrero (o los varios, si el nombre se repite). */
-export function lugaresDelMensaje(textoOriginal:string,campos:{nombre:string;potreros:{nombre:string}[]}[]){
+export function lugaresDelMensaje(textoOriginal:string,campos:{nombre:string;potreros:{nombre:string}[]}[],eliminados:{nombre:string;fecha:string}[]=[]){
   // Ronda 7: «en el tres de», «el nueve be», «del 9 b» también nombran potreros (audio y teclado apurado).
   const texto=`${textoOriginal}\n${potrerosEnPalabras(textoOriginal)}`
   const esc=(x:string)=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
@@ -350,7 +350,11 @@ export function lugaresDelMensaje(textoOriginal:string,campos:{nombre:string;pot
     const nombre=campos.flatMap(c=>c.potreros).find(p=>p.nombre.toLowerCase()===n)!.nombre
     return cs.length===1?{potrero:nombre,campo:cs[0]}:{potrero:nombre,ambiguo_entre:cs}
   })
-  return {potreros,campos:campos.filter(c=>dice(c.nombre)).map(c=>c.nombre)}
+  // Un campo que ya no está, si lo nombra: fuera del nombre de uno vigente («La Loma Chica» no nombra a «La Loma»).
+  const resto=campos.map(c=>c.nombre).sort((a,b)=>b.length-a.length).reduce((t,n)=>t.replace(new RegExp(`(^|[^0-9a-záéíóúñ])${esc(n)}(?![0-9a-záéíóúñ])`,'gi'),'$1·'),texto)
+  const yaNoEstan=eliminados.filter((e,i)=>eliminados.findIndex(x=>x.nombre===e.nombre)===i&&new RegExp(`(^|[^0-9a-záéíóúñ])${esc(e.nombre)}([^0-9a-záéíóúñ]|$)`,'i').test(resto))
+  return {potreros,campos:campos.filter(c=>dice(c.nombre)).map(c=>c.nombre),
+    ...(yaNoEstan.length?{campos_eliminados:yaNoEstan.map(e=>({campo:e.nombre,eliminado_el:e.fecha.split('-').reverse().join('/')}))}:{})}
 }
 const NUMEROS:Record<string,number>={un:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,
   dieciseis:16,'dieciséis':16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20}
@@ -383,7 +387,7 @@ async function memoriaDeTrabajo(v:Vinculo,ctx:Contexto,mensajeId:string,texto:st
   return {
     tu_acceso,
     fechas:{hoy,ayer:sumarDias(hoy,-1),anteayer:sumarDias(hoy,-2)},
-    lugares_del_mensaje:lugaresDelMensaje(texto,ctx.campos),
+    lugares_del_mensaje:lugaresDelMensaje(texto,ctx.campos,ctx.eliminados),
     mensaje_citado:citado?{quien:citado.quien,fecha:citado.fecha,texto:citado.texto,archivo:archivoCitado}:null,
     ultima_pregunta_de_troppero:pregunta,
   }

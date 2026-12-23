@@ -311,10 +311,21 @@ export async function crearPotrero(input: {
  * para potreros sin historia: los animales quedan sin potrero (SET NULL),
  * las observaciones se van en cascada.
  */
-/** Saca un campo sumado por error, con sus potreros (la base los borra en cascada). */
-export async function eliminarCampo(id: string): Promise<void> {
-  const { error } = await supabase.from('campo').delete().eq('id', id)
-  if (error) throw error
+export type QueHacer = 'guardar' | 'borrar'
+
+/**
+ * Elimina un campo con todo lo suyo (Lau, 23/12). Lo hace la base en una sola
+ * operación: o sale todo, o no cambia nada. Si falta decidir algo, falla.
+ */
+export async function eliminarCampo(x: { id: string; potreroDestino: string | null; borrarAnimales: boolean; pagado: QueHacer | null; pendiente: QueHacer | null }): Promise<void> {
+  const { error } = await supabase.rpc('eliminar_campo', {
+    p_campo_id: x.id,
+    p_potrero_destino: x.potreroDestino ?? undefined,
+    p_borrar_animales: x.borrarAnimales,
+    p_pagado: x.pagado ?? undefined,
+    p_pendiente: x.pendiente ?? undefined,
+  })
+  if (error) throw errorDeBase(error)
 }
 
 export async function eliminarPotrero(id: string): Promise<void> {

@@ -81,7 +81,7 @@ export async function atenderPiloto(d: { v: Vinculo; ctx: Contexto; mensajeId: s
     case 'incidencia':
     case 'tarea': {
       const p=resolverReferenciaPotrero(comando.potrero,ctx.campos,null)
-      const c=comando.k==='tarea' ? comando.potrero ? resolverCampo(comando.potrero,ctx.campos) : ctx.campos.length===1 ? {ok:ctx.campos[0]} : null : null
+      const c=comando.k==='tarea' ? comando.potrero ? resolverCampo(comando.potrero,ctx.campos, ctx.eliminados) : ctx.campos.length===1 ? {ok:ctx.campos[0]} : null : null
       if (!('ok' in p) && !(comando.k==='tarea' && c && 'ok' in c)) { await io.responder({texto:'No pude identificar un solo lugar. Incluí también el campo: «reportar problema en 7B de La Porteña: molino roto». Para tareas podés indicar el campo. No guardé el problema o tarea.'}); break }
       if (!comando.descripcion.trim() || comando.descripcion.length>1000) { await io.responder({texto:'La descripción debe tener entre 1 y 1000 caracteres.'}); break }
       if (comando.k==='incidencia') {
@@ -126,7 +126,7 @@ Queda en la lista de tareas. No envío avisos automáticos a otras personas.`)
       if (comando.accion==='empezar') {
         if (s) { await io.responder({texto:'Ya tenés una recorrida abierta. Podés sumar un audio, «cerrar recorrida» o «pausar recorrida».'}); break }
         if (pendiente?.capturaId) { await io.responder({texto:'Primero completá o cancelá la carga pendiente. No la reemplacé por una sesión.'}); break }
-        const c=comando.campo ? resolverCampo(comando.campo,ctx.campos) : ctx.campos.length===1 ? {ok:ctx.campos[0]} : null
+        const c=comando.campo ? resolverCampo(comando.campo,ctx.campos, ctx.eliminados) : ctx.campos.length===1 ? {ok:ctx.campos[0]} : null
         if (!c || !('ok' in c)) { await io.responder({texto:'Decime «empezar recorrida en» y el nombre del campo.'}); break }
         const fecha=comando.fecha ?? ctx.hoy
         if (!esFecha(fecha)||fecha>ctx.hoy) { await io.responder({texto:'La recorrida necesita una fecha de hoy o anterior.'}); break }

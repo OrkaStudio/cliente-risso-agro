@@ -81,6 +81,15 @@ export function gastosSinPesos(items: Vencimiento[], hoy: string, campoId: strin
 /** Hasta cuándo es el contrato del alquiler, si lo dice. */
 export const contratoHasta = (v: Vencimiento): string | null => / · hasta (\d{2}\/\d{2}\/\d{4})/.exec(v.descripcion ?? '')?.[1] ?? null
 
+/** Desde cuándo es el contrato, si lo pusieron (Grancar, 22/12). */
+export const contratoDesde = (v: Pick<Vencimiento, 'descripcion'>): string | null => / · desde (\d{2}\/\d{2}\/\d{4}) · hasta /.exec(v.descripcion ?? '')?.[1] ?? null
+/**
+ * La descripción con el inicio del contrato puesto, cambiado o sacado (null): «… · desde 01/08/2025 · hasta 31/07/2030».
+ * Va justo antes del «hasta»: lo pactado sigue segundo, que es donde lo leen la Agenda y el bot.
+ */
+export const conInicio = (descripcion: string, inicio: string | null): string =>
+  descripcion.replace(/(?: · desde \d{2}\/\d{2}\/\d{4})?( · hasta \d{2}\/\d{2}\/\d{4})/, (_, hasta: string) => `${inicio ? ` · desde ${inicio.split('-').reverse().join('/')}` : ''}${hasta}`)
+
 /** Los próximos 30 días: lo que se cobra, lo que se paga y lo vencido (también cuenta: hay que pagarlo). */
 export function proximos30(items: Vencimiento[], hoy: string) {
   const hasta = sumarDias(hoy, 30)
@@ -307,6 +316,7 @@ export function datosDe(v: Vencimiento): [string, string][] {
     [cobro ? 'Te paga' : 'A quién', v.contraparte],
     ['Cuota', cuotaDe(v)],
     ['Pactado', pactadoDe(v)],
+    ['Contrato desde', contratoDesde(v)],
     ['Contrato hasta', contratoHasta(v)],
     ['Cómo', medioDe(v)],
   ]

@@ -124,9 +124,16 @@ test('plata: a un campo alquilado sin su alquiler se le ofrece cargarlo a la vis
     await cuanto.getByRole('textbox').fill('100000')
     await cuanto.getByRole('button', { name: '1 año', exact: true }).click()
     await cuanto.getByRole('button', { name: 'Seguir' }).click()
+    // El aviso de «ya tiene un alquiler» no salta por el que se está guardando (Lau, 22/12): se mira cada cambio hasta que se cierra.
+    await page.evaluate(() => {
+      const w = window as unknown as { salto?: boolean }
+      new MutationObserver(() => { if (document.body.textContent?.includes('ya tiene un alquiler cargado')) w.salto = true }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
     await page.getByRole('dialog', { name: 'Así queda' }).getByRole('button', { name: 'Guardar el alquiler' }).click()
     await expect(page.getByText(/Listo: anotamos el alquiler de E2E Campo base/)).toBeVisible()
     await expect(falta).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Así queda' })).toBeHidden()
+    expect(await page.evaluate(() => (window as unknown as { salto?: boolean }).salto ?? false)).toBe(false)
   } finally {
     sql(`update campo set tipo = 'propio' where id = ${CAMPO};`)
   }

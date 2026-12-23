@@ -78,7 +78,7 @@ function deHacienda(evs: EventoCrudo[]): Cargado[] {
       tono = 'mal'
     } else if (e.tipo === 'baja') titulo = `${n === 1 ? 'Salió' : 'Salieron'} ${a}${del(e.potrero)}`
     else if (e.tipo === 'movimiento') {
-      titulo = `${n === 1 ? 'Pasó' : 'Pasaron'} ${a}${d.potrero_origen ? ` del ${d.potrero_origen}` : ''}${d.potrero_destino ? ` al ${d.potrero_destino}` : ''}`
+      titulo = `${n === 1 ? 'Pasó' : 'Pasaron'} ${a}${d.potrero_origen ? ` del ${d.potrero_origen}${d.campo_eliminado ? ` de ${d.campo_eliminado} (eliminado)` : ''}` : ''}${d.potrero_destino ? ` al ${d.potrero_destino}` : ''}`
     } else if (e.tipo === 'sanidad') {
       titulo = `${String(d.tratamiento ?? 'Sanidad')}: ${a}`
       icono = 'Vacuna'

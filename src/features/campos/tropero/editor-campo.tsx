@@ -10,7 +10,7 @@ import { textoDelMotivo } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono } from '@/components/tropero/icono'
 import { Segmentos } from '@/components/tropero/segmentos'
-import { crearPotrero, eliminarCampo, eliminarPotrero, type CampoConPotreros } from '@/features/campos/api'
+import { crearPotrero, eliminarPotrero, type CampoConPotreros } from '@/features/campos/api'
 import { elegirCampo } from '@/features/campos/campo-elegido'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
@@ -49,6 +49,8 @@ import { puntoAdentro } from '@/features/mapa/punto-adentro'
 import { useIsMobile } from '@/lib/use-is-mobile'
 import { cn } from '@/lib/utils'
 import { Acompanante, type Objetivo } from './acompanante'
+import { useQuienMira } from '@/features/empresa/use-quien-mira'
+import { BotonEliminarCampo, EliminarCampo } from './eliminar-campo'
 import { dudasDe } from './dudas'
 import { useMarcarVista, usePendiente } from '@/features/guia/guia-store'
 import { adentro, dividir, numeroSiguiente } from './dividir'
@@ -373,16 +375,19 @@ export default function EditorCampo({
 
   // Salidas del «primero el mapa» (QA 30/10): sin ellas, un campo sumado por error o un
   // potrero que ya no existe dejaban la app trabada. Sólo sin hacienda: con animales es real.
-  const sinHacienda = mapa.potreros.every((p) => p.cabezas === 0)
-  function sacarCampo() {
-    void intentar(
-      async () => {
-        await eliminarCampo(mapa.id)
-        elegirCampo(null)
-        await qc.invalidateQueries()
-      },
-      () => navigate('/campos', { replace: true }),
-    )
+  const quien = useQuienMira()
+  const [eliminando, setEliminando] = useState(false)
+  // Sólo el dueño. En el celular, sólo mientras se arma (el que se sumó por error); si no, desde la compu.
+  const botonEliminar = quien.dueno && (guiado || !movil) && (
+    <>
+      <BotonEliminarCampo onClick={() => setEliminando(true)} />
+      {eliminando && <EliminarCampo campo={mapa} campos={campos} onCerrar={() => setEliminando(false)} onListo={yaEliminado} />}
+    </>
+  )
+  function yaEliminado() {
+    elegirCampo(null)
+    void qc.invalidateQueries()
+    navigate('/campos', { replace: true })
   }
   function sacarPotrero(id: string) {
     void intentar(
@@ -1076,7 +1081,7 @@ export default function EditorCampo({
             >
               Empezar
             </BotonPrincipal>
-            {guiado && sinHacienda && <SacarCampo nombre={mapa.nombre} ocupado={ocupado} onSacar={sacarCampo} />}
+            {guiado && botonEliminar}
           </Tarjeta>
         )}
 
@@ -1403,7 +1408,7 @@ export default function EditorCampo({
             }
             onSalir={onSalir}
             onSacarPotrero={guiado ? sacarPotrero : null}
-            sacarCampo={guiado && sinHacienda ? <SacarCampo nombre={mapa.nombre} ocupado={ocupado} onSacar={sacarCampo} /> : null}
+            eliminar={botonEliminar}
           />
         )}
 
@@ -1818,32 +1823,6 @@ function FilaFalta({ p, onDibujar, onSacar }: { p: PotreroM; onDibujar: () => vo
   )
 }
 
-/** Un campo sumado por error, sin hacienda: se saca (con confirmación) en vez de dejar la app trabada. */
-function SacarCampo({ nombre, ocupado, onSacar }: { nombre: string; ocupado: boolean; onSacar: () => void }) {
-  const [seguro, setSeguro] = useState(false)
-  if (!seguro)
-    return (
-      <button type="button" onClick={() => setSeguro(true)} className={cn('self-start inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-borde bg-superficie px-3.5 text-[14px] font-bold text-texto hover:border-principal hover:text-principal', SUAVE)}>
-        Sumé este campo por error: sacarlo
-      </button>
-    )
-  return (
-    <div className="flex flex-col gap-2 rounded-[14px] border-[1.5px] border-estado-atencion/40 bg-estado-atencion-suave/40 p-3">
-      <p className="text-[14px] text-texto">
-        ¿Sacar <b>{nombre}</b>? Se borran sus potreros. No tiene hacienda.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <BotonChico type="button" disabled={ocupado} onClick={onSacar}>
-          Sí, sacar {nombre}
-        </BotonChico>
-        <BotonChico type="button" onClick={() => setSeguro(false)}>
-          No
-        </BotonChico>
-      </div>
-    </div>
-  )
-}
-
 function Inicio({
   campo,
   faltan,
@@ -1855,7 +1834,7 @@ function Inicio({
   onSumarParte,
   onSalir,
   onSacarPotrero,
-  sacarCampo,
+  eliminar,
 }: {
   campo: CampoMapa
   faltan: PotreroM[]
@@ -1870,7 +1849,8 @@ function Inicio({
   onSalir: (() => void) | null
   /** El potrero del alta ya no existe (lo unieron, se cargó de más): se saca de la lista. */
   onSacarPotrero: ((id: string) => void) | null
-  sacarCampo: React.ReactNode
+  /** Eliminar el campo, abajo de todo. */
+  eliminar: React.ReactNode
 }) {
   const total = faltan.length + dibujados.length
   return (
@@ -1929,7 +1909,7 @@ function Inicio({
           Listo, volver al campo
         </BotonPrincipal>
       )}
-      {faltan.length > 0 && sacarCampo}
+      {eliminar}
     </Tarjeta>
   )
 }

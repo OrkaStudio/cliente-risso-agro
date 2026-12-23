@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { Grupo, Opciones, PanelLateral } from '@/components/tropero/panel-lateral'
 import { CampoFecha } from '@/components/ui/campo-fecha'
-import { fechasDePago, finEnAnios } from '@/features/analitica/alquiler'
+import { fechasDePago, finEnAnios, mismaDuracion, vencimientosPosibles } from '@/features/analitica/alquiler'
 import { crearAlquilerDeCampo, type Frecuencia } from '@/features/analitica/api'
 import { useInvalidarMovimientos, useVencimientos } from '@/features/agenda/hooks'
+import { conInicio } from '@/features/agenda/tropero/agenda'
 import { useCampos } from '@/features/campos/hooks'
 import { formatearNumero, numeroDeFormateado } from '@/features/onboarding/numeros'
 import { useCampoElegido } from '@/features/campos/campo-elegido'
@@ -97,7 +98,17 @@ export function AlquilerDialog({
   const [frecuencia, setFrecuencia] = useState<Frecuencia | null>(null)
   const [primerPago, setPrimerPago] = useState(hoyISO())
   const [vence, setVence] = useState('')
+  // Opcional (Grancar, 22/12): si el contrato ya venía andando, los años se cuentan desde acá y no desde el próximo pago.
+  const [inicio, setInicio] = useState('')
+  const [guardado, setGuardado] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Cada paso arranca arriba: «Así queda» se abría a mitad de la lista, con el resumen tapado.
+  const formulario = useRef<HTMLFormElement>(null)
+  // Con llaves: en Chrome nuevo `scrollTo` devuelve una promesa, y React la tomaría por la limpieza del efecto.
+  useEffect(() => {
+    formulario.current?.parentElement?.scrollTo(0, 0)
+  }, [sub])
 
   const u = UNIDADES.find((x) => x.valor === unidad) ?? null
   const esMoneda = unidad === 'pesos' || unidad === 'dolares'
@@ -107,6 +118,7 @@ export function AlquilerDialog({
   // Lo que suma todo el campo en el período pactado, y de ahí lo que toca en cada pago.
   const unidadesPeriodo = cant !== null ? cant * (base === 'ha' ? (hectareas ?? 0) : 1) : null
   const fechas = frecuencia && vence ? fechasDePago(primerPago, MESES[frecuencia], vence) : []
+  const atrasados = fechas.filter((f) => f < hoyISO()).length
   const unidadesCuota = unidadesPeriodo !== null && frecuencia ? (unidadesPeriodo * MESES[frecuencia]) / MESES[periodo] : null
 
   // Cargarlo dos veces duplica todos los pagos: se avisa antes de guardar, sin frenar una renovación.
@@ -139,6 +151,8 @@ export function AlquilerDialog({
     if (base === 'ha' && !hectareas) return setError('Este campo no tiene hectáreas cargadas. Ponelas en Campos, o elegí «Por todo el campo».')
     if (!frecuencia) return setError('Elegí en cuántos pagos por año')
     if (!vence) return setError('Elegí cuándo vence el contrato')
+    if (inicio && inicio >= vence) return setError('El contrato empieza después de que vence. Revisá las fechas.')
+    if (inicio && vence > finEnAnios(inicio, MAX_ANIOS)) return setError(`Son más de ${MAX_ANIOS} años. Revisá cuándo empezó.`)
     if (vence < primerPago) return setError('El contrato vence antes del próximo pago. Revisá las fechas.')
     if (vence > finEnAnios(primerPago, MAX_ANIOS)) return setError(`Son más de ${MAX_ANIOS} años. Revisá cuándo vence.`)
     setError(null)
@@ -157,8 +171,10 @@ export function AlquilerDialog({
         montoCuota: unidad === 'pesos' ? Math.round(unidadesCuota) : 0,
         frecuencia,
         fechas,
-        descripcion: `Alquiler ${campo.nombre.replace(/\s*·\s*/g, ' ')} · ${porPago}${contrato} · hasta ${vence.split('-').reverse().join('/')}`,
+        descripcion: conInicio(`Alquiler ${campo.nombre.replace(/\s*·\s*/g, ' ')} · ${porPago}${contrato} · hasta ${vence.split('-').reverse().join('/')}`, inicio || null),
       })
+      // Antes de refrescar: si no, el aviso de «ya tiene un alquiler» salta por el que se acaba de guardar (Lau, 22/12).
+      setGuardado(true)
       invalidar()
       const nombre = campo.nombre
       const cuantos = fechas.length
@@ -189,7 +205,15 @@ export function AlquilerDialog({
   }
   const confirmar = sub === 'campo' ? confirmarCampo : sub === 'cantidad' ? confirmarCantidad : null
   // En años enteros, para no ir mes por mes en el calendario.
-  const anios = [1, 2, 3, 5].map((n) => ({ valor: finEnAnios(primerPago, n), texto: n === 1 ? '1 año' : `${n} años` }))
+  const anios = vencimientosPosibles(inicio || primerPago, primerPago).map((x) => ({ valor: x.vence, texto: x.anios === 1 ? '1 año' : `${x.anios} años` }))
+  function cambiarFechas(x: { inicio?: string; primerPago?: string }) {
+    const i = x.inicio ?? inicio
+    const p = x.primerPago ?? primerPago
+    setVence(mismaDuracion(vence, { desde: inicio || primerPago, proximoPago: primerPago }, { desde: i || p, proximoPago: p }))
+    setInicio(i)
+    setPrimerPago(p)
+    setError(null)
+  }
 
   return (
     <PanelLateral
@@ -226,6 +250,7 @@ export function AlquilerDialog({
       }
     >
       <form
+        ref={formulario}
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
@@ -284,10 +309,18 @@ export function AlquilerDialog({
               </p>
             )}
             <Grupo titulo="El próximo pago">
-              <CampoFecha value={primerPago} onChange={(v) => (setPrimerPago(v), setError(null))} ariaLabel="El próximo pago" />
+              <CampoFecha value={primerPago} onChange={(v) => cambiarFechas({ primerPago: v })} ariaLabel="El próximo pago" />
+            </Grupo>
+            <Grupo titulo="¿Cuándo empezó el contrato? (opcional)">
+              <CampoFecha value={inicio} onChange={(v) => cambiarFechas({ inicio: v })} ariaLabel="Cuándo empezó el contrato" conBorrar haciaAtras />
+              <p className="mt-2.5 text-[14px] text-texto-suave">
+                {/* Es un dato: no carga nada hacia atrás (Lau, 23/12). */}
+                Es sólo un dato informativo. No cargamos los pagos anteriores{inicio && inicio < primerPago ? ` al ${fechaLarga(primerPago)}` : ''}.
+              </p>
             </Grupo>
             <Grupo titulo="¿Cuándo vence el contrato?">
-              <Opciones etiqueta="Cuánto falta para que venza" opciones={anios} elegidas={[vence]} onTocar={(v) => (setVence(v), setError(null))} />
+              {anios.length > 0 && <p className="mb-2.5 text-[14px] text-texto-suave">{inicio ? 'Tocá cuánto dura' : 'Tocá cuánto falta'} o elegí la fecha.</p>}
+              <Opciones etiqueta={inicio ? 'Cuánto dura' : 'Cuánto falta'} opciones={anios} elegidas={[vence]} onTocar={(v) => (setVence(v), setError(null))} />
               <CampoFecha className="mt-2.5" value={vence} min={primerPago} onChange={(v) => (setVence(v), setError(null))} ariaLabel="Cuándo vence el contrato" />
             </Grupo>
           </>
@@ -295,7 +328,7 @@ export function AlquilerDialog({
 
         {sub === 'resumen' && u && (
           <>
-            {yaHasta && campo && (
+            {yaHasta && campo && !guardado && (
               <p role="status" className="mb-4 rounded-[14px] bg-estado-atencion-suave px-4 py-3 text-[15px] text-texto">
                 <b>{campo.nombre} ya tiene un alquiler cargado</b>, con pagos hasta el {fechaLarga(yaHasta)}. Si es el mismo, no lo guardes de nuevo.
               </p>
@@ -303,6 +336,17 @@ export function AlquilerDialog({
             <p className="text-[16px] text-texto">
               <b>{porPago}</b> en cada pago. {fechas.length === 1 ? 'Es 1 pago' : `Son ${fechas.length} pagos`}, hasta que vence el contrato el {fechaLarga(vence)}.
             </p>
+            {inicio && (
+              <p className="mt-2 text-[15px] text-texto-suave">
+                El contrato {inicio > hoyISO() ? 'empieza' : 'empezó'} el {fechaLarga(inicio)}.{inicio < primerPago ? ` Se cargan los pagos desde el ${fechaLarga(primerPago)}; los anteriores no.` : ''}
+              </p>
+            )}
+            {/* Un próximo pago en el pasado carga deuda vieja al valor de hoy: se dice antes de guardar. */}
+            {atrasados > 0 && !guardado && (
+              <p role="status" className="mt-4 rounded-[14px] bg-estado-atencion-suave px-4 py-3 text-[15px] text-texto">
+                <b>{atrasados === 1 ? 'Hay 1 pago con fecha anterior a hoy' : `Hay ${atrasados} pagos con fecha anterior a hoy`}</b>. {atrasados === 1 ? 'Queda vencido' : 'Quedan vencidos'} en la Agenda{unidad === 'pesos' ? ', con este mismo monto' : ''}. Si ya {atrasados === 1 ? 'lo pagaste' : 'los pagaste'}, volvé y poné la fecha del próximo.
+              </p>
+            )}
             <ul aria-label="Los pagos" className="mt-5 border-t border-borde">
               {fechas.slice(0, A_LA_VISTA).map((f) => (
                 <li key={f} className="flex items-baseline justify-between gap-4 border-b border-borde py-3 text-[15px]">

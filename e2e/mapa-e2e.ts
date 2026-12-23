@@ -42,17 +42,21 @@ export function asegurarSegundoCampo() {
 
 /** Borra los campos de prueba que quedaron sin terminar (sus animales quedan sin potrero). */
 export function borrarCamposPendientes() {
+  // La plata no se va más en cascada con el campo (23/12): primero ella.
   sql(`
-    delete from public.campo c
+    create temp table pendientes as select c.id from public.campo c
     where c.empresa_id = '${EMPRESA}' and c.id <> '${BASE}'
       and (c.contorno is null or not exists (select 1 from public.potrero p where p.campo_id = c.id)
            or exists (select 1 from public.potrero p where p.campo_id = c.id and p.poligono is null));
+    delete from public.movimiento_financiero where campo_id in (select id from pendientes);
+    delete from public.campo where id in (select id from pendientes);
   `)
 }
 
 /** Borra un campo de prueba por su nombre exacto. */
 export function borrarCampo(nombre: string) {
-  sql(`delete from public.campo where empresa_id = '${EMPRESA}' and nombre = '${nombre.replace(/'/g, "''")}';`)
+  const cuales = `empresa_id = '${EMPRESA}' and nombre = '${nombre.replace(/'/g, "''")}'`
+  sql(`delete from public.movimiento_financiero where campo_id in (select id from public.campo where ${cuales}); delete from public.campo where ${cuales};`)
 }
 
 /**

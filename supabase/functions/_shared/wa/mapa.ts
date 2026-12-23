@@ -45,7 +45,7 @@ export function comandoMapa(texto: string, botonId?: string, campos: Campo[] = [
 export function campoParaMapa(pedido: PedidoMapa, ctx: Contexto, p: Pendiente | null, reciente: string | null = null): Campo | null {
   if (pedido.campoId) return campoPorId(ctx.campos, pedido.campoId)
   if (pedido.nombre) {
-    const r = resolverCampo(pedido.nombre, ctx.campos)
+    const r = resolverCampo(pedido.nombre, ctx.campos, ctx.eliminados)
     return 'ok' in r ? r.ok : campoEnTexto(pedido.nombre, ctx.campos)
   }
   if (p && p.tipo !== 'ubicado') {
@@ -55,7 +55,7 @@ export function campoParaMapa(pedido: PedidoMapa, ctx: Contexto, p: Pendiente | 
     const byId = campoPorId(ctx.campos, id)
     if (byId) return byId
     const mention = obs?.campoMencion ?? b.campoMencion
-    if (mention) { const r = resolverCampo(mention, ctx.campos); if ('ok' in r) return r.ok }
+    if (mention) { const r = resolverCampo(mention, ctx.campos, ctx.eliminados); if ('ok' in r) return r.ok }
     const ids = [...new Set((b.observaciones ?? []).map(o => o.campoId).filter(Boolean))]
     if (ids.length === 1) { const c = campoPorId(ctx.campos, ids[0]); if (c) return c }
     // Varios campos en el mismo audio requieren una elección explícita.
