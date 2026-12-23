@@ -1,5 +1,6 @@
 import { subirComprobante } from '@/features/analitica/api'
 import { supabase } from '@/lib/supabase/client'
+import { conInicio } from '@/features/agenda/tropero/agenda'
 import type { Database } from '@/lib/supabase/types'
 import { errorDeBase } from '@/lib/error-de-base'
 import { todasLasFilas } from '@/lib/todas-las-filas'
@@ -200,5 +201,18 @@ export async function volverMontos(antes: Pick<Vencimiento, 'id' | 'monto'>[], m
       const { error } = await supabase.from('movimiento_financiero').update({ monto }).in('id', ids.slice(i, i + 100)).eq('estado', 'pendiente').eq('monto', montoNuevo)
       if (error) throw errorDeBase(error)
     }
+  }
+}
+
+/** Cuándo empezó el contrato del alquiler, en todos sus pagos (también los hechos: es un dato, no toca la plata). */
+export async function ponerInicioContrato(serieId: string, inicio: string | null): Promise<void> {
+  const { data, error } = await supabase.from('movimiento_financiero').select('id, descripcion').eq('serie_id', serieId).neq('estado', 'anulado')
+  if (error) throw errorDeBase(error)
+  const cambian = data.map((m) => ({ id: m.id, antes: m.descripcion ?? '', ahora: conInicio(m.descripcion ?? '', inicio) })).filter((m) => m.ahora !== m.antes)
+  // Cada pago tiene su texto («cuota 2/15»): van de a uno, en tandas. Si se corta, repetirlo completa los que faltan.
+  for (let i = 0; i < cambian.length; i += 10) {
+    const tanda = await Promise.all(cambian.slice(i, i + 10).map((m) => supabase.from('movimiento_financiero').update({ descripcion: m.ahora }).eq('id', m.id)))
+    const mal = tanda.find((r) => r.error)
+    if (mal?.error) throw errorDeBase(mal.error)
   }
 }

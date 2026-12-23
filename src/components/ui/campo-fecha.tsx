@@ -63,6 +63,7 @@ export function CampoFecha({
   className,
   block = true,
   conBorrar = false,
+  haciaAtras = false,
   disabled = false,
 }: {
   /** 'YYYY-MM-DD' o '' si está vacío. */
@@ -76,6 +77,8 @@ export function CampoFecha({
   block?: boolean
   /** Muestra "Borrar" — sólo donde la fecha es opcional. */
   conBorrar?: boolean
+  /** La fecha suele ser vieja (cuándo empezó algo): los años a la vista son casi todos para atrás. */
+  haciaAtras?: boolean
   disabled?: boolean
 }) {
   const [open, setOpen] = React.useState(false)
@@ -101,7 +104,7 @@ export function CampoFecha({
   }
   const verMeses = () => {
     // Con un mínimo (cuándo vence), los años arrancan ahí; si no, un par para atrás y el resto para adelante.
-    const primero = min ? Number(min.slice(0, 4)) : anio - 2
+    const primero = min ? Number(min.slice(0, 4)) : anio - (haciaAtras ? ANIOS_A_LA_VISTA - 2 : 2)
     setDesdeAnio(anio >= primero + ANIOS_A_LA_VISTA ? anio - ANIOS_A_LA_VISTA + 1 : Math.min(primero, anio))
     setEnMeses((v) => !v)
   }
