@@ -1,4 +1,6 @@
+import { sumarMeses } from './alquiler'
 import { supabase } from '@/lib/supabase/client'
+import { datoDelMedio } from '@/lib/medios-pago'
 import type { Database } from '@/lib/supabase/types'
 import { errorDeBase } from '@/lib/error-de-base'
 import { todasLasFilas } from '@/lib/todas-las-filas'
@@ -167,6 +169,8 @@ export type NuevoMovimiento = {
   esEcheq?: boolean
   chequeNumero?: string | null
   chequeBanco?: string | null
+  /** Cómo fue, con sus palabras (solo cuando medioPago === 'otro') */
+  otroMedio?: string | null
   contraparte?: string | null
   // Fiscal / comprobante
   cuit?: string | null
@@ -214,15 +218,6 @@ export const frecuenciaLabel: Record<Frecuencia, string> = {
   anual: 'Anual',
 }
 
-function addMeses(fecha: string, meses: number): string {
-  const [y, m, d] = fecha.split('-').map(Number)
-  // El día se recorta al último del mes destino: una cuota del 31 no puede
-  // caer el 3 del mes siguiente.
-  const ultimoDia = new Date(y!, m! - 1 + meses + 1, 0).getDate()
-  const dt = new Date(y!, m! - 1 + meses, Math.min(d!, ultimoDia))
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-}
-
 export type NuevaSerie = {
   empresaId: string
   tipo: TipoMov
@@ -247,7 +242,7 @@ export type NuevaSerie = {
 export async function crearSerie(input: NuevaSerie): Promise<string> {
   const serieId = crypto.randomUUID()
   const off = MESES_FREQ[input.frecuencia]
-  const fechas = input.fechas ?? Array.from({ length: input.cantidad }, (_, i) => addMeses(input.primeraFecha, i * off))
+  const fechas = input.fechas ?? Array.from({ length: input.cantidad }, (_, i) => sumarMeses(input.primeraFecha, i * off))
   const filas = fechas.map((fecha, i) => {
     return {
       empresa_id: input.empresaId,
@@ -316,7 +311,7 @@ export async function crearMovimiento(input: NuevoMovimiento): Promise<string> {
     estado: liquidado ? 'liquidado' : 'pendiente',
     es_echeq: esCheque ? !!input.esEcheq : false,
     cheque_numero: esCheque ? input.chequeNumero?.trim() || null : null,
-    cheque_banco: esCheque ? input.chequeBanco?.trim() || null : null,
+    cheque_banco: datoDelMedio(input.medioPago, { banco: input.chequeBanco, otro: input.otroMedio }),
     contraparte: input.contraparte?.trim() || null,
     cuit_contraparte: input.cuit?.trim() || null,
     comprobante_tipo: input.comprobanteTipo ?? null,
@@ -344,16 +339,18 @@ export async function crearMovimiento(input: NuevoMovimiento): Promise<string> {
 }
 
 /**
- * El alquiler de un campo, como serie de cuotas pendientes de un año a
- * partir del primer pago: lo pactado entra como costo recurrente del campo
- * en Analítica y la Agenda. Categoría global "Alquiler de campo".
+ * El alquiler de un campo, como serie de pagos pendientes hasta que vence el
+ * contrato: lo pactado entra como costo del campo en Plata y la Agenda.
+ * Categoría global "Alquiler de campo".
  */
 export async function crearAlquilerDeCampo(input: {
   empresaId: string
   campoId: string
+  /** Sólo si está pactado en pesos; si no, 0: queda sin monto hasta que se paga. */
   montoCuota: number
   frecuencia: Frecuencia
-  primeraFecha: string
+  /** Los días de pago, del próximo al último del contrato. */
+  fechas: string[]
   descripcion: string
 }): Promise<void> {
   const { data: cat, error } = await supabase
@@ -371,9 +368,9 @@ export async function crearAlquilerDeCampo(input: {
     campoId: input.campoId,
     montoCuota: input.montoCuota,
     frecuencia: input.frecuencia,
-    primeraFecha: input.primeraFecha,
-    // Un año por delante; después lo renueva o lo cancela desde la Agenda.
-    cantidad: 12 / MESES_FREQ[input.frecuencia],
+    primeraFecha: input.fechas[0]!,
+    cantidad: input.fechas.length,
+    fechas: input.fechas,
     descripcion: input.descripcion,
   })
 }

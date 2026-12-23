@@ -119,15 +119,15 @@ export async function listVencimientos(): Promise<Vencimiento[]> {
 
 /**
  * Marca un movimiento como cobrado/pagado: setea la fecha y pasa a liquidado.
- * `monto` (opcional) corrige el importe al liquidar — una cuota estimada (el
- * alquiler en kilos de novillo, en dólares) recién sabe cuánto fue el día
- * que se paga. Lo que entra a la Analítica es lo que se pagó, no la estimación.
+ * `monto` (opcional) pone el importe al liquidar — el alquiler en kilos de
+ * novillo o en dólares se guarda sin monto y recién sabe cuánto fue el día que
+ * se paga.
  */
 export async function liquidarMovimiento(
   id: string,
   fecha: string,
   monto?: number,
-  extra?: { medio?: MedioPago; empresaId?: string; comprobanteImg?: Blob | null },
+  extra?: { medio?: MedioPago; /** Lo que escribieron en «Otra». */ otroMedio?: string | null; empresaId?: string; comprobanteImg?: Blob | null },
 ): Promise<void> {
   // La foto (opcional) sube primero, así el movimiento queda con su comprobante de una.
   const comprobanteUrl = extra?.comprobanteImg && extra.empresaId ? await subirComprobante(extra.empresaId, id, extra.comprobanteImg) : null
@@ -137,7 +137,8 @@ export async function liquidarMovimiento(
       fecha_cobro_pago: fecha,
       estado: 'liquidado',
       ...(monto !== undefined ? { monto } : {}),
-      ...(extra?.medio ? { medio_pago: extra.medio } : {}),
+      // Con cheque no se toca: ahí está el banco.
+      ...(extra?.medio ? { medio_pago: extra.medio, ...(extra.medio !== 'cheque' ? { cheque_banco: extra.otroMedio ?? null } : {}) } : {}),
       ...(comprobanteUrl ? { comprobante_url: comprobanteUrl } : {}),
     })
     .eq('id', id)
@@ -158,6 +159,10 @@ export async function liquidarMovimiento(
 export async function revertirLiquidacion(
   id: string,
   fechas: Pick<Vencimiento, 'fechaVencimiento' | 'fechaCobroPago'>,
+  /** Lo que se había guardado sin monto (el alquiler en kilos) vuelve a quedar sin monto. */
+  sinMonto = false,
+  /** Lo que figuraba antes de pagarlo por otro monto: «Deshacer» lo deja como estaba. */
+  montoAnterior?: number,
 ): Promise<void> {
   const { error } = await supabase
     .from('movimiento_financiero')
@@ -165,7 +170,35 @@ export async function revertirLiquidacion(
       fecha_cobro_pago: null,
       estado: 'pendiente',
       fecha_vencimiento: fechas.fechaVencimiento ?? fechas.fechaCobroPago,
+      ...(sinMonto ? { monto: 0 } : montoAnterior !== undefined ? { monto: montoAnterior } : {}),
     })
     .eq('id', id)
   if (error) throw errorDeBase(error)
+}
+
+/** El monto nuevo de un alquiler: para los pagos que faltan desde esa fecha, o para uno solo. De una vez, todos o ninguno. */
+export async function ponerMonto(x: { monto: number } & ({ id: string } | { serieId: string; desde: string; incluye: boolean })): Promise<void> {
+  // Sólo lo que falta pagar y está en pesos: lo pagado y lo pactado en kilos (sin monto) no se tocan.
+  const cambio = supabase.from('movimiento_financiero').update({ monto: x.monto }).eq('estado', 'pendiente').gt('monto', 0)
+  const { data, error } = await ('id' in x
+    ? cambio.eq('id', x.id)
+    : x.incluye
+      ? cambio.eq('serie_id', x.serieId).gte('fecha_vencimiento', x.desde)
+      : cambio.eq('serie_id', x.serieId).gt('fecha_vencimiento', x.desde)
+  ).select('id')
+  if (error) throw errorDeBase(error)
+  if (!data.length) throw new Error('No se pudo cambiar: fijate si ya está pagado.')
+}
+
+/** Vuelve cada pago a lo que tenía, si sigue pendiente y nadie le puso otro monto después. */
+export async function volverMontos(antes: Pick<Vencimiento, 'id' | 'monto'>[], montoNuevo: number): Promise<void> {
+  const porMonto = new Map<number, string[]>()
+  for (const x of antes) porMonto.set(x.monto, [...(porMonto.get(x.monto) ?? []), x.id])
+  for (const [monto, ids] of porMonto) {
+    // De a 100: los ids van en la dirección del pedido, que tiene un largo máximo.
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await supabase.from('movimiento_financiero').update({ monto }).in('id', ids.slice(i, i + 100)).eq('estado', 'pendiente').eq('monto', montoNuevo)
+      if (error) throw errorDeBase(error)
+    }
+  }
 }

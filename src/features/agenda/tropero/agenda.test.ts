@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Vencimiento } from '@/features/agenda/api'
-import { cheques, cuandoVence, pactadoDe, proximos30, semanasDelMes, semanasHastaElUltimo, semanasQueVienen, tituloDe } from './agenda'
+import { ademasDePesos, montoDeLoQueViene, sinContrato, sumaPactada, gastosSinPesos, cheques, contratoHasta, cuandoVence,  enLoPactado, montoConSigno, pactadoDe, proximos30, semanasDelMes, semanasHastaElUltimo, semanasQueVienen, tituloDe } from './agenda'
 import type { Tarea } from '@/features/tareas/tareas'
 
 const v = (x: Partial<Vencimiento>): Vencimiento => ({
@@ -49,6 +49,26 @@ describe('Agenda', () => {
     expect(tituloDe(v({ descripcion: 'echeq venta terneros' }))).toBe('eCheq venta terneros')
     expect(tituloDe(v({ descripcion: 'Alquiler La Loma · 1.552 kg de novillo/mes · est. a $3.937' }))).toBe('Alquiler La Loma')
     expect(pactadoDe(v({ descripcion: 'Alquiler La Loma · 1.552 kg de novillo/mes · est. a $3.937' }))).toBe('1.552 kg de novillo/mes')
+    // Sin monto se ve lo pactado, nunca un monto calculado (Lau, 21/12).
+    const nuevo = 'Alquiler La Loma · 4.200 kg de novillo (60/ha por semestre) · hasta 31/12/2028 (cuota 1/4)'
+    expect(enLoPactado(v({ monto: 0, descripcion: nuevo }))).toBe('4.200 kg')
+    expect(contratoHasta(v({ descripcion: nuevo }))).toBe('31/12/2028')
+    expect(montoConSigno(v({ monto: 0, descripcion: nuevo }), String)).toBe('−4.200 kg')
+    expect(enLoPactado(v({ monto: 0, descripcion: 'Alquiler La Loma · US$ 5.000 · hasta 31/12/2028' }))).toBe('US$ 5.000')
+    expect(montoConSigno(v({ monto: 0, descripcion: 'Otra cosa' }), String)).toBe('')
+    // Con monto (pactado en pesos, o ya pagado) se muestra el monto.
+    expect(enLoPactado(v({ monto: 600_000, descripcion: 'Alquiler La Loma · $ 600.000 · hasta 31/12/2028' }))).toBeNull()
+    expect(enLoPactado(v({ estado: 'liquidado', monto: 280_000, fechaCobroPago: '2026-12-21', descripcion: nuevo }))).toBeNull()
+    expect(ademasDePesos([v({ monto: 0, descripcion: nuevo }), v({ monto: 0, descripcion: nuevo }), v({ monto: 5 })])).toBe('8.400 kg de novillo')
+    expect(ademasDePesos([v({ monto: 0, descripcion: 'Alquiler X · US$ 5.000 · hasta 31/12/2028' }), v({ monto: 0, descripcion: 'Alquiler Y · 70,5 qq de soja · hasta 31/12/2028' })])).toBe('US$ 5.000 y 70,5 qq de soja')
+    expect(ademasDePesos([v({ monto: 5 })])).toBeNull()
+  })
+  it('lo vencido sin pesos falta en los gastos; lo de hoy, lo pagado, lo que tiene monto y lo de otro campo, no', () => {
+    const d = 'Alquiler La Loma · 70 kg de novillo · hasta 31/12/2028'
+    const x = (id: string, o: Parameters<typeof v>[0] = {}) => v({ id, monto: 0, descripcion: d, tipo: 'gasto', estado: 'pendiente', campoId: 'c1', fechaVencimiento: '2026-12-01', ...o })
+    const items = [x('b'), x('a', { fechaVencimiento: '2026-11-01' }), x('hoy', { fechaVencimiento: '2026-12-21' }), x('monto', { monto: 9 }), x('pago', { estado: 'liquidado' }), x('otro', { campoId: 'c2' })]
+    expect(gastosSinPesos(items, '2026-12-21', 'c1').map((i) => i.id)).toEqual(['a', 'b'])
+    expect(gastosSinPesos(items, '2026-12-21').map((i) => i.id)).toEqual(['a', 'b', 'otro'])
   })
 
   it('los cheques: en cartera, por debitar y los cerrados recientes al final', () => {
@@ -184,5 +204,18 @@ describe('Agenda · cheques y tareas en la misma lista (AGE-03 con las tareas de
     expect(conTareas.map((s) => [s.sale, s.entra])).toEqual(sinTareas.map((s) => [s.sale, s.entra]))
     expect(conTareas.reduce((t, x) => t + x.sale, 0)).toBe(r.emitidos)
     expect(conTareas.reduce((t, x) => t + x.entra, 0)).toBe(r.enCartera)
+  })
+})
+
+describe('el alquiler en las listas', () => {
+  const d = 'Alquiler La Loma · 70 kg de novillo · hasta 31/12/2028 (cuota 1/4)'
+  it('en «Lo que viene» va en kilos y con el signo, nunca $0; el título, sin el contrato', () => {
+    expect(montoDeLoQueViene({ tipo: 'gasto', monto: 0, descripcion: d }, String)).toBe('−70 kg')
+    expect(montoDeLoQueViene({ tipo: 'gasto', monto: 900, descripcion: d }, String)).toBe('-900')
+    expect(sinContrato(d)).toBe('Alquiler La Loma (cuota 1/4)')
+    expect(sinContrato('Factura · del vete')).toBe('Factura · del vete')
+  })
+  it('varias unidades se leen «a, b y c»', () => {
+    expect(sumaPactada([{ descripcion: d }, { descripcion: 'x · US$ 60 · y' }, { descripcion: 'x · 15 qq de maíz (60 por año) · y' }])).toBe('70 kg de novillo, US$ 60 y 15 qq de maíz')
   })
 })

@@ -98,9 +98,16 @@ export function useCambiarNombre() {
 export function linkInvitacion(token: string) {
   return `${window.location.origin}/invitacion/${token}`
 }
+/**
+ * El mensaje entero, para copiarlo (Lau, 22/12): copiar sólo el link mandaba una dirección suelta y, si WhatsApp no
+ * llegaba a armar la tarjeta, al invitado le quedaba un link sin explicación.
+ */
+export function mensajeInvitacion(p: { nombre: string; empresa: string; token: string }) {
+  return textoInvitacion({ nombre: p.nombre, empresa: p.empresa, link: linkInvitacion(p.token) })
+}
 export function whatsappInvitacion(p: { celular: string | null; nombre: string; empresa: string; token: string }) {
   // Muestra C (Lau, 05/12): corto, el campo en negrita y el link una sola vez; la tarjeta la arma la vista previa.
-  const texto = textoInvitacion({ nombre: p.nombre, empresa: p.empresa, link: linkInvitacion(p.token) })
+  const texto = mensajeInvitacion(p)
   // Sin número, WhatsApp abre para elegir a quién mandárselo.
   return `https://wa.me/${p.celular ?? ''}?text=${encodeURIComponent(texto)}`
 }

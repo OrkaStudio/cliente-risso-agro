@@ -189,3 +189,17 @@ describe('forma de la plantilla en Meta', () => {
     expect(coincideForma({ status: 'APPROVED', language: 'es_AR', components: [{ type: 'HEADER', format: 'TEXT' }] }, { formatoEncabezado: 'DOCUMENT' })).toBe(false)
   })
 })
+
+describe('sin monto: el alquiler en kilos (Lau, 21/12: nunca un monto puesto por nosotros)', () => {
+  const alquiler: Vencimiento = { id: ID, monto: 0, contraparte: null, descripcion: 'Alquiler La Loma · 70 kg de novillo · hasta 20/12/2027 (cuota 1/4)', categoria: 'Alquiler de campo', fecha: '2026-12-22' }
+  it('uno solo: dice los kilos, sin pesos', () => {
+    const a = avisoVencimientos('pagos', [alquiler], { nombre: 'Lau', envioId: ENVIO })
+    expect(a.variables.slice(1, 3)).toEqual(['Alquiler La Loma', '70 kg de novillo'])
+    expect(a.mensaje.texto).not.toContain('$')
+  })
+  it('con otros: el total lleva los kilos al lado', () => {
+    const a = avisoVencimientos('pagos', [{ ...alquiler, id: ID2, monto: 120_000, descripcion: 'Gasoil' }, alquiler], { nombre: '', envioId: ENVIO })
+    expect(a.mensaje.texto).toContain('$120.000 y 70 kg de novillo en total')
+    expect(a.mensaje.texto).toContain('• Alquiler La Loma · 70 kg')
+  })
+})

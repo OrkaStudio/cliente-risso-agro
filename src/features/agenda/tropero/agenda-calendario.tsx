@@ -6,7 +6,7 @@ import type { Vencimiento } from '@/features/agenda/api'
 import { fmtCompact } from '@/features/analitica/compute'
 import { AnotarPlata } from '@/features/analitica/tropero/anotar-plata'
 import { cn } from '@/lib/utils'
-import { fechaDe, keyDe, mesVecino, nombreMes, pendiente, porDia, semanasDelMes, tituloDe } from './agenda'
+import { ademasDePesos, enLoPactado, montoConSigno, fechaDe, keyDe, mesVecino, nombreMes, pendiente, porDia, semanasDelMes, tituloDe } from './agenda'
 import type { Tarea } from '@/features/tareas/tareas'
 import { ChipTarea } from './chip-tarea'
 import { FilaTareaAgenda } from '@/features/tareas/fila-tarea'
@@ -91,7 +91,7 @@ export function AgendaCalendario({ items, tareas = [], hoy, empresaId, campoId, 
       {/* El mes en tres números: lo que debés (rojo), lo que entra (verde) y lo ya pagado (gris). */}
       {/* Tres columnas separadas por líneas, no tres cajas: el color está en el número. */}
       <div className="grid px-6 pb-6 sm:grid-cols-3 sm:divide-x sm:divide-borde">
-        <Numero titulo="Te falta pagar" monto={suma(pagos)} tono="problema" detalle={pagos.length ? `${pagos.length} ${pagos.length === 1 ? 'pago' : 'pagos'}${vencidosMes ? ` · ${vencidosMes} ${vencidosMes === 1 ? 'vencido' : 'vencidos'}` : ''}` : 'Nada por pagar'} alerta={vencidosMes > 0} />
+        <Numero titulo="Te falta pagar" enVez={suma(pagos) > 0 ? null : ademasDePesos(pagos)} monto={suma(pagos)} tono="problema" detalle={pagos.length ? `${pagos.length} ${pagos.length === 1 ? 'pago' : 'pagos'}${vencidosMes ? ` · ${vencidosMes} ${vencidosMes === 1 ? 'vencido' : 'vencidos'}` : ''}${suma(pagos) > 0 && ademasDePesos(pagos) ? ` · más ${ademasDePesos(pagos)}` : ''}` : 'Nada por pagar'} alerta={vencidosMes > 0} />
         <Numero titulo="Te falta cobrar" monto={suma(cobros)} tono="bien" detalle={cobros.length ? `${cobros.length} ${cobros.length === 1 ? 'cobro' : 'cobros'}` : 'Nada por cobrar'} />
         <Numero titulo="Ya pagaste" monto={suma(pagados)} tono="neutro" detalle={pagados.length ? `${pagados.length} ${pagados.length === 1 ? 'pago' : 'pagos'} de ${nombreMes(mes)}` : 'Todavía nada'} />
       </div>
@@ -182,11 +182,11 @@ export function AgendaCalendario({ items, tareas = [], hoy, empresaId, campoId, 
   )
 }
 
-function Numero({ titulo, monto, tono, detalle, alerta = false }: { titulo: string; monto: number; tono: 'problema' | 'bien' | 'neutro'; detalle: string; alerta?: boolean }) {
+function Numero({ titulo, monto, tono, detalle, alerta = false, enVez = null }: { titulo: string; monto: number; /** Si no hay pesos, lo pactado en kilos, quintales o dólares: un «$0» diría que no se debe nada. */ enVez?: string | null; tono: 'problema' | 'bien' | 'neutro'; detalle: string; alerta?: boolean }) {
   return (
     <div className="flex flex-col gap-1 py-1 sm:px-6 sm:first:pl-0">
       <span className="text-[14px] font-semibold text-texto-suave">{titulo}</span>
-      <b className={cn('t-numero', tono === 'problema' ? 'text-estado-problema-texto' : tono === 'bien' ? 'text-estado-bien-texto' : 'text-texto-suave')}>{pesos(monto)}</b>
+      <b className={cn(enVez ? 'text-[20px] leading-snug font-bold' : 't-numero', tono === 'problema' ? 'text-estado-problema-texto' : tono === 'bien' ? 'text-estado-bien-texto' : 'text-texto-suave')}>{enVez ?? pesos(monto)}</b>
       <span className={cn('text-[14px] font-semibold', alerta ? 'text-estado-problema-texto' : 'text-texto-suave')}>{detalle}</span>
     </div>
   )
@@ -201,15 +201,15 @@ function Chip({ v, hoy, onAbrir }: { v: Vencimiento; hoy: string; onAbrir: (v: V
   const estado = estadoTexto(v, hoy)
   return (
     <Tooltip.Root>
-      <Tooltip.Trigger type="button" onClick={() => onAbrir(v)} aria-label={`${verbo} ${fmtCompact(v.monto)}: ${tituloDe(v)}`} className={cn('flex min-w-0 gap-1.5 rounded-[8px] py-1 pr-2 pl-1.5 text-left transition-colors', e.caja)}>
+      <Tooltip.Trigger type="button" onClick={() => onAbrir(v)} aria-label={`${verbo} ${enLoPactado(v) ?? fmtCompact(v.monto)}: ${tituloDe(v)}`} className={cn('flex min-w-0 gap-1.5 rounded-[8px] py-1 pr-2 pl-1.5 text-left transition-colors', e.caja)}>
         <span aria-hidden className={cn('w-[3px] shrink-0 rounded-full', e.barra)} />
         <span className="min-w-0">
           {/* En una línea: el monto y qué es (el detalle, al pasar el mouse). */}
           <span className={cn('block truncate text-[13px] leading-tight font-bold', e.monto)}>
             {/* En pantallas angostas manda el monto: el color ya dice qué es. */}
             <span className="hidden 2xl:inline">{clase === 'hecho' ? '✓ ' : ''}{verbo} </span>
-            <span className="2xl:hidden">{clase === 'hecho' ? '✓ ' : clase === 'vencido' ? '! ' : cobro ? '+' : '−'}</span>
-            <span className="t-cifra-chica">{fmtCompact(v.monto)}</span>
+            <span className="2xl:hidden">{clase === 'hecho' ? '✓ ' : clase === 'vencido' ? '! ' : enLoPactado(v) === '' ? '' : cobro ? '+' : '−'}</span>
+            <span className="t-cifra-chica">{enLoPactado(v) ?? fmtCompact(v.monto)}</span>
             <span className={cn('font-semibold', e.nombre)}> {tituloDe(v)}</span>
           </span>
         </span>
@@ -222,8 +222,7 @@ function Chip({ v, hoy, onAbrir }: { v: Vencimiento; hoy: string; onAbrir: (v: V
               {clase === 'hecho' ? (cobro ? 'Cobraste' : 'Pagaste') : cobro ? 'Cobrás' : 'Pagás'}: {tituloDe(v)}
             </p>
             <p className={cn('cifra mt-1 text-[26px] leading-none font-bold', clase === 'hecho' ? 'text-texto-suave' : cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
-              {cobro ? '+' : '−'}
-              {pesos(v.monto)}
+              {montoConSigno(v, pesos)}
             </p>
             <Detalle v={v} className="mt-3 border-t border-borde pt-3" />
             <p className="mt-3 text-[13px] font-bold text-principal">{clase === 'hecho' ? 'Tocá para ver el detalle' : cobro ? 'Tocá si ya lo cobraste' : 'Tocá si ya lo pagaste'}</p>

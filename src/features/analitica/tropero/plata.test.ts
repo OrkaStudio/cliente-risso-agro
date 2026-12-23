@@ -70,6 +70,11 @@ describe('Plata', () => {
     expect(mesMasApretado([pend({ tipo: 'ingreso' })], '2026-11-03')).toBeNull()
   })
 
+  it('el mes apretado dice lo que además se paga en kilos, sin pasarlo a pesos', () => {
+    const a = mesMasApretado([pend({ fechaVencimiento: '2026-12-05', monto: 500 }), pend({ fechaVencimiento: '2026-12-10', monto: 0, descripcion: 'Alquiler La Loma · 70 kg de novillo · hasta 31/12/2028 (cuota 1/4)' })], '2026-11-03')
+    expect(a).toMatchObject({ mes: '2026-12', sale: 500, ademas: '70 kg de novillo' })
+  })
+
   it('lo vencido cuenta en el mes de hoy; lo próximo, en orden', () => {
     expect(mesMasApretado([pend({ fechaVencimiento: '2026-09-01' })], '2026-11-03')?.mes).toBe('2026-11')
     expect(proximos([pend({ fechaVencimiento: '2026-12-01' }), pend({ fechaVencimiento: '2026-11-05' }), pend({ fechaVencimiento: '2026-10-01' })], '2026-11-03').map((p) => p.fechaVencimiento)).toEqual(['2026-11-05', '2026-12-01'])

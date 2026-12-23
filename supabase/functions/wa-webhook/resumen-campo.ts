@@ -3,6 +3,8 @@
 // que diferencien cada campo, por ejemplo los colores de la app»; «dice que no hay nada nuevo en 24 potreros,
 // debería decir en ningún campo». Sólo datos registrados; la lluvia, de la API del clima (la misma de la app).
 import type { Mensaje } from '../_shared/wa/tipos.ts'
+import { climaSemana } from '../_shared/wa/clima-semana.ts'
+import { textoLluvia, type LluviaCampo } from '../_shared/wa/respuesta-lluvia.ts'
 import { veSeccion } from '../_shared/wa/permisos.ts'
 import { comoUsuario, type Vinculo } from './db.ts'
 import { conAlcance } from './asistente-store.ts'
@@ -161,4 +163,30 @@ export async function lluviaDeLaZona(v: Vinculo, campoId: string, hoy: string, f
   if (!pasados.length || pasados.some((x) => x.mm == null)) return null
   const h = d.mm[d.time.indexOf(hoy)]
   return { ultimos_7_dias_mm: Math.round(pasados.reduce((a, x) => a + (x.mm as number), 0)), hoy_mm: h == null ? null : Math.round(h) }
+}
+
+/**
+ * «¿Cuánto llovió esta semana?»: la zona de cada campo (últimos 7 días y pronóstico) y lo cargado en el pluviómetro.
+ * null si la persona no ve Campos o no hay ningún dato: sigue el asistente.
+ */
+export async function lluviaDeLaSemana(v: Vinculo, hoy: string, fetcher: typeof fetch = fetch): Promise<Mensaje | null> {
+  const niveles = await conAlcance(v, async (_tx, n) => n)
+  if (!veSeccion(niveles, 'campos')) return null
+  const datos = await comoUsuario(v, async (tx) => {
+    const campos = await tx<Campo[]>`select id, nombre, null::float8 as hectareas, (to_jsonb(c)->>'lat')::float8 as lat,
+      (to_jsonb(c)->>'lon')::float8 as lon, to_jsonb(c)->'contorno' as contorno
+      from campo c where empresa_id = ${v.empresa_id} order by (to_jsonb(c)->>'color_idx')::int nulls last, nombre`
+    const cargadas = await tx<{ campo: string; fecha: string; mm: number }[]>`select c.nombre as campo, l.fecha::text as fecha, l.mm::float8 as mm
+      from lluvia l join campo c on c.id = l.campo_id
+      where l.empresa_id = ${v.empresa_id} and l.fuente = 'manual' and l.fecha >= (${hoy}::date - 7) and l.fecha <= ${hoy}::date order by l.fecha`
+    return { campos, cargadas }
+  })
+  const zonas = await Promise.all(datos.campos.slice(0, 10).map(async (c): Promise<LluviaCampo | null> => {
+    const p = punto(c)
+    const k = p ? await climaSemana(p, hoy, fetcher).catch(() => null) : null
+    return k ? { campo: c.nombre, semana: k.semana.reduce((a, x) => a + x, 0), proximos: k.pronostico } : null
+  }))
+  const texto = textoLluvia(zonas.filter((z): z is LluviaCampo => !!z), datos.cargadas, hoy)
+  if (!texto) return null
+  return { texto, botones: [{ id: 'waop|Quiero cargar la lluvia', titulo: 'Cargar la lluvia' }] }
 }

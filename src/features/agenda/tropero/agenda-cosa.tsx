@@ -1,7 +1,7 @@
 import { Icono } from '@/components/tropero/icono'
 import type { Vencimiento } from '@/features/agenda/api'
 import { cn } from '@/lib/utils'
-import { claseDe, cuotaDe, datosDe, estadoTexto, fechaDe, medioDe, pactadoDe, tituloDe } from './agenda'
+import { claseDe, cuotaDe, datosDe, estadoTexto, fechaDe, medioDe, montoConSigno, pactadoDe, tituloDe } from './agenda'
 import { Autor } from '@/features/analitica/tropero/revisar-movimientos'
 import { soloNombre } from '@/features/analitica/tropero/plata'
 import { useNombres } from '@/features/empresa/use-nombres'
@@ -74,8 +74,7 @@ export function Cosa({ v, hoy, onAbrir, compacto = false }: { v: Vencimiento; ho
         </span>
         <span className={cn('flex shrink-0 items-center gap-3', compacto && 'flex-col items-end gap-1')}>
           <span className={cn('t-cifra shrink-0 text-right text-[16px]', hecho ? 'text-texto-suave' : cobro ? 'text-estado-bien-texto' : 'text-texto')}>
-            {cobro ? '+' : '−'}
-            {pesos(v.monto)}
+            {montoConSigno(v, pesos)}
           </span>
           {hecho ? (
             <span className="inline-flex h-8 w-[112px] shrink-0 items-center justify-center text-[13px] font-semibold text-texto-suave max-sm:hidden">{cobro ? 'Cobrado' : 'Pagado'}</span>

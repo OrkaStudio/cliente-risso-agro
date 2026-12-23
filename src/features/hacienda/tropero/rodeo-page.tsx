@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Icono } from '@/components/tropero/icono'
+import { Lista } from '@/components/tropero/lista'
 import { BotonChico } from '@/components/tropero/boton'
 import arreo from '@/assets/tropero/arreo.webp'
 import { Cabecera } from '@/components/tropero/cabecera'
@@ -453,24 +454,13 @@ export function RodeoPage() {
               className="h-full w-full rounded-full border border-borde bg-fondo pr-4 pl-10 text-[14.5px] text-texto placeholder:text-texto-suave"
             />
           </label>
-          <label className="relative inline-flex h-10 items-center">
-            <span className="sr-only">Categoría</span>
-            <select
-              value={categoria}
-              onChange={(e) => setCategoria(e.target.value)}
-              className="h-full appearance-none rounded-full border border-borde bg-fondo pr-9 pl-4 text-[14.5px] font-semibold text-texto"
-            >
-              <option value="">Todas las categorías</option>
-              {r.porCategoria.map((c) => (
-                <option key={c.categoria} value={c.categoria}>
-                  {categoriaNombre(c.categoria, 2)} · {c.cabezas}
-                </option>
-              ))}
-            </select>
-            <span className="pointer-events-none absolute right-3 rotate-90 text-texto-suave">
-              <Icono nombre="Siguiente" tamano={16} />
-            </span>
-          </label>
+          <Lista
+            etiqueta="Categoría"
+            forma="pastilla"
+            valor={categoria}
+            onCambio={setCategoria}
+            opciones={[{ valor: '', texto: 'Todas las categorías' }, ...r.porCategoria.map((c) => ({ valor: c.categoria as string, texto: `${categoriaNombre(c.categoria, 2)} · ${c.cabezas}` }))]}
+          />
           {carga && (
           <button
             type="button"

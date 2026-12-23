@@ -36,12 +36,13 @@ import { WmoIcon } from '@/features/cotizaciones/wmo-icon'
 import { categoriaNombre, especiePorCategoria } from '@/features/hacienda/labels'
 import { cn } from '@/lib/utils'
 import { useVencimientos } from '@/features/agenda/hooks'
+import { enLugarDelMonto, sinContrato, sumaPactada } from '@/features/agenda/tropero/agenda'
 import { PagarPanel } from '@/features/agenda/tropero/pagar-panel'
 import type { CategoriaConteo, Vencimiento } from '../api'
 import { usePanoramaInicio } from '../hooks'
 import { invalidarAvisos, useDeshacerMarca, useMarcarSenal } from '../marcar-senal'
 import { useParaAtender } from '../para-atender-api'
-import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, plataCorta, proximos30, saludo, type Cosa, type PuntoPlata } from './dia'
+import { delCampo, enCarriles, escenaDelClima, cosasParaHoy, franjasDelRodeo, lineaDePlata, montoDelPunto, plataCorta, proximos30, saludo, type Cosa, type PuntoPlata } from './dia'
 import { useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useCamposConPotreros } from '@/features/campos/hooks'
@@ -558,10 +559,10 @@ function FilaCosa({ c, empresaId }: { c: Cosa; empresaId: string }) {
         franja={c.tono}
         icono={<Icono nombre={c.icono} />}
         iconoClase={t.icono}
-        titulo={c.plata ? mayuscula(c.que) : <><b className="font-heading font-extrabold">{c.lugar}</b> · {c.que}</>}
+        titulo={c.plata ? mayuscula(sinContrato(c.que)) : <><b className="font-heading font-extrabold">{c.lugar}</b> · {c.que}</>}
         meta={mayuscula(c.datos.join(' · '))}
         metaClase={c.tono === 'problema' ? 'font-semibold text-estado-problema-texto' : undefined}
-        monto={c.plata?.monto ? `${cobro ? '+' : ''}${plataCorta(cobro ? c.plata.monto : -c.plata.monto)}` : null}
+        monto={c.plata ? (enLugarDelMonto(c.plata.monto, c.que) ?? `${cobro ? '+' : ''}${plataCorta(cobro ? c.plata.monto : -c.plata.monto)}`) : null}
         montoClase={cobro ? 'text-estado-bien-texto' : undefined}
       >
         {/* Al abrir, lo que hay que saber antes de tocar el botón (Lau, 15/12). */}
@@ -695,6 +696,9 @@ function LaPlata({ vencimientos }: { vencimientos: Vencimiento[] }) {
   const vacio = l.futuros.length === 0 && l.vencidos.length === 0
   // Lo vencido no es todo pérdida: lo que no se pagó y lo que no se cobró van separados.
   const sinPagar = l.vencidos.filter((p) => !p.cobro).reduce((t, p) => t + p.monto, 0)
+  // Lo pactado en kilos, quintales o dólares no está en los pesos: se dice al lado (Lau, 21/12).
+  const enEspecie = sumaPactada(vencimientos.filter((v) => l.futuros.some((p) => p.id === v.id && p.pactado && !p.cobro)))
+  const especieVencida = sumaPactada(vencimientos.filter((v) => l.vencidos.some((p) => p.id === v.id && p.pactado && !p.cobro)))
   const sinCobrar = l.vencidos.filter((p) => p.cobro).reduce((t, p) => t + p.monto, 0)
   // Uno solo abre «¿Lo pagaste?»; varios del mismo día, la Agenda en ese mes.
   const ir = useIr()
@@ -718,7 +722,8 @@ function LaPlata({ vencimientos }: { vencimientos: Vencimiento[] }) {
         <Cifra nombre="Entra" valor={plataCorta(l.entra)} clase="text-estado-bien-texto" />
         <Cifra nombre="Sale" valor={plataCorta(-l.sale)} clase="text-estado-problema-texto" />
         <Cifra nombre="Queda" valor={plataCorta(l.queda, true)} clase={l.queda >= 0 ? 'text-texto' : 'text-estado-problema-texto'} />
-        {sinPagar > 0 && <span className="mb-1.5 inline-flex items-center gap-2 text-[14.5px] font-bold text-estado-problema-texto"><span className="size-2 rounded-full bg-estado-problema" />{plataCorta(sinPagar)} vencido sin pagar</span>}
+        {enEspecie && <span className="mb-1.5 text-[14.5px] font-semibold text-texto-suave">Además pagás {enEspecie}</span>}
+        {(sinPagar > 0 || especieVencida) && <span className="mb-1.5 inline-flex items-center gap-2 text-[14.5px] font-bold text-estado-problema-texto"><span className="size-2 rounded-full bg-estado-problema" />{[sinPagar > 0 ? plataCorta(sinPagar) : null, especieVencida].filter(Boolean).join(' y ')} vencido sin pagar</span>}
         {sinCobrar > 0 && <span className="mb-1.5 inline-flex items-center gap-2 text-[14.5px] font-bold text-estado-bien-texto"><span className="size-2 rounded-full bg-estado-bien" />{plataCorta(sinCobrar)} vencido sin cobrar</span>}
       </div>
 
@@ -736,16 +741,16 @@ function LaPlata({ vencimientos }: { vencimientos: Vencimiento[] }) {
               ) : (
                 <ul className="flex flex-col gap-1.5">
                   {[...l.vencidos]
-                    .sort((x, y) => y.monto - x.monto)
+                    .sort((x, y) => Number(!!y.pactado) - Number(!!x.pactado) || y.monto - x.monto)
                     .slice(0, 4)
                     .map((p) => (
                       <li key={p.id}>
                         <ConDetalle p={p} hoy={hoy}>
-                          <button type="button" onClick={() => abrir(p)} className="group flex w-full items-center gap-2 rounded-[10px] border border-borde bg-superficie px-2.5 py-2 text-left transition-colors hover:border-principal" aria-label={`${p.cobro ? 'Cobro' : 'Pago'} vencido de ${plataCorta(p.monto)}: ${p.descripcion}`}>
+                          <button type="button" onClick={() => abrir(p)} className="group flex w-full items-center gap-2 rounded-[10px] border border-borde bg-superficie px-2.5 py-2 text-left transition-colors hover:border-principal" aria-label={`${p.cobro ? 'Cobro' : 'Pago'} vencido de ${montoDelPunto(p, plataCorta)}: ${p.descripcion}`}>
                             <span className="min-w-0 flex-1">
                               <span className={cn('t-cifra-chica block font-bold', p.cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
                                 {p.cobro ? '+' : '−'}
-                                {plataCorta(p.monto)}
+                                {montoDelPunto(p, plataCorta)}
                               </span>
                               <span className="block truncate text-[12.5px] text-texto-suave">{p.descripcion}</span>
                             </span>
@@ -815,7 +820,7 @@ function ConDetalle({ p, hoy, children }: { p: PuntoPlata; hoy: Date; children: 
             </p>
             <p className={cn('t-numero mt-1', p.cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
               {p.cobro ? '+' : '−'}
-              {`$${Math.round(p.monto).toLocaleString('es-AR')}`}
+              {montoDelPunto(p, (n) => `$${Math.round(n).toLocaleString('es-AR')}`)}
             </p>
             {fecha && <p className="mt-2 border-t border-borde pt-2 text-[14px] text-texto-suave">{fecha.charAt(0).toUpperCase() + fecha.slice(1)}</p>}
             <p className="mt-2 text-[13px] font-bold text-principal">{p.cobro ? 'Tocá si ya lo cobraste' : 'Tocá si ya lo pagaste'}</p>
@@ -840,7 +845,7 @@ function Burbuja({ p, hoy, tam, x, xb, eje, carril, onClick }: { p: PuntoPlata; 
     <span className="flex flex-col items-center rounded-[8px] bg-superficie/90 px-1.5">
       <span className={cn('t-cifra-chica font-bold whitespace-nowrap', p.cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
         {p.cobro ? '+' : '−'}
-        {plataCorta(p.monto)}
+        {montoDelPunto(p, plataCorta)}
       </span>
       <span className="max-w-[118px] truncate text-[12.5px] text-texto-suave">{p.descripcion}</span>
     </span>

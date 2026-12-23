@@ -224,8 +224,10 @@ async function elegirCampoBase(page: Page) {
   const elegido = panel.getByRole('group', { name: 'Croquis de E2E Campo base' })
   await select.or(boton).or(elegido).first().waitFor()
   if (await elegido.count()) return
-  if (await select.count()) await select.selectOption({ label: 'E2E Campo base' })
-  else await boton.click()
+  if (await select.count()) {
+    await select.click()
+    await page.getByRole('option', { name: 'E2E Campo base' }).click()
+  } else await boton.click()
 }
 
 /** Elige el campo base y toca el 1A en el croquis (o en sus botones). */
@@ -267,7 +269,8 @@ test('planilla con sólo números: se dice qué son y dónde estaban, sin supone
   await expect(panel.getByRole('heading', { name: '¿Qué son estos 2?' })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Seguir' })).toBeDisabled()
   await panel.getByRole('button', { name: 'Todos lo mismo' }).click()
-  await panel.getByRole('combobox', { name: 'Qué son todos' }).selectOption('ternero')
+  await panel.getByRole('combobox', { name: 'Qué son todos' }).click()
+  await page.getByRole('option', { name: 'Ternero', exact: true }).click()
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await expect(panel.getByRole('heading', { name: '¿Estaban todos en el mismo potrero?' })).toBeVisible()
   await elDelUnoA(page)

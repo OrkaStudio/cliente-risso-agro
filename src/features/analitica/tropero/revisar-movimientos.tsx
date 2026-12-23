@@ -1,3 +1,4 @@
+import { descripcionAlDia } from '@/features/agenda/tropero/alquiler-monto'
 // Las piezas de Movimientos (Lau, 24/11: «unificar los movimientos y revisar, con la visual de
 // revisar»). Una sola fila para los dos: la fecha, qué fue, en qué y de qué campo como chips,
 // el monto, y si es nuevo, «Corregir» y «Está bien» ahí mismo. Y la pestaña «Para revisar»:
@@ -69,7 +70,7 @@ export function FilaMovimiento({
       </span>
       <button type="button" onClick={() => onAbrir(m)} className="min-w-0 flex-1 text-left">
         <span className="flex items-center gap-2">
-          <span className="truncate text-[15px] font-semibold text-texto">{m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')}</span>
+          <span className="truncate text-[15px] font-semibold text-texto">{descripcionAlDia(m.descripcion ?? '', m.monto) || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')}</span>
           {nuevo && !sinMarca && <span className="shrink-0 rounded-full bg-principal-suave px-1.5 py-px text-[11px] font-bold text-principal">Nuevo</span>}
         </span>
         <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-texto-suave">

@@ -69,6 +69,20 @@ export function esPedidoDeResumen(texto: string): boolean {
   const t = normal(texto).replace(/^(hola+|buenas|buen dia|buenos dias|buenas tardes|buenas noches)( troppero)?\s*/, '')
   return /^(y )?(como|que tal) (viene|vienen|viene todo|esta|estan|anda|andan|va) (el campo|los campos|todo|la cosa|todo en el campo)$/.test(t)
     || /^(como viene el campo|resumen( del campo)?|como estamos)$/.test(t)
+    // Lau, 17/12: «que hay de nuevo hoy» lo contestaba el modelo («No hay novedades cargadas…»); es el mismo resumen diseñado.
+    || /^(y )?(que|alguna|algo|hay) (hay de nuevo|novedad(es)?|de nuevo|novedades|paso|pasa|hay)( (hoy|en el campo|en los campos|esta semana|por ahi))?$/.test(t)
+    || /^(novedades|que novedades hay|como esta todo|como anda todo|todo bien en el campo)( (hoy|en el campo))?$/.test(t)
+}
+
+/**
+ * «¿Cuánto llovió esta semana?», «llovió?», «va a llover?»: la lluvia de la zona armada por el servidor (17/12). Con un
+ * campo o un potrero nombrado, o «ayer», sigue el asistente: pregunta por algo puntual.
+ */
+export function esPedidoDeLluvia(texto: string): boolean {
+  const t = normal(texto).replace(/^(hola+|buenas|buen dia|buenos dias|buenas tardes|buenas noches)( troppero)?\s*/, '')
+  const cuando = '( (esta semana|en la semana|estos dias|ultimamente|en la zona|hoy|en el campo|en los campos))?'
+  return new RegExp(`^(y )?(cuanto|cuantos mm|cuantos milimetros|que) (llovio|cayo|cayeron|lluvia (hubo|cayo|tenemos|hay))${cuando}$`).test(t)
+    || new RegExp(`^(llovio|hubo lluvia|cayo agua|como viene la lluvia|como vienen las lluvias|va a llover|viene agua|se viene agua|pronostico( de lluvia)?|lluvia|lluvias)${cuando}$`).test(t)
 }
 
 export const PREGUNTA_CARGAR = 'Dale. ¿Qué querés cargar? Contame o mandame un audio: una recorrida, una lluvia, un animal, un gasto o una foto de una boleta.'

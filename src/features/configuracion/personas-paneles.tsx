@@ -10,7 +10,7 @@ import { ROLES, SECCIONES_CON_PERMISO, accesoDeNiveles, nombreRol, resumenNivele
 import { normalizarCelularAR } from '@/lib/telefono'
 import { nombrePropio, primeraMayuscula } from '@/lib/texto'
 import { cn } from '@/lib/utils'
-import { celularLindo, linkInvitacion, useCambiarNiveles, useInvitar, whatsappInvitacionBot, useQuitarPersona, whatsappInvitacion, type Persona } from './api'
+import { celularLindo, mensajeInvitacion, useCambiarNiveles, useInvitar, whatsappInvitacionBot, useQuitarPersona, whatsappInvitacion, type Persona } from './api'
 import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
 import { ComoEntraEtiqueta, TablaPermisos } from './tabla-permisos'
 import { cambiado, propuestoDe, vacios } from './permisos-propuestos'
@@ -88,8 +88,8 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
                 <Icono nombre="Celular" tamano={16} />
               </span>
             </a>
-            {acceso !== 'whatsapp' && <button type="button" onClick={() => void navigator.clipboard.writeText(linkInvitacion(token)).then(() => toast.success('Listo: copiaste el link', { description: 'Pegalo donde quieras mandárselo.' }))} className="h-12 rounded-full border-[1.5px] border-borde bg-superficie text-[15.5px] font-bold text-texto hover:border-principal hover:text-principal">
-              Copiar el link
+            {acceso !== 'whatsapp' && <button type="button" onClick={() => void navigator.clipboard.writeText(mensajeInvitacion({ nombre, empresa, token })).then(() => toast.success('Listo: copiaste el mensaje', { description: 'Pegalo en el chat: va con el saludo y el link.' }))} className="h-12 rounded-full border-[1.5px] border-borde bg-superficie text-[15.5px] font-bold text-texto hover:border-principal hover:text-principal">
+              Copiar el mensaje
             </button>}
           </div>
         }

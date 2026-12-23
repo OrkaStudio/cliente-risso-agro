@@ -59,7 +59,8 @@ describe('respuestas al instante', () => {
 describe('ronda 2 (30/11)', () => {
   it('reconoce el pedido de resumen, con o sin saludo (A2, opción «Cómo viene el campo»)', () => {
     for (const s of ['¿Cómo viene el campo?', 'buen día, cómo viene todo?', 'cómo está el campo', 'Hola, cómo vienen los campos?']) expect(esPedidoDeResumen(s), s).toBe(true)
-    for (const s of ['cómo viene el 7B?', 'cómo está la vaca 48', 'cuántas cabezas hay']) expect(esPedidoDeResumen(s), s).toBe(false)
+    for (const s of ['que hay de nuevo hoy', '¿Qué hay de nuevo?', 'alguna novedad?', 'novedades', 'qué pasó hoy', 'buen día, qué novedades hay?', 'cómo está todo']) expect(esPedidoDeResumen(s), s).toBe(true)
+    for (const s of ['cómo viene el 7B?', 'cómo está la vaca 48', 'cuántas cabezas hay', 'qué hay en el 9B', 'qué pasó con la vaca 48', 'hay novedades del 3D?']) expect(esPedidoDeResumen(s), s).toBe(false)
   })
   it('saca el «Según lo cargado,» del comienzo y no toca el resto', () => {
     expect(sinSegun('Según lo cargado, hoy no hay novedades.')).toBe('Hoy no hay novedades.')

@@ -5,7 +5,7 @@
 // Voz de asistente (decisión 1): «te recuerdo», nunca «tenés que». Cada botón tiene respuesta del bot (decisión 2).
 
 import { nivelDe, nivelesDe, type Niveles } from './permisos.ts'
-import { ddmm, diaSemana, hoyAR, pesos, sumarDias } from './texto.ts'
+import { ddmm, diaSemana, hoyAR, montoTexto, sumarDias, totalTexto } from './texto.ts'
 import type { Mensaje } from './tipos.ts'
 
 export type TipoPreferencia = 'pagos' | 'cobros' | 'tareas' | 'urgente' | 'repite' | 'resumen'
@@ -60,9 +60,11 @@ export const claveEnvio = (vinculoId: string, empresaId: string, tipo: TipoEnvio
 export const fechaLarga = (f: string) => `${diaSemana(f)} ${ddmm(f)}`
 
 export type Vencimiento = { id: string; monto: number; contraparte: string | null; descripcion: string | null; categoria: string | null; fecha: string }
+/** «Alquiler La Loma · 70 kg de novillo · hasta…» → «Alquiler La Loma»: lo pactado va en el lugar del monto. */
+const nombreDe = (d: string | null) => (/^Alquiler .* · hasta \d{2}\/\d{2}\/\d{4}/.test(d ?? '') ? d!.split(' · ')[0] : d)?.trim()
 /** A quién se le paga (o quién paga): la contraparte; si no, lo que es. */
 export const aQuien = (v: Pick<Vencimiento, 'contraparte' | 'descripcion'> & { categoria?: string | null }, tipo: 'gasto' | 'ingreso') =>
-  v.contraparte?.trim() || v.descripcion?.trim() || v.categoria?.trim() || (tipo === 'gasto' ? 'Pago' : 'Cobro')
+  v.contraparte?.trim() || nombreDe(v.descripcion) || v.categoria?.trim() || (tipo === 'gasto' ? 'Pago' : 'Cobro')
 
 /** Payload de grupo: «Ya está», «Avisame mañana» y «Ver detalle» de un mensaje con varios llevan el turno, no los ids. */
 export const GRUPO = 'g:'
@@ -79,14 +81,13 @@ export function avisoVencimientos(t: Exclude<TipoEnvio, 'tareas'>, items: Vencim
   if (!items.length) throw new Error('Aviso sin vencimientos')
   const mov = movimientoDe(t), hoy = t.endsWith('_hoy'), pago = mov === 'gasto'
   const uno = items.length === 1 ? items[0] : null
-  const total = items.reduce((a, x) => a + Number(x.monto), 0)
   const fecha = fechaLarga(items[0].fecha)
   const quien = uno ? aQuien(uno, mov) : `${items.length} ${pago ? 'pagos' : 'cobros'}`
-  const monto = uno ? pesos(total) : `${pesos(total)} en total`
+  const monto = uno ? montoTexto(uno) : `${totalTexto(items)} en total`
   const ref = uno ? uno.id : GRUPO + d.envioId
   const botones = [`wavence|ya|${ref}`, ...(hoy ? [] : [`wavence|manana|${ref}`]), `wavence|ver|${ref}`]
   const titulos = ['Ya está', ...(hoy ? [] : ['Avisame mañana']), 'Ver detalle']
-  const lista = uno ? '' : '\n' + items.slice(0, 10).map((x) => `• ${aQuien(x, mov)} · ${pesos(Number(x.monto))}`).join('\n') + (items.length > 10 ? `\n• y ${items.length - 10} más` : '') + '\n'
+  const lista = uno ? '' : '\n' + items.slice(0, 10).map((x) => `• ${aQuien(x, mov)} · ${montoTexto(x)}`).join('\n') + (items.length > 10 ? `\n• y ${items.length - 10} más` : '') + '\n'
   const hola = d.nombre ? `Hola 👋 ${d.nombre}` : 'Hola 👋'
   const texto = `*Recordatorio de ${pago ? 'pago' : 'cobro'}*\n\n${hola}, te recuerdo lo que se ${pago ? 'paga' : 'cobra'} ${hoy ? 'hoy' : 'mañana'}:\n\n`
     + `*${quien}*\n${pago ? '💸' : '💰'} ${monto}\n📅 ${fecha}\n${lista}\n¿Ya está ${pago ? 'pago' : 'cobrado'}?`

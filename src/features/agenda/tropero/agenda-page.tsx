@@ -17,7 +17,7 @@ import { haceLabel, useParaAtender, type Nivel } from '@/features/inicio/para-at
 import { SeSoluciono } from '@/features/inicio/tropero/el-dia'
 import { hoyLocal } from '@/lib/fecha'
 import { cn } from '@/lib/utils'
-import { cheques, fechaDeCosa, keyDe, pendiente, semanasHastaElUltimo, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
+import { cheques, ademasDePesos, enLoPactado, montoConSigno, fechaDeCosa, keyDe, pendiente, semanasHastaElUltimo, semanasQueVienen, tituloDe, mesCorto, type Semana } from './agenda'
 import { FilaTareaAgenda } from '@/features/tareas/fila-tarea'
 import { useTareas } from '@/features/tareas/hooks'
 import { Dia } from '@/features/analitica/tropero/revisar-movimientos'
@@ -100,6 +100,7 @@ export function AgendaPage() {
   const cuatro = semanasQueVienen(todos, hoy, 4)
   const sale4 = cuatro.reduce((s, x) => s + x.sale, 0)
   const entra4 = cuatro.reduce((s, x) => s + x.entra, 0)
+  const enEspecie4 = ademasDePesos(cuatro.flatMap((x) => x.items.filter((v) => v.tipo === 'gasto')))
   const tareas = useMemo(
     () =>
       (arreglarQ.data?.potreros ?? [])
@@ -135,9 +136,13 @@ export function AgendaPage() {
         <Cabecera imagen={campoArriba} posicion="50% 50%" encima={<CampoVisto campos={campos} elegido={elegido} />}>
           <h1 className="t-pagina text-texto">Agenda</h1>
           <p className="mt-2 max-w-[600px] text-[17px] leading-snug text-texto-suave">
-            {sale4 || entra4 ? (
+            {sale4 || (entra4 && !enEspecie4) ? (
               <>
-                En las próximas 4 semanas pagás <b className="t-cifra text-estado-problema-texto">{fmtCompact(sale4)}</b> y cobrás <b className="t-cifra text-estado-bien-texto">{fmtCompact(entra4)}</b>.
+                En las próximas 4 semanas pagás <b className="t-cifra text-estado-problema-texto">{fmtCompact(sale4)}</b>{enEspecie4 ? ` más ${enEspecie4}` : ''} y cobrás <b className="t-cifra text-estado-bien-texto">{fmtCompact(entra4)}</b>.
+              </>
+            ) : enEspecie4 ? (
+              <>
+                En las próximas 4 semanas pagás <b className="text-estado-problema-texto">{enEspecie4}</b>{entra4 ? <> y cobrás <b className="t-cifra text-estado-bien-texto">{fmtCompact(entra4)}</b></> : ''}.
               </>
             ) : (
               'No hay nada por pagar ni cobrar en las próximas 4 semanas.'
@@ -259,7 +264,9 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
   const liquidar = useLiquidar()
   const revertir = useRevertirLiquidacion()
   const [tildados, setTildados] = useState<Set<string>>(() => new Set())
-  const elegidos = vencidos.filter((v) => tildados.has(v.id))
+  // Lo pactado en kilos o en dólares no se tilda: hay que decir cuántos pesos fueron, y eso se pone al abrirlo.
+  const tildables = vencidos.filter((v) => enLoPactado(v) === null)
+  const elegidos = tildables.filter((v) => tildados.has(v.id))
 
   async function marcar() {
     {
@@ -279,8 +286,8 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
       <Boton accion={marcarAccion} disabled={marcarAccion.estado === 'reposo' && !elegidos.length} className="mb-2 h-12 w-full rounded-full px-6 text-[15.5px] font-bold disabled:opacity-40">
         {elegidos.length ? `Sí, ya ${elegidos.length === 1 ? 'está' : 'están'}: marcar ${elegidos.length}` : 'Tildá lo que ya está'}
       </Boton>
-      <button type="button" onClick={() => setTildados(elegidos.length === vencidos.length ? new Set() : new Set(vencidos.map((v) => v.id)))} className="mb-1 h-10 rounded-full border-[1.5px] border-borde bg-superficie px-4 text-[14.5px] font-bold text-texto hover:border-principal hover:text-principal">
-        {elegidos.length === vencidos.length ? 'Destildar todas' : 'Tildar todas'}
+      <button type="button" onClick={() => setTildados(elegidos.length === tildables.length ? new Set() : new Set(tildables.map((v) => v.id)))} className="mb-1 h-10 rounded-full border-[1.5px] border-borde bg-superficie px-4 text-[14.5px] font-bold text-texto hover:border-principal hover:text-principal">
+        {tildables.length > 0 && elegidos.length === tildables.length ? 'Destildar todas' : 'Tildar todas'}
       </button>
       <ul className="divide-y divide-borde">
         {vencidos.map((v) => {
@@ -290,7 +297,7 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
           return (
             <li key={v.id} className="flex items-center gap-1 py-1.5">
               {/* El tilde con un área grande para tocar; el resto de la fila abre el detalle. */}
-              <button
+              {enLoPactado(v) !== null ? <span aria-hidden className="size-12 shrink-0" /> : <button
                 type="button"
                 role="checkbox"
                 aria-checked={si}
@@ -306,7 +313,7 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
                 className="group/tilde grid size-12 shrink-0 place-items-center rounded-[14px] transition-colors hover:bg-principal-suave"
               >
                 <span className={cn('grid size-7 place-items-center rounded-[8px] border-2 transition-colors', si ? 'border-principal bg-principal text-principal-texto' : 'border-texto/40 bg-superficie group-hover/tilde:border-principal')}>{si && <Icono nombre="Guardar" tamano={16} />}</span>
-              </button>
+              </button>}
               <button type="button" onClick={() => onAbrir(v)} className="group flex min-w-0 flex-1 items-center gap-4 rounded-[14px] border-[1.5px] border-transparent px-3 py-2.5 text-left transition-colors hover:border-principal/50 hover:bg-principal-suave/70">
                 <span className="w-12 shrink-0 text-[14px] font-semibold text-texto-suave">
                   {Number(v.fechaVencimiento!.slice(8))} {mesCorto(v.fechaVencimiento!)}
@@ -315,11 +322,10 @@ function YaPagaste({ vencidos, hoy, onAbrir }: { vencidos: Vencimiento[]; hoy: s
                   <span className="block truncate text-[16px] font-semibold text-texto group-hover:text-principal">
                     {cobro ? 'Cobrar' : 'Pagar'}: {tituloDe(v)}
                   </span>
-                  <span className="block truncate text-[14px] text-texto-suave">{[v.contraparte, v.campo, `venció hace ${dias} ${dias === 1 ? 'día' : 'días'}`].filter(Boolean).join(' · ')}</span>
+                  <span className="block truncate text-[14px] text-texto-suave">{[enLoPactado(v) !== null && 'Faltan los pesos', v.contraparte, v.campo, `venció hace ${dias} ${dias === 1 ? 'día' : 'días'}`].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className={cn('t-cifra shrink-0', cobro ? 'text-estado-bien-texto' : 'text-estado-problema-texto')}>
-                  {cobro ? '+' : '−'}
-                  {pesos(v.monto)}
+                  {montoConSigno(v, pesos)}
                 </span>
                 <span className="grid size-8 shrink-0 place-items-center rounded-full text-texto-suave transition-colors group-hover:bg-principal group-hover:text-principal-texto">
                   <Icono nombre="Siguiente" tamano={16} />

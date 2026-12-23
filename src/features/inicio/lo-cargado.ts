@@ -2,6 +2,7 @@
 // últimos días, por el bot o por la app, con quién lo cargó, cuándo y por dónde. Al lado de «Para atender hoy»:
 // a la izquierda lo que te necesita, a la derecha lo que pasó. Puro: las filas que lee cada tabla entran ya crudas.
 
+import { enLugarDelMonto, sinContrato } from '@/features/agenda/tropero/agenda'
 import type { NombreIcono } from '@/components/tropero/icono'
 import { hoyLocal } from '@/lib/fecha'
 
@@ -125,20 +126,39 @@ function deLluvia(l: LluviaCrudo): Cargado {
   return { key: `ll-${l.id}`, cuando: l.created_at, icono: 'Lluvia', tono: 'lluvia', titulo: `Llovieron ${Number(l.mm).toLocaleString('es-AR')} mm${l.campo ? ` en ${l.campo}` : ''}`, monto: null, detalle: 'Tu pluviómetro', createdBy: l.created_by, canal: l.canal, campoId: l.campoId, destino: { a: 'clima' } }
 }
 
+const CUOTA = /\s*\(cuota \d+\/\d+\)$/i
+/** Lo que se cargó de una vez en varios pagos (un alquiler, un sueldo que se repite) es una sola fila, no veinte (Lau, 21/12). */
+function juntarSeries(ms: MovimientoCrudo[]): (MovimientoCrudo & { pagos?: number })[] {
+  const series = new Map<string, MovimientoCrudo[]>()
+  const r: (MovimientoCrudo & { pagos?: number })[] = []
+  for (const m of ms) {
+    if (m.estado !== 'pendiente' || !m.fecha_vencimiento || !CUOTA.test(m.descripcion ?? '')) { r.push(m); continue }
+    const k = [m.created_at, m.tipo, m.campoId, m.created_by, m.descripcion!.replace(CUOTA, '')].join('|')
+    series.set(k, [...(series.get(k) ?? []), m])
+  }
+  for (const s of series.values()) {
+    const [primero] = s.sort((a, b) => a.fecha_vencimiento!.localeCompare(b.fecha_vencimiento!))
+    r.push(s.length > 1 ? { ...primero!, pagos: Number(/\/(\d+)\)$/.exec(primero!.descripcion!)?.[1] ?? s.length) } : primero!)
+  }
+  return r
+}
+
 /** Plata: un gasto pagado, una deuda, un cobro o algo a cobrar. Nunca «reintegro» (Lau, plata sin reintegros). */
-function dePlata(m: MovimientoCrudo): Cargado {
+function dePlata(m: MovimientoCrudo & { pagos?: number }): Cargado {
   const entra = m.tipo === 'ingreso'
   const pendiente = m.estado === 'pendiente'
   const que = entra ? (pendiente ? 'A cobrar' : 'Cobro') : pendiente ? 'Deuda' : 'Gasto'
-  const quien = m.descripcion || m.contraparte
+  const contrato = m.descripcion ? sinContrato(m.descripcion) : null
+  const quien = (m.pagos ? contrato?.replace(CUOTA, '') : contrato) || m.contraparte
+  const primero = m.pagos ? `${m.pagos} ${entra ? 'cobros' : 'pagos'}, desde` : entra ? 'Se cobra' : 'Vence'
   return {
     key: `mf-${m.id}`,
     cuando: m.created_at,
     icono: 'Plata',
     tono: 'plata',
     titulo: quien ? `${que} · ${quien}` : que,
-    monto: { texto: `${entra ? '+' : ''}${pesos(m.monto)}`, mas: entra },
-    detalle: pendiente && m.fecha_vencimiento ? `${entra ? 'Se cobra' : 'Vence'} el ${ddmm(m.fecha_vencimiento)}${m.contraparte && m.descripcion ? ` · ${m.contraparte}` : ''}` : null,
+    monto: enLugarDelMonto(m.monto, m.descripcion) === '' ? null : { texto: enLugarDelMonto(m.monto, m.descripcion) ?? `${entra ? '+' : ''}${pesos(m.monto)}`, mas: entra },
+    detalle: pendiente && m.fecha_vencimiento ? `${primero} el ${ddmm(m.fecha_vencimiento)}${m.contraparte && m.descripcion ? ` · ${m.contraparte}` : ''}` : null,
     createdBy: m.created_by,
     canal: m.canal,
     campoId: m.campoId,
@@ -160,7 +180,7 @@ export function loCargado(c: Crudo, campoId: string | null): Cargado[] {
     ...deHacienda(c.eventos),
     ...c.observaciones.map(deRecorrida),
     ...c.lluvias.map(deLluvia),
-    ...c.movimientos.filter((m) => m.estado !== 'anulado').map(dePlata),
+    ...juntarSeries(c.movimientos.filter((m) => m.estado !== 'anulado')).map(dePlata),
     ...c.labores.map(deLabor),
   ]
     // Lo que no es de ningún campo (un gasto general) se ve también con un campo elegido.

@@ -8,7 +8,7 @@
 
 import { sql, comoUsuario, type Vinculo } from './db.ts'
 import { aQuien, deshacerVigente, fechaLarga, leerBotonVencimiento } from '../_shared/wa/avisos-diarios.ts'
-import { ddmm, pesos, sumarDias } from '../_shared/wa/texto.ts'
+import { ddmm, montoTexto, sumarDias } from '../_shared/wa/texto.ts'
 import type { Mensaje } from '../_shared/wa/tipos.ts'
 
 type Mov = { id: string; tipo: 'gasto' | 'ingreso'; estado: string; monto: number; contraparte: string | null; descripcion: string | null
@@ -53,14 +53,17 @@ async function marcar(yo: Vinculo, id: string, hoy: string): Promise<Mensaje> {
     if (!m) return { r: 'no_esta' as const }
     if (m.estado === 'liquidado') return { r: 'ya' as const, m }
     if (m.estado !== 'pendiente') return { r: 'anulado' as const, m }
+    // Guardado sin monto (el alquiler en kilos): no se marca hasta saber cuántos pesos fueron.
+    if (!(m.monto > 0)) return { r: 'sin_monto' as const, m }
     const f = await tx`update movimiento_financiero set estado = 'liquidado', fecha_cobro_pago = ${hoy}
       where id = ${id} and empresa_id = ${yo.empresa_id} and estado = 'pendiente' returning id`
     return { r: f.length ? 'ok' as const : 'sin_permiso' as const, m }
   })
   if (r.r === 'no_esta') return { texto: NO_ESTA }
-  const p = palabra(r.m.tipo), que = `*${aQuien(r.m, r.m.tipo)}* · ${pesos(r.m.monto)}`
+  const p = palabra(r.m.tipo), que = `*${aQuien(r.m, r.m.tipo)}* · ${montoTexto(r.m)}`
   if (r.r === 'ya') return { texto: `Ya estaba marcado como ${p.hecho} ✅\n\n${que}` }
   if (r.r === 'anulado') return { texto: `Ese ${p.el.slice(3)} está anulado: no lo marco.\n\n${que}` }
+  if (r.r === 'sin_monto') return { texto: `Me falta cuántos pesos fueron para marcarlo como ${p.hecho}.\n\n${que}\n\n¿Cuánto fue? Escribímelo, por ejemplo «${r.m.tipo === 'gasto' ? 'pagué' : 'cobré'} ${aQuien(r.m, r.m.tipo)}, 900 mil», y lo marco.` }
   if (r.r === 'sin_permiso') return { texto: `Con tu acceso no puedo marcar ${p.el} como ${p.hecho}. Lo marca el dueño o quien anota la plata.\n\n${que}` }
   return { texto: `✅ Listo, lo marqué como ${p.hecho}\n\n${que}\n📅 ${p.hecho.charAt(0).toUpperCase() + p.hecho.slice(1)} hoy, ${ddmm(hoy)}`,
     botones: [{ id: `wavence|deshacer|${id}|${hoy}`, titulo: 'Deshacer' }] }
@@ -79,7 +82,7 @@ async function deshacer(yo: Vinculo, id: string, fecha: string, hoy: string): Pr
     return { r: f.length ? 'ok' as const : 'sin_permiso' as const, m }
   })
   if (r.r === 'no_esta') return { texto: NO_ESTA }
-  const p = palabra(r.m.tipo), que = `*${aQuien(r.m, r.m.tipo)}* · ${pesos(r.m.monto)}`
+  const p = palabra(r.m.tipo), que = `*${aQuien(r.m, r.m.tipo)}* · ${montoTexto(r.m)}`
   if (r.r === 'ya') return { texto: `Ya estaba pendiente.\n\n${que}` }
   if (r.r === 'tarde') return { texto: `Eso ya no lo puedo deshacer desde acá: ${p.el} cambió después. Si hay que corregirlo, contame qué pasó.` }
   if (r.r === 'sin_permiso') return { texto: `Con tu acceso no puedo volverlo a pendiente.` }
@@ -116,7 +119,7 @@ async function detalle(yo: Vinculo, ids: string[], hoy: string): Promise<Mensaje
     const p = palabra(d.tipo)
     const estado = d.estado === 'liquidado' ? `✅ ${p.hecho.charAt(0).toUpperCase() + p.hecho.slice(1)}${d.fecha_cobro_pago ? ` el ${ddmm(d.fecha_cobro_pago)}` : ''}`
       : d.estado === 'pendiente' ? `📅 Vence ${d.fecha_vencimiento ? fechaLarga(d.fecha_vencimiento) : 'sin fecha'}` : '⛔ Anulado'
-    return [`*${aQuien(d, d.tipo)}* · ${pesos(d.monto)}`, d.descripcion && d.descripcion !== d.contraparte ? `📝 ${d.descripcion}` : '',
+    return [`*${aQuien(d, d.tipo)}* · ${montoTexto(d)}`, d.descripcion && d.descripcion !== d.contraparte ? `📝 ${d.descripcion}` : '',
       d.categoria ? `🏷️ ${d.categoria}` : '', d.campo ? `📍 ${d.campo}` : '', estado,
       d.quien ? `👤 Lo cargó ${d.quien}${d.canal === 'whatsapp' ? ' por WhatsApp' : ''}` : '', d.factura ? '📎 Tiene la factura cargada' : ''].filter(Boolean).join('\n')
   }
@@ -132,7 +135,7 @@ async function detalle(yo: Vinculo, ids: string[], hoy: string): Promise<Mensaje
   return { texto: `${texto}\n\nSi alguno ya está, elegilo y lo marco.`, lista: listaMarcar(abiertos) }
 }
 const listaMarcar = (ms: Mov[]) => ({ boton: 'Ya está', filas: ms.slice(0, 10).map((m) => ({ id: `wavence|ya|${m.id}`, titulo: corto(aQuien(m, m.tipo), 24),
-  detalle: `${pesos(m.monto)}${m.fecha_vencimiento ? ` · vence ${ddmm(m.fecha_vencimiento)}` : ''}` })) })
+  detalle: `${montoTexto(m)}${m.fecha_vencimiento ? ` · vence ${ddmm(m.fecha_vencimiento)}` : ''}` })) })
 
 /** El botón `wavence|…`. `hoy` en hora de Argentina. */
 export async function atenderVencimiento(v: Vinculo, payload: string, hoy: string): Promise<Mensaje> {
@@ -154,7 +157,7 @@ export async function atenderVencimiento(v: Vinculo, payload: string, hoy: strin
   const abiertos = x.movs.filter((m) => m.estado === 'pendiente')
   if (!abiertos.length) return { texto: 'Ya están todos marcados ✅' }
   const p = palabra(abiertos[0].tipo)
-  return { texto: `¿Cuál ya está ${p.esta}? Elegilo y lo marco con fecha de hoy.\n\n${abiertos.slice(0, 10).map((m) => `• ${aQuien(m, m.tipo)} · ${pesos(m.monto)}`).join('\n')}`,
+  return { texto: `¿Cuál ya está ${p.esta}? Elegilo y lo marco con fecha de hoy.\n\n${abiertos.slice(0, 10).map((m) => `• ${aQuien(m, m.tipo)} · ${montoTexto(m)}`).join('\n')}`,
     lista: listaMarcar(abiertos) }
 }
 

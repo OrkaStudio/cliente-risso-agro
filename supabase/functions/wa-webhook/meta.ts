@@ -183,6 +183,24 @@ export function payloadDocumento(to: string, mediaId: string, filename: string, 
   return { ...base, type: 'document', document: { id: mediaId, filename, caption } }
 }
 
+/** El documento con botones debajo: un mensaje interactivo con el archivo de encabezado (texto ≤1024, hasta 3 botones). */
+export function payloadDocumentoBotones(to: string, mediaId: string, filename: string, texto: string, botones: { id: string; titulo: string }[]): Record<string, unknown> {
+  const p = payload(to, { texto, botones }) as { interactive: Record<string, unknown> }
+  return { ...p, interactive: { ...p.interactive, header: { type: 'document', document: { id: mediaId, filename } } } }
+}
+export async function enviarDocumentoConBotones(to: string, mediaId: string, filename: string, texto: string, botones: { id: string; titulo: string }[]) {
+  const cuerpo = payloadDocumentoBotones(to, mediaId, filename, texto, botones)
+  let json: Record<string, unknown>
+  try { json = await graph(`${phoneId()}/messages`, cuerpo) } catch (e) {
+    // Sólo si Meta lo rechazó (no salió nada): va el documento con el mismo texto, sin botones.
+    if (e instanceof Error && /^Meta 4\d\d/.test(e.message)) { console.error('documento con botones', e.message.slice(0, 200)); return await enviarDocumento(to, mediaId, filename, texto) }
+    throw e
+  }
+  const wamid = (json.messages as { id: string }[] | undefined)?.[0]?.id
+  if (!wamid) throw new Error('Meta no devolvió ID del documento')
+  return { wamid, cuerpo }
+}
+
 export async function enviarDocumento(to: string, mediaId: string, filename: string, caption: string, template?: string, variables: string[] = []) {
   const cuerpo = payloadDocumento(to, mediaId, filename, caption, template, variables)
   const json = await graph(`${phoneId()}/messages`, cuerpo)

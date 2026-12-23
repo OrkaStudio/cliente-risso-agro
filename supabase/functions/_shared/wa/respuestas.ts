@@ -2,7 +2,7 @@
 // números los trae la Edge Function; acá sólo se arma cómo se dicen.
 // Cada carga confirmada vuelve con un dato, no con "ok".
 
-import { cuandoTexto, ddmm, diasEntre, mmTexto, nombreMes, pesos, plural } from './texto.ts'
+import { cuandoTexto, ddmm, diasEntre, mmTexto, nombreMes, pesos, plural, montoTexto, totalTexto } from './texto.ts'
 
 /** Lo que se anotó. Con la confirmación al elegir el campo es la única devolución de la carga. */
 export function lluviaAnotada(d: { campo: string; mm: number; fecha: string; hoy: string }): string {
@@ -145,11 +145,10 @@ export function vencimientos(hoy: string, hasta: string, filas: FilaVencimiento[
   const lineas = filas.map((f) => {
     const que = f.descripcion || f.contraparte || f.categoria || (f.tipo === 'gasto' ? 'Pago' : 'Cobro')
     const cuando = f.fecha < hoy ? `venció el ${ddmm(f.fecha)}` : cuandoTexto(f.fecha, hoy)
-    return `• ${cuando}: ${que} · ${pesos(f.monto)}${f.tipo === 'ingreso' ? ' a cobrar' : ''}`
+    return `• ${cuando}: ${que} · ${montoTexto(f)}${f.tipo === 'ingreso' ? ' a cobrar' : ''}`
   })
-  const pagar = filas.filter((f) => f.tipo === 'gasto').reduce((s, f) => s + f.monto, 0)
-  const cobrar = filas.filter((f) => f.tipo === 'ingreso').reduce((s, f) => s + f.monto, 0)
-  return `Hasta el ${ddmm(hasta)}:\n${lineas.join('\n')}\n\nA pagar: *${pesos(pagar)}* · A cobrar: *${pesos(cobrar)}*`
+  const pagar = filas.filter((f) => f.tipo === 'gasto'), cobrar = filas.filter((f) => f.tipo === 'ingreso')
+  return `Hasta el ${ddmm(hasta)}:\n${lineas.join('\n')}\n\nA pagar: *${totalTexto(pagar)}* · A cobrar: *${totalTexto(cobrar)}*`
 }
 
 /** grupos: cuántos animales llegaron a ese potrero en cada fecha. */

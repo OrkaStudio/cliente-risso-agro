@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
+import { Lista } from '@/components/tropero/lista'
 import { Grupo, PanelLateral } from '@/components/tropero/panel-lateral'
 import { Segmentos } from '@/components/tropero/segmentos'
 import { CampoFecha } from '@/components/ui/campo-fecha'
@@ -550,23 +551,11 @@ export function ElegirCampo({
     )
   if (opciones.length > 4)
     return (
-      <label className="mb-3 flex items-center gap-3">
+      <div className="mb-3 flex items-center gap-3">
         <span className="w-[92px] shrink-0 text-[14px] font-semibold text-texto-suave">{titulo}</span>
         <Letra c={valor ? de(valor) : undefined} />
-        <select
-          aria-label="Campo"
-          value={valor ?? ''}
-          onChange={(e) => onCambio(e.target.value)}
-          className="h-11 min-w-0 flex-1 rounded-full border-[1.5px] border-borde bg-superficie px-4 text-[15px] font-semibold text-texto"
-        >
-          {!valor && <option value="">Elegí el campo</option>}
-          {opciones.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nombre}
-            </option>
-          ))}
-        </select>
-      </label>
+        <Lista etiqueta="Campo" forma="pastilla" vacio="Elegí el campo" valor={valor ?? ''} onCambio={onCambio} opciones={opciones.map((c) => ({ valor: c.id, texto: c.nombre }))} className="h-11 flex-1 text-[15px]" />
+      </div>
     )
   return (
     <div>

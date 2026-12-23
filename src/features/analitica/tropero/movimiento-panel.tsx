@@ -1,8 +1,10 @@
+import { descripcionAlDia } from '@/features/agenda/tropero/alquiler-monto'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Boton, BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
+import { Lista } from '@/components/tropero/lista'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { CampoFecha } from '@/components/ui/campo-fecha'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
@@ -22,6 +24,7 @@ import { Autor } from './revisar-movimientos'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
+import { enLugarDelMonto } from '@/features/agenda/tropero/agenda'
 import { cn } from '@/lib/utils'
 
 /** El link de la foto del comprobante (guardada en privado): dura una hora. */
@@ -68,7 +71,9 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   const [editando, setEditando] = useState(editar)
   const [seguro, setSeguro] = useState(false)
   const [monto, setMonto] = useState(formatearNumero(String(Math.round(Number(m.monto)))))
-  const [detalle, setDetalle] = useState(m.descripcion ?? '')
+  const [detalle, setDetalle] = useState<string | null>(null)
+  // Sin tocarlo, sigue al monto que se está corrigiendo: no queda diciendo el viejo.
+  const detalleVisto = detalle ?? descripcionAlDia(m.descripcion ?? '', numeroDeFormateado(monto))
   const pagado = !!m.fecha_cobro_pago
   const [fecha, setFecha] = useState(m.fecha_cobro_pago ?? m.fecha_devengo)
   // Lo que más se carga mal desde el WhatsApp: si salió o entró, en qué y de qué campo (Lau, 24/11).
@@ -79,7 +84,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   const { campos } = useCampoElegido()
   const opcionesCategoria = (categorias.data ?? []).filter((c) => c.aplica_a === null || c.aplica_a === tipo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   const ingreso = m.tipo === 'ingreso'
-  const titulo = m.descripcion || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')
+  const titulo = descripcionAlDia(m.descripcion ?? '', m.monto) || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')
   // Quién lo cargó, siempre: también lo que cargó uno mismo desde la compu (PLA-09).
   const quien = autor(m.created_by, m.canal, m.created_at)
   const anulado = m.estado === 'anulado'
@@ -112,7 +117,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
       toast.error('Elegí de qué campo es.')
       return 'falta'
     }
-    await corregir.mutateAsync({ id: m.id, tipo, categoriaId, campoId, monto: n, descripcion: detalle.trim(), fecha, pagado })
+    await corregir.mutateAsync({ id: m.id, tipo, categoriaId, campoId, monto: n, descripcion: detalleVisto.trim(), fecha, pagado })
     return () => toast.success('Listo: el movimiento quedó corregido', { description: 'Los totales de Plata ya lo toman así.' })
   }
   async function anularlo() {
@@ -186,24 +191,17 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
         <div className="flex flex-col gap-4">
           <Segmentos etiqueta="Salió o entró" valor={tipo === 'gasto' ? 'salio' : 'entro'} onCambio={(v) => (setTipo(v === 'salio' ? 'gasto' : 'ingreso'), setCategoriaId(''))} opciones={[{ valor: 'salio', texto: 'Salió' }, { valor: 'entro', texto: 'Entró' }]} />
           <CampoTexto etiqueta="Monto" inputMode="numeric" unidad="$" value={monto} onChange={(e) => setMonto(formatearNumero(e.target.value))} />
-          <label className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2">
             <span className="text-[14.5px] font-semibold text-texto">{tipo === 'gasto' ? 'En qué' : 'De qué'}</span>
-            <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} className="h-12 rounded-[14px] border-[1.5px] border-borde bg-superficie px-3 text-[15px] text-texto outline-none focus:border-principal">
-              <option value="">Elegí una</option>
-              {opcionesCategoria.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Lista etiqueta={tipo === 'gasto' ? 'En qué' : 'De qué'} vacio="Elegí una" valor={categoriaId} onCambio={setCategoriaId} opciones={opcionesCategoria.map((c) => ({ valor: c.id, texto: c.nombre }))} />
+          </div>
           {campos.length > 1 && (
             <div className="flex flex-col gap-2">
               <span className="text-[14.5px] font-semibold text-texto">De qué campo</span>
               <OpcionesCampo campos={campos} elegido={campoId} onElegir={setCampoId} />
             </div>
           )}
-          <CampoTexto etiqueta="Detalle" value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder={m.categoria?.nombre ?? ''} />
+          <CampoTexto etiqueta="Detalle" multilinea value={detalleVisto} onChange={(e) => setDetalle(e.target.value.replace(/\n+/g, ' '))} placeholder={m.categoria?.nombre ?? ''} />
           <div className="flex flex-col gap-2">
             <span className="text-[14.5px] font-semibold text-texto">Fecha</span>
             <CampoFecha value={fecha} onChange={setFecha} ariaLabel="Fecha" />
@@ -216,7 +214,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
             <span className={cn('grid size-11 shrink-0 place-items-center rounded-full text-[20px] font-bold', ingreso ? 'bg-estado-bien-suave text-estado-bien-texto' : 'bg-superficie-hundida text-texto')}>{ingreso ? '+' : '−'}</span>
             <div>
               <p className="text-[13px] font-semibold text-texto-suave">{ingreso ? 'Entró' : 'Salió'}{m.estado === 'anulado' ? ' · anulado' : ''}</p>
-              <p className={cn('t-numero', ingreso ? 'text-estado-bien-texto' : 'text-texto')}>{formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '')}</p>
+              <p className={cn('t-numero', ingreso ? 'text-estado-bien-texto' : 'text-texto')}>{Number(m.monto) > 0 ? formatARS(Number(m.monto)).replace('-', '').replace(/\s/g, '') : enLugarDelMonto(0, m.descripcion)}</p>
             </div>
           </div>
           {rastro && (

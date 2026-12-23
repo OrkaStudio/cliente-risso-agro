@@ -41,7 +41,7 @@ export const pila = (nombre: string) => nombre.trim().split(/\s+/)[0] ?? ''
 /** El mensaje que manda el dueño por WhatsApp (muestra C): corto, con negrita y el link una vez. */
 export function textoInvitacion(p: { nombre: string; empresa: string; link: string }) {
   const hola = pila(p.nombre)
-  return `Hola${hola ? ` ${hola}` : ''} 👋 Te sumé a *${p.empresa}* en Troppero. Tocá la tarjeta para entrar con tu celular, sin contraseña.\n\n${p.link}`
+  return `Hola${hola ? ` ${hola}` : ''} 👋 Te sumé a *${p.empresa}* en Troppero. Tocá el link para entrar con tu celular, sin contraseña.\n\n${p.link}`
 }
 
 const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -55,6 +55,7 @@ export function conVistaPrevia(pagina: string, inv: { invita: string; empresa: s
   const titulo = html(`${inv.invita} te sumó a ${inv.empresa}`)
   const descripcion = html('Entrá con tu celular, sin contraseña.')
   return pagina
+    .replace(/<title>[^<]*<\/title>/, `<title>${titulo}</title>`)
     .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${titulo}" />`)
     .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${descripcion}" />`)
     .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${html(url)}" />`)
