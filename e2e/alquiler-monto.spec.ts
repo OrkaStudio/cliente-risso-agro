@@ -152,6 +152,7 @@ test('alquiler nuevo: con el inicio puesto, «5 años» cuenta desde ahí', asyn
   await expect(vence).toContainText(`14 de marzo de ${anio + 5}`)
   await expect(cuanto.getByRole('button', { name: '1 año', exact: true })).toHaveCount(0)
   await expect(cuanto).toContainText('Tocá cuánto dura o elegí la fecha.')
+  await expect(cuanto).toContainText(/Se cargan los pagos desde el .+ Los que ya hiciste, no\./)
   await expect(cal).toBeHidden()
   await vence.scrollIntoViewIfNeeded()
   await foto(page, 'inicio-nuevo')
