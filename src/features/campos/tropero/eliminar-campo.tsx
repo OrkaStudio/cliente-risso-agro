@@ -121,7 +121,7 @@ export function EliminarCampo({ campo, campos, onCerrar, onListo }: { campo: Cam
                 {destinos.length > 0 && (
                   <Opcion icono="Campos" tono="queda" titulo={cabezas === 1 ? 'Pasarlo a otro campo' : 'Pasarlos a otro campo'} pasa={cabezas === 1 ? 'Sigue en tu hacienda, con su historia.' : 'Siguen en tu hacienda, con su historia.'} elegida={que === 'pasar'} onClick={() => (setQue('pasar'), setError(null))} />
                 )}
-                <Opcion icono="Borrar" tono="seva" titulo={cabezas === 1 ? 'Borrarlo' : 'Borrarlos'} pasa={cabezas === 1 ? 'Sale de tu hacienda, con su historia.' : 'Salen de tu hacienda, con su historia.'} elegida={que === 'borrar'} onClick={() => (setQue('borrar'), setError(null))} />
+                <Opcion icono="Borrar" tono="seva" titulo={cabezas === 1 ? 'Borrarlo' : 'Borrarlos'} pasa="Se pierden las caravanas y toda la historia." elegida={que === 'borrar'} onClick={() => (setQue('borrar'), setError(null))} />
               </div>
               {!destinos.length && <p className="mt-3 text-[14.5px] text-texto-suave">Para conservarlos, sumá primero el campo adonde van.</p>}
               {que === 'pasar' && (
