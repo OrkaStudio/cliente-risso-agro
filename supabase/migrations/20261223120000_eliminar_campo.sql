@@ -30,6 +30,27 @@ alter table public.movimiento_financiero
 -- la tabla entera por cada uno: un campo de 1.200 animales tardaba 6 s, con el corte en 8.
 create index if not exists salida_candidato_animal_idx on public.salida_candidato (animal_id);
 
+-- Qué campo se eliminó y qué se decidió: sin esto, si se borra todo no queda rastro y el bot no
+-- distingue un campo eliminado de un nombre mal escrito. Sin montos ni cantidades: lo ve todo el equipo.
+create table if not exists public.campo_eliminado_registro (
+  id uuid primary key default gen_random_uuid(),
+  empresa_id uuid not null references public.empresa(id) on delete cascade,
+  nombre text not null,
+  eliminado_at timestamptz not null default now(),
+  eliminado_por uuid default auth.uid(),
+  animales text check (animales in ('movidos', 'borrados')),
+  pagado text check (pagado in ('guardar', 'borrar')),
+  pendiente text check (pendiente in ('guardar', 'borrar'))
+);
+create index if not exists campo_eliminado_registro_empresa_idx on public.campo_eliminado_registro (empresa_id, eliminado_at desc);
+alter table public.campo_eliminado_registro enable row level security;
+drop policy if exists campo_eliminado_registro_leer on public.campo_eliminado_registro;
+create policy campo_eliminado_registro_leer on public.campo_eliminado_registro for select to authenticated
+  using (empresa_id in (select public.auth_empresa_ids()));
+-- Sólo lo escribe eliminar_campo.
+revoke all on public.campo_eliminado_registro from public, anon, authenticated;
+grant select on public.campo_eliminado_registro to authenticated;
+
 create or replace function public.eliminar_campo(
   p_campo_id uuid,
   p_potrero_destino uuid default null,
@@ -152,6 +173,12 @@ begin
   -- Potreros, lluvias, recorridas, labores y tropas vacías se van en cascada.
   delete from public.campo where id = p_campo_id;
   perform set_config('tropero.resolviendo', '', true);
+
+  insert into public.campo_eliminado_registro (empresa_id, nombre, animales, pagado, pendiente)
+  values (v_empresa, v_nombre,
+    case when v_n = 0 then null when p_potrero_destino is not null then 'movidos' else 'borrados' end,
+    case when v_pagados > 0 then p_pagado end,
+    case when v_pendientes > 0 then p_pendiente end);
 
   return jsonb_build_object('nombre', v_nombre, 'animales', v_n, 'pagados', v_pagados, 'pendientes', v_pendientes);
 end;

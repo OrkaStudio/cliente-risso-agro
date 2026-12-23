@@ -11,7 +11,7 @@ import postgres from 'npm:postgres@3.4.5'
 import { finDeMes, sumarDias,hoyAR } from '../_shared/wa/texto.ts'
 import { empresaEnPiloto } from '../_shared/wa/servicios.ts'
 import { cargaSeccion, nivelDe, nivelesDe, tieneSeccion, veSeccion, type Niveles, type Seccion } from '../_shared/wa/permisos.ts'
-import type { Agua, Borrador, Campo, Categoria, Contexto, Cuenta, PendienteCuenta, Electrico, InfraNueva, Pasto, Pendiente, PendienteInfra, PendienteMortandad, PendienteTurno } from '../_shared/wa/tipos.ts'
+import type { Agua, Borrador, Campo, CampoEliminado, Categoria, Contexto, Cuenta, PendienteCuenta, Electrico, InfraNueva, Pasto, Pendiente, PendienteInfra, PendienteMortandad, PendienteTurno } from '../_shared/wa/tipos.ts'
 import type { PotreroDibujado } from '../_shared/wa/resolver.ts'
 import type { FilaHacienda, FilaVencimiento } from '../_shared/wa/respuestas.ts'
 import type { PeriodoSemana, SemanaCampo } from '../_shared/wa/semanal.ts'
@@ -552,6 +552,9 @@ export async function contexto(v: Vinculo, hoy: string): Promise<Contexto & { ca
       if (f.potrero_id) c.potreros.push({ id: f.potrero_id, nombre: f.potrero! })
     }
     for (const c of campos) c.potreros.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
+    const eliminados = await tx<CampoEliminado[]>`
+      select nombre, (eliminado_at at time zone 'America/Argentina/Buenos_Aires')::date::text as fecha, animales, pagado, pendiente
+      from campo_eliminado_registro where empresa_id = ${v.empresa_id} order by eliminado_at desc limit 100`
     const cats = await tx<{ id: string; nombre: string; grupo: string | null; aplica_a: string | null }[]>`
       select id, nombre, grupo::text, aplica_a::text from categoria_movimiento
       where (empresa_id is null or empresa_id = ${v.empresa_id})
@@ -561,7 +564,7 @@ export async function contexto(v: Vinculo, hoy: string): Promise<Contexto & { ca
       .map((c) => ({ id: c.id, nombre: c.nombre }))
     const [m] = await tx<{ rol: string; niveles: Niveles }[]>`
       select m.rol, to_jsonb(m)->'niveles' as niveles from miembro_empresa m where user_id = ${v.user_id} and empresa_id = ${v.empresa_id}`
-    return { hoy, nombre: u?.nombre ?? null, campos, categoriasGasto, categoriasOcr: cats, niveles: m ? nivelesDe(m) : {} }
+    return { hoy, nombre: u?.nombre ?? null, campos, eliminados: [...eliminados], categoriasGasto, categoriasOcr: cats, niveles: m ? nivelesDe(m) : {} }
   })
 }
 

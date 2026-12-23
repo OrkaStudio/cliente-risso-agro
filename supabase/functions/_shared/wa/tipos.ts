@@ -8,11 +8,23 @@ export type Categoria = { id: string; nombre: string }
 /** Lo que el bot sabe de la empresa del número vinculado. */
 import type { Niveles } from './permisos.ts'
 
+/** Un campo que ya no está (eliminar_campo): para contestar por él y no confundirlo con otro parecido. */
+export type CampoEliminado = {
+  nombre: string
+  /** AAAA-MM-DD, hora argentina. */
+  fecha: string
+  animales: 'movidos' | 'borrados' | null
+  pagado: 'guardar' | 'borrar' | null
+  pendiente: 'guardar' | 'borrar' | null
+}
+
 export type Contexto = {
   hoy: string
   fechaMensaje?: string
   nombre: string | null
   campos: Campo[]
+  /** Los campos eliminados, el más nuevo primero. */
+  eliminados?: CampoEliminado[]
   categoriasGasto: Categoria[]
   semanalHabilitado?: boolean
   pilotoHabilitado?: boolean

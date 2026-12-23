@@ -119,6 +119,17 @@ do $$ begin
   assert (select campo_id = 'c6000000-0000-0000-0000-000000000002' from movimiento_financiero where id = '96000000-0000-0000-0000-000000000004'), 'la plata del otro campo no se toca';
   assert not exists (select 1 from campo_tarea where empresa_id = 'e6000000-0000-0000-0000-000000000001'), 'las tareas se fueron';
 end $$;
+-- Queda el registro de lo que se decidió: lo ve el equipo, no otra empresa, y nadie lo escribe a mano.
+do $$ begin assert (select (nombre, animales, pagado, pendiente, eliminado_por)::text from campo_eliminado_registro where empresa_id = 'e6000000-0000-0000-0000-000000000001')
+  = ('La Loma', 'movidos', 'guardar', 'borrar', 'd6000000-0000-0000-0000-000000000001')::text, 'queda registrado'; end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"d6000000-0000-0000-0000-000000000002"}';
+do $$ begin assert (select count(*) from campo_eliminado_registro) = 1, 'el equipo lo ve'; end $$;
+select pg_temp.falla($q$insert into campo_eliminado_registro (empresa_id, nombre) values ('e6000000-0000-0000-0000-000000000001', 'X')$q$, 'permission denied');
+set local request.jwt.claims = '{"sub":"d6000000-0000-0000-0000-000000000003"}';
+do $$ begin assert (select count(*) from campo_eliminado_registro) = 0, 'otra empresa no lo ve'; end $$;
+set local request.jwt.claims = '{"sub":"d6000000-0000-0000-0000-000000000001"}';
+reset role;
 -- Con el mismo nombre arranca vacío.
 insert into campo (id, empresa_id, nombre) values ('c6000000-0000-0000-0000-000000000007', 'e6000000-0000-0000-0000-000000000001', 'La Loma');
 do $$ begin assert not exists (select 1 from movimiento_financiero where campo_id = 'c6000000-0000-0000-0000-000000000007'), 'el nuevo no hereda plata'; end $$;
@@ -133,6 +144,7 @@ select eliminar_campo('c6000000-0000-0000-0000-000000000001', null, true, 'borra
 reset role;
 do $$ begin
   assert (select count(*) from animal where empresa_id = 'e6000000-0000-0000-0000-000000000001' and estado = 'activo') = 1, 'sólo queda el del otro campo';
+  assert (select (animales, pagado, pendiente)::text from campo_eliminado_registro where empresa_id = 'e6000000-0000-0000-0000-000000000001') = '(borrados,borrar,borrar)', 'queda dicho que se borró todo';
   assert (select array_agg(id::text) from movimiento_financiero where empresa_id = 'e6000000-0000-0000-0000-000000000001') = array['96000000-0000-0000-0000-000000000004'], 'sólo queda la plata del otro campo';
 end $$;
 

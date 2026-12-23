@@ -66,6 +66,10 @@ create policy observacion_potrero_mod on observacion_potrero for all using (empr
 create table categoria_movimiento (id uuid primary key, empresa_id uuid, nombre text);
 create table lluvia (id uuid primary key, empresa_id uuid, campo_id uuid, fecha date, mm numeric, fuente text);
 create table movimiento_financiero (id uuid primary key, empresa_id uuid, campo_id uuid, categoria_id uuid, tipo text, monto numeric, fecha_devengo date, estado text, campo_eliminado text);
+create table campo_eliminado_registro (id uuid primary key default gen_random_uuid(), empresa_id uuid not null, nombre text not null, eliminado_at timestamptz not null default now(), eliminado_por uuid, animales text, pagado text, pendiente text);
+alter table campo_eliminado_registro enable row level security;
+create policy campo_eliminado_registro_leer on campo_eliminado_registro for select using (empresa_id in (select auth_empresa_ids()));
+grant select on campo_eliminado_registro to authenticated;
 create table captura (id uuid primary key, empresa_id uuid, user_id uuid, estado text, escrito_tabla text, escrito_id uuid, propuesta jsonb, created_at timestamptz default now());
 grant select on categoria_movimiento,lluvia,movimiento_financiero,captura to authenticated;
 alter table categoria_movimiento enable row level security;

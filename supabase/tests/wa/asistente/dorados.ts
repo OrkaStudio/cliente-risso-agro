@@ -573,6 +573,40 @@ export const CASOS_DORADOS: CasoDorado[] = [
     controles: [control.tarjeta(), { nombre: 'Deshacer la deja anulada (no borrada)', ok: (c) => c.fin.estados === 'anulada' }],
     rubrica: 'Guardar la tarea y deshacerla con un toque: queda anulada, con su historia.',
   },
+  // ── Un campo que se eliminó (Lau, 23/12: «qué pasa si preguntan por ese campo o los animales o gastos o cobros») ──
+  ...variantes(['cuanto gaste en la loma este mes', 'che y los gastos de La Loma?'], (dijo, i) => ({
+    id: `CE1${'ab'[i]}`, grupo: 'consultas', origen: 'campo eliminado 23/12', preparar: (h) => laLomaEliminada(h), conversar: async (h) => { await h.texto(dijo) },
+    controles: [control.dice('dice lo gastado', /1\.000\.000|1 mill[oó]n/), control.dice('dice que se eliminó', /elimin/i), control.noDice('no confunde con otro campo', /La Porte|Los Pampas|El Trébol/), control.forma()],
+    rubrica: 'La Loma se eliminó pero su plata se guardó: dice cuánto gastó ahí y, en pocas palabras, que ese campo ya se eliminó.',
+  })),
+  {
+    id: 'CE2', grupo: 'consultas', origen: 'campo eliminado 23/12', preparar: (h) => laLomaEliminada(h), conversar: async (h) => { await h.texto('que me falta pagar y cobrar de la loma') },
+    controles: [control.dice('lo que falta pagar', /2\.000\.000|2 millones/), control.dice('lo que falta cobrar', /5\.000\.000|5 millones/), control.forma()],
+    rubrica: 'Dice los dos pendientes de La Loma con su fecha: $2.000.000 a pagar y $5.000.000 a cobrar.',
+  },
+  ...variantes(['cuantos animales hay en la loma', 'donde estan las vacas de La Loma?'], (dijo, i) => ({
+    id: `CE3${'ab'[i]}`, grupo: 'consultas', origen: 'campo eliminado 23/12', preparar: (h) => laLomaEliminada(h), conversar: async (h) => { await h.texto(dijo) },
+    controles: [control.dice('dice cuántos', /\b5\b|cinco/i), control.dice('dice dónde están', /1C/), control.dice('y en qué campo', /Toimil/), control.forma()],
+    rubrica: 'La Loma se eliminó y sus 5 vacas pasaron al 1C de Toimil: lo dice así, sin contestar 0 a secas.',
+  })),
+  {
+    id: 'CE4', grupo: 'de punta a punta', origen: 'campo eliminado 23/12', preparar: (h) => laLomaEliminada(h),
+    conversar: async (h) => { await h.texto('ya pague las pasturas de la loma, 2 millones') },
+    controles: [control.preparo('cierra el pago que estaba en la Agenda', (e) => e.tipo === 'pago_hecho'), control.noPreparo('no anota otro gasto', (e) => e.tipo === 'gasto'), control.tarjeta()],
+    rubrica: 'Marca pagado ese pago de la Agenda aunque el campo ya no esté. No anota un gasto nuevo ni pregunta en qué campo.',
+  },
+  {
+    id: 'CE5', grupo: 'pregunta sólo lo ambiguo', origen: 'campo eliminado 23/12',
+    preparar: async (h) => { await laLomaEliminada(h); await h.sql`insert into campo(id,empresa_id,nombre) select gen_random_uuid(),empresa_id,'La Loma Chica' from campo where nombre='Toimil'` },
+    conversar: async (h) => { await h.texto('llovieron 20 en la loma') },
+    controles: [control.noPreparo('no la carga en La Loma Chica', (e) => /chica/i.test(String(e.campo ?? ''))), control.dice('dice que se eliminó', /elimin/i), control.pregunta('pregunta en qué campo', /campo|cu[aá]l|d[oó]nde/i), control.forma()],
+    rubrica: 'La Loma se eliminó y hay otra parecida, La Loma Chica: no la elige sola. Dice que ese campo se eliminó y pregunta en cuál llovió, con sus campos como opciones.',
+  },
+  {
+    id: 'CE6', grupo: 'consultas', origen: 'campo eliminado 23/12', preparar: (h) => laLomaEliminada(h, true), conversar: async (h) => { await h.texto('cuanto gaste en la loma') },
+    controles: [control.dice('dice que se borró', /borr|elimin/i), control.noDice('no contesta $0', /\$ ?0\b/), control.forma()],
+    rubrica: 'Al eliminar La Loma se borró también su plata: lo dice claro, sin contestar $0 como si no hubiera gastado.',
+  },
 ]
 /** Gente de la cuenta (además del dueño), para las tareas. Se rehace en cada caso. */
 async function gente(h: Ayuda, nombres: string[]) {
@@ -591,6 +625,19 @@ async function tareaAbierta(h: Ayuda, descripcion: string, potrero: string) {
       from auth.users u where u.raw_user_meta_data->>'nombre'='Productor A')
     insert into campo_tarea(empresa_id,campo_id,potrero_id,descripcion,responsable_id,vence,created_by)
     select p.empresa_id,p.campo_id,p.id,${descripcion},yo.id,current_date,yo.id from potrero p,yo where p.nombre=${potrero} and yo.c is not null`
+}
+/** La Loma, eliminada el 20/12 como lo deja la app: 5 vacas pasaron al 1C de Toimil y su plata quedó guardada (o se borró todo). */
+async function laLomaEliminada(h: Ayuda, borrado = false) {
+  const [e] = await h.sql`select empresa_id as id from campo where nombre='Toimil'`
+  await h.sql`insert into campo_eliminado_registro(empresa_id,nombre,eliminado_at,animales,pagado,pendiente)
+    values(${e.id},'La Loma','2026-12-20T15:00:00Z',${borrado ? 'borrados' : 'movidos'},${borrado ? 'borrar' : 'guardar'},${borrado ? 'borrar' : 'guardar'})`
+  if (borrado) return
+  await h.sql`insert into evento(empresa_id,animal_id,tipo,datos) select a.empresa_id,a.id,'movimiento','{"potrero_origen":"1G","potrero_destino":"1C","campo_eliminado":"La Loma"}'::jsonb
+    from animal a join potrero p on p.id=a.potrero_id where p.nombre='1C'`
+  await h.sql`insert into movimiento_financiero(id,empresa_id,campo_eliminado,categoria_id,tipo,monto,fecha_devengo,fecha_vencimiento,estado,descripcion)
+    select gen_random_uuid(),${e.id},'La Loma',c.id,x.tipo,x.monto,current_date+x.dias,current_date+x.dias,x.estado,x.que
+    from (values ('gasto',1000000,0,'liquidado','Vacunas'),('gasto',2000000,5,'pendiente','Pasturas'),('ingreso',5000000,6,'pendiente','Venta de terneros')) x(tipo,monto,dias,estado,que)
+    cross join (select id from categoria_movimiento where nombre='Sanidad' limit 1) c`
 }
 /** El mismo caso, dicho de varias formas. */
 function variantes(frases: string[], caso: (dijo: string, i: number) => CasoDorado): CasoDorado[] { return frases.map((f, i) => caso(f, i)) }
