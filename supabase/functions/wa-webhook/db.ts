@@ -888,14 +888,15 @@ export function novedades(v: Vinculo, desde: string, hasta: string, campoId: str
     order by r.fecha desc,o.created_at desc,o.id desc limit 11`)
 }
 
+// left join: la plata guardada de un campo eliminado sigue contando, con su nombre (23/12).
 export function resumenGastos(v: Vinculo, desde: string, hasta: string, campoId: string | null, categoriaId: string | null) {
   return comoUsuario(v, (tx) => tx<{ campo: string; categoria: string; cantidad: number; total: number }[]>`
-    select c.nombre as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total
-    from movimiento_financiero m join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
+    select coalesce(c.nombre,m.campo_eliminado||' (eliminado)') as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total
+    from movimiento_financiero m left join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
     where m.empresa_id=${v.empresa_id} and m.tipo='gasto' and m.estado<>'anulado' and m.monto>0
       and m.fecha_devengo between ${desde} and ${hasta}
       and (${campoId}::uuid is null or m.campo_id=${campoId}) and (${categoriaId}::uuid is null or m.categoria_id=${categoriaId})
-    group by c.nombre,cat.nombre order by c.nombre,cat.nombre`)
+    group by 1,cat.nombre order by 1,cat.nombre`)
 }
 
 export type CargaReciente = { fecha: string; tipo: string; campo: string; cantidad: number | null; contenido?: string | null }
@@ -914,8 +915,8 @@ export async function cargasRecientes(v: Vinculo, campoId: string | null, nivele
       from captura cap join lluvia l on cap.escrito_tabla='lluvia' and l.id=cap.escrito_id and l.empresa_id=cap.empresa_id join campo c on c.id=l.campo_id
       where ${campos} and cap.empresa_id=${v.empresa_id} and cap.user_id=${v.user_id} and cap.estado='confirmada' and (${campoId}::uuid is null or c.id=${campoId})
       union all
-      select cap.created_at,m.fecha_devengo::text,'gasto',c.nombre,m.monto::float8,null::text
-      from captura cap join movimiento_financiero m on cap.escrito_tabla='movimiento_financiero' and m.id=cap.escrito_id and m.empresa_id=cap.empresa_id join campo c on c.id=m.campo_id
+      select cap.created_at,m.fecha_devengo::text,'gasto',coalesce(c.nombre,m.campo_eliminado||' (eliminado)'),m.monto::float8,null::text
+      from captura cap join movimiento_financiero m on cap.escrito_tabla='movimiento_financiero' and m.id=cap.escrito_id and m.empresa_id=cap.empresa_id left join campo c on c.id=m.campo_id
       where ${plata} and cap.empresa_id=${v.empresa_id} and cap.user_id=${v.user_id} and cap.estado='confirmada' and m.estado<>'anulado' and (${campoId}::uuid is null or c.id=${campoId})
       union all
       select cap.created_at,r.fecha::text,'recorrida',c.nombre,null::float8,null::text

@@ -65,7 +65,7 @@ create policy observacion_potrero_mod on observacion_potrero for all using (empr
 -- Tablas mínimas para las consultas nuevas. Fixture exclusivo de QA local.
 create table categoria_movimiento (id uuid primary key, empresa_id uuid, nombre text);
 create table lluvia (id uuid primary key, empresa_id uuid, campo_id uuid, fecha date, mm numeric, fuente text);
-create table movimiento_financiero (id uuid primary key, empresa_id uuid, campo_id uuid, categoria_id uuid, tipo text, monto numeric, fecha_devengo date, estado text);
+create table movimiento_financiero (id uuid primary key, empresa_id uuid, campo_id uuid, categoria_id uuid, tipo text, monto numeric, fecha_devengo date, estado text, campo_eliminado text);
 create table captura (id uuid primary key, empresa_id uuid, user_id uuid, estado text, escrito_tabla text, escrito_id uuid, propuesta jsonb, created_at timestamptz default now());
 grant select on categoria_movimiento,lluvia,movimiento_financiero,captura to authenticated;
 alter table categoria_movimiento enable row level security;

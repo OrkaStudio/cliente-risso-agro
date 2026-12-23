@@ -1115,7 +1115,8 @@ export type Database = {
           anulado_at: string | null
           anulado_por: string | null
           audio_url: string | null
-          campo_id: string
+          campo_id: string | null
+          campo_eliminado: string | null
           categoria_id: string
           cheque_banco: string | null
           cheque_numero: string | null
@@ -1156,7 +1157,8 @@ export type Database = {
           anulado_at?: string | null
           anulado_por?: string | null
           audio_url?: string | null
-          campo_id: string
+          campo_id?: string | null
+          campo_eliminado?: string | null
           categoria_id: string
           cheque_banco?: string | null
           cheque_numero?: string | null
@@ -1195,7 +1197,8 @@ export type Database = {
           anulado_at?: string | null
           anulado_por?: string | null
           audio_url?: string | null
-          campo_id?: string
+          campo_id?: string | null
+          campo_eliminado?: string | null
           categoria_id?: string
           cheque_banco?: string | null
           cheque_numero?: string | null
@@ -1981,6 +1984,7 @@ export type Database = {
         }[]
       }
       empresa_propia: { Args: never; Returns: string | null }
+      eliminar_campo: { Args: { p_campo_id: string; p_potrero_destino?: string; p_borrar_animales?: boolean; p_pagado?: string; p_pendiente?: string }; Returns: Json }
       rechazar_invitacion: { Args: { p_token: string }; Returns: undefined }
       cambiar_niveles: { Args: { p_niveles: Json; p_user: string }; Returns: undefined }
       quitar_persona: { Args: { p_invitacion: string | null; p_user: string | null }; Returns: undefined }
