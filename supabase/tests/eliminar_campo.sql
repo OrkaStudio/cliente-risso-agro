@@ -38,8 +38,13 @@ begin
     ('f6000000-0000-0000-0000-000000000002', 'e6000000-0000-0000-0000-000000000001', 'vaca', 'activo', 'b6000000-0000-0000-0000-000000000001', null),
     ('f6000000-0000-0000-0000-000000000003', 'e6000000-0000-0000-0000-000000000001', 'vaca', 'vendido', 'b6000000-0000-0000-0000-000000000001', null),
     ('f6000000-0000-0000-0000-000000000004', 'e6000000-0000-0000-0000-000000000001', 'vaca', 'activo', 'b6000000-0000-0000-0000-000000000002', null);
+  -- Con sus dos posibles: mover de a uno se frena; el campo entero tiene que poder (falló así con datos reales).
+  insert into salida_candidato (salida_id, empresa_id, animal_id) values
+    ('56000000-0000-0000-0000-000000000001', 'e6000000-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000001'),
+    ('56000000-0000-0000-0000-000000000001', 'e6000000-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000002');
   insert into salida_pendiente (empresa_id, salida_id, potrero_id, categoria, motivo, fecha) values
-    ('e6000000-0000-0000-0000-000000000001', gen_random_uuid(), 'b6000000-0000-0000-0000-000000000001', 'vaca', 'muerte', current_date);
+    ('e6000000-0000-0000-0000-000000000001', '56000000-0000-0000-0000-000000000001', 'b6000000-0000-0000-0000-000000000001', 'vaca', 'muerte', current_date),
+    ('e6000000-0000-0000-0000-000000000001', '56000000-0000-0000-0000-000000000001', 'b6000000-0000-0000-0000-000000000001', 'vaca', 'muerte', current_date);
   insert into campo_tarea (empresa_id, campo_id, potrero_id, descripcion, responsable_id, vence, created_by) values
     ('e6000000-0000-0000-0000-000000000001', 'c6000000-0000-0000-0000-000000000001', 'b6000000-0000-0000-0000-000000000001', 'Arreglar', 'd6000000-0000-0000-0000-000000000001', current_date, 'd6000000-0000-0000-0000-000000000001');
   insert into movimiento_financiero (id, empresa_id, campo_id, potrero_id, tipo, categoria_id, monto, estado, fecha_devengo, fecha_vencimiento, fecha_cobro_pago)
@@ -105,7 +110,9 @@ do $$ begin
   assert (select count(*) from evento where tipo = 'movimiento' and datos->>'campo_eliminado' = 'La Loma' and created_by = 'd6000000-0000-0000-0000-000000000001') = 2, 'queda en la historia de cada uno, con quién';
   assert (select campo_id from lote where id = 'a6000000-0000-0000-0000-000000000001') = 'c6000000-0000-0000-0000-000000000002', 'la tropa se muda';
   assert exists (select 1 from lote_potrero where lote_id = 'a6000000-0000-0000-0000-000000000001' and potrero_id = 'b6000000-0000-0000-0000-000000000002'), 'la tropa figura en el potrero nuevo';
-  assert (select count(*) from salida_pendiente where potrero_id = 'b6000000-0000-0000-0000-000000000002') = 1, 'la salida sin identificar va con ellos';
+  assert (select count(*) from salida_pendiente where potrero_id = 'b6000000-0000-0000-0000-000000000002') = 2, 'las salidas sin identificar van con ellos';
+  assert (select count(*) from salida_candidato where salida_id = '56000000-0000-0000-0000-000000000001' and not descartado) = 2, 'los posibles siguen siendo los mismos';
+  assert coalesce(current_setting('tropero.resolviendo', true), '') = '', 'el permiso se cierra al terminar de mover';
   assert (select potrero_id is null from animal where id = 'f6000000-0000-0000-0000-000000000003'), 'el vendido sigue en la historia, sin potrero';
   assert (select campo_id is null and potrero_id is null and campo_eliminado = 'La Loma' and monto = 100 from movimiento_financiero where id = '96000000-0000-0000-0000-000000000001'), 'lo pagado queda con el nombre del campo';
   assert not exists (select 1 from movimiento_financiero where id = '96000000-0000-0000-0000-000000000002'), 'lo pendiente se borró';

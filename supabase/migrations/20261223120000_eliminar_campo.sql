@@ -26,6 +26,10 @@ alter table public.movimiento_financiero
   drop constraint if exists movimiento_con_campo,
   add constraint movimiento_con_campo check (campo_id is not null or campo_eliminado is not null);
 
+-- Mover, vender o borrar un animal busca si es posible de una salida, y sin índice recorría
+-- la tabla entera por cada uno: un campo de 1.200 animales tardaba 6 s, con el corte en 8.
+create index if not exists salida_candidato_animal_idx on public.salida_candidato (animal_id);
+
 create or replace function public.eliminar_campo(
   p_campo_id uuid,
   p_potrero_destino uuid default null,
@@ -55,6 +59,11 @@ begin
   if v_empresa is null then
     raise exception 'Sólo el dueño puede eliminar un campo.';
   end if;
+
+  -- El campo entero se va con sus salidas sin identificar: los posibles de cada una siguen
+  -- siendo los mismos, así que `_descartar_posible` no tiene nada que decidir. Abierto hasta
+  -- el final: al borrar los potreros también pasan por ahí los ya vendidos o muertos.
+  perform set_config('tropero.resolviendo', '1', true);
 
   -- ── Los animales ──────────────────────────────────────────────────
   select coalesce(array_agg(s.id), '{}') into v_ids from (
@@ -142,6 +151,7 @@ begin
   delete from public.wa_recorrida_sesion where campo_id = p_campo_id;
   -- Potreros, lluvias, recorridas, labores y tropas vacías se van en cascada.
   delete from public.campo where id = p_campo_id;
+  perform set_config('tropero.resolviendo', '', true);
 
   return jsonb_build_object('nombre', v_nombre, 'animales', v_n, 'pagados', v_pagados, 'pendientes', v_pendientes);
 end;

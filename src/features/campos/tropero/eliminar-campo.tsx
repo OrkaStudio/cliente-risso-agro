@@ -278,10 +278,27 @@ function Lado({ titulo, tramo: t, rotulos, valor, onElegir, guardar, borrar }: {
         })}
         {!montos.length && <p className="text-[14.5px] text-texto-suave">Todavía sin los pesos</p>}
       </dl>
-      <div className="flex flex-col gap-2">
-        <Opcion icono="Guardar" tono="queda" titulo="Guardar" pasa={guardar} elegida={valor === 'guardar'} onClick={() => onElegir('guardar')} />
-        <Opcion icono="Borrar" tono="seva" titulo="Borrar" pasa={borrar} elegida={valor === 'borrar'} onClick={() => onElegir('borrar')} />
+      <div className="flex gap-2">
+        {(['guardar', 'borrar'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={valor === v}
+            onClick={() => onElegir(v)}
+            className={cn(
+              'inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border-[1.5px] text-[14.5px] font-bold transition-colors',
+              valor !== v ? 'border-borde bg-superficie text-texto hover:border-neutro-300' : v === 'guardar' ? 'border-listo-fuerte bg-listo-fuerte text-superficie' : 'border-estado-problema bg-estado-problema text-superficie',
+            )}
+          >
+            <Icono nombre={v === 'guardar' ? 'Guardar' : 'Borrar'} tamano={16} />
+            {v === 'guardar' ? 'Guardar' : 'Borrar'}
+          </button>
+        ))}
       </div>
+      {/* El renglón ya tiene su lugar: elegir no mueve lo de abajo. */}
+      <p role="status" className={cn('mt-2 min-h-10 text-[14px] leading-snug font-semibold', valor === 'borrar' ? 'text-estado-problema-texto' : 'text-listo-texto')}>
+        {valor && (valor === 'guardar' ? guardar : borrar)}
+      </p>
     </div>
   )
 }

@@ -106,8 +106,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     monto:montoTexto(p),...(p.monto>0?{}:{pesos:'sin definir: no los calcules, los dice la persona al pagar'}),campo:p.campo,vence:p.vence,vencido:p.vence<(ctx.fechaMensaje??ctx.hoy)})
   /** Lo pendiente hasta una fecha y, de cada alquiler, su próximo pago aunque venza después. */
   const pagosAbiertos=(hasta:string,campoId:string|null=null,soloAlquiler=false)=>store.leerDatos(v,'plata',tx=>tx<PagoAbierto[]>`
-    with p as (select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,ca.nombre as campo,m.campo_id,
-        m.fecha_vencimiento::text as vence,row_number() over (partition by c.nombre,m.campo_id,(m.fecha_vencimiento<=${hasta}::date) order by m.fecha_vencimiento) as orden
+    with p as (select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') as campo,m.campo_id,
+        m.fecha_vencimiento::text as vence,row_number() over (partition by c.nombre,m.campo_id,m.campo_eliminado,(m.fecha_vencimiento<=${hasta}::date) order by m.fecha_vencimiento) as orden
       from movimiento_financiero m left join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
       where m.empresa_id=${v.empresa_id} and m.estado::text='pendiente' and m.fecha_vencimiento is not null
         and (${campoId}::uuid is null or m.campo_id=${campoId}::uuid) and (not ${soloAlquiler}::boolean or c.nombre=${ALQUILER}))

@@ -457,7 +457,7 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
 
     // Altas, bajas y movimientos de la semana. El campo es el de origen del movimiento si lo hay; si no, donde está el animal.
     const eventos = ve.hacienda ? await tx<SemanaCampo['eventos']>`select ev.tipo::text tipo, ev.datos->>'motivo' motivo, a.categoria::text categoria,
-        coalesce(co.nombre, ca.nombre) campo, cd.nombre destino, ev.fecha::text fecha, count(*)::int n
+        coalesce(co.nombre, ev.datos->>'campo_eliminado', ca.nombre) campo, cd.nombre destino, ev.fecha::text fecha, count(*)::int n
       from evento ev join animal a on a.id=ev.animal_id
       left join potrero pa on pa.id=a.potrero_id left join campo ca on ca.id=pa.campo_id
       left join potrero po on po.id=(ev.datos->>'potrero_origen_id')::uuid left join campo co on co.id=po.campo_id
@@ -465,7 +465,7 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
       where ev.empresa_id=${v.empresa_id} and ev.tipo in ('alta','baja','movimiento') and ev.fecha between ${desde}::date and ${hasta}::date
       group by 1,2,3,4,5,6 order by 6,1` : []
 
-    const cobrosVenta = ve.plata ? await tx<SemanaCampo['cobrosVenta']>`select m.fecha_devengo::text fecha, ca.nombre campo
+    const cobrosVenta = ve.plata ? await tx<SemanaCampo['cobrosVenta']>`select m.fecha_devengo::text fecha, coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') campo
       from movimiento_financiero m join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
       where m.empresa_id=${v.empresa_id} and m.tipo='ingreso' and m.estado<>'anulado' and c.nombre='Venta de hacienda'
       and m.fecha_devengo between ${desde}::date - 3 and ${hasta}::date + 7` : []
