@@ -311,13 +311,13 @@ export function AlquilerDialog({
             <Grupo titulo="El próximo pago">
               <CampoFecha value={primerPago} onChange={(v) => cambiarFechas({ primerPago: v })} ariaLabel="El próximo pago" />
             </Grupo>
-            <Grupo titulo="¿Cuándo empezó el contrato? · si lo sabés">
+            <Grupo titulo="¿Cuándo empezó el contrato? (opcional)">
               <CampoFecha value={inicio} onChange={(v) => cambiarFechas({ inicio: v })} ariaLabel="Cuándo empezó el contrato" conBorrar haciaAtras />
-              <p className="mt-2.5 text-[14px] text-texto-suave">Es para contar los años del contrato. No carga los pagos anteriores ni cambia tus gastos.</p>
+              <p className="mt-2.5 text-[14px] text-texto-suave">Los pagos anteriores no se cargan.</p>
             </Grupo>
             <Grupo titulo="¿Cuándo vence el contrato?">
-              {anios.length > 0 && <p className="mb-2.5 text-[14px] text-texto-suave">Tocá de cuántos años es, contando desde {inicio ? `que empezó, el ${fechaLarga(inicio)}` : 'el próximo pago'}, o poné la fecha.</p>}
-              <Opciones etiqueta="De cuántos años es" opciones={anios} elegidas={[vence]} onTocar={(v) => (setVence(v), setError(null))} />
+              {anios.length > 0 && <p className="mb-2.5 text-[14px] text-texto-suave">{inicio ? 'Tocá cuánto dura' : 'Tocá cuánto falta'} o elegí la fecha.</p>}
+              <Opciones etiqueta={inicio ? 'Cuánto dura' : 'Cuánto falta'} opciones={anios} elegidas={[vence]} onTocar={(v) => (setVence(v), setError(null))} />
               <CampoFecha className="mt-2.5" value={vence} min={primerPago} onChange={(v) => (setVence(v), setError(null))} ariaLabel="Cuándo vence el contrato" />
             </Grupo>
           </>
@@ -335,7 +335,7 @@ export function AlquilerDialog({
             </p>
             {inicio && (
               <p className="mt-2 text-[15px] text-texto-suave">
-                El contrato {inicio > hoyISO() ? 'empieza' : 'empezó'} el {fechaLarga(inicio)}.{inicio < primerPago ? ` Se cargan los pagos desde el ${fechaLarga(primerPago)}; los anteriores, no.` : ''}
+                El contrato {inicio > hoyISO() ? 'empieza' : 'empezó'} el {fechaLarga(inicio)}.{inicio < primerPago ? ` Se cargan los pagos desde el ${fechaLarga(primerPago)}; los anteriores no.` : ''}
               </p>
             )}
             {/* Un próximo pago en el pasado carga deuda vieja al valor de hoy: se dice antes de guardar. */}

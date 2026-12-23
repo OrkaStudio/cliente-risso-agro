@@ -247,7 +247,7 @@ function Formulario({ v, abierto, empresaId, onCerrar, onVolver }: { v: Vencimie
       {poniendoInicio && (
         <Grupo titulo="¿Cuándo empezó el contrato?">
           <CampoFecha value={inicio} onChange={(x) => (setInicio(x), setError(null))} ariaLabel="Cuándo empezó el contrato" max={venceContrato} conBorrar={!!inicioGuardado} haciaAtras />
-          <p className="mt-3 text-[14.5px] text-texto-suave">Vence el {contratoHasta(v)}. Es sólo un dato del contrato: no agrega pagos ni cambia los que ya están.</p>
+          <p className="mt-3 text-[14.5px] text-texto-suave">Vence el {contratoHasta(v)}. Tus pagos quedan como están.</p>
         </Grupo>
       )}
 
