@@ -171,7 +171,7 @@ export function EliminarCampo({ campo, campos, onCerrar, onListo }: { campo: Cam
 /** La entrada, abajo de todo en «Corregir el campo». */
 export function BotonEliminarCampo({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="inline-flex h-10 items-center gap-2 self-start rounded-full border-[1.5px] border-estado-problema/40 bg-superficie px-4 text-[14px] font-bold text-estado-problema-texto transition-colors hover:border-estado-problema hover:bg-estado-problema-suave">
+    <button type="button" onClick={onClick} className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-estado-problema/40 bg-superficie px-4 text-[15px] font-bold text-estado-problema-texto transition-colors hover:border-estado-problema hover:bg-estado-problema-suave">
       <Icono nombre="Borrar" tamano={16} />
       Eliminar este campo
     </button>
