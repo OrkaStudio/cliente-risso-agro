@@ -1,6 +1,7 @@
 // Ronda 9 (22/12): las consultas del servidor, de punta a punta por el webhook, con una cuenta de tres campos, una de uno
 // solo y personas con permisos distintos. Datos ficticios con la forma de los que fallaron.
 // deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 type Salida = Record<string, unknown>[]
 export type AyudasRonda9 = {
   admin: any; test: (n: string, fn: () => Promise<void>) => Promise<void>; assert: (ok: unknown, m?: string) => void
@@ -155,6 +156,104 @@ export async function pruebasRonda9(h: AyudasRonda9) {
       const a = await toque(due, `wac|alqno|${x}`), b = await toque(due, boton(a, `wac|record|${x}|${dias(1)}`))
       const [t] = await admin`select descripcion,vence::text,responsable_id from campo_tarea where empresa_id=${E} order by created_at desc limit 1`
       assert(t?.vence === dias(1) && t.responsable_id === due.user_id && /Toimil/.test(t.descripcion) && boton(b, 'waas|deshacer|'), tx(b) + JSON.stringify(t))
+    })
+    // ── 24/12: pasar una tarea de día, quién marcó un pago, la Agenda, el contrato, el resumen y la plata de un campo eliminado
+    // Desde la app: con la sesión de la persona, sin el canal de WhatsApp.
+    const enLaApp = (fn: (tx: any) => Promise<unknown>) => admin.begin(async (tx: any) => { await tx`select set_config('request.jwt.claims',${JSON.stringify({ sub: due.user_id, role: 'authenticated' })},true)`; await fn(tx) })
+    const tarea = async (o: { desc?: string; vence: string; quien?: string; campo?: string; potrero?: string | null }) => {
+      const x = id(++n)
+      await enLaApp((tx) => tx`insert into campo_tarea(id,empresa_id,campo_id,potrero_id,descripcion,responsable_id,vence,created_by) values(${x},${E},${o.campo ?? DG},${o.potrero ?? null},${o.desc ?? 'fumigar'},${o.quien ?? due.user_id},${o.vence},${due.user_id})`)
+      return x
+    }
+    const laTarea = async (x: string) => (await admin`select vence::text v,estado e,version n from campo_tarea where id=${x}`)[0]
+    await test('R9 tarea: se ve, se pasa de día, Deshacer vuelve a la fecha de antes (vencida) y no pisa otro cambio', async () => {
+      await admin`delete from campo_tarea where empresa_id=${E}`
+      const x = await tarea({ vence: dias(-10) })
+      const a = await toque(due, `watarea|ver|${x}`)
+      assert(/\*Fumigar\*/.test(tx(a)) && /Es en Don Gilberto y venció el/.test(tx(a)) && boton(a, `watarea|hecha|${x}`), tx(a))
+      const l = await toque(due, boton(a, 'watarea|dia|'))
+      const filas = bs(l).filter((b) => b.startsWith('watarea|al|'))
+      assert(filas.length === 10 && filas[0].endsWith(dias(1)) && new Set(filas).size === 10, JSON.stringify(filas))
+      const b = await toque(due, filas[2])
+      assert((await laTarea(x)).v === dias(3) && /Pasada para el/.test(tx(b)), tx(b))
+      await toque(due, `watarea|al|${x}|${dias(5)}`)
+      const tarde = await toque(due, boton(b, 'watarea|volver|'))
+      assert((await laTarea(x)).v === dias(5) && /la dejo como está/.test(tx(tarde)), 'Deshacer pisó otro cambio: ' + tx(tarde))
+      const c = await toque(due, `watarea|al|${x}|${dias(8)}`)
+      await toque(due, boton(c, 'watarea|volver|'))
+      assert((await laTarea(x)).v === dias(5), JSON.stringify(await laTarea(x)))
+      const m = await tarea({ desc: 'revisar el molino', vence: dias(0) }), d = await toque(due, `watarea|manana|${m}`)
+      assert((await laTarea(m)).v === dias(1), tx(d))
+      await toque(due, boton(d, 'watarea|volver|'))
+      assert((await laTarea(m)).v === dias(0), 'Deshacer no volvió a hoy')
+      // Una fecha vieja (un botón de otro día) no la manda al pasado: vuelve a preguntar.
+      const v = await toque(due, `watarea|al|${x}|${dias(-1)}`)
+      assert((await laTarea(x)).v === dias(5) && /¿Para qué día/.test(tx(v)), tx(v))
+    })
+    await test('R9 tarea: otra cuenta no la ve ni la mueve; una cerrada no se pasa', async () => {
+      const x = await tarea({ vence: dias(2) })
+      for (const k of ['ver', 'dia']) assert(/no la encuentro/.test(tx(await toque(uno, `watarea|${k}|${x}`))))
+      await toque(uno, `watarea|al|${x}|${dias(4)}`)
+      assert((await laTarea(x)).v === dias(2), 'La movió otra cuenta')
+      await toque(due, `watarea|hecha|${x}`)
+      assert(/ya está cerrada/.test(tx(await toque(due, `watarea|al|${x}|${dias(4)}`))) && /Ya está hecha/.test(tx(await toque(due, `watarea|ver|${x}`))))
+      assert((await laTarea(x)).v === dias(2))
+    })
+    await test('R9 quién marcó: por WhatsApp queda la persona y el canal; Deshacer lo borra; anular después no lo cambia', async () => {
+      await limpiarPlata()
+      const x = await mov({ monto: 70_000, vence: dias(-1), desc: 'Gasoil' })
+      const rastro = async () => (await admin`select liquidado_por p,liquidado_canal c,liquidado_at is not null a from movimiento_financiero where id=${x}`)[0]
+      await toque(due, `wavence|ya|${x}`)
+      assert((await rastro()).p === due.user_id && (await rastro()).c === 'whatsapp' && (await rastro()).a, JSON.stringify(await rastro()))
+      await enLaApp((tx) => tx`update movimiento_financiero set estado='pendiente',fecha_cobro_pago=null where id=${x}`)
+      assert(!(await rastro()).p && !(await rastro()).c && !(await rastro()).a, JSON.stringify(await rastro()))
+      await toque(due, `wac|varios|${x}`)
+      await enLaApp((tx) => tx`update movimiento_financiero set estado='anulado',liquidado_canal='app' where id=${x}`)
+      assert((await rastro()).p === due.user_id && (await rastro()).c === 'whatsapp', JSON.stringify(await rastro()))
+      const y = await mov({ monto: 5_000, vence: dias(0), desc: 'Yerba' })
+      await enLaApp((tx) => tx`update movimiento_financiero set estado='liquidado',fecha_cobro_pago=${dias(0)} where id=${y}`)
+      assert((await admin`select liquidado_canal c from movimiento_financiero where id=${y}`)[0].c === 'app')
+    })
+    await test('R9 contrato de alquiler: dos renglones y el botón que abre el formulario en ese campo; quien no lleva la plata, no', async () => {
+      const enlace = (s: Salida) => (s.map((m) => (m.interactive as any)?.action?.parameters).find(Boolean)) as { display_text: string; url: string } | undefined
+      h.modelo('[[contrato_alquiler]]')
+      const a = await enviarTexto(due, 'quiero cargar el contrato de alquiler de Toimil, 1 kilo por hectárea por mes')
+      assert(/El contrato de Toimil se carga en la app/.test(tx(a)) && !/\[\[/.test(tx(a)), tx(a))
+      assert(enlace(a)?.url === `https://app.troppero.com/analitica?alquiler=${TO}` && enlace(a)!.display_text.length <= 20, JSON.stringify(enlace(a)))
+      h.modelo('[[contrato_alquiler]]')
+      assert(enlace(await enviarTexto(due, 'cómo cargo un alquiler'))?.url.endsWith('?alquiler=cargar'))
+      h.modelo('[[contrato_alquiler]]')
+      const c = await enviarTexto(mira, 'quiero cargar el alquiler')
+      assert(!enlace(c) && /quien lleva la plata/.test(tx(c)), tx(c))
+    })
+    await test('R9 plata de un campo eliminado: se nombra «(eliminado)», no se junta con la de otro y un tocayo la deja al asistente', async () => {
+      await limpiarPlata()
+      const x = await mov({ monto: 40_000, vence: dias(-3), desc: 'Alambre' }), y = await mov({ monto: 40_000, vence: dias(-3), desc: 'Alambre' })
+      await enLaApp((tx) => tx`update movimiento_financiero set campo_id=null,campo_eliminado='El Viejo' where id=${x}`)
+      await enLaApp((tx) => tx`update movimiento_financiero set campo_id=null,campo_eliminado='La Chica' where id=${y}`)
+      const a = await pregunta(due, 'qué tengo que pagar')
+      assert(/80\.000/.test(tx(a)) && /El Viejo \(eliminado\)/.test(tx(a)) && /La Chica \(eliminado\)/.test(tx(a)), tx(a))
+      assert(/No veo pagos repetidos/.test(tx(await pregunta(due, 'hay algo duplicado?'))), 'Juntó la plata de dos campos eliminados')
+      await enLaApp((tx) => tx`update movimiento_financiero set campo_eliminado='Toimil' where id=${x}`)
+      await admin`insert into campo_eliminado_registro(empresa_id,nombre,animales,pagado,pendiente) values(${E},'Toimil','borrar','guardar','guardar')`
+      h.modelo('Hay plata del Toimil de antes y del de ahora.')
+      assert(/del Toimil de antes/.test(tx(await enviarTexto(due, 'qué tengo que pagar de Toimil'))), 'Contestó sin aclarar cuál')
+      await admin`delete from campo_eliminado_registro where empresa_id=${E}`
+    })
+    await test('R9 resumen: «semanalllll» trae el PDF con lo que hay para revisar, y cada botón abre justo eso', async () => {
+      await limpiarPlata(); await sinRecorridas(); await admin`delete from campo_tarea where empresa_id=${E}`
+      const f = { monto: 275_400, vence: dias(-2), desc: 'Vacuna · Factura B 0004-00009999', quien: 'Veterinaria El Ombu' }
+      await mov(f); await mov(f); const t = await tarea({ vence: dias(-4) })
+      const antes = Deno.env.get('WA_WEEKLY_ENABLED'); Deno.env.set('WA_WEEKLY_ENABLED', 'true')
+      try {
+        const a = await enviarTexto(due, 'resumen semanalllll')
+        assert(/📊 \*Tu semana, /.test(tx(a)) && /15 animales|15 vacunos/.test(tx(a)) && /Vencido: debés \$550\.800/.test(tx(a)), tx(a))
+        assert(/Una factura cargada dos veces/.test(tx(a)) && /Fumigar en Don Gilberto/.test(tx(a)), tx(a))
+        assert(a.some((m) => (m.interactive as any)?.header?.document), 'Salió sin PDF: ' + JSON.stringify(a).slice(0, 400))
+        assert(/275\.400/.test(tx(await toque(due, boton(a, 'wac|dup|')))), 'El botón no abrió la factura')
+        assert(boton(await toque(due, boton(a, `watarea|ver|${t}`)), 'watarea|dia|'), 'El botón no abrió la tarea')
+        assert(boton(a, 'wasem|'), JSON.stringify(bs(a)))
+      } finally { if (antes === undefined) Deno.env.delete('WA_WEEKLY_ENABLED'); else Deno.env.set('WA_WEEKLY_ENABLED', antes) }
     })
     await test('R9 avisos: primero lo urgente con animales; se cierra también en la app, Deshacer lo reabre y el botón viejo muestra lo de hoy', async () => {
       await sinRecorridas()

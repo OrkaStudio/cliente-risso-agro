@@ -8,7 +8,7 @@ import { PDFDocument, rgb, LineCapStyle, setCharacterSpacing, type PDFFont, type
 import fontkit from 'npm:@pdf-lib/fontkit@1.1.1'
 import type { Resumen } from '../_shared/wa/semanal-resumen.ts'
 import { plata } from '../_shared/wa/semanal-resumen.ts'
-import { LOGO, LOGO_ALTO, LOGO_ANCHO } from './logo.ts'
+import { LOGO, LOGO_ALTO } from './logo.ts'
 
 export type Archivos = { regular: Uint8Array; medio: Uint8Array; semi: Uint8Array; negrita: Uint8Array; aurora: Uint8Array }
 
@@ -36,7 +36,7 @@ const ICONOS: Record<string, string[]> = {
 }
 
 /** Saca lo que Geist no dibuja (emojis y símbolos sueltos) para que no aparezcan cuadraditos. */
-const limpio = (t: string) => t.normalize('NFC').replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ')
+const limpio = (t: string) => t.normalize('NFC').replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]|[\u{FE00}-\u{FE0F}]|\u{200D}/gu, '').replace(/\s+/g, ' ')
 
 type Tramo = { t: string; f: PDFFont; c: Color }
 type Op = (p: PDFPage, H: number) => void
@@ -162,7 +162,7 @@ export async function dibujarResumen(r: Resumen, a: Archivos): Promise<Uint8Arra
   caja(20, y, 360, 82, 22, { fill: C.blanco, opacity: 0.78 })
   caja(20.75, y + 0.75, 358.5, 80.5, 21.25, { stroke: hex('#ffffff'), sw: 1.5, opacity: 0.9 })
   const celdas: [string, string, string | null, Color][] = [
-    ['Lluvia', r.panel.lluvia == null ? '—' : String(r.panel.lluvia), r.panel.lluvia == null ? null : 'mm', C.tinta],
+    [r.panel.lluvia != null && r.panel.lluviaDonde ? recorte(r.panel.lluviaDonde, F.s, 14.5, 108) : 'Lluvia', r.panel.lluvia == null ? '—' : String(r.panel.lluvia), r.panel.lluvia == null ? null : 'mm', C.tinta],
     ['Vacunos', r.panel.vacunos == null ? '—' : r.panel.vacunos.toLocaleString('es-AR'), null, C.tinta],
     r.panel.pendientes == null ? ['Anotaciones', r.panel.anotadas.toLocaleString('es-AR'), null, C.tinta]
       : ['Pendientes', String(r.panel.pendientes), null, r.panel.pendientes ? C.rojo : C.pasto],

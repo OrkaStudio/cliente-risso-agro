@@ -28,8 +28,8 @@ import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
 import { diasEntre,esFecha,lineaPendiente,norm } from '../_shared/wa/texto.ts'
 import type { Boton } from '../_shared/wa/tipos.ts'
 import { partesTarea } from '../_shared/wa/tareas.ts'
-import { leerBotonTarea } from '../_shared/wa/avisos-diarios.ts'
-import { atenderVencimiento,posponerTarea,tareasDelGrupo } from './vencimientos.ts'
+import { fechaLarga,leerBotonTarea } from '../_shared/wa/avisos-diarios.ts'
+import { atenderVencimiento,elegirDiaTarea,pasarTarea,posponerTarea,tareasDelGrupo,verTarea } from './vencimientos.ts'
 
 // El modelo se puede cambiar por variable para compararlo en el banco de pruebas (plan del 01/12, fase 5); si no está, Haiku.
 export const MODELO_ASISTENTE=Deno.env.get('WA_ASISTENTE_MODELO')||'claude-haiku-5-5'
@@ -257,10 +257,10 @@ async function guardar(v:Vinculo,ps:Propuesta[]):Promise<{texto:string;hechas:Pr
       if(c?.estado==='confirmada')hechas.push(p);else fallas.push(`${partes(p).que}: no pude comprobar si se guardó`)
     }
   }
-  // Un gasto a pagar (la deuda, con su vencimiento) se ve en Agenda; uno pagado, en Plata (ronda 4, I2: «no sé dónde cargó el gasto»).
+  // Lo que falta pagar o cobrar (con su vencimiento) se ve en Agenda; lo que ya se movió, en Plata (ronda 4, I2: «no sé dónde cargó el gasto»; ronda 9, E7).
   // Las tareas todavía no se ven en la app (09/12): no se manda a buscarlas ahí.
   const esTarea=(p:Propuesta)=>['tarea','tarea_hecha'].includes(String((p.datos as {tipo?:string}).tipo))
-  const secciones=[...new Set(hechas.filter(p=>!esTarea(p)).map(p=>(p.datos as {pago?:string}).pago==='a_pagar'?'Agenda':p.seccion==='campos'&&partes(p).donde?`Campos, en ${partes(p).donde.split(' de ').at(-1)}`:SECCION[p.seccion]))]
+  const secciones=[...new Set(hechas.filter(p=>!esTarea(p)).map(p=>(p.datos as {pago?:string}).pago==='a_pagar'||(p.datos as {cobro?:string}).cobro==='a_cobrar'?'Agenda':p.seccion==='campos'&&partes(p).donde?`Campos, en ${partes(p).donde.split(' de ').at(-1)}`:SECCION[p.seccion]))]
   // Honesto (como «Mañana»): el bot todavía no le escribe a la otra persona.
   const ajenas=[...new Set(hechas.filter(p=>(p.datos as {tipo?:string;propia?:boolean}).tipo==='tarea'&&!(p.datos as {propia?:boolean}).propia)
     .map(p=>String((p.datos as {responsableNombre?:string}).responsableNombre??'')).filter(Boolean))]
@@ -423,7 +423,7 @@ async function deshacer(v:Vinculo,ps:Propuesta[]):Promise<string>{
  * tarea_hecha, confirmación como la persona y Deshacer). El toque es la confirmación; un reenvío del mismo toque no repite.
  */
 async function tareaHecha(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsistente,mensajeId:string,io:{responder:(m:Mensaje)=>Promise<void>}){
-  const dijo=m.interactive?.button_reply?.title??m.button?.text??'Ya está hecha'
+  const dijo=m.interactive?.button_reply?.title??m.interactive?.list_reply?.title??m.button?.text??'Ya está hecha'
   const turno=await store.iniciarTurno(v,mensajeId,dijo,'texto').catch(()=>null)
   if(!turno?.nuevo)return
   const responder=async(x:Mensaje)=>{await io.responder(x);await store.finalizarTurno(v,mensajeId,{mensaje:x,secciones:[]}).catch(()=>{})}
@@ -431,6 +431,10 @@ async function tareaHecha(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsisten
   if(!b){await responder({texto:'Ese botón ya no está disponible.'});return}
   // Los botones del recordatorio diario (10/12): «Recordámelo mañana» corre el vencimiento; con varias tareas, «Listo» las lista.
   if(b.accion==='manana'){await responder(await posponerTarea(v,b.ref,b.grupo,ctx.hoy));return}
+  if(b.accion==='ver'){await responder(await verTarea(v,b.ref,ctx.hoy));return}
+  if(b.accion==='dia'){await responder(await elegirDiaTarea(v,b.ref,ctx.hoy));return}
+  if(b.accion==='al'){await responder(await pasarTarea(v,b.ref,b.fecha,ctx.hoy));return}
+  if(b.accion==='volver'){await responder(await pasarTarea(v,b.ref,b.fecha,ctx.hoy,b.desde));return}
   if(b.grupo){await responder(await tareasDelGrupo(v,b.ref));return}
   const tareaId=b.ref
   const h=herramientasAsistente(v,ctx,mensajeId,{mensaje:dijo,historial:[],consultar:async()=>'',leer:async()=>null,mapa:async()=>({estado:'no_disponible'})})
@@ -440,6 +444,24 @@ async function tareaHecha(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsisten
   const p=r.estado==='propuesta'?(await store.propuestas(v)).find(x=>h.propuestasNuevas.has(x.id)):undefined
   if(!p){await responder({texto:r.estado==='sin_permiso'?'Con tu acceso no la puedo cerrar desde acá: pedíselo a quien carga en Campos.':'No pude cerrar esa tarea. Contame qué hiciste y la cierro.'});return}
   await responder(await guardarYSeguir(v,mensajeId,[p]))
+}
+/**
+ * Cargar un contrato de alquiler es de la app (cuánto por hectárea, cada cuánto y hasta cuándo): dos renglones y el botón
+ * que abre esa pantalla, en la compu o en el celular (ronda 9, E9). El modelo sólo lo reconoce con la marca.
+ */
+const pideContrato=(t:string)=>/\[\[\s*contrato_alquiler\s*\]\]/i.test(t)
+export function contratoAlquiler(ctx:Pick<Contexto,'campos'>,dijo:string,puede:boolean):Mensaje{
+  if(!puede)return {texto:'El contrato del alquiler lo carga quien lleva la plata de la cuenta.'}
+  const t=` ${norm(dijo).replace(/[^a-z0-9ñ ]+/g,' ').replace(/\s+/g,' ')} `,nombrados=ctx.campos.filter(c=>t.includes(` ${norm(c.nombre)} `)),c=nombrados.length===1?nombrados[0]:null
+  return {texto:`📄 *El contrato${c&&ctx.campos.length>1?` de ${c.nombre}`:' del alquiler'} se carga en la app*\nPonés cuánto pagás y hasta cuándo, y te quedan todos los pagos en la Agenda.`,
+    enlace:{titulo:'Cargar el alquiler',url:`https://app.troppero.com/analitica?alquiler=${c?c.id:'cargar'}`}}
+}
+/** Una tarea: «Ya está hecha» y «Pasarla de día». Varias: la lista para elegir cuál. El texto es el del modelo. */
+export function conTareas(final:Mensaje,ts:{id:string;descripcion:string;vence:string;campo:string|null}[],varios:boolean):Mensaje{
+  if(ts.length===1)return {texto:final.texto,botones:[{id:`watarea|hecha|${ts[0].id}`,titulo:'Ya está hecha'},{id:`watarea|dia|${ts[0].id}`,titulo:'Pasarla de día'}]}
+  const corto=(s:string,n:number)=>[...s].length>n?[...s].slice(0,n-1).join('')+'…':s
+  return {texto:final.texto,lista:{boton:'Elegir una tarea',filas:ts.slice(0,10).map(t=>{const d=t.descripcion.trim();return {id:`watarea|ver|${t.id}`,titulo:corto(d.charAt(0).toUpperCase()+d.slice(1),24),
+    detalle:corto([[...d].length>24?d:'',varios&&t.campo?t.campo:'',`para el ${fechaLarga(t.vence)}`].filter(Boolean).join(' · '),72)}})}}
 }
 /** `wavence|…`: dentro de un turno, como un mensaje; un reenvío del mismo toque no repite nada. */
 async function botonVencimiento(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsistente,mensajeId:string,io:{responder:(m:Mensaje)=>Promise<void>}){
@@ -1003,7 +1025,10 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     }else if(vistas.some(p=>p.estado==='propuesta')){
       const t=tarjeta(vistas)
       mensaje={...t,texto:juntar(sinPreguntaDeGuardar(final.texto),t.texto)}
-    }else mensaje=final
+    }else if(pideContrato(resultado.texto))mensaje=contratoAlquiler(ctx,texto,await store.conAlcance(v,async(_tx,n)=>nivelDe(n,'plata')==='carga'))
+    // Preguntó por sus tareas: cada una con sus salidas, no opciones del modelo que no cambian nada (ronda 9, B6: «Más adelante»).
+    else if(herramientas.tareasVistas().length)mensaje=conTareas(final,herramientas.tareasVistas(),ctx.campos.length>1)
+    else mensaje=final
     // Con un mapa, la leyenda ya dice qué es: se saca el «Acá tenés el mapa…» del modelo (banco del 03/12, Q3; Lau, B1:
     // «decir "acá tenés" suena muy agresivo»).
     if(imagenes.size&&!mensaje.botones?.length&&!mensaje.lista)mensaje={...mensaje,texto:mensaje.texto.split(/\n{2,}/).filter(b=>!/^(📍\s*)?\*?(ac[aá] (ten[eé]s|va)|ah[ií] (va|ten[eé]s|te mando))/i.test(b.trim())).join('\n\n').trim()}

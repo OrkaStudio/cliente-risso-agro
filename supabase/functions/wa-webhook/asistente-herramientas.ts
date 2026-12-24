@@ -103,6 +103,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   const stocks=new Map<string,{estado:string;categorias:{categoria:string;cabezas:number}[]}>()
   // Tareas abiertas vistas en este turno (referencias tarea:N) y la gente de la cuenta (para el responsable).
   const tareas=new Map<string,TareaAbierta>()
+  /** Las que devolvió la última consulta de tareas de este turno, para ponerles sus botones. */
+  let vistasTareas:TareaAbierta[]=[]
   // Lo que falta pagar o cobrar visto en este turno (referencias pago:N): para cerrarlo sin anotarlo dos veces.
   const pagos=new Map<string,PagoAbierto>()
   const verPago=(p:PagoAbierto)=>({referencia:referenciar(pagos,'pago',p),que:p.descripcion?.split(' · ')[0]||p.contraparte||p.categoria||'Pago',es:p.tipo==='gasto'?'a pagar':'a cobrar',
@@ -356,6 +358,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         if (tipo==='tareas') {
           const [filas,lista]=await Promise.all([tareasAbiertas(),miembros()])
           const hoy=ctx.fechaMensaje??ctx.hoy
+          vistasTareas=filas
           if(veSeccion(niveles,'campos'))seccionesLeidas.add('campos')
           return {estado:'consultado',tareas:filas.map(t=>({referencia:referenciar(tareas,'tarea',t),descripcion:t.descripcion,
             para:nombreDe(t.responsable_id,lista),pidio:nombreDe(t.created_by,lista),vence:diaConSemana(t.vence),vencida:t.vence<hoy,
@@ -777,7 +780,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     return p?referenciar(pagos,'pago',p):null
   }
   const referenciaTarea=async(id:string)=>{const [t]=await tareasAbiertas(id);return t?referenciar(tareas,'tarea',t):null}
-  return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,propuestasNuevas,aDescartar,lugaresUsados,
+  return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,propuestasNuevas,aDescartar,lugaresUsados,tareasVistas:()=>vistasTareas,
     contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos}),referenciaDe,referenciaTarea,referenciaPago}
 }
 /** «Se murió un animal con caravana 77 en el 9B (La Porteña).» → «Se murió un animal con caravana 77»: el lugar va aparte. */

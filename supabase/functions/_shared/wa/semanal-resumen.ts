@@ -7,7 +7,7 @@
 // - Ningún título ocupa dos renglones: son cortos y el detalle va abajo (`LARGO_TITULO`).
 // - Sólo datos de la cuenta y la lluvia de la zona. Nada inventado, ni precios de afuera, ni calificativos («semana tranquila»).
 // - Nada depende del tamaño del campo: con 20 o con 1.000 animales se lee igual.
-import type { PendientePlata, SemanaCampo } from './semanal.ts'
+import type { PendientePlata, RepetidoSemana, SemanaCampo } from './semanal.ts'
 import { diasEntre, montoTexto, sumarDias, totalTexto } from './texto.ts'
 
 /** Los caracteres que entran en un renglón de título a 25 pt en el ancho del celular. */
@@ -52,6 +52,9 @@ const nombre = (cat: string, n: number) => (PLURAL[cat] ?? [cat, cat])[n === 1 ?
 const cuenta = (n: number, cat: string) => `${mil(n)} ${nombre(cat, n)}`
 const lista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)
 
+/** `titulo` y `detalle` van en el PDF; `corto` y `boton`, en el mensaje que lo acompaña. */
+export type ItemPendiente = { titulo: string; detalle: string; corto: string; boton?: { id: string; titulo: string } }
+
 /** Los textos pueden traer un tramo entre `**` que el PDF pone en negrita. */
 export type Fila = { nombre: string; n: number }
 export type Resumen = {
@@ -62,7 +65,7 @@ export type Resumen = {
   rangoDias: string
   /** «lunes 21 de diciembre» */
   proximo: string
-  panel: { lluvia: number | null; vacunos: number | null; pendientes: number | null; anotadas: number }
+  panel: { lluvia: number | null; /** Con varios campos, de cuál es. */ lluviaDonde: string | null; vacunos: number | null; pendientes: number | null; anotadas: number }
   lluvia: { titulo: string; bajada: string; dias: { letra: string; mm: number }[] | null; nota: string | null } | null
   hacienda: {
     titulo: string
@@ -76,11 +79,13 @@ export type Resumen = {
     campos: { titulo: string; filas: { nombre: string; n: number; cambio: number }[]; cambios: boolean; contra: string; resto: string | null; sin: string | null } | null
   } | null
   plata: { titulo: string; bajada: string | null; entro: number; entroAntes: number; gasto: number; gastoAntes: number; grandes: string | null } | null
-  pendientes: { titulo: string; total: number; items: { titulo: string; detalle: string }[]; mas: string | null } | null
+  pendientes: { titulo: string; total: number; items: ItemPendiente[]; mas: string | null } | null
   /** `alDia`: nada vence esta semana ni hay atrasos; va un solo bloque en verde. */
   viene: { titulo: string; alDia?: boolean; hito: { dia: string; num: number; que: string; detalle: string } | null; resto: string | null } | null
   atrasado: { titulo: string; bajada: string; debes: number; teDeben: number } | null
   gente: { titulo: string; bajada: string; personas: { nombre: string; puesto: string | null; detalle: string; n: number }[]; mas: string | null }
+  /** Los renglones del mensaje que acompaña al PDF. */
+  leyenda: { titulo: string; animales: string | null; vencidos: string | null; plata: string | null; lluvia: string | null }
 }
 
 function rango(desde: string, hasta: string): string {
@@ -112,11 +117,17 @@ function lluvia(s: SemanaCampo): Resumen['lluvia'] {
   const antes = Math.round(c.antes)
   const pron = Math.round(c.pronostico.reduce((a, x) => a + x, 0))
   const pico = c.pronostico.indexOf(Math.max(...c.pronostico))
-  const para = arrancaLunes(s) ? 'Para esta semana' : 'Para los próximos 7 días'
+  const donde = s.campos.length > 1 && s.climaCampo ? s.climaCampo : null
+  const para = `${arrancaLunes(s) ? 'Para esta semana' : 'Para los próximos 7 días'}${donde ? `, en ${donde},` : ''}`
   const nota = !c.pronostico.length ? null : pron < 1
     ? `${para} no se espera lluvia.`
     : `${para} se esperan **${pron} mm**, sobre todo ${pico === 0 && !arrancaLunes(s) ? 'hoy' : `el ${diaSem(sumarDias(s.periodo.corte, pico))}`}.`
-  const bajada = [`En la zona. ${aUTC(s.periodo.desde).getUTCDay() === 1 ? 'La semana anterior' : 'Los 7 días anteriores'}, ${antes ? `${antes} mm` : 'no llovió'}.`, pluvio].filter(Boolean).join(' ')
+  // Con varios campos: de cuál son los días dibujados y cuánto cayó en los demás.
+  const otros = donde ? [...(s.lluviaCampos ?? [])].filter((x) => x.campo !== donde).sort((a, b) => b.mm - a.mm) : []
+  const mojados = otros.filter((x) => Math.round(x.mm) > 0), visibles = mojados.slice(0, 4), secos = otros.length - mojados.length
+  const demas = !otros.length ? null : !mojados.length ? (otros.length === 1 ? `En ${otros[0].campo} ${mm ? 'no llovió' : 'tampoco'}.` : mm ? 'En los otros campos no llovió.' : 'En los otros campos tampoco.')
+    : `En ${lista(visibles.map((x) => `${x.campo}, ${Math.round(x.mm)} mm`))}.${mojados.length > visibles.length ? ` En otros ${mojados.length - visibles.length}, menos.` : ''}${secos === 1 ? ` En ${otros.find((x) => Math.round(x.mm) <= 0)!.campo} no llovió.` : secos ? ` En los otros ${secos} no llovió.` : ''}`
+  const bajada = [`${donde ? `En ${donde}` : 'En la zona'}. ${aUTC(s.periodo.desde).getUTCDay() === 1 ? 'La semana anterior' : 'Los 7 días anteriores'}, ${antes ? `${antes} mm` : 'no llovió'}.`, demas, pluvio].filter(Boolean).join(' ')
   return {
     titulo: mm ? `Llovieron ${mm} mm.` : 'No llovió.',
     bajada,
@@ -207,7 +218,7 @@ function plataSemana(s: SemanaCampo, conHacienda: boolean): Resumen['plata'] {
   const entro = ing.reduce((a, m) => a + m.monto, 0), gasto = gas.reduce((a, m) => a + m.monto, 0)
   // El título cuenta lo que entró con palabras de campo: si el cobro es de una venta anotada, «Cobraste 7 vacas.».
   const { desde, hasta } = s.periodo
-  const cobradas = conHacienda ? cruzarVentas(s).cobradas.filter((c) => c.cobro >= desde && c.cobro <= hasta) : []
+  const cobradas = conHacienda ? cruzarVentas(s).cobradas.filter((c) => c.cobrado && c.cobro >= desde && c.cobro <= hasta) : []
   let titulo: string, bajada: string | null = null
   if (cobradas.length === 1) {
     const v = cobradas[0].venta
@@ -221,7 +232,7 @@ function plataSemana(s: SemanaCampo, conHacienda: boolean): Resumen['plata'] {
     const mayor = [...ing].sort((a, b) => b.monto - a.monto)[0]
     const que = (mayor.descripcion || mayor.categoria || mayor.contraparte || '').trim().replace(/\.$/, '')
     bajada = que ? `${ing.length > 1 ? 'Lo más grande: ' : ''}${mayus(que)}.` : null
-  } else titulo = gasto ? 'Sólo hubo gastos.' : 'No anotaste plata.'
+  } else titulo = gasto ? 'Sólo hubo gastos.' : 'Sin pagos ni cobros.'
   if (titulo.length > LARGO_TITULO) { bajada = [titulo.replace(/\.$/, '') + '.', bajada].filter(Boolean).join(' '); titulo = entro ? `Entraron ${plata(entro)}.` : titulo }
   const que = (m: (typeof gas)[number]) => (m.descripcion || m.categoria || m.contraparte || 'un gasto').trim().replace(/\.$/, '')
   // Hasta tres, mientras entren en dos renglones: las descripciones son las que anotó cada uno y pueden ser largas.
@@ -241,17 +252,17 @@ type Venta = { fecha: string; campo: string | null; categoria: string; n: number
  * Cruza las ventas de la semana con los cobros de venta de hacienda: un cobro del mismo campo, entre 3 días antes y 7
  * después, tapa una venta (la más cercana). Las que quedan sin cobro van a «pendientes»; las cobradas dan el título de la plata.
  */
-export function cruzarVentas(s: SemanaCampo): { sin: Venta[]; cobradas: { venta: Venta; cobro: string }[] } {
+export function cruzarVentas(s: SemanaCampo): { sin: Venta[]; cobradas: { venta: Venta; cobro: string; cobrado: boolean }[] } {
   const ventas = s.eventos.filter((e) => e.tipo === 'baja' && e.motivo === 'venta').sort((a, b) => a.fecha.localeCompare(b.fecha))
   const libres = [...s.cobrosVenta]
-  const sin: Venta[] = [], cobradas: { venta: Venta; cobro: string }[] = []
+  const sin: Venta[] = [], cobradas: { venta: Venta; cobro: string; cobrado: boolean }[] = []
   for (const e of ventas) {
     const v = { fecha: e.fecha, campo: e.campo, categoria: e.categoria, n: e.n }
     const cand = libres
       .map((c, i) => ({ i, d: diasEntre(v.fecha, c.fecha) }))
       .filter(({ i, d }) => d >= -3 && d <= 7 && (libres[i].campo === v.campo || !libres[i].campo || !v.campo))
       .sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0]
-    if (cand) cobradas.push({ venta: v, cobro: libres.splice(cand.i, 1)[0].fecha })
+    if (cand) { const [c] = libres.splice(cand.i, 1); cobradas.push({ venta: v, cobro: c.fecha, cobrado: c.cobrado !== false }) }
     else sin.push(v)
   }
   return { sin, cobradas }
@@ -273,31 +284,48 @@ export function repetidos(p: PendientePlata[]): PendientePlata[][] {
 }
 
 function pendientes(s: SemanaCampo, ve: { plata: boolean; hacienda: boolean; campos: boolean }): Resumen['pendientes'] {
-  const items: { titulo: string; detalle: string }[] = []
+  const items: ItemPendiente[] = [], varios = s.campos.length > 1
+  const anotar = (que: string) => ({ id: `waop|Quiero anotar el cobro de la venta: ${que}`.slice(0, 200), titulo: 'Anotar el cobro' })
   if (ve.plata && ve.hacienda) {
     const sin = cruzarVentas(s).sin
     if (sin.length === 1) {
       const v = sin[0], masc = MASC.has(v.categoria), uno = v.n === 1
       const art = masc ? (uno ? 'el' : 'los') : uno ? 'la' : 'las'
       const pron = masc ? (uno ? 'Lo' : 'Los') : uno ? 'La' : 'Las'
-      items.push({ titulo: `¿Cobraste ${art} ${uno ? nombre(v.categoria, 1) : cuenta(v.n, v.categoria)}?`, detalle: `${pron} vendiste el ${ddmm(v.fecha)} y el cobro no está anotado.` })
+      items.push({ titulo: `¿Cobraste ${art} ${uno ? nombre(v.categoria, 1) : cuenta(v.n, v.categoria)}?`, detalle: `${pron} vendiste el ${ddmm(v.fecha)} y el cobro no está anotado.`,
+        corto: `La venta de ${cuenta(v.n, v.categoria)} del ${ddmm(v.fecha)}, sin el cobro anotado`, boton: anotar(`${cuenta(v.n, v.categoria)}${v.campo ? ` de ${v.campo}` : ''} del ${ddmm(v.fecha)}`) })
     } else if (sin.length > 1) {
       // Agrupadas por día y categoría: «3 vaquillonas el 7/12 y 14 vacas el 9/12».
       const g = new Map<string, Venta>()
       for (const v of sin) { const k = `${v.fecha}|${v.categoria}`; const x = g.get(k); g.set(k, x ? { ...x, n: x.n + v.n } : { ...v }) }
       const xs = [...g.values()]
-      items.push({ titulo: xs.length === 1 ? `¿Cobraste ${MASC.has(xs[0].categoria) ? 'los' : 'las'} ${cuenta(xs[0].n, xs[0].categoria)}?` : `¿Cobraste estas ${xs.length} ventas?`, detalle: `${mayus(lista(xs.map((v) => `${cuenta(v.n, v.categoria)} el ${ddmm(v.fecha)}`)))}. No tienen cobro anotado.` })
+      items.push({ titulo: xs.length === 1 ? `¿Cobraste ${MASC.has(xs[0].categoria) ? 'los' : 'las'} ${cuenta(xs[0].n, xs[0].categoria)}?` : `¿Cobraste estas ${xs.length} ventas?`, detalle: `${mayus(lista(xs.map((v) => `${cuenta(v.n, v.categoria)} el ${ddmm(v.fecha)}`)))}. No tienen cobro anotado.`,
+        corto: xs.length === 1 ? `La venta de ${cuenta(xs[0].n, xs[0].categoria)} del ${ddmm(xs[0].fecha)}, sin el cobro anotado` : `${xs.length} ventas sin el cobro anotado`,
+        boton: anotar(lista(xs.map((v) => `${cuenta(v.n, v.categoria)} del ${ddmm(v.fecha)}`))) })
     }
   }
   if (ve.plata) {
-    for (const r of repetidos(s.pendientes).slice(0, 2)) {
-      const m = r[0]
-      const veces = r.length === 2 ? 'dos' : String(r.length)
+    const rs: RepetidoSemana[] = s.repetidos ?? repetidos(s.pendientes).map((r) => ({ id: r[0].id, misma: true, veces: r.length, gasto: r[0].tipo === 'gasto', quien: r[0].contraparte, monto: r[0].monto, fecha: r[0].fecha, pagada: false }))
+    for (const r of rs.slice(0, 2)) {
+      const veces = r.veces === 2 ? 'dos' : String(r.veces), quien = (r.quien ?? '').trim(), que = r.gasto ? 'Pago' : 'Cobro'
+      const cual = `${quien ? `${quien}, ` : ''}${plata(r.monto)} del ${ddmm(r.fecha)}.`
       items.push({
-        titulo: `${m.tipo === 'gasto' ? 'Pago' : 'Cobro'} cargado ${veces} veces`,
-        detalle: `${(m.contraparte ?? '').trim()}, ${plata(m.monto)} del ${ddmm(m.fecha)}. Si es un error, ${m.tipo === 'gasto' ? 'pagás' : 'cobrás'} ${plata(m.monto * (r.length - 1))} menos.`,
+        titulo: r.pagada ? `${que} ya hecho, y pendiente` : r.misma ? `${que} cargado ${veces} veces` : `¿${que} cargado ${veces} veces?`,
+        detalle: r.pagada ? `${cual} Ya figura ${r.gasto ? 'pagado' : 'cobrado'}, y quedó otro igual pendiente.` : `${cual} Si es un error, ${r.gasto ? 'pagás' : 'cobrás'} ${plata(r.monto * (r.veces - 1))} menos.`,
+        corto: `${r.pagada ? `Un ${que.toLowerCase()} ya hecho que también quedó pendiente` : r.misma ? `${r.gasto ? 'Una factura cargada' : 'Un cobro cargado'} ${veces} veces` : `${r.veces} ${r.gasto ? 'pagos' : 'cobros'} que parecen el mismo`}: ${quien ? `${quien}, ` : ''}${plata(r.monto)}`,
+        boton: { id: `wac|dup|${r.id}`, titulo: r.misma && r.gasto ? 'Ver la factura' : 'Ver si se repite' },
       })
     }
+  }
+  if (ve.campos && s.avisos?.length) {
+    const [a] = s.avisos, mas = s.avisos.length - 1, d = varios ? `${a.potrero} de ${a.campo}` : a.potrero
+    const resto = mas ? `${mas} ${mas === 1 ? 'aviso' : 'avisos'} más` : ''
+    items.push({
+      titulo: mas ? `${s.avisos.length} avisos sin cerrar.` : 'Un aviso sin cerrar.',
+      detalle: `${d}: ${a.texto}. Se anotó ${a.hace <= 0 ? 'hoy' : a.hace === 1 ? 'ayer' : `hace ${a.hace} días`}.${mas ? ` Y hay ${resto}.` : ''}`,
+      corto: `${d}: ${a.texto}${mas ? `, y ${resto}` : ''}`,
+      boton: { id: `wac|potrero|${a.potreroId}`, titulo: [...`Ver el ${a.potrero}`].length <= 20 ? `Ver el ${a.potrero}` : 'Ver el potrero' },
+    })
   }
   if (ve.campos) {
     for (const t of s.tareas) {
@@ -306,6 +334,8 @@ function pendientes(s: SemanaCampo, ve: { plata: boolean; hacienda: boolean; cam
       items.push({
         titulo: corto ? `${mayus(d)} quedó sin hacer.` : 'Una tarea quedó sin hacer.',
         detalle: [corto ? null : (d.length > 90 ? mayus(d.slice(0, 89).trimEnd()) + '…' : mayus(d) + '.'), t.campo ? `${t.campo}.` : null, `Vencía el ${diaSem(t.vence)} ${ddmm(t.vence)}.`].filter(Boolean).join(' '),
+        corto: `${d.length > 60 ? `${mayus(d.slice(0, 59).trimEnd())}…` : mayus(d)}${t.campo && varios ? ` en ${t.campo}` : ''}, vencida el ${ddmm(t.vence)}`,
+        ...(t.id ? { boton: { id: `watarea|ver|${t.id}`, titulo: 'Ver la tarea' } } : {}),
       })
     }
   }
@@ -430,6 +460,7 @@ export function armarResumen(s: SemanaCampo): Resumen {
     proximo: (() => { const hoy = s.periodo.hoy ?? s.periodo.corte, d = aUTC(hoy).getUTCDay(), f = sumarDias(hoy, ((8 - d) % 7) || 7); return `${diaSem(f)} ${fechaLarga(f)}` })(),
     panel: {
       lluvia: ve.campos && s.clima ? Math.round(s.clima.semana.reduce((a, x) => a + x, 0)) : null,
+      lluviaDonde: s.campos.length > 1 ? s.climaCampo ?? null : null,
       vacunos,
       pendientes: pasada ? null : pe?.total ?? 0,
       anotadas: s.cargas.reduce((a, c) => a + c.n, 0),
@@ -441,7 +472,45 @@ export function armarResumen(s: SemanaCampo): Resumen {
     viene: vi.viene,
     atrasado: vi.atrasado,
     gente: gente(s),
+    leyenda: leyenda(s, ve),
   }
+}
+
+/** Los renglones del mensaje. Primero lo de la persona (animales, lo vencido, lo que se movió); la lluvia, diciendo dónde. */
+function leyenda(s: SemanaCampo, ve: { campos: boolean; hacienda: boolean; plata: boolean }): Resumen['leyenda'] {
+  const { desde, hasta, corte, modo } = s.periodo, pasada = modo === 'pasada'
+  const r = rango(desde, hasta), titulo = `Tu semana, ${modo === 'en_curso' ? `del ${aUTC(desde).getUTCDay() === 1 ? 'lunes' : `${diaSem(desde)} ${dia(desde)}`} a hoy` : `d${r.slice(1)}`}`
+
+  const de = (f: (c: string) => boolean) => s.hacienda.filter((h) => f(h.categoria)).reduce((a, h) => a + h.cabezas, 0)
+  const partes = ([[de((c) => (BOVINOS as readonly string[]).includes(c)), 'vacuno'], [de((c) => ESPECIE[c] === 'ovino'), 'ovino'], [de((c) => ESPECIE[c] === 'equino'), 'equino']] as const)
+    .filter(([n]) => n).map(([n, x]) => `${mil(n)} ${n === 1 ? x : `${x}s`}`)
+  const total = de(() => true)
+  const animales = !ve.hacienda || !total ? null : `🐄 ${pasada ? 'Tenías ' : ''}${partes.length > 1 ? `${mil(total)} animales: ${lista(partes)}` : partes[0] ?? `${mil(total)} animales`}`
+
+  const vencidos = (t: 'gasto' | 'ingreso') => s.pendientes.filter((p) => p.vence < corte && p.tipo === t)
+  const debes = vencidos('gasto'), deben = vencidos('ingreso')
+  const linea = [debes.length && `debés ${totalTexto(debes)}`, deben.length && `te deben ${totalTexto(deben)}`].filter(Boolean).join(' y ')
+  const vencido = !ve.plata || pasada || !linea ? null : `📅 Vencido: ${linea}`
+
+  const suma = (t: 'gasto' | 'ingreso') => s.plata.filter((m) => m.tipo === t).reduce((a, m) => a + m.monto, 0)
+  const entro = suma('ingreso'), gasto = suma('gasto')
+  const movida = !ve.plata || !(entro || gasto) ? null : `💵 ${mayus([entro && `cobraste ${plata(entro)}`, gasto && `pagaste ${plata(gasto)}`].filter(Boolean).join(' y '))}`
+
+  return { titulo, animales, vencidos: vencido, plata: movida, lluvia: ve.campos ? lluviaCorta(s) : null }
+}
+
+/** «Donde más llovió: La Cubana, 12 mm»; con un solo campo, «Llovieron 12 mm». */
+function lluviaCorta(s: SemanaCampo): string | null {
+  if (!s.clima) return null
+  const mm = Math.round(s.clima.semana.reduce((a, x) => a + x, 0))
+  if (s.campos.length === 1) return mm ? `🌧️ ${mm === 1 ? 'Llovió' : 'Llovieron'} ${mm} mm` : '☀️ No llovió'
+  const xs = (s.lluviaCampos ?? (s.climaCampo ? [{ campo: s.climaCampo, mm }] : [])).map((x) => ({ campo: x.campo, mm: Math.round(x.mm) }))
+  if (!xs.length) return null
+  const max = Math.max(...xs.map((x) => x.mm)), donde = xs.filter((x) => x.mm === max).map((x) => x.campo), todos = xs.length === s.campos.length
+  if (!max) return `☀️ ${todos ? 'No llovió en ningún campo' : `No llovió en ${xs.length <= 3 ? lista(xs.map((x) => x.campo)) : `${xs.length} de tus ${s.campos.length} campos`}`}`
+  if (todos && donde.length === xs.length) return `🌧️ Llovieron ${max} mm en todos tus campos`
+  if (xs.length === 1) return `🌧️ En ${xs[0].campo} llovieron ${max} mm`
+  return `🌧️ Donde más llovió: ${donde.length <= 3 ? lista(donde) : `${donde.slice(0, 2).join(', ')} y ${donde.length - 2} más`}, ${max} mm`
 }
 
 /**
@@ -476,20 +545,23 @@ export function textoResumen(r: Resumen): string {
 }
 
 /**
- * El mensaje que acompaña al PDF (Lau, 19/12: «se ve muy plano y sin diseño»). Un renglón por tema, con su ícono y el
- * número en negrita, y las cosas para revisar con nombre: se sabe qué pasó sin abrirlo. Sólo lo que hay.
+ * El mensaje que acompaña al PDF (muestra aprobada en la ronda 9, 22/12): un vistazo, y lo que hay para revisar con su
+ * botón (`botonesResumen`). La lluvia entra si no hay de Hacienda o Plata para llenarlo: el detalle está en el PDF.
  */
 export function leyendaResumen(r: Resumen): string {
-  const negrita = (t: string) => t.replace(/\.$/, '').replace(/\d[\d.]* (?:mm|\p{L}+)/u, '*$&*')
-  const temas = [
-    r.lluvia && `${/^No/.test(r.lluvia.titulo) ? '☀️' : '🌧️'} ${negrita(r.lluvia.titulo)}`,
-    r.hacienda && `🐄 ${negrita(r.hacienda.titulo)}`,
-    r.plata && (r.plata.entro || r.plata.gasto) && `💵 ${[r.plata.entro && `Entraron *${plata(r.plata.entro)}*`, r.plata.gasto && `${r.plata.entro ? 'gastaste' : 'Gastaste'} *${plata(r.plata.gasto)}*`].filter(Boolean).join(' y ')}`,
-  ].filter(Boolean)
-  const p = r.pendientes
-  const revisar = p && [`⚠️ *${p.total === 1 ? '1 cosa' : `${p.total} cosas`} para revisar*`,
-    ...p.items.map((i) => `• ${i.titulo.replace(/\.$/, '')}`), p.total > p.items.length && `• Y ${p.total - p.items.length} más`].filter(Boolean).join('\n')
-  return [`*Resumen semanal de ${r.cuenta}*\n${r.rangoDias}`, temas.join('\n'), revisar || (r.panel.pendientes === 0 && '✅ No quedó nada pendiente')].filter(Boolean).join('\n\n')
+  const l = r.leyenda, temas = [l.animales, l.vencidos, l.plata].filter(Boolean).slice(0, 2)
+  if (temas.length < 2 && l.lluvia) temas.push(l.lluvia)
+  const p = r.pendientes, mas = p ? p.total - p.items.length : 0
+  const revisar = p ? ['*Para revisar*', ...p.items.map((i) => `• ${i.corto}`), mas > 0 && `• Y ${mas} más`].filter(Boolean).join('\n')
+    : r.panel.pendientes === 0 ? '✅ No quedó nada para revisar' : null
+  return [`📊 *${l.titulo}*`, temas.join('\n'), revisar, 'Adentro del PDF está el detalle.'].filter(Boolean).join('\n\n')
+}
+
+/** Hasta dos botones de lo que hay para revisar y, en el lugar que queda, los de las semanas. WhatsApp no admite dos con el mismo título. */
+export function botonesResumen(r: Resumen, semanas: { id: string; titulo: string }[]): { id: string; titulo: string }[] {
+  const xs: { id: string; titulo: string }[] = []
+  for (const i of r.pendientes?.items ?? []) if (i.boton && xs.length < 2 && !xs.some((x) => x.titulo === i.boton!.titulo)) xs.push(i.boton)
+  return [...xs, ...semanas].slice(0, 3)
 }
 
 /** Una semana pasada sin nada anotado (antes de usar Troppero, por ejemplo): no se manda un PDF vacío. */

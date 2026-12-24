@@ -1,3 +1,4 @@
+import { AlquilerPorEnlace } from '@/features/analitica/tropero/alquiler-por-enlace'
 import { FaltanGastos } from '@/features/analitica/tropero/faltan-gastos'
 import { montoDeLoQueViene, sinContrato } from '@/features/agenda/tropero/agenda'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -149,6 +150,7 @@ function PlataNumeros({ carga }: { carga: boolean }) {
 
   return (
     <>
+    <AlquilerPorEnlace empresaId={empresaId} />
     <div className="flex flex-col gap-8 px-4 pt-[calc(var(--enc,0px)+12px)] pb-[calc(var(--barra,0px)+24px)]">
 
       {/* 1. ¿Cómo vengo? */}

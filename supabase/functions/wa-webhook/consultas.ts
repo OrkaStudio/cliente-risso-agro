@@ -12,6 +12,7 @@ import { textoLluviaDias, textoLluviaPaso, textoLluviaViene, type LluviaCampo, t
 import { ddmm, esFecha, pesos, sumarDias } from '../_shared/wa/texto.ts'
 import { campoEliminado } from '../_shared/wa/resolver.ts'
 import type { Contexto, Mensaje } from '../_shared/wa/tipos.ts'
+import type { SemanaCampo } from '../_shared/wa/semanal.ts'
 import { deshacerVigente } from '../_shared/wa/avisos-diarios.ts'
 import { conAlcance } from './asistente-store.ts'
 import { comoUsuario, sql, type Vinculo } from './db.ts'
@@ -115,6 +116,19 @@ async function avisos(v: Vinculo, hoy: string, n: Niveles, campoId?: string | nu
   const obs = (await leerObservaciones(v, veSeccion(n, 'hacienda'))).filter((x) => !campoId || x.campo_id === campoId)
   const u = [...obs].sort((a, b) => b.fecha.localeCompare(a.fecha))[0]
   return { as: avisosAbiertos(obs, hoy), ultima: u ? { campo: u.campo, fecha: u.fecha } : null }
+}
+
+/** Lo que el resumen semanal dice «para revisar», con la misma cuenta que el chat: así el botón abre justo eso. */
+export async function paraRevisar(v: Vinculo, hoy: string): Promise<Pick<SemanaCampo, 'repetidos' | 'avisos'>> {
+  const n = await nivelesDe(v)
+  const [dups, av] = await Promise.all([
+    veSeccion(n, 'plata') ? Promise.all([leerMovimientos(v, hoy), marcadasDistintas(v)]).then(([ms, distintas]) => duplicados(ms, distintas)) : [],
+    veSeccion(n, 'campos') ? avisos(v, hoy, n).then((x) => x.as) : [],
+  ])
+  return {
+    repetidos: dups.map((d) => ({ id: d.movs[0].id, misma: d.tipo === 'misma', veces: d.movs.length, gasto: d.movs[0].tipo === 'gasto', quien: d.movs.map((m) => m.contraparte?.trim()).find(Boolean) ?? null, monto: d.movs[0].monto, fecha: d.movs[0].fecha, pagada: !!d.pagada })),
+    avisos: av.map((a) => ({ potreroId: a.obs.potrero_id, potrero: a.obs.potrero, campo: a.obs.campo, texto: a.senales.map((s) => s.texto).join('; '), hace: a.hace })),
+  }
 }
 
 export async function contestarConsulta(v: Vinculo, ctx: Contexto, hoy: string, q: Consulta, fetcher: typeof fetch = fetch): Promise<Mensaje | null> {

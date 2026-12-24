@@ -1114,6 +1114,9 @@ export type Database = {
           animal_id: string | null
           anulado_at: string | null
           anulado_por: string | null
+          liquidado_at: string | null
+          liquidado_canal: string | null
+          liquidado_por: string | null
           audio_url: string | null
           campo_id: string | null
           campo_eliminado: string | null
@@ -1156,6 +1159,9 @@ export type Database = {
           animal_id?: string | null
           anulado_at?: string | null
           anulado_por?: string | null
+          liquidado_at?: string | null
+          liquidado_canal?: string | null
+          liquidado_por?: string | null
           audio_url?: string | null
           campo_id?: string | null
           campo_eliminado?: string | null
@@ -1196,6 +1202,9 @@ export type Database = {
           animal_id?: string | null
           anulado_at?: string | null
           anulado_por?: string | null
+          liquidado_at?: string | null
+          liquidado_canal?: string | null
+          liquidado_por?: string | null
           audio_url?: string | null
           campo_id?: string | null
           campo_eliminado?: string | null

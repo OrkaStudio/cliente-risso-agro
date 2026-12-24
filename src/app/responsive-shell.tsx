@@ -42,7 +42,9 @@ export function ResponsiveShell() {
   // va a los campos del celular, al mismo campo si venía elegido. El mapa que
   // falta dibujar en el teléfono es /mapa, que no pasa por acá.
   if (isMobile && !modoCampo) {
-    const campo = new URLSearchParams(location.search).get('campo')
+    const buscado = new URLSearchParams(location.search), campo = buscado.get('campo'), alquiler = buscado.get('alquiler')
+    // El botón «Cargar el alquiler» del bot (24/12): el mismo formulario, abierto en la Plata del celular.
+    if (alquiler && location.pathname === '/analitica') return <Navigate to={`/campo/plata?alquiler=${encodeURIComponent(alquiler)}`} replace />
     const destino = location.pathname.startsWith('/campos') ? (campo ? `/campo/campos/${campo}` : '/campo/campos') : '/campo'
     return <Navigate to={destino} replace state={{ regresoResponsive: rutaOficina }} />
   }

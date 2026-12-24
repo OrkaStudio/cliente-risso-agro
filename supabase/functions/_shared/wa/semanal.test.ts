@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { comandoSemanal, ejecutarEnvioSemana, horaSemanal, horarioSemanal, periodoSemana, variablesSemana, type EnvioSemanaDeps } from './semanal'
-import { archivoResumen, armarResumen, cruzarVentas, leyendaResumen, repetidos, textoResumen } from './semanal-resumen'
+import { archivoResumen, armarResumen, botonesResumen, cruzarVentas, leyendaResumen, repetidos, textoResumen } from './semanal-resumen'
 import { lineaPendiente } from './texto'
 import { leerClima } from './clima-semana'
 import { semanaOrkaPruebas } from './__fixtures__/semana-orka-pruebas'
@@ -44,7 +44,7 @@ describe('el resumen con la semana real de Orka Pruebas (7 al 13/12)',()=>{
   const r=()=>armarResumen(semanaOrkaPruebas())
   it('tapa fija: título, rango y los tres números',()=>{
     expect(r().rango).toBe('Del 7 al 13 de diciembre')
-    expect(r().panel).toEqual({lluvia:51,vacunos:207,pendientes:3,anotadas:semanaOrkaPruebas().cargas.reduce((a,c)=>a+c.n,0)})
+    expect(r().panel).toEqual({lluvia:51,lluviaDonde:null,vacunos:207,pendientes:3,anotadas:semanaOrkaPruebas().cargas.reduce((a,c)=>a+c.n,0)})
     expect(r().proximo).toBe('lunes 21 de diciembre')
   })
   it('lluvia de la zona con la semana anterior y el pronóstico',()=>{
@@ -72,7 +72,7 @@ describe('el resumen con la semana real de Orka Pruebas (7 al 13/12)',()=>{
     expect([p.entro,p.gasto,p.gastoAntes]).toEqual([9_800_000,440_000,24_375_000])
   })
   it('pendientes: ventas sin cobro, la factura cargada dos veces y la tarea vencida',()=>{
-    expect(r().pendientes!.items).toEqual([
+    expect(r().pendientes!.items.map(({titulo,detalle})=>({titulo,detalle}))).toEqual([
       {titulo:'¿Cobraste estas 2 ventas?',detalle:'3 vaquillonas el 7/12 y 14 vacas el 9/12. No tienen cobro anotado.'},
       {titulo:'Pago cargado dos veces',detalle:'Veterinaria El Ombu, $275 mil del 27/11. Si es un error, pagás $275 mil menos.'},
       {titulo:'Fumigar quedó sin hacer.',detalle:'Don Gilberto. Vencía el sábado 12/12.'},
@@ -220,17 +220,17 @@ describe('envío sin duplicar',()=>{
 describe('el mensaje que acompaña al PDF',()=>{
   it('dice lo principal y el archivo tiene un nombre legible',()=>{
     const r=armarResumen(semanaOrkaPruebas())
-    expect(leyendaResumen(r)).toBe(`*Resumen semanal de Orka Pruebas*
-Del lunes 7 al domingo 13 de diciembre
+    expect(leyendaResumen(r)).toBe(`📊 *Tu semana, del 7 al 13 de diciembre*
 
-🌧️ Llovieron *51 mm*
-🐄 Tenés *207 vacunos*
-💵 Entraron *$9,8 M* y gastaste *$440 mil*
+🐄 219 animales: 207 vacunos y 12 ovinos
+📅 Vencido: debés $71.060.000 y te deben $47.900.000
 
-⚠️ *3 cosas para revisar*
-• ¿Cobraste estas 2 ventas?
-• Pago cargado dos veces
-• Fumigar quedó sin hacer`)
+*Para revisar*
+• 2 ventas sin el cobro anotado
+• Una factura cargada dos veces: Veterinaria El Ombu, $275 mil
+• Fumigar en Don Gilberto, vencida el 12/12
+
+Adentro del PDF está el detalle.`)
     expect(archivoResumen('Orka Pruebas','2026-12-10','2026-12-16')).toBe('Resumen semanal Orka Pruebas, 10 al 16 dic.pdf')
     expect(archivoResumen('Risso / Agro','2026-12-28','2027-01-03')).toBe('Resumen semanal Risso Agro, 28 dic al 3 ene.pdf')
   })
@@ -264,5 +264,48 @@ describe('el alquiler en kilos en el resumen (22/12)',()=>{
     const r = semana([alq(periodo.corte,2)])
     expect(r.viene?.titulo).toBe('Hoy pagás el alquiler.')
     expect(r.viene?.hito).toMatchObject({ que:'La Loma', detalle:'70 kg de novillo' })
+  })
+})
+
+describe('ronda 9: el mensaje se adapta a cada cuenta (24/12)',()=>{
+  const semanas=[{id:'wasem|2026-12-07|x',titulo:'Semana pasada'},{id:'wasem|elegir|x',titulo:'Elegir semana'}]
+  const id='00000000-0000-4000-8000-000000000001'
+  const s=(x:Partial<ReturnType<typeof semanaOrkaPruebas>>={})=>({...semanaOrkaPruebas(),...x})
+  it('cada cosa para revisar trae su botón, sin títulos repetidos ni más de tres',()=>{
+    const rep=(n:number)=>({id:'p'+n,misma:true,veces:2,gasto:true,quien:'Veterinaria El Ombu',monto:275_400,fecha:'2026-11-27',pagada:false})
+    const r=armarResumen(s({eventos:[],repetidos:[rep(1),rep(2)],tareas:[{id,descripcion:'Fumigar',campo:'Don Gilberto',vence:'2026-12-12'}]}))
+    expect(botonesResumen(r,semanas)).toEqual([{id:'wac|dup|p1',titulo:'Ver la factura'},{id:'watarea|ver|'+id,titulo:'Ver la tarea'},semanas[0]])
+    for(const b of botonesResumen(r,semanas))expect([...b.titulo].length).toBeLessThanOrEqual(20)
+  })
+  it('lo que alguien ya dijo que son pagos distintos no vuelve a aparecer',()=>{
+    expect(leyendaResumen(armarResumen(s({repetidos:[]})))).not.toContain('dos veces')
+  })
+  it('sin Plata ni Hacienda: la lluvia dice dónde, y el aviso trae el potrero',()=>{
+    const r=armarResumen(s({ve:{campos:true,hacienda:false,plata:false},hacienda:[],plata:[],pendientes:[],eventos:[],tareas:[],climaCampo:'La Porteña',
+      lluviaCampos:[{campo:'La Porteña',mm:8},{campo:'La Cubana',mm:12},{campo:'Toimil',mm:0}],avisos:[{potreroId:id,potrero:'7B',campo:'La Porteña',texto:'bebedero bajo',hace:1}]}))
+    expect(leyendaResumen(r)).toBe('📊 *Tu semana, del 7 al 13 de diciembre*\n\n🌧️ Donde más llovió: La Cubana, 12 mm\n\n*Para revisar*\n• 7B de La Porteña: bebedero bajo\n\nAdentro del PDF está el detalle.')
+    expect(botonesResumen(r,semanas)[0]).toEqual({id:'wac|potrero|'+id,titulo:'Ver el 7B'})
+    expect(r.panel.lluviaDonde).toBe('La Porteña')
+    expect(r.lluvia!.bajada).toContain('En La Porteña.');expect(r.lluvia!.bajada).toContain('En La Cubana, 12 mm. En Toimil no llovió.')
+    expect(r.lluvia!.nota).toContain('en La Porteña')
+  })
+  it('la lluvia según los campos: uno solo no se nombra; todos iguales, ninguno o alguno sin ubicar se dicen',()=>{
+    const l=(x:object)=>armarResumen(s(x)).leyenda.lluvia
+    expect(l({campos:['La Porteña'],climaCampo:'La Porteña',lluviaCampos:[{campo:'La Porteña',mm:51}]})).toBe('🌧️ Llovieron 51 mm')
+    const dos=(a:number,b:number)=>({campos:['A','B'],climaCampo:'A',lluviaCampos:[{campo:'A',mm:a},{campo:'B',mm:b}]})
+    expect(l(dos(9,9))).toBe('🌧️ Llovieron 9 mm en todos tus campos')
+    expect(l(dos(0,0))).toBe('☀️ No llovió en ningún campo')
+    expect(l({campos:['A','B','C'],climaCampo:'A',lluviaCampos:[{campo:'A',mm:0},{campo:'B',mm:0}]})).toBe('☀️ No llovió en A y B')
+    expect(l({campos:['A','B'],climaCampo:'A',lluviaCampos:[{campo:'A',mm:7}]})).toBe('🌧️ En A llovieron 7 mm')
+    expect(l({campos:['A','B'],clima:null,lluviaCampos:[]})).toBeNull()
+  })
+  it('un cobro de venta anotado pero sin cobrar no dice «Cobraste»',()=>{
+    const b=semanaOrkaPruebas(),r=armarResumen({...b,plata:[],cobrosVenta:b.cobrosVenta.map(c=>({...c,cobrado:false}))})
+    expect(r.plata!.titulo).toBe('Sin pagos ni cobros.')
+  })
+  it('una cuenta de un campo, al día y recién empezada: corto y sin inventar',()=>{
+    const r=armarResumen(s({campos:['El Solo'],hacienda:[],plata:[],pendientes:[],eventos:[],tareas:[],cobrosVenta:[],clima:null}))
+    expect(leyendaResumen(r)).toBe('📊 *Tu semana, del 7 al 13 de diciembre*\n\n✅ No quedó nada para revisar\n\nAdentro del PDF está el detalle.')
+    expect(botonesResumen(r,semanas)).toEqual(semanas)
   })
 })
