@@ -1,5 +1,6 @@
 import { subirComprobante } from '@/features/analitica/api'
 import { supabase } from '@/lib/supabase/client'
+import { conInicio } from '@/features/agenda/tropero/agenda'
 import type { Database } from '@/lib/supabase/types'
 import { errorDeBase } from '@/lib/error-de-base'
 import { todasLasFilas } from '@/lib/todas-las-filas'
@@ -53,12 +54,12 @@ export function medioLabel(m: MedioPago | null, esEcheq = false): string {
 }
 
 const SELECT_VENCIMIENTO =
-  'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)'
+  'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, campo_eliminado, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)'
 
 type FilaVencimiento = {
   id: string; tipo: TipoMov; estado: EstadoMov; monto: number | string; fecha_vencimiento: string | null; fecha_cobro_pago: string | null
   medio_pago: MedioPago | null; es_echeq: boolean; cheque_numero: string | null; cheque_banco: string | null; contraparte: string | null
-  descripcion: string | null; serie_id: string | null; campo_id: string | null; comprobante_url: string | null; created_by: string | null
+  descripcion: string | null; serie_id: string | null; campo_id: string | null; campo_eliminado: string | null; comprobante_url: string | null; created_by: string | null
   canal: string; created_at: string | null; revisado_at: string | null; categoria: unknown; campo: unknown
 }
 
@@ -78,7 +79,7 @@ function aVencimiento(m: FilaVencimiento): Vencimiento {
     descripcion: m.descripcion,
     categoria: (m.categoria as { nombre: string } | null)?.nombre ?? null,
     campoId: m.campo_id,
-    campo: (m.campo as { nombre: string } | null)?.nombre ?? null,
+    campo: (m.campo as { nombre: string } | null)?.nombre ?? (m.campo_eliminado ? `${m.campo_eliminado} (eliminado)` : null),
     serieId: m.serie_id,
     conComprobante: !!m.comprobante_url,
     createdBy: m.created_by,
@@ -127,7 +128,7 @@ export async function liquidarMovimiento(
   id: string,
   fecha: string,
   monto?: number,
-  extra?: { medio?: MedioPago; empresaId?: string; comprobanteImg?: Blob | null },
+  extra?: { medio?: MedioPago; /** Lo que escribieron en «Otra». */ otroMedio?: string | null; empresaId?: string; comprobanteImg?: Blob | null },
 ): Promise<void> {
   // La foto (opcional) sube primero, así el movimiento queda con su comprobante de una.
   const comprobanteUrl = extra?.comprobanteImg && extra.empresaId ? await subirComprobante(extra.empresaId, id, extra.comprobanteImg) : null
@@ -137,7 +138,8 @@ export async function liquidarMovimiento(
       fecha_cobro_pago: fecha,
       estado: 'liquidado',
       ...(monto !== undefined ? { monto } : {}),
-      ...(extra?.medio ? { medio_pago: extra.medio } : {}),
+      // Con cheque no se toca: ahí está el banco.
+      ...(extra?.medio ? { medio_pago: extra.medio, ...(extra.medio !== 'cheque' ? { cheque_banco: extra.otroMedio ?? null } : {}) } : {}),
       ...(comprobanteUrl ? { comprobante_url: comprobanteUrl } : {}),
     })
     .eq('id', id)
@@ -160,6 +162,8 @@ export async function revertirLiquidacion(
   fechas: Pick<Vencimiento, 'fechaVencimiento' | 'fechaCobroPago'>,
   /** Lo que se había guardado sin monto (el alquiler en kilos) vuelve a quedar sin monto. */
   sinMonto = false,
+  /** Lo que figuraba antes de pagarlo por otro monto: «Deshacer» lo deja como estaba. */
+  montoAnterior?: number,
 ): Promise<void> {
   const { error } = await supabase
     .from('movimiento_financiero')
@@ -167,8 +171,48 @@ export async function revertirLiquidacion(
       fecha_cobro_pago: null,
       estado: 'pendiente',
       fecha_vencimiento: fechas.fechaVencimiento ?? fechas.fechaCobroPago,
-      ...(sinMonto ? { monto: 0 } : {}),
+      ...(sinMonto ? { monto: 0 } : montoAnterior !== undefined ? { monto: montoAnterior } : {}),
     })
     .eq('id', id)
   if (error) throw errorDeBase(error)
+}
+
+/** El monto nuevo de un alquiler: para los pagos que faltan desde esa fecha, o para uno solo. De una vez, todos o ninguno. */
+export async function ponerMonto(x: { monto: number } & ({ id: string } | { serieId: string; desde: string; incluye: boolean })): Promise<void> {
+  // Sólo lo que falta pagar y está en pesos: lo pagado y lo pactado en kilos (sin monto) no se tocan.
+  const cambio = supabase.from('movimiento_financiero').update({ monto: x.monto }).eq('estado', 'pendiente').gt('monto', 0)
+  const { data, error } = await ('id' in x
+    ? cambio.eq('id', x.id)
+    : x.incluye
+      ? cambio.eq('serie_id', x.serieId).gte('fecha_vencimiento', x.desde)
+      : cambio.eq('serie_id', x.serieId).gt('fecha_vencimiento', x.desde)
+  ).select('id')
+  if (error) throw errorDeBase(error)
+  if (!data.length) throw new Error('No se pudo cambiar: fijate si ya está pagado.')
+}
+
+/** Vuelve cada pago a lo que tenía, si sigue pendiente y nadie le puso otro monto después. */
+export async function volverMontos(antes: Pick<Vencimiento, 'id' | 'monto'>[], montoNuevo: number): Promise<void> {
+  const porMonto = new Map<number, string[]>()
+  for (const x of antes) porMonto.set(x.monto, [...(porMonto.get(x.monto) ?? []), x.id])
+  for (const [monto, ids] of porMonto) {
+    // De a 100: los ids van en la dirección del pedido, que tiene un largo máximo.
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await supabase.from('movimiento_financiero').update({ monto }).in('id', ids.slice(i, i + 100)).eq('estado', 'pendiente').eq('monto', montoNuevo)
+      if (error) throw errorDeBase(error)
+    }
+  }
+}
+
+/** Cuándo empezó el contrato del alquiler, en todos sus pagos (también los hechos: es un dato, no toca la plata). */
+export async function ponerInicioContrato(serieId: string, inicio: string | null): Promise<void> {
+  const { data, error } = await supabase.from('movimiento_financiero').select('id, descripcion').eq('serie_id', serieId).neq('estado', 'anulado')
+  if (error) throw errorDeBase(error)
+  const cambian = data.map((m) => ({ id: m.id, antes: m.descripcion ?? '', ahora: conInicio(m.descripcion ?? '', inicio) })).filter((m) => m.ahora !== m.antes)
+  // Cada pago tiene su texto («cuota 2/15»): van de a uno, en tandas. Si se corta, repetirlo completa los que faltan.
+  for (let i = 0; i < cambian.length; i += 10) {
+    const tanda = await Promise.all(cambian.slice(i, i + 10).map((m) => supabase.from('movimiento_financiero').update({ descripcion: m.ahora }).eq('id', m.id)))
+    const mal = tanda.find((r) => r.error)
+    if (mal?.error) throw errorDeBase(mal.error)
+  }
 }

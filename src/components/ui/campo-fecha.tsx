@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { rootZoom } from '@/lib/zoom'
 import { cn } from '@/lib/utils'
 
@@ -43,6 +43,9 @@ function largo(s: string): string {
   if (!d) return ''
   return `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`
 }
+/** Dos filas de cuatro: entra un contrato a 5 años sin mover nada. */
+const ANIOS_A_LA_VISTA = 8
+
 /** Lunes a domingo: la semana argentina no arranca en domingo. */
 function diaSemanaLunes(d: Date): number {
   return (d.getDay() + 6) % 7
@@ -60,6 +63,7 @@ export function CampoFecha({
   className,
   block = true,
   conBorrar = false,
+  haciaAtras = false,
   disabled = false,
 }: {
   /** 'YYYY-MM-DD' o '' si está vacío. */
@@ -73,6 +77,8 @@ export function CampoFecha({
   block?: boolean
   /** Muestra "Borrar" — sólo donde la fecha es opcional. */
   conBorrar?: boolean
+  /** La fecha suele ser vieja (cuándo empezó algo): los años a la vista son casi todos para atrás. */
+  haciaAtras?: boolean
   disabled?: boolean
 }) {
   const [open, setOpen] = React.useState(false)
@@ -87,11 +93,27 @@ export function CampoFecha({
     const d = elegida ?? new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
+  // Tocando el mes se eligen año y mes de una (22/12): un contrato a 5 años eran 60 toques en la flecha.
+  const [enMeses, setEnMeses] = React.useState(false)
+  // El primero de los años a la vista; no se corre al elegir uno, así no bailan bajo el dedo.
+  const [desdeAnio, setDesdeAnio] = React.useState(0)
+  const anio = cursor.getFullYear()
+  const irAlAnio = (a: number) => {
+    setCursor((c) => new Date(a, c.getMonth(), 1))
+    setDesdeAnio((d) => (a < d ? a : a >= d + ANIOS_A_LA_VISTA ? a - ANIOS_A_LA_VISTA + 1 : d))
+  }
+  const verMeses = () => {
+    // Con un mínimo (cuándo vence), los años arrancan ahí; si no, un par para atrás y el resto para adelante.
+    const primero = min ? Number(min.slice(0, 4)) : anio - (haciaAtras ? ANIOS_A_LA_VISTA - 2 : 2)
+    setDesdeAnio(anio >= primero + ANIOS_A_LA_VISTA ? anio - ANIOS_A_LA_VISTA + 1 : Math.min(primero, anio))
+    setEnMeses((v) => !v)
+  }
   /** Al abrir, el calendario arranca en el mes de la fecha elegida (o el de hoy). */
   const alternar = () => {
     if (!open) {
       const d = parseYmd(value) ?? new Date()
       setCursor(new Date(d.getFullYear(), d.getMonth(), 1))
+      setEnMeses(false)
     }
     setOpen((o) => !o)
   }
@@ -105,7 +127,7 @@ export function CampoFecha({
     const vw = window.innerWidth / z
     const aTop = r.top / z
     const aBottom = r.bottom / z
-    const ALTO = 340 // alto estimado del calendario
+    const ALTO = 420 // alto del calendario con seis semanas
     const below = vh - aBottom
     const up = below < ALTO && aTop > below
     setPos({
@@ -162,6 +184,8 @@ export function CampoFecha({
   }, [cursor])
 
   const fueraDeRango = (s: string) => (min && s < min) || (max && s > max)
+  // Un mes o un año se puede tocar si tiene al menos un día permitido.
+  const sinDias = (desde: string, hasta: string) => (!!min && hasta < min) || (!!max && desde > max)
   const mesCursor = (delta: number) =>
     setCursor((c) => new Date(c.getFullYear(), c.getMonth() + delta, 1))
 
@@ -213,25 +237,77 @@ export function CampoFecha({
                 <div className="mb-2 flex items-center justify-between">
                   <button
                     type="button"
-                    onClick={() => mesCursor(-1)}
-                    aria-label="Mes anterior"
+                    onClick={() => (enMeses ? irAlAnio(anio - 1) : mesCursor(-1))}
+                    aria-label={enMeses ? 'Año anterior' : 'Mes anterior'}
                     className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-ink"
                   >
                     <ChevronLeft className="size-4" />
                   </button>
-                  <span className="text-[16px] font-bold capitalize text-ink">
-                    {MESES[cursor.getMonth()]} {cursor.getFullYear()}
-                  </span>
                   <button
                     type="button"
-                    onClick={() => mesCursor(1)}
-                    aria-label="Mes siguiente"
+                    aria-expanded={enMeses}
+                    aria-label={enMeses ? 'Volver a los días' : 'Elegir mes y año'}
+                    onClick={verMeses}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary pr-2.5 pl-3.5 text-[16px] font-bold text-ink outline-none transition-colors hover:bg-field-soft focus-visible:ring-2 focus-visible:ring-field-soft"
+                  >
+                    <span className="first-letter:uppercase">{enMeses ? anio : `${MESES[cursor.getMonth()]} ${anio}`}</span>
+                    <ChevronDown className={cn('size-4 text-primary transition-transform', enMeses && 'rotate-180')} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (enMeses ? irAlAnio(anio + 1) : mesCursor(1))}
+                    aria-label={enMeses ? 'Año siguiente' : 'Mes siguiente'}
                     className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-ink"
                   >
                     <ChevronRight className="size-4" />
                   </button>
                 </div>
 
+                {enMeses ? (
+                  <>
+                    <div role="group" aria-label="Año" className="grid grid-cols-4 gap-1.5 pt-1">
+                      {Array.from({ length: ANIOS_A_LA_VISTA }, (_, i) => desdeAnio + i).map((a) => (
+                        <button
+                          key={a}
+                          type="button"
+                          aria-pressed={a === anio}
+                          disabled={sinDias(`${a}-01-01`, `${a}-12-31`)}
+                          onClick={() => irAlAnio(a)}
+                          className={cn(
+                            'tnum h-11 rounded-xl text-[15px] font-semibold transition-colors disabled:opacity-30',
+                            a === anio ? 'bg-field-soft text-field-deep ring-2 ring-field-deep/40' : 'text-ink hover:bg-secondary',
+                          )}
+                        >
+                          {a}
+                        </button>
+                      ))}
+                    </div>
+                    <div role="group" aria-label={`Mes de ${anio}`} className="mt-3 grid grid-cols-4 gap-1.5 border-t border-border pt-3">
+                      {MESES.map((m, i) => {
+                        const sel = value.slice(0, 7) === ymd(new Date(anio, i, 1)).slice(0, 7)
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            aria-label={`${m} de ${anio}`}
+                            disabled={sinDias(ymd(new Date(anio, i, 1)), ymd(new Date(anio, i + 1, 0)))}
+                            onClick={() => {
+                              setCursor(new Date(anio, i, 1))
+                              setEnMeses(false)
+                            }}
+                            className={cn(
+                              'h-11 rounded-xl text-[15px] font-semibold transition-colors first-letter:uppercase disabled:opacity-30',
+                              sel ? 'bg-primary text-white' : 'text-ink hover:bg-secondary',
+                            )}
+                          >
+                            {m.slice(0, 3)}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
                 <div className="mb-1 grid grid-cols-7 gap-0.5">
                   {DIAS.map((d) => (
                     <span
@@ -277,6 +353,8 @@ export function CampoFecha({
                     )
                   })}
                 </div>
+                  </>
+                )}
 
                 <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
                   {conBorrar ? (

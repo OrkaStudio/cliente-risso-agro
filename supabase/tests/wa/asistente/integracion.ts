@@ -1136,6 +1136,75 @@ await test('Esquema anterior: dueño conserva acceso, invitado sin niveles no he
     for(const n of niveles)await admin`update miembro_empresa set niveles=${n.niveles==null?null:admin.json(n.niveles)} where user_id=${n.user_id} and empresa_id=${n.empresa_id}`
   }
 })
+// ── Un campo eliminado (23/12): no se avisa, pero si preguntan contesta con lo guardado y no lo confunde con otro ─────
+{
+  const CX=id(24),PX1=id(36),PG=id(71),PP=id(72),PC=id(73),de=(n:number)=>{const x=new Date(hoyAR()+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
+  /** Como lo deja eliminar_campo: el registro, la plata sin campo y el movimiento de la 48, que hoy está en el 9B. */
+  const eliminar=async(o:{animales:string|null;pagado:string|null;pendiente:string|null})=>{
+    await limpiar()
+    await admin`insert into campo_eliminado_registro(empresa_id,nombre,animales,pagado,pendiente) values(${E1},'La Loma',${o.animales},${o.pagado},${o.pendiente})`
+    if(o.pagado==='guardar')await admin`insert into movimiento_financiero(id,empresa_id,campo_eliminado,categoria_id,tipo,monto,fecha_devengo,estado,descripcion) values(${PG},${E1},'La Loma',${CAT},'gasto',1000000,${hoyAR()},'liquidado','Vacunas')`
+    if(o.pendiente==='guardar')await admin`insert into movimiento_financiero(id,empresa_id,campo_eliminado,categoria_id,tipo,monto,fecha_devengo,fecha_vencimiento,estado,descripcion) values
+      (${PP},${E1},'La Loma',${CAT},'gasto',2000000,${de(40)},${de(40)},'pendiente','Pasturas'),(${PC},${E1},'La Loma',${CAT},'ingreso',5000000,${de(6)},${de(6)},'pendiente','Venta de terneros')`
+    if(o.animales==='movidos')await admin`insert into evento(empresa_id,animal_id,tipo,datos) values(${E1},${A48},'movimiento',${admin.json({potrero_origen:'1G',potrero_destino:'9B',campo_eliminado:'La Loma'})})`
+  }
+  const limpiar=async()=>{
+    await admin`delete from campo_eliminado_registro`;await admin`delete from movimiento_financiero where id in (${PG},${PP},${PC})`
+    await admin`delete from evento where datos->>'campo_eliminado'='La Loma'`;await admin`delete from potrero where campo_id=${CX}`;await admin`delete from campo where id=${CX}`
+  }
+  const pedir=async(v:db.Vinculo,texto:string,h:string,e:Record<string,unknown>)=>{const d=await directo(v,texto);return JSON.stringify(await d.t.ejecutar(h,e))}
+  await test('Campo eliminado: sus animales, cuántos pasaron y dónde están hoy',async()=>{
+    await eliminar({animales:'movidos',pagado:'guardar',pendiente:'guardar'})
+    const r=await pedir(v1,'cuantos animales hay en La Loma','consultar_registros',{tipo:'hacienda',campo:'la loma'})
+    assert(/"estado":"campo_eliminado"/.test(r)&&/"pasaron":1/.test(r)&&/"campo":"La Porteña","potrero":"9B","cabezas":1/.test(r),r)
+    const b=await pedir(v1,'la 48 de La Loma','buscar_animal',{identificador:'48',campo:'La Loma'})
+    assert(/"estado":"encontrado"/.test(b)&&/La Porteña/.test(b),b)
+  })
+  await test('Campo eliminado: lo gastado, lo que falta pagar y cobrar, con referencias',async()=>{
+    await eliminar({animales:null,pagado:'guardar',pendiente:'guardar'})
+    const g=await pedir(v1,'cuanto gaste en La Loma','consultar_registros',{tipo:'gastos',campo:'La Loma'})
+    assert(/"pagado":\{"periodo":"\$1\.000\.000"/.test(g)&&/"falta_pagar":\{[^}]*"en_total":"\$2\.000\.000"/.test(g)&&/"falta_cobrar":\{[^}]*"en_total":"\$5\.000\.000"/.test(g),g)
+    const x=await pedir(v1,'que falta pagar de La Loma','consultar_registros',{tipo:'vencimientos',campo:'La Loma'})
+    assert(/"que":"Pasturas"/.test(x)&&/"que":"Venta de terneros","es":"a cobrar"/.test(x),x)
+  })
+  await test('Campo eliminado: «pagué las pasturas de La Loma» cierra ese pago aunque nombre el campo',async()=>{
+    await eliminar({animales:null,pagado:null,pendiente:'guardar'})
+    const texto='pagué las pasturas de La Loma, 2 millones',d=await directo(v1,texto)
+    const r=await d.t.ejecutar('consultar_registros',{tipo:'vencimientos',campo:'La Loma'}) as {pagos:{referencia:string;que:string}[]}
+    const p=await d.t.ejecutar('proponer_registro',{tipo:'pago_hecho',campo:'La Loma',pago_agenda:r.pagos.find(x=>x.que==='Pasturas')!.referencia,monto:2000000,fuente:texto}) as {estado:string;resumen:string}
+    assert(p.estado==='propuesta'&&/La Loma \(eliminado\)/.test(p.resumen),JSON.stringify(p))
+    const [pp]=await store.propuestas(v1);await confirmar(v1,pp)
+    const [m]=await admin`select estado::text,campo_eliminado from movimiento_financiero where id=${PP}`
+    assert(m.estado==='liquidado'&&m.campo_eliminado==='La Loma',JSON.stringify(m))
+  })
+  await test('Campo eliminado: si se borró todo lo dice, no contesta $0 ni 0 animales',async()=>{
+    await eliminar({animales:'borrados',pagado:'borrar',pendiente:'borrar'})
+    const g=await pedir(v1,'cuanto gaste en La Loma','consultar_registros',{tipo:'gastos',campo:'La Loma'})
+    assert(/lo ya pagado y cobrado y lo que faltaba pagar y cobrar/.test(g)&&!/"\$0"/.test(g),g)
+    assert(/"animales":"borrados"/.test(await pedir(v1,'animales de La Loma','consultar_registros',{tipo:'hacienda',campo:'La Loma'})))
+  })
+  await test('Campo eliminado: no se confunde con uno parecido, ni para consultar ni para cargar',async()=>{
+    await eliminar({animales:null,pagado:null,pendiente:null})
+    await admin`insert into campo values(${CX},${E1},'La Loma Chica')`;await admin`insert into potrero(id,empresa_id,campo_id,nombre) values(${PX1},${E1},${CX},'1H')`
+    const l=await pedir(v1,'llovieron 20 en La Loma','proponer_registro',{tipo:'lluvia',campo:'La Loma',mm:20,fuente:'llovieron 20 en La Loma'})
+    assert(/"estado":"campo_eliminado"/.test(l)&&/campos_que_tiene/.test(l),l)
+    assert(!(await store.propuestas(v1)).length,'No tenía que preparar nada')
+    const c=await pedir(v1,'llovieron 20 en La Loma Chica','proponer_registro',{tipo:'lluvia',campo:'La Loma Chica',mm:20,fuente:'llovieron 20 en La Loma Chica'})
+    assert(/20 mm · La Loma Chica/.test(c),c)
+  })
+  await test('Campo eliminado y vuelto a cargar con el mismo nombre: contesta el nuevo y lo anterior va aparte',async()=>{
+    await eliminar({animales:null,pagado:'guardar',pendiente:null})
+    await admin`insert into campo values(${CX},${E1},'La Loma')`
+    const g=await pedir(v1,'cuanto gaste en La Loma','consultar_registros',{tipo:'gastos',campo:'La Loma'})
+    assert(/^\{"estado":"consultado"/.test(g)&&/del_campo_anterior_con_ese_nombre/.test(g)&&/1\.000\.000/.test(g),g)
+  })
+  await test('Campo eliminado: sin permiso no da plata ni animales, y otra cuenta no lo conoce',async()=>{
+    await eliminar({animales:'movidos',pagado:'guardar',pendiente:'guardar'})
+    for(const tipo of ['gastos','vencimientos','hacienda']){const r=await pedir(v3,'y La Loma?','consultar_registros',{tipo,campo:'La Loma'});assert(r==='{"estado":"sin_permiso"}',tipo+r)}
+    assert(/ambiguo_o_no_encontrado/.test(await pedir(v2,'y La Loma?','consultar_registros',{tipo:'gastos',campo:'La Loma'})))
+    await limpiar()
+  })
+}
 /** Quién habla en los casos con modelo real: el dueño por defecto; el banco cambia al encargado «Avisa» (03/12). */
 let vReal:db.Vinculo=v1
 // ── El alquiler y lo que está en la Agenda (21/12): se cierra ese pago, no se anota otro gasto ─────────────────────
@@ -1620,13 +1689,14 @@ if(modeloReal&&Deno.env.get('WA_QA_DORADOS')!=='0'){
   }
   const sembrarHacienda=async()=>{
     // Cada caso arranca de la misma cuenta (ronda 7): sin la hacienda, las recorridas ni la plata del caso anterior.
-    for(const t of ['salida_candidato','salida_pendiente','evento','caravana','operacion_campo','campo_tarea'])
+    for(const t of ['salida_candidato','salida_pendiente','evento','caravana','operacion_campo','campo_tarea','campo_eliminado_registro'])
       await admin.unsafe(`delete from ${t} where empresa_id=$1`,[E1]).catch(()=>{})
     await admin`delete from animal where empresa_id=${E1}`
     await admin`delete from observacion_potrero where empresa_id=${E1}`
     await admin`delete from recorrida where empresa_id=${E1}`
     await admin`delete from lluvia where empresa_id=${E1}`
     await admin`delete from movimiento_financiero where empresa_id=${E1}`
+    await admin`delete from campo where empresa_id=${E1} and nombre='La Loma Chica'`
     await admin`update potrero set estado_ciclo='ganadero',descanso_desde=null where empresa_id=${E1}`
     for(const [pot,cat,n] of [['2D','vaca',8],['3D','vaca',6],['3D','ternero',4],['1C','vaca',5],['2C','novillo',3],['7B','vaca',7],['11B','vaca',8]] as const)
       for(let k=0;k<n;k++)await admin`insert into animal(empresa_id,potrero_id,estado,categoria) select ${E1},id,'activo',${cat} from potrero where empresa_id=${E1} and nombre=${pot}`

@@ -1,5 +1,6 @@
 import { sumarMeses } from './alquiler'
 import { supabase } from '@/lib/supabase/client'
+import { datoDelMedio } from '@/lib/medios-pago'
 import type { Database } from '@/lib/supabase/types'
 import { errorDeBase } from '@/lib/error-de-base'
 import { todasLasFilas } from '@/lib/todas-las-filas'
@@ -36,6 +37,10 @@ export async function listCategorias(): Promise<CategoriaMov[]> {
   return data
 }
 
+/** La plata de un campo eliminado se sigue leyendo con su nombre (Lau, 23/12). */
+export const nombreEliminado = (nombre: string) => `${nombre} (eliminado)`
+const conCampo = (m: MovimientoConDetalle): MovimientoConDetalle => (!m.campo && m.campo_eliminado ? { ...m, campo: { nombre: nombreEliminado(m.campo_eliminado) } } : m)
+
 export async function listMovimientos(): Promise<MovimientoConDetalle[]> {
   // Todos, de a tandas: con más de 1000 se cortaba en silencio (lista y totales de Plata).
   const data = await todasLasFilas((desde, hasta) =>
@@ -50,7 +55,7 @@ export async function listMovimientos(): Promise<MovimientoConDetalle[]> {
       .order('id')
       .range(desde, hasta),
   )
-  return data as unknown as MovimientoConDetalle[]
+  return (data as unknown as MovimientoConDetalle[]).map(conCampo)
 }
 
 /** Lo que cargó otro deja de ser «Nuevo» (permisos, entrega 4). */
@@ -72,13 +77,13 @@ export async function desmarcarRevisados(ids: string[]): Promise<void> {
  * detalle y la fecha. Queda revisado. La fecha mueve también la de pago, que es la que
  * ordena Plata y Movimientos (antes cambiaba sólo la del registro y seguía en el mes viejo).
  */
-export async function corregirMovimiento(x: { id: string; tipo: TipoMov; categoriaId: string; campoId: string; monto: number; descripcion: string; fecha: string; pagado: boolean }): Promise<void> {
+export async function corregirMovimiento(x: { id: string; tipo: TipoMov; categoriaId: string; /** null: es de un campo eliminado y sigue así. */ campoId: string | null; monto: number; descripcion: string; fecha: string; pagado: boolean }): Promise<void> {
   const { error } = await supabase
     .from('movimiento_financiero')
     .update({
       tipo: x.tipo,
       categoria_id: x.categoriaId,
-      campo_id: x.campoId,
+      ...(x.campoId ? { campo_id: x.campoId } : {}),
       monto: x.monto,
       descripcion: x.descripcion,
       fecha_devengo: x.fecha,
@@ -104,7 +109,7 @@ export async function listAnulados(): Promise<MovimientoConDetalle[]> {
       .order('id')
       .range(desde, hasta),
   )
-  return data as unknown as MovimientoConDetalle[]
+  return (data as unknown as MovimientoConDetalle[]).map(conCampo)
 }
 
 /** Anular un movimiento: deja de contar, pero queda el rastro (no se borra; se ve en Movimientos › Anulados). */
@@ -168,6 +173,8 @@ export type NuevoMovimiento = {
   esEcheq?: boolean
   chequeNumero?: string | null
   chequeBanco?: string | null
+  /** Cómo fue, con sus palabras (solo cuando medioPago === 'otro') */
+  otroMedio?: string | null
   contraparte?: string | null
   // Fiscal / comprobante
   cuit?: string | null
@@ -308,7 +315,7 @@ export async function crearMovimiento(input: NuevoMovimiento): Promise<string> {
     estado: liquidado ? 'liquidado' : 'pendiente',
     es_echeq: esCheque ? !!input.esEcheq : false,
     cheque_numero: esCheque ? input.chequeNumero?.trim() || null : null,
-    cheque_banco: esCheque ? input.chequeBanco?.trim() || null : null,
+    cheque_banco: datoDelMedio(input.medioPago, { banco: input.chequeBanco, otro: input.otroMedio }),
     contraparte: input.contraparte?.trim() || null,
     cuit_contraparte: input.cuit?.trim() || null,
     comprobante_tipo: input.comprobanteTipo ?? null,

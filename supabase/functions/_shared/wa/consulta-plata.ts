@@ -24,6 +24,8 @@ export const recorte = (s: string, n: number) => {
   const x = c.slice(0, n - 1).join(''), e = x.lastIndexOf(' ')
   return (e > n / 2 ? x.slice(0, e) : x).replace(/[\s,.;:(—-]+$/, '') + '…'
 }
+/** Los campos eliminados no tienen id: se distinguen por el nombre guardado, para no juntarlos en uno. */
+const claveCampo = (m: MovPlata) => m.campo_id ?? m.campo ?? ''
 export const listaY = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${/^h?i(?!e)/i.test(xs.at(-1)!) ? 'e' : 'y'} ${xs.at(-1)}`
 const mayus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const suma = (ms: { monto: number }[]) => ms.reduce((a, m) => a + Math.round(m.monto * 100), 0) / 100
@@ -54,7 +56,7 @@ export type Grupo = { nombre: string; movs: MovPlata[]; total: number }
 export function agrupar(ms: MovPlata[]): Grupo[] {
   const g = new Map<string, MovPlata[]>()
   for (const m of ms) {
-    const k = m.serie ? `s|${m.serie}|${norm(nombreMov(m))}` : cuotaDe(m) ? `c|${norm(nombreMov(m))}|${norm(m.contraparte)}|${m.campo_id}` : m.id
+    const k = m.serie ? `s|${m.serie}|${norm(nombreMov(m))}` : cuotaDe(m) ? `c|${norm(nombreMov(m))}|${norm(m.contraparte)}|${claveCampo(m)}` : m.id
     g.set(k, [...(g.get(k) ?? []), m])
   }
   return [...g.values()].map((movs) => ({ nombre: nombreMov(movs[0]), movs, total: suma(movs) })).sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre))
@@ -94,12 +96,12 @@ export function textoPagar(ms: MovPlata[], o: OpcionesPlata): Mensaje {
   const abiertos = c.vencidos.length + c.semana.length + c.despues.length
   if (!abiertos && !c.sinPrecio.length) return { texto: `✅ *No hay nada para pagar${en ? ` en ${en}` : ''}*\nSi te llega una boleta, mandame la foto y la anoto.`,
     ...(en ? { botones: [{ id: 'wac|pagar|todos', titulo: 'Ver los otros campos' }] } : {}) }
-  const campos = [...new Set(c.vencidos.map((m) => m.campo_id))]
+  const campos = [...new Set(c.vencidos.map(claveCampo))]
   if (c.vencidos.length) {
     const uno = c.vencidos.length === 1
     const t = `📅 *${en ? `En ${en} hay` : 'Tenés'} ${pesos(suma(c.vencidos))} vencidos*`
     if (!o.campo && o.variosCampos && campos.length > 1) {
-      const filas = campos.map((id) => c.vencidos.filter((m) => m.campo_id === id)).map((x) => ({ campo: x[0].campo ?? 'Sin campo', total: suma(x) })).sort((a, z) => z.total - a.total)
+      const filas = campos.map((k) => c.vencidos.filter((m) => claveCampo(m) === k)).map((x) => ({ campo: x[0].campo ?? 'Sin campo', total: suma(x) })).sort((a, z) => z.total - a.total)
       b.push(t, filas.slice(0, 8).map((f) => `• ${f.campo}: ${pesos(f.total)}`).join('\n') + (filas.length > 8 ? `\n• Y ${filas.length - 8} campos más: ${pesos(filas.slice(8).reduce((a, f) => a + f.total, 0))}` : ''))
     } else {
       const g = agrupar(c.vencidos), donde = !en && o.variosCampos && c.vencidos[0].campo ? ` de ${c.vencidos[0].campo}` : ''
@@ -121,7 +123,7 @@ export function textoPagar(ms: MovPlata[], o: OpcionesPlata): Mensaje {
   const falta = lineaSinPrecio(c.sinPrecio, o.hoy)
   if (falta) b.push(abiertos ? falta : `📅 *${mayus(falta.replace(/^Falta sumar /, '').replace(/, que .*$/s, ''))} está sin precio*\n${alquiler.vence < o.hoy ? 'Venció' : 'Vence'} ${cuandoEs(alquiler.vence, o.hoy)}. Son ${montoTexto(alquiler)}.`)
   const vistos = c.vencidos.length || c.semana.length + c.despues.length
-  if (!o.campo && o.variosCampos && new Set([...c.vencidos, ...c.semana, ...c.despues].map((m) => m.campo_id)).size > 1) botones.push({ id: 'wac|pagar|elegir', titulo: 'Ver un campo' })
+  if (!o.campo && o.variosCampos && new Set([...c.vencidos, ...c.semana, ...c.despues].map(claveCampo)).size > 1) botones.push({ id: 'wac|pagar|elegir', titulo: 'Ver un campo' })
   else if (vistos > 1) botones.push({ id: `wac|pagos|${ref(o)}|0`, titulo: c.vencidos.length ? recorte(`Ver los ${c.vencidos.length} vencidos`, 20) : 'Ver todos' })
   if (o.puedeCargar && alquiler) botones.push({ id: `wac|alq|${alquiler.id}`, titulo: esAlquiler(alquiler) ? 'Poner el alquiler' : 'Poner el precio' })
   if (dups.length) botones.push({ id: `wac|dup|${dups[0].movs[0].id}`, titulo: dups[0].tipo === 'misma' ? 'Ver lo duplicado' : 'Ver si se repite' })
@@ -223,7 +225,7 @@ export function duplicados(ms: MovPlata[], distintas: Set<string> = new Set()): 
     if (quien.size <= 1) cerrar('misma', g)
   }
   const porMonto = new Map<string, MovPlata[]>()
-  for (const m of xs) if (!usados.has(m.id) && m.estado === 'pendiente') { const k = `${m.tipo}|${m.monto.toFixed(2)}|${m.campo_id}|${norm(m.categoria)}`; porMonto.set(k, [...(porMonto.get(k) ?? []), m]) }
+  for (const m of xs) if (!usados.has(m.id) && m.estado === 'pendiente') { const k = `${m.tipo}|${m.monto.toFixed(2)}|${claveCampo(m)}|${norm(m.categoria)}`; porMonto.set(k, [...(porMonto.get(k) ?? []), m]) }
   for (const g of porMonto.values()) {
     const orden = [...g].sort((a, b) => a.fecha.localeCompare(b.fecha)), cerca = orden.filter((m) => diasEntre(orden[0].fecha, m.fecha) <= 7)
     const quien = new Set(cerca.map((m) => norm(m.contraparte)).filter(Boolean)), facturas = cerca.map(facturaDe).filter(Boolean)

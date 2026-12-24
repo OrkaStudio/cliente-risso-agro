@@ -10,6 +10,7 @@ import { agrupar, duplicados, listaCobre, listaCuotas, listaPague, nombreMov, pa
 import { nivelDe, soloManda, veSeccion, type Niveles, type Seccion } from '../_shared/wa/permisos.ts'
 import { textoLluviaDias, textoLluviaPaso, textoLluviaViene, type LluviaCampo, type OpcionesLluvia } from '../_shared/wa/respuesta-lluvia.ts'
 import { ddmm, esFecha, pesos, sumarDias } from '../_shared/wa/texto.ts'
+import { campoEliminado } from '../_shared/wa/resolver.ts'
 import type { Contexto, Mensaje } from '../_shared/wa/tipos.ts'
 import { deshacerVigente } from '../_shared/wa/avisos-diarios.ts'
 import { conAlcance } from './asistente-store.ts'
@@ -37,7 +38,7 @@ function noVe(n: Niveles, s: Seccion): Mensaje {
 // ── Lecturas ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Todo lo pendiente y lo pagado de los últimos 60 días. Sin tope: con uno, el total daba mal. */
 export const leerMovimientos = (v: Vinculo, hoy: string) => comoUsuario(v, (tx) => tx<MovPlata[]>`
-  select m.id, m.tipo::text as tipo, m.estado::text as estado, m.monto::float8 as monto, m.descripcion, m.contraparte, c.nombre as categoria, ca.nombre as campo, m.campo_id,
+  select m.id, m.tipo::text as tipo, m.estado::text as estado, m.monto::float8 as monto, m.descripcion, m.contraparte, c.nombre as categoria, coalesce(ca.nombre, m.campo_eliminado || ' (eliminado)') as campo, m.campo_id,
     coalesce(m.fecha_vencimiento, m.fecha_devengo)::text as vence, m.fecha_devengo::text as fecha, m.fecha_cobro_pago::text as pagado, m.serie_id::text as serie
   from movimiento_financiero m left join categoria_movimiento c on c.id = m.categoria_id left join campo ca on ca.id = m.campo_id
   where m.empresa_id = ${v.empresa_id} and (m.estado::text = 'pendiente' or (m.estado::text = 'liquidado' and m.fecha_cobro_pago >= ${hoy}::date - 60))
@@ -53,7 +54,7 @@ async function marcadasDistintas(v: Vinculo): Promise<Set<string>> {
 }
 export async function datosPlata(v: Vinculo, ctx: Contexto, hoy: string, n: Niveles, campoId?: string | null) {
   const [ms, distintas] = await Promise.all([leerMovimientos(v, hoy), marcadasDistintas(v)])
-  const o: OpcionesPlata = { hoy, campo: campoDe(ctx, campoId), variosCampos: ctx.campos.length > 1, puedeCargar: nivelDe(n, 'plata') === 'carga', duplicados: duplicados(ms, distintas) }
+  const o: OpcionesPlata = { hoy, campo: campoDe(ctx, campoId), variosCampos: ctx.campos.length > 1 || ms.some((m) => !m.campo_id && m.campo), puedeCargar: nivelDe(n, 'plata') === 'carga', duplicados: duplicados(ms, distintas) }
   return { ms, o }
 }
 /** La última observación de cada potrero (la que manda en la app), con lo que se marcó sobre ella. */
@@ -140,6 +141,9 @@ export async function contestarConsulta(v: Vinculo, ctx: Contexto, hoy: string, 
       if (q.k === 'pague' && nivelDe(n, 'plata') !== 'carga') return null
       if (!veSeccion(n, 'plata')) return noVe(n, 'plata')
       const { ms, o } = await datosPlata(v, ctx, hoy, n, 'campoId' in q ? q.campoId : null)
+      // Hay otro campo eliminado con ese nombre y plata guardada: el asistente cuenta los dos por separado.
+      const tocayo = o.campo && campoEliminado(o.campo.nombre, ctx.eliminados)
+      if (tocayo && ms.some((m) => !m.campo_id && m.campo === `${tocayo.nombre} (eliminado)`)) return null
       if (q.k === 'pague') return pagoNombrado(ms, q.palabras, hoy)
       if (q.k === 'gasto') return textoGasto(ms, o)
       if (q.k === 'cobrar') return textoCobrar(ms, o)

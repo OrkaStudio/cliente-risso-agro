@@ -2,7 +2,8 @@ import type { HerramientaAsistente } from '../_shared/wa/asistente.ts'
 import type { Borrador, Contexto } from '../_shared/wa/tipos.ts'
 import { AGUA, ELECTRICO, PASTO, CATEGORIAS_MORTANDAD } from '../_shared/wa/tipos.ts'
 import { esFecha, montoTexto, norm } from '../_shared/wa/texto.ts'
-import { campoExacto, resolverCampo, resolverReferenciaPotrero, potreroEnPunto } from '../_shared/wa/resolver.ts'
+import { consultaEliminado, plataDelEliminado, seElimino } from './campo-eliminado.ts'
+import { campoEliminado, campoExacto, resolverCampo, resolverReferenciaPotrero, potreroEnPunto } from '../_shared/wa/resolver.ts'
 import { cargaSeccion, nivelDe, permiso, tieneSeccion, veSeccion, type Seccion } from '../_shared/wa/permisos.ts'
 import { potrerosDibujados, type Vinculo } from './db.ts'
 import * as store from './asistente-store.ts'
@@ -107,12 +108,12 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   const verPago=(p:PagoAbierto)=>({referencia:referenciar(pagos,'pago',p),que:p.descripcion?.split(' · ')[0]||p.contraparte||p.categoria||'Pago',es:p.tipo==='gasto'?'a pagar':'a cobrar',
     monto:montoTexto(p),...(p.monto>0?{}:{pesos:'sin definir: no los calcules, los dice la persona al pagar'}),campo:p.campo,vence:p.vence,vencido:p.vence<(ctx.fechaMensaje??ctx.hoy)})
   /** Lo pendiente hasta una fecha y, de cada alquiler, su próximo pago aunque venza después. */
-  const pagosAbiertos=(hasta:string,campoId:string|null=null,soloAlquiler=false)=>store.leerDatos(v,'plata',tx=>tx<PagoAbierto[]>`
-    with p as (select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,ca.nombre as campo,m.campo_id,
-        m.fecha_vencimiento::text as vence,row_number() over (partition by c.nombre,m.campo_id,(m.fecha_vencimiento<=${hasta}::date) order by m.fecha_vencimiento) as orden
+  const pagosAbiertos=(hasta:string,campoId:string|null=null,soloAlquiler=false,eliminado:string|null=null)=>store.leerDatos(v,'plata',tx=>tx<PagoAbierto[]>`
+    with p as (select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') as campo,m.campo_id,
+        m.fecha_vencimiento::text as vence,row_number() over (partition by c.nombre,m.campo_id,m.campo_eliminado,(m.fecha_vencimiento<=${hasta}::date) order by m.fecha_vencimiento) as orden
       from movimiento_financiero m left join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
       where m.empresa_id=${v.empresa_id} and m.estado::text='pendiente' and m.fecha_vencimiento is not null
-        and (${campoId}::uuid is null or m.campo_id=${campoId}::uuid) and (not ${soloAlquiler}::boolean or c.nombre=${ALQUILER}))
+        and (${campoId}::uuid is null or m.campo_id=${campoId}::uuid) and (${eliminado}::text is null or (m.campo_id is null and m.campo_eliminado=${eliminado}::text)) and (not ${soloAlquiler}::boolean or c.nombre=${ALQUILER}))
     select id,tipo,monto,descripcion,contraparte,categoria,campo,campo_id,vence from p
     where vence::date<=${hasta}::date or (categoria=${ALQUILER} and orden=1) order by (categoria is distinct from ${ALQUILER}),vence,id limit 60`)
   /** Los totales de plata que ve la persona en el atajo, para que el modelo no sume ni recorte (ronda 9: $70.980.000 por $48.100.800). */
@@ -217,8 +218,14 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     return null
   }
   const lugares = (o: Record<string, unknown>) => {
-    const c = texto(o,'campo'), p = texto(o,'potrero'), campo = c ? resolverCampo(c,ctx.campos) : null
-    if (campo && !('ok' in campo)) return { estado:'ambiguo_o_no_encontrado' as const }
+    const c = texto(o,'campo'), p = texto(o,'potrero'), campo = c ? resolverCampo(c,ctx.campos, ctx.eliminados) : null
+    if (campo && !('ok' in campo)) {
+      // Un campo que ya no está no es un nombre mal escrito ni el que se le parece (Lau, 23/12).
+      const e=campoEliminado(c,ctx.eliminados)
+      return e?{ estado:'campo_eliminado' as const,...seElimino(e),campos_que_tiene:ctx.campos.map(x=>x.nombre),
+        detalle:'Ese campo ya no está. Decilo en una línea y preguntá en cuál fue, con los campos que tiene como opciones. No lo cargues en otro por tu cuenta.' }
+        :{ estado:'ambiguo_o_no_encontrado' as const }
+    }
     if (p) {
       const lugar=resolverReferenciaPotrero(p,ctx.campos,campo?.ok.id)
       if (!('ok' in lugar)) return { estado:'ambiguo_o_no_encontrado' as const }
@@ -275,7 +282,10 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const buscados=[...new Set((identificadores as string[]).map(x=>x.trim()))]
         if (!veSeccion(niveles,'hacienda')) return {estado:'sin_permiso'}
         const c=texto(o,'campo'),campo=c?campoExacto(c,ctx.campos):null
-        if (c&&!campo) return {estado:'campo_no_identificado'}
+        // La caravana manda: si era de un campo eliminado, se la busca donde esté.
+        const eliminado=c&&!campo?campoEliminado(c,ctx.eliminados):null
+        if (c&&!campo&&!eliminado) return {estado:'campo_no_identificado'}
+        if (eliminado) delete o.campo
         const lugar=lugares(o)
         if(lugar.estado!=='resuelto')return lugar
         const filas=await store.leerDatos(v,'hacienda',tx=>tx<Animal[]>`
@@ -355,7 +365,19 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         if (!tipo||!tipos[tipo]) return invalida()
         if (!permiso(niveles,tipos[tipo]).ok) return {estado:'sin_permiso'}
         const l=lugares(o)
+        const hoyC=ctx.fechaMensaje??ctx.hoy
+        const desdeC=o.periodo==='anio'?`${hoyC.slice(0,4)}-01-01`:o.periodo==='semana'?sumarDiasISO(hoyC,-6):`${hoyC.slice(0,7)}-01`
+        if (l.estado==='campo_eliminado') {
+          const e=campoEliminado(texto(o,'campo'),ctx.eliminados)!
+          const r=await consultaEliminado(v,niveles,e,tipo,{desde:desdeC,hasta:hoyC,pagos:async()=>(await pagosAbiertos('9999-12-31',null,false,e.nombre)).map(verPago)})
+          if (r.estado!=='sin_permiso') seccionesLeidas.add(tipo==='hacienda'?'hacienda':['gastos','vencimientos'].includes(tipo)?'plata':'campos')
+          return r
+        }
         if (l.estado!=='resuelto') return l
+        // Volvieron a cargar un campo con el nombre de uno eliminado: lo del anterior se dice aparte, no se suma.
+        const tocayo=l.campo&&['gastos','vencimientos'].includes(tipo)&&veSeccion(niveles,'plata')?campoEliminado(l.campo.nombre,ctx.eliminados):null
+        const delAnterior=tocayo?await plataDelEliminado(v,tocayo,desdeC,hoyC):null
+        const anteriorConPlata=delAnterior?.hay?{del_campo_anterior_con_ese_nombre:{...seElimino(tocayo!),...delAnterior,aclaracion:'Es de otro campo que se llamaba igual y se eliminó. No lo sumes: mencionalo aparte, en una línea.'}}:{}
         const fecha=texto(o,'fecha'),periodo=texto(o,'periodo')
         if ((fecha&&!esFecha(fecha))||(periodo&&!['semana','mes','anio'].includes(periodo))) return invalida()
         if (tipo==='observacion'&&!l.potrero) return {estado:'falta_potrero'}
@@ -387,18 +409,18 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         if (tipo==='vencimientos'){
           const hoyM=ctx.fechaMensaje??ctx.hoy
           const abiertos=await pagosAbiertos(sumarDiasISO(hoyM,periodo==='mes'?30:periodo==='anio'?365:7),l.campo?.id??null)
-          return {estado:'consultado',resultado:(await cuenta('pagar',l.campo?.id))??resultado,a_cobrar:await cuenta('cobrar',l.campo?.id),pagos:abiertos.map(verPago),
+          return {estado:'consultado',resultado:(await cuenta('pagar',l.campo?.id))??resultado,a_cobrar:await cuenta('cobrar',l.campo?.id),...anteriorConPlata,pagos:abiertos.map(verPago),
             totales:'Los totales ya están sumados en resultado y a_cobrar: usá esos. No sumes la lista de pagos.',
             nota:'pagos trae las referencias para pago_hecho y el próximo pago de cada alquiler, aunque venza más adelante.'}
         }
         if (tipo==='gastos'){
           // El alquiler vencido sin pesos no está en la suma: si no se dice, el total parece completo (Lau, 21/12).
           const faltan=(await pagosAbiertos(ctx.fechaMensaje??ctx.hoy,l.campo?.id??null,true)).filter(p=>p.tipo==='gasto'&&!(p.monto>0)&&p.vence<(ctx.fechaMensaje??ctx.hoy))
-          if (!periodo||periodo==='mes'){const r=await cuenta('gasto',l.campo?.id);if(r)return {estado:'consultado',resultado:r,totales:'Ya están sumados: pagado y por pagar van separados, nunca en un solo total.',...(faltan.length?{vencido_y_sin_pesos:faltan.map(verPago)}:{})}}
-          if (faltan.length) return {estado:'consultado',resultado,vencido_y_sin_pesos:faltan.map(verPago),
+          if (!periodo||periodo==='mes'){const r=await cuenta('gasto',l.campo?.id);if(r)return {estado:'consultado',resultado:r,...anteriorConPlata,totales:'Ya están sumados: pagado y por pagar van separados, nunca en un solo total.',...(faltan.length?{vencido_y_sin_pesos:faltan.map(verPago)}:{})}}
+          if (faltan.length) return {estado:'consultado',resultado,...anteriorConPlata,vencido_y_sin_pesos:faltan.map(verPago),
             como_decirlo:'En una línea al final: ese alquiler venció y no está sumado porque faltan los pesos. Si dice cuánto fue, pago_hecho con su referencia.'}
         }
-        return {estado:'consultado',resultado}
+        return {estado:'consultado',resultado,...anteriorConPlata}
       }
       if (nombre==='mostrar_mapa') {
         if (!veSeccion(niveles,'campos')) return {estado:'sin_permiso'}
@@ -455,6 +477,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         if (tipo==='pago_hecho'&&nivelDe(niveles,'plata')!=='carga') return {estado:'sin_permiso',detalle:'Lo marca el dueño o quien anota la plata.'}
         // La fecha de una tarea es la de hoy (cuándo se pidió); para cuándo es va en vencimiento.
         if (esTarea){if(tipo==='tarea'&&!texto(datos,'vencimiento')&&texto(datos,'fecha'))datos.vencimiento=datos.fecha;delete datos.fecha}
+        // El pago se identifica por su referencia: aunque nombre un campo que ya no está, se cierra ese.
+        if (tipo==='pago_hecho'&&campoEliminado(texto(datos,'campo'),ctx.eliminados)) { delete datos.campo; delete datos.potrero }
         const l=lugares(datos)
         if (l.estado!=='resuelto') return l
         const hacienda=l.potrero&&['observacion','muerte','movimiento'].includes(tipo!)?await stockVerificado(l.potrero.id):null
@@ -747,7 +771,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   /** La referencia de una tarea abierta por su id (el botón «Ya está hecha» de un recordatorio), si la persona la puede ver. */
   /** Una referencia para el pago que la persona ya eligió con un botón. null si ya no está pendiente. */
   const referenciaPago=async(id:string)=>{
-    const [p]=await store.leerDatos(v,'plata',tx=>tx<PagoAbierto[]>`select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,ca.nombre as campo,m.campo_id,
+    const [p]=await store.leerDatos(v,'plata',tx=>tx<PagoAbierto[]>`select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') as campo,m.campo_id,
       coalesce(m.fecha_vencimiento,m.fecha_devengo)::text as vence from movimiento_financiero m left join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
       where m.id=${id}::uuid and m.empresa_id=${v.empresa_id} and m.estado::text='pendiente'`)
     return p?referenciar(pagos,'pago',p):null

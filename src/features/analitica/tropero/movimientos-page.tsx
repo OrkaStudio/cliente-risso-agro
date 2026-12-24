@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { montoExacto } from '@/features/analitica/compute'
 
 import { Icono } from '@/components/tropero/icono'
+import { Lista } from '@/components/tropero/lista'
 import type { MovimientoConDetalle } from '@/features/analitica/api'
 import { fmtCompact } from '@/features/analitica/compute'
 import { useAnulados, useMovimientos } from '@/features/analitica/hooks'
@@ -215,17 +216,15 @@ export function MovimientosPage() {
               ))}
             </div>
             {nombresAutores.length > 1 && (
-              <label className={cn('flex h-10 items-center gap-2 rounded-full bg-superficie pr-2 pl-3.5 text-[14px] font-bold shadow-[inset_0_0_0_1.5px_var(--borde)]', quien && 'text-principal shadow-[inset_0_0_0_1.5px_var(--principal)]')}>
-                <Icono nombre="Usuario" tamano={16} />
-                <select aria-label="Quién cargó" value={quien ?? ''} onChange={(e) => setQuien(e.target.value || null)} className="bg-transparent pr-1 outline-none">
-                  <option value="">Cargó cualquiera</option>
-                  {nombresAutores.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Lista
+                etiqueta="Quién cargó"
+                forma="pastilla"
+                icono={<Icono nombre="Usuario" tamano={16} />}
+                valor={quien ?? ''}
+                onCambio={(v) => setQuien(v || null)}
+                opciones={[{ valor: '', texto: 'Cargó cualquiera' }, ...nombresAutores.map((n) => ({ valor: n, texto: n }))]}
+                className={cn('max-w-[260px]', quien && 'border-principal text-principal')}
+              />
             )}
             <label className="ml-auto flex h-10 min-w-[240px] items-center gap-2 rounded-full bg-superficie px-3.5 shadow-[inset_0_0_0_1.5px_var(--borde)] focus-within:shadow-[inset_0_0_0_1.5px_var(--principal)] max-sm:ml-0 max-sm:w-full">
               <Icono nombre="Buscar" tamano={16} className="text-texto-suave" />

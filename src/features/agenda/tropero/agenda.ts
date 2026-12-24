@@ -26,7 +26,12 @@ export function tituloDe(v: Vencimiento): string {
 }
 
 /** Lo pactado del alquiler («1.552 kg de novillo/mes»), si la descripción lo trae. */
-export const pactadoDe = (v: Vencimiento): string | null => (v.descripcion ?? '').replace(/\s*\(cuota \d+\/\d+\)$/i, '').split(' · ')[1] ?? null
+export const pactadoDe = (v: Vencimiento): string | null => {
+  const x = (v.descripcion ?? '').replace(/\s*\(cuota \d+\/\d+\)$/i, '').split(' · ')[1] ?? null
+  // En pesos y ya actualizado (22/12): el monto viejo no se muestra como si siguiera valiendo.
+  const enPesos = /^\$ ?([\d.]+(?:,\d+)?)/.exec(x ?? '')
+  return enPesos && Math.abs(Number(enPesos[1]!.replace(/\./g, '').replace(',', '.')) - v.monto) >= 1 ? null : x
+}
 
 const PACTADO = /^(?:US\$ [\d.,]+|[\d.,]+ (?:kg|qq)(?: de [a-záéíóú]+)?)(?= \(|$)/i
 /** Lo que toca en un pago, entero: «70 kg de novillo», «US$ 5.000». */
@@ -75,6 +80,15 @@ export function gastosSinPesos(items: Vencimiento[], hoy: string, campoId: strin
 }
 /** Hasta cuándo es el contrato del alquiler, si lo dice. */
 export const contratoHasta = (v: Vencimiento): string | null => / · hasta (\d{2}\/\d{2}\/\d{4})/.exec(v.descripcion ?? '')?.[1] ?? null
+
+/** Desde cuándo es el contrato, si lo pusieron (Grancar, 22/12). */
+export const contratoDesde = (v: Pick<Vencimiento, 'descripcion'>): string | null => / · desde (\d{2}\/\d{2}\/\d{4}) · hasta /.exec(v.descripcion ?? '')?.[1] ?? null
+/**
+ * La descripción con el inicio del contrato puesto, cambiado o sacado (null): «… · desde 01/08/2025 · hasta 31/07/2030».
+ * Va justo antes del «hasta»: lo pactado sigue segundo, que es donde lo leen la Agenda y el bot.
+ */
+export const conInicio = (descripcion: string, inicio: string | null): string =>
+  descripcion.replace(/(?: · desde \d{2}\/\d{2}\/\d{4})?( · hasta \d{2}\/\d{2}\/\d{4})/, (_, hasta: string) => `${inicio ? ` · desde ${inicio.split('-').reverse().join('/')}` : ''}${hasta}`)
 
 /** Los próximos 30 días: lo que se cobra, lo que se paga y lo vencido (también cuenta: hay que pagarlo). */
 export function proximos30(items: Vencimiento[], hoy: string) {
@@ -261,9 +275,9 @@ export function semanasQueVienen(items: Vencimiento[], hoy: string, n: number, t
 const mayusculaInicial = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const fechaCorta = (f: string) => `${Number(f.slice(8, 10))} de ${mesCorto(f)}`
 
-/** Con qué se paga, en palabras («eCheq Galicia 123», «Mercado Pago»). */
+/** Con qué se paga, en palabras («eCheq Galicia 123», «Mercado Pago», o lo que escribieron en «Otra»). */
 export const medioDe = (v: Vencimiento): string | null =>
-  v.medio === 'cheque' ? [v.esEcheq ? 'eCheq' : 'Cheque', v.chequeBanco, v.chequeNumero].filter(Boolean).join(' ') : v.medio === 'mercadopago' ? 'Mercado Pago' : v.medio && v.medio !== 'otro' ? mayusculaInicial(v.medio) : null
+  v.medio === 'cheque' ? [v.esEcheq ? 'eCheq' : 'Cheque', v.chequeBanco, v.chequeNumero].filter(Boolean).join(' ') : v.medio === 'mercadopago' ? 'Mercado Pago' : v.medio === 'otro' ? v.chequeBanco : v.medio ? mayusculaInicial(v.medio) : null
 
 /**
  * Qué es cada cosa, para el color y la etiqueta. Lo pagado o cobrado va en
@@ -302,6 +316,7 @@ export function datosDe(v: Vencimiento): [string, string][] {
     [cobro ? 'Te paga' : 'A quién', v.contraparte],
     ['Cuota', cuotaDe(v)],
     ['Pactado', pactadoDe(v)],
+    ['Contrato desde', contratoDesde(v)],
     ['Contrato hasta', contratoHasta(v)],
     ['Cómo', medioDe(v)],
   ]

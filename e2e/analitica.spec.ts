@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { test, expect, type Locator } from '@playwright/test'
 import { entrar } from './helpers'
 
@@ -10,6 +11,9 @@ async function enQue(panel: Locator, nombre: string) {
 
 test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ page }) => {
   const desc = `E2E gasto ${Date.now()}`
+  // Distinto en cada corrida: con el mismo monto el mismo día, la app avisa que ya hay uno igual.
+  const monto = 10_000 + (Date.now() % 80_000)
+  const enPesos = `$${monto.toLocaleString('es-AR')}`
   await entrar(page)
 
   await page.getByRole('link', { name: 'Plata', exact: true }).click()
@@ -21,7 +25,7 @@ test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ pag
   await page.getByRole('button', { name: 'Anotar un movimiento' }).click()
   const panel = page.getByRole('dialog', { name: 'Anotar plata' })
   await panel.getByRole('radio', { name: 'Salió' }).click()
-  await panel.getByRole('textbox', { name: 'Cuánto' }).fill('12345')
+  await panel.getByRole('textbox', { name: 'Cuánto' }).fill(String(monto))
   // En pasos: sin decir en qué, no sigue: lo dice.
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await expect(panel.getByText('Tocá en qué se fue.')).toBeVisible()
@@ -30,13 +34,10 @@ test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ pag
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await panel.getByRole('group', { name: 'De qué campo' }).getByRole('button', { name: 'E2E Campo base' }).click()
   await panel.getByRole('group', { name: 'Cómo' }).getByRole('button', { name: 'Efectivo' }).click()
-  // Cuándo no viene elegido: hay que tocarlo.
-  await panel.getByRole('button', { name: 'Seguir' }).click()
-  await expect(panel.getByText('Tocá cuándo salió.')).toBeVisible()
-  await panel.getByRole('group', { name: 'Cuándo' }).getByRole('button', { name: 'Hoy' }).click()
+  // El día viene en hoy, a la vista en el calendario.
   await panel.getByRole('button', { name: 'Seguir' }).click()
   await panel.getByRole('textbox', { name: 'Qué fue' }).fill(desc)
-  await panel.getByRole('button', { name: 'Anotar $12.345' }).click()
+  await panel.getByRole('button', { name: `Anotar ${enPesos}` }).click()
   await expect(panel).toBeHidden()
 
   // En los movimientos del mes, y se encuentra buscándolo.
@@ -44,7 +45,7 @@ test('plata: anotar un gasto, verlo en los movimientos y buscarlo', async ({ pag
   await page.getByRole('textbox', { name: 'Buscar un movimiento' }).fill(desc)
   const fila = page.getByRole('listitem').filter({ hasText: desc })
   await expect(fila).toHaveCount(1)
-  await expect(fila).toContainText('−$12.345')
+  await expect(fila).toContainText(`−${enPesos}`)
   await expect(fila).toContainText('Combustible')
 })
 
@@ -103,6 +104,41 @@ test('plata: el alquiler de un campo, paso a paso, queda en la Agenda', async ({
   await expect(page.getByText(/Listo: anotamos el alquiler de E2E Campo base/)).toBeVisible()
 })
 
+test('plata: a un campo alquilado sin su alquiler se le ofrece cargarlo a la vista, y al guardarlo el aviso se va (22/12)', async ({ page }) => {
+  const sql = (q: string) => execSync('docker exec -i supabase_db_cliente-risso-agro psql -U postgres -v ON_ERROR_STOP=1', { input: q })
+  const CAMPO = "(select c.id from campo c join empresa e on e.id = c.empresa_id where c.nombre = 'E2E Campo base' and e.nombre = 'E2E Pruebas')"
+  // Los alquileres que cargaron las otras pruebas dejan de contar: se anulan, como haría la persona.
+  sql(`update movimiento_financiero set estado = 'anulado' where campo_id = ${CAMPO} and categoria_id in (select id from categoria_movimiento where nombre = 'Alquiler de campo'); update campo set tipo = 'alquilado' where id = ${CAMPO};`)
+  try {
+    await entrar(page)
+    await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /^Todos tus campos/ }).click()
+    await page.getByRole('link', { name: 'Plata', exact: true }).click()
+    const falta = page.getByRole('region', { name: 'Falta cargar el alquiler de E2E Campo base' })
+    await expect(falta).toBeVisible()
+    if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/plata.png` })
+    await falta.getByRole('button', { name: 'Cargar el alquiler' }).click()
+    // Directo al alquiler, con ese campo; no a «Anotar plata».
+    await page.getByRole('dialog', { name: '¿De qué campo?' }).getByRole('button', { name: /E2E Campo base/ }).click()
+    await page.getByRole('dialog', { name: '¿En qué está pactado?' }).getByRole('button', { name: /En pesos/ }).click()
+    const cuanto = page.getByRole('dialog', { name: '¿Cuánto?' })
+    await cuanto.getByRole('textbox').fill('100000')
+    await cuanto.getByRole('button', { name: '1 año', exact: true }).click()
+    await cuanto.getByRole('button', { name: 'Seguir' }).click()
+    // El aviso de «ya tiene un alquiler» no salta por el que se está guardando (Lau, 22/12): se mira cada cambio hasta que se cierra.
+    await page.evaluate(() => {
+      const w = window as unknown as { salto?: boolean }
+      new MutationObserver(() => { if (document.body.textContent?.includes('ya tiene un alquiler cargado')) w.salto = true }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
+    await page.getByRole('dialog', { name: 'Así queda' }).getByRole('button', { name: 'Guardar el alquiler' }).click()
+    await expect(page.getByText(/Listo: anotamos el alquiler de E2E Campo base/)).toBeVisible()
+    await expect(falta).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Así queda' })).toBeHidden()
+    expect(await page.evaluate(() => (window as unknown as { salto?: boolean }).salto ?? false)).toBe(false)
+  } finally {
+    sql(`update campo set tipo = 'propio' where id = ${CAMPO};`)
+  }
+})
+
 test('plata: el alquiler se puede pactar por bimestre, trimestre o semestre, y por hectárea', async ({ page }) => {
   await entrar(page)
   await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /^Todos tus campos/ }).click()
@@ -131,6 +167,41 @@ test('plata: el alquiler se puede pactar por bimestre, trimestre o semestre, y p
   await cuanto.getByRole('button', { name: 'Seguir' }).click()
   await expect(resumen).toContainText('Son 12 pagos')
   await expect(resumen).toContainText('$ 100.000')
+})
+
+test('plata: un contrato a 5 años se carga con un toque o eligiendo año y mes (Grancar, 22/12)', async ({ page }) => {
+  await entrar(page)
+  await page.getByRole('radiogroup', { name: 'Qué campo estás viendo' }).getByRole('radio', { name: /^Todos tus campos/ }).click()
+  await page.getByRole('link', { name: 'Plata', exact: true }).click()
+  await page.getByRole('button', { name: 'Anotar un movimiento' }).click()
+  await page.getByRole('dialog', { name: 'Anotar plata' }).getByRole('button', { name: /¿Es el alquiler de un campo\?/ }).click()
+  await page.getByRole('dialog', { name: '¿De qué campo?' }).getByRole('button', { name: /E2E Campo base/ }).click()
+  await page.getByRole('dialog', { name: '¿En qué está pactado?' }).getByRole('button', { name: /En pesos/ }).click()
+  const cuanto = page.getByRole('dialog', { name: '¿Cuánto?' })
+  await cuanto.getByRole('textbox').fill('123456')
+  const vence = cuanto.getByRole('button', { name: 'Cuándo vence el contrato' })
+  const anio = new Date().getFullYear() + 5
+  // Sin nada elegido: el mes abre los años, y con año, mes y día alcanza.
+  await vence.click()
+  const cal = page.getByRole('dialog', { name: 'Calendario' })
+  await cal.getByRole('button', { name: 'Elegir mes y año' }).click()
+  if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/anios.png` })
+  await cal.getByRole('group', { name: 'Año', exact: true }).getByRole('button', { name: String(anio), exact: true }).click()
+  await cal.getByRole('button', { name: `marzo de ${anio}` }).click()
+  await cal.getByRole('button', { name: '15', exact: true }).click()
+  await expect(vence).toContainText(`15 de marzo de ${anio}`)
+  // Y el atajo.
+  await cuanto.getByRole('button', { name: '5 años', exact: true }).click()
+  await expect(vence).toContainText(String(anio))
+  if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/cinco.png` })
+  await cuanto.getByRole('button', { name: 'Seguir' }).click()
+  const resumen = page.getByRole('dialog', { name: 'Así queda' })
+  await expect(resumen).toContainText('Son 60 pagos')
+  await resumen.getByRole('button', { name: 'Guardar el alquiler' }).click()
+  await expect(page.getByText(/60 pagos en la Agenda/)).toBeVisible()
+  // Los 60 quedaron en la base, no sólo en el cartel.
+  const n = execSync(`docker exec -i supabase_db_cliente-risso-agro psql -U postgres -At`, { input: 'select count(*) from movimiento_financiero where monto = 123456 and serie_id = (select serie_id from movimiento_financiero where monto = 123456 order by created_at desc limit 1);' })
+  expect(n.toString().trim()).toBe('60')
 })
 
 test('plata: el alquiler en kilos se ve en kilos, sin pesos calculados, hasta la Agenda', async ({ page }) => {
@@ -202,20 +273,25 @@ test('plata: un sueldo que se repite queda con el mismo monto cada mes', async (
 
 test('plata: anular está a la vista y, después de corregir, el movimiento vuelve a abrir en el detalle (PLA-06, PLA-07)', async ({ page }) => {
   const desc = `E2E corregir ${Date.now()}`
+  const monto = 10_000 + (Date.now() % 80_000)
   await entrar(page)
   await page.getByRole('link', { name: 'Plata', exact: true }).click()
   await page.getByRole('button', { name: 'Anotar un movimiento' }).click()
   const anotar = page.getByRole('dialog', { name: 'Anotar plata' })
   await anotar.getByRole('radio', { name: 'Salió' }).click()
-  await anotar.getByRole('textbox', { name: 'Cuánto' }).fill('4321')
+  await anotar.getByRole('textbox', { name: 'Cuánto' }).fill(String(monto))
   await enQue(anotar, 'Combustible')
   await anotar.getByRole('button', { name: 'Seguir' }).click()
   await anotar.getByRole('group', { name: 'De qué campo' }).getByRole('button', { name: 'E2E Campo base' }).click()
-  await anotar.getByRole('group', { name: 'Cómo' }).getByRole('button', { name: 'Efectivo' }).click()
-  await anotar.getByRole('group', { name: 'Cuándo' }).getByRole('button', { name: 'Hoy' }).click()
+  // «Otra» se escribe (Lau, 22/12): vacía no sigue.
+  await anotar.getByRole('group', { name: 'Cómo' }).getByRole('button', { name: 'Otra' }).click()
+  await anotar.getByRole('button', { name: 'Seguir' }).click()
+  await expect(anotar.getByText('Escribí cómo lo pagaste.')).toBeVisible()
+  await anotar.getByRole('textbox', { name: '¿Cuál?' }).fill('Tarjeta')
+  if (process.env.CAPTURA) await page.screenshot({ path: `${process.env.CAPTURA}/anotar.png` })
   await anotar.getByRole('button', { name: 'Seguir' }).click()
   await anotar.getByRole('textbox', { name: 'Qué fue' }).fill(desc)
-  await anotar.getByRole('button', { name: 'Anotar $4.321' }).click()
+  await anotar.getByRole('button', { name: `Anotar $${monto.toLocaleString('es-AR')}` }).click()
   await expect(anotar).toBeHidden()
 
   await page.getByRole('link', { name: 'Ver los movimientos' }).click()
@@ -225,6 +301,7 @@ test('plata: anular está a la vista y, después de corregir, el movimiento vuel
 
   // PLA-06: en el detalle, «Anular» es un botón a la vista; al corregir, también está.
   const detalle = page.getByRole('dialog', { name: desc })
+  await expect(detalle).toContainText('Tarjeta')
   await expect(detalle.getByRole('button', { name: 'Anular este movimiento' })).toBeVisible()
   await detalle.getByRole('button', { name: 'Corregir', exact: true }).click()
   const corregir = page.getByRole('dialog', { name: 'Corregir el movimiento' })
