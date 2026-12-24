@@ -215,7 +215,11 @@ test.describe('la web funciona sin señal (caso del campo)', () => {
       }),
     )
     await context.route(/(?:supabase\.co|127\.0\.0\.1:54321)\/rest\/v1\/movimiento_financiero/, (route) => {
-      if (route.request().method() === 'POST') insertados.push(route.request().url())
+      if (route.request().method() === 'POST') {
+        insertados.push(route.request().url())
+        // La primera subida se corta (señal floja): tiene que volver a intentarse al reabrir.
+        if (insertados.length === 1) return route.fulfill({ status: 503, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"sin servicio"}' })
+      }
       return route.fulfill({
         status: 201,
         contentType: 'application/json',
@@ -233,16 +237,13 @@ test.describe('la web funciona sin señal (caso del campo)', () => {
       [AUTH_KEY, sesionFabricada({ vencida: false }), MEMBRESIA_KEY, membresiaFabricada],
     )
 
-    /* Dexie crea el esquema recién cuando la app abre esa feature: se pasa una
-     * vez por Plata (con la cola VACÍA, así que no sube nada) y se sale. A
-     * partir de acá la pantalla de Plata queda desmontada. */
-    await page.goto('/campo/plata')
-    // En el Plata nuevo (17/11) el formulario —y con él la cola del teléfono— se monta al tocar
-    // «Anotar un movimiento»; antes bastaba con entrar a la pantalla.
-    await page.getByRole('button', { name: 'Anotar un movimiento' }).first().click()
-    await expect(page.getByRole('dialog', { name: 'Anotar un movimiento' })).toBeVisible()
-    await page.waitForTimeout(800)
+    // En el celular ya no se anota en la app (Lau, 13/12: va por WhatsApp), pero un teléfono puede tener un gasto
+    // guardado de antes. La cola del teléfono la crea el Inicio al abrir, con el drenado central: se espera a que esté.
     await page.goto('/campo')
+    await expect
+      .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === 'risso-plata')), { timeout: 20_000 })
+      .toBe(true)
+    expect(insertados).toHaveLength(0)
 
     // Un gasto pendiente en la cola, como si lo hubiera cargado sin señal.
     await page.evaluate(async () => {
@@ -285,6 +286,25 @@ test.describe('la web funciona sin señal (caso del campo)', () => {
     await page.goto('/campo')
     await expect.poll(() => insertados.length, { timeout: 20_000 }).toBeGreaterThan(0)
     expect(page.url()).not.toContain('/campo/plata')
+
+    // Falló una vez: al volver a abrir la app se reintenta solo y queda subido.
+    await page.waitForTimeout(500)
+    await page.goto('/campo')
+    await expect.poll(() => insertados.length, { timeout: 10_000 }).toBeGreaterThan(1)
+    const estado = () =>
+      page.evaluate(
+        () =>
+          new Promise<string>((resolve, reject) => {
+            const req = indexedDB.open('risso-plata')
+            req.onerror = () => reject(req.error)
+            req.onsuccess = () => {
+              const g = req.result.transaction('outbox').objectStore('outbox').get('00000000-0000-4000-8000-0000000000aa')
+              g.onsuccess = () => resolve(g.result.estado as string)
+              g.onerror = () => reject(g.error)
+            }
+          }),
+      )
+    await expect.poll(estado, { timeout: 10_000 }).toBe('sincronizada')
 
     await context.close()
   })
