@@ -66,6 +66,7 @@ import { atenderPiloto } from './piloto.ts'
 import { atenderInfra, cargarEnUbicacion, ofrecerCarga, type IOInfra } from './infra.ts'
 import { potreroCercano } from '../_shared/wa/infraestructura.ts'
 import * as pilotoStore from './piloto-store.ts'
+import { atenderConfirmacion } from './confirmar-celular.ts'
 import { fusionarRecorrida } from '../_shared/wa/piloto.ts'
 import { ahoraEnVarias, ayudaVariasCuentas, cuentaPorTexto, deQueSeTrata, enLaCuenta, leerBotonCuenta, leerBotonInvitacion, loQueMando, preguntaCuenta, preguntaInvitacion } from '../_shared/wa/cuentas.ts'
 import type { Cuenta, MensajeSinCuenta, PendienteCuenta } from '../_shared/wa/tipos.ts'
@@ -252,6 +253,8 @@ async function procesar(m: MensajeMeta, mensajeId: string, v: db.Vinculo | null,
 }
 
 async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo | null, previo?: Previo): Promise<void> {
+  // «Sí, soy yo» / «No fui yo»: confirma el celular de quien crea la cuenta, tenga o no una todavía (24/12).
+  if (!previo && await atenderConfirmacion(m)) return
   if (!v) {
     // Una cuenta de la empresa o una invitación «Sólo por WhatsApp»: queda vinculado con este mensaje (permisos, 14/11).
     const auto = await db.autovincular(m.from).catch((e) => (console.error('autovincular', e), null))

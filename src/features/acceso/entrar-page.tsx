@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { useAuth } from '@/features/auth/auth-context'
 import { formatearMientrasEscribe, normalizarCelularAR, queFaltaCelular } from '@/lib/telefono'
 import { AccesoLayout, Legales, Preguntas, TarjetaWhatsApp } from './acceso-layout'
 import { CampoCelular } from './campo-celular'
 import { CampoContrasena } from './campo-contrasena'
-import { entrarConContrasena, leerEnvio } from './envio'
+import { aceptarInvitacion, entrarConContrasena, leerEnvio } from './envio'
 
 type Estado = 'base' | 'entrando' | 'no-coincide' | 'sin-confirmar' | 'sin-senal' | 'esperar' | 'error'
 
@@ -15,12 +16,14 @@ export function EntrarPage() {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const inicial = (location.state as { celular?: string } | null)?.celular ?? leerEnvio()?.celular ?? ''
+  const llega = location.state as { celular?: string; invitacion?: string } | null
+  const inicial = llega?.celular ?? leerEnvio()?.celular ?? ''
   const [celular, setCelular] = useState(() => (inicial ? formatearMientrasEscribe(inicial) : ''))
   const [contrasena, setContrasena] = useState('')
   const [estado, setEstado] = useState<Estado>('base')
 
-  if (!loading && session) return <Navigate to="/" replace />
+  // Mientras entra no se redirige solo: si viene de una invitación, primero queda en esa cuenta.
+  if (!loading && session && estado !== 'entrando') return <Navigate to="/" replace />
 
   const e164 = normalizarCelularAR(celular)
 
@@ -29,6 +32,10 @@ export function EntrarPage() {
     setEstado('entrando')
     const r = await entrarConContrasena(e164, contrasena)
     if (r.ok) {
+      if (llega?.invitacion) {
+        const a = await aceptarInvitacion(llega.invitacion)
+        if (!a.ok) toast.error('Entraste, pero no pudimos sumarte a la cuenta', { description: a.mensaje })
+      }
       // La regla de destino la aplican los guardas: sin empresa → onboarding.
       navigate('/', { replace: true })
       return
@@ -92,7 +99,7 @@ export function EntrarPage() {
           <TarjetaWhatsApp
             tipo="error"
             titulo="Falta confirmar tu celular"
-            pie="Tocá «Me olvidé la contraseña»: te mandamos un código, confirmás el celular y elegís la contraseña."
+            pie="Tocá «Me olvidé la contraseña»: te mandamos un WhatsApp, confirmás el celular y elegís la contraseña."
           />
         ) : estado === 'sin-senal' ? (
           <TarjetaWhatsApp tipo="sin-senal" />

@@ -1,5 +1,6 @@
 // Reglas de Acceso (spec «Troppero para código», sección 1). Sin React ni red:
 // se prueban solas en reglas.test.ts.
+import { contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA } from '../../../supabase/functions/_shared/acceso/contrasena'
 
 /** El código vence a los 10 minutos de mandado. */
 export const VENCE_MS = 10 * 60 * 1000
@@ -64,6 +65,8 @@ export function mostrarCodigo(codigo: string): string {
 
 export type ErrorAlPedir =
   | { tipo: 'sin-cuenta' }
+  /** Sólo con el botón de WhatsApp: el servidor lo dice al pedir. */
+  | { tipo: 'ya-tiene-cuenta' }
   | { tipo: 'sin-senal' }
   | { tipo: 'esperar'; segundos: number }
   | { tipo: 'otro'; mensaje: string }
@@ -95,17 +98,8 @@ export function errorAlPedir(error: {
   }
 }
 
-/** El largo mínimo de la contraseña. Tiene que coincidir con Supabase (Auth → Passwords). */
-export const MINIMO_CONTRASENA = 6
-
-/** Qué le falta a la contraseña que eligió, o null si ya sirve. */
-export function faltaEnContrasena(contrasena: string): string | null {
-  if (contrasena.length === 0) return 'Elegí una contraseña.'
-  if (contrasena.trim().length === 0) return 'La contraseña no puede ser sólo espacios.'
-  if (contrasena.length < MINIMO_CONTRASENA)
-    return `Tiene que tener al menos ${MINIMO_CONTRASENA} letras o números.`
-  return null
-}
+// Qué contraseña sirve: lo mismo que controla el servidor (función confirmar-celular).
+export { contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA }
 
 /**
  * Dónde queda anotado que eligió su contraseña (user_metadata). Las cuentas creadas con
@@ -165,9 +159,9 @@ export function errorAlGuardarContrasena(error: { code?: string; status?: number
   if (error.code === 'same_password' || msg.includes('different from the old'))
     return 'Es la misma que tenías. Elegí otra.'
   if (error.code === 'weak_password' || msg.includes('should be at least'))
-    return `Tiene que tener al menos ${MINIMO_CONTRASENA} letras o números.`
+    return msg.includes('should be at least') ? `Tiene que tener al menos ${MINIMO_CONTRASENA} letras o números.` : 'Esa es muy fácil de adivinar. Elegí otra.'
   if (error.code === 'reauthentication_needed' || msg.includes('reauthentication'))
-    return 'Para cambiarla hace falta confirmar tu celular de nuevo. Salí y entrá con «Me olvidé la contraseña».'
+    return 'Para cambiarla hace falta confirmar tu celular de nuevo. Salí y tocá «Me olvidé la contraseña».'
   if (error.name === 'AuthRetryableFetchError' || error.status === 0 || msg.includes('failed to fetch') || msg.includes('network'))
     return 'Sin señal. Probá de nuevo cuando tengas conexión.'
   return 'No pudimos guardar la contraseña. Probá de nuevo en un rato.'

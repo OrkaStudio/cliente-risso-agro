@@ -8,11 +8,12 @@ import { formatearMientrasEscribe, normalizarCelularAR, queFaltaCelular } from '
 import { recordarQueAcepto } from '@/features/legales/aceptacion'
 import { AccesoLayout, Legales, Preguntas, TarjetaWhatsApp } from './acceso-layout'
 import { CampoCelular } from './campo-celular'
-import { celularTieneCuenta, marcarEnviado, pedirCodigo } from './envio'
+import { CANAL, TEXTOS_CANAL } from './canal'
+import { celularTieneCuenta, empezarConfirmacion } from './envio'
 import { nombrePropio } from '@/lib/texto'
 import { mailValido } from './reglas'
 
-/** A3 · Crear cuenta: nombre, celular y mail si quiere. La contraseña se elige después del código (A6). */
+/** A3 · Crear cuenta: nombre, celular y mail si quiere. La contraseña se elige después de confirmar el celular. */
 export function CrearCuentaPage() {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
@@ -50,26 +51,29 @@ export function CrearCuentaPage() {
     setFallo(null)
     if (!valido || !e164) return
     setMandando(true)
-    if (await celularTieneCuenta(e164)) {
+    // Con el botón, si ya tiene cuenta lo dice el servidor al pedir.
+    if (CANAL === 'codigo' && (await celularTieneCuenta(e164))) {
       setYaTiene(true)
       setMandando(false)
       return
     }
     recordarQueAcepto('registro')
-    const r = await pedirCodigo(e164, { ...datosNombre, mail })
+    const r = await empezarConfirmacion({ motivo: 'alta', celular: e164, ...datosNombre, mail: mail.trim() })
     setMandando(false)
-    if (r.ok || r.error.tipo === 'esperar') {
-      marcarEnviado(e164, {
-        alta: true,
-        esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined,
-      })
-      navigate('/login/codigo')
+    if (r.ok) {
+      navigate(TEXTOS_CANAL.ruta)
+      return
+    }
+    if (r.error.tipo === 'ya-tiene-cuenta') {
+      setYaTiene(true)
       return
     }
     setFallo(
       r.error.tipo === 'sin-senal'
         ? 'Sin señal. Para crear la cuenta hace falta conexión.'
-        : 'No pudimos mandar el código. Probá de nuevo en un rato.',
+        : r.error.tipo === 'otro'
+          ? r.error.mensaje
+          : TEXTOS_CANAL.noSalio,
     )
   }
 
@@ -81,7 +85,7 @@ export function CrearCuentaPage() {
       tituloCelu="En un minuto arrancás."
       encabezado={{
         titulo: 'Armemos tu campo',
-        bajada: 'Te mandamos un código para confirmar tu celular y elegís tu contraseña.',
+        bajada: TEXTOS_CANAL.alta,
       }}
     >
       <form
@@ -121,7 +125,7 @@ export function CrearCuentaPage() {
             setCelular(v)
             setYaTiene(false)
           }}
-          ayuda="Te llega el código y los avisos del campo."
+          ayuda={TEXTOS_CANAL.ayudaCelular}
           falta={celular && !e164 ? (queFaltaCelular(celular) ?? undefined) : undefined}
           error={yaTiene ? 'Ese número ya tiene cuenta.' : errorDe('celular')}
         >
@@ -156,7 +160,7 @@ export function CrearCuentaPage() {
           </p>
         )}
         <BotonPrincipal type="submit" icono="Celular" cargando={mandando} disabled={mandando || !valido}>
-          {mandando ? 'Enviando el código…' : 'Recibir el código'}
+          {mandando ? TEXTOS_CANAL.pidiendo : TEXTOS_CANAL.pedir}
         </BotonPrincipal>
         <Legales aceptas />
       </form>

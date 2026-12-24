@@ -2,6 +2,8 @@ import type { Niveles } from '@/features/empresa/secciones'
 import { VERSION_LEGALES } from '@/features/legales/textos'
 import { guardarCuentaElegida } from '@/features/empresa/cuenta-activa'
 import { supabase } from '@/lib/supabase/client'
+import { CANAL } from './canal'
+import { pedirConfirmacion, type DatosPedido } from './confirmar'
 import {
   CONTRASENA_ELEGIDA,
   eligioContrasena,
@@ -32,6 +34,9 @@ export type Envio = {
   recuperar?: boolean
   /** La invitación es para usar Troppero sólo por WhatsApp: no entra a la app, no elige contraseña. */
   soloWhatsapp?: boolean
+  /** Canal «boton»: el pedido que se mira mientras espera el toque, y sus datos por si hay que mandarlo de nuevo. */
+  pedido?: string
+  datos?: DatosPedido
 }
 
 export function leerEnvio(): Envio | null {
@@ -137,6 +142,30 @@ export async function pedirCodigo(
   }
 }
 
+/**
+ * Empieza a confirmar un celular por el canal que esté prendido y deja anotado el recorrido. Con `ok`, la pantalla que
+ * sigue es TEXTOS_CANAL.ruta. Lo usan Crear cuenta, Te invitaron y Me olvidé la contraseña.
+ */
+export async function empezarConfirmacion(p: DatosPedido): Promise<{ ok: true } | { ok: false; error: ErrorAlPedir }> {
+  const marcas = { alta: p.motivo === 'alta', invitacion: p.invitacion, recuperar: p.motivo === 'recuperar' }
+  if (CANAL === 'boton') {
+    const r = await pedirConfirmacion(p)
+    if (r.ok) {
+      guardarEnvio({ celular: p.celular, enviadoMs: Date.now(), fallidos: 0, ...marcas, pedido: r.id, datos: p })
+      return { ok: true }
+    }
+    if (r.error.tipo !== 'esperar') return r
+    // Recién salió uno a ese número: si lo pidió desde acá, sigue esperando ése.
+    const previo = leerEnvio()
+    if (previo?.pedido && previo.celular === p.celular && previo.datos?.motivo === p.motivo) return { ok: true }
+    return { ok: false, error: { tipo: 'otro', mensaje: `Recién salió un WhatsApp a ese número. Miralo, o pedí otro en ${r.error.segundos} segundos.` } }
+  }
+  const r = await pedirCodigo(p.celular, p.motivo === 'recuperar' ? undefined : { nombre: p.nombre ?? '', apellido: p.apellido ?? '', mail: p.mail ?? '' })
+  if (!r.ok && r.error.tipo !== 'esperar') return r
+  marcarEnviado(p.celular, { ...marcas, esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined })
+  return { ok: true }
+}
+
 /** Valida el código. Si es bueno, Supabase deja la sesión abierta. */
 export async function verificarCodigo(
   celular: string,
@@ -174,10 +203,6 @@ export async function entrarConContrasena(
   }
 }
 
-/**
- * Dónde queda anotado que la persona eligió su contraseña. No alcanza con mirar si la cuenta
- * tiene una: las cuentas creadas con código traen una al azar que nadie conoce (Supabase, 22/12).
- */
 /** ¿La persona con la que entró ya eligió su contraseña? null si no se pudo saber. */
 export async function tengoContrasena(): Promise<boolean | null> {
   const { data, error } = await supabase.auth.getUser()

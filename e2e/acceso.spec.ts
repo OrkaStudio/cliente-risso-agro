@@ -84,7 +84,7 @@ test('A3 → A6: la cuenta nueva confirma el celular, elige la contraseña y ent
   await expect(page.getByRole('heading', { name: 'Elegí tu contraseña' })).toBeVisible()
   await page.getByLabel('Tu contraseña').fill('123')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
-  await expect(page.getByText('al menos 6')).toBeVisible()
+  await expect(page.getByText('al menos 8')).toBeVisible()
   await page.getByLabel('Tu contraseña').fill('mi-campo-2026')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
   await page.waitForURL('**/onboarding**')

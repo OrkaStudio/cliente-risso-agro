@@ -129,12 +129,11 @@ describe('crear cuenta', () => {
 
 describe('la contraseña', () => {
   it('pide al menos el mínimo de Supabase', () => {
-    expect(MINIMO_CONTRASENA).toBe(6)
+    expect(MINIMO_CONTRASENA).toBe(8)
     expect(faltaEnContrasena('')).toBe('Elegí una contraseña.')
     expect(faltaEnContrasena('      ')).toBe('La contraseña no puede ser sólo espacios.')
-    expect(faltaEnContrasena('12345')).toBe('Tiene que tener al menos 6 letras o números.')
-    expect(faltaEnContrasena('123456')).toBeNull()
-    expect(faltaEnContrasena('mi campo')).toBeNull()
+    expect(faltaEnContrasena('campo-1')).toBe('Tiene que tener al menos 8 letras o números.')
+    expect(faltaEnContrasena('la vaca overa')).toBeNull()
   })
 })
 
@@ -158,7 +157,7 @@ describe('errores al entrar con contraseña', () => {
 
 describe('errores al guardar la contraseña', () => {
   it('corta, repetida, pide confirmar de nuevo, sin señal y otro', () => {
-    expect(errorAlGuardarContrasena({ code: 'weak_password', message: 'Password should be at least 6 characters.' })).toContain('al menos 6')
+    expect(errorAlGuardarContrasena({ code: 'weak_password', message: 'Password should be at least 8 characters.' })).toContain('al menos 8')
     expect(errorAlGuardarContrasena({ code: 'same_password', message: 'New password should be different from the old password.' })).toBe('Es la misma que tenías. Elegí otra.')
     expect(errorAlGuardarContrasena({ code: 'reauthentication_needed', message: 'Password update requires reauthentication' })).toContain('Me olvidé la contraseña')
     expect(errorAlGuardarContrasena({ name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' })).toContain('Sin señal')

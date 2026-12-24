@@ -34,6 +34,8 @@ test('otra persona entra en el mismo navegador: ve sus campos, nunca los de la a
   // Alfredo tiene una cuenta de antes, sin contraseña: entra por «Me olvidé la contraseña».
   await page.getByRole('button', { name: 'Me olvidé la contraseña' }).click()
   await page.waitForURL('**/login/recuperar')
+  // El celular se pide con la misma etiqueta en las dos pantallas: esperar a la nueva.
+  await expect(page.getByRole('button', { name: 'Recibir el código' })).toBeVisible()
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill('2249990001')
   await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')

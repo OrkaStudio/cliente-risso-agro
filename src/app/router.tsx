@@ -11,6 +11,8 @@ import { ContrasenaPage } from '@/features/acceso/contrasena-page'
 import { CrearCuentaPage } from '@/features/acceso/crear-cuenta-page'
 import { CambieDeNumeroPage } from '@/features/acceso/cambie-de-numero-page'
 import { EntrarPage } from '@/features/acceso/entrar-page'
+import { ElegirPage } from '@/features/acceso/elegir-page'
+import { EsperarWhatsappPage } from '@/features/acceso/esperar-whatsapp-page'
 import { FondoAcceso } from '@/features/acceso/fondo-acceso'
 import { RecuperarPage } from '@/features/acceso/recuperar-page'
 import { TeInvitaronPage } from '@/features/acceso/te-invitaron-page'
@@ -143,6 +145,9 @@ export const router = createBrowserRouter([
     children: [
       { path: '/login', element: <EntrarPage /> },
       { path: '/login/codigo', element: <CodigoPage /> },
+      // Con el botón de WhatsApp: esperar el toque, y el link que llega para elegir la contraseña.
+      { path: '/login/whatsapp', element: <EsperarWhatsappPage /> },
+      { path: '/login/elegir/:token', element: <ElegirPage /> },
       { path: '/login/recuperar', element: <RecuperarPage /> },
       // A6: elegir la contraseña, ya con la sesión abierta.
       { path: '/login/contrasena', element: <ContrasenaPage /> },

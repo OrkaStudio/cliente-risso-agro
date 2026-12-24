@@ -19,7 +19,8 @@ import { climaSemana, puntoCampo } from '../_shared/wa/clima-semana.ts'
 import type { ElementoMapa, MapaCampo } from '../_shared/wa/mapa.ts'
 
 // Pooler en modo transacción: sin prepared statements.
-export const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 4, idle_timeout: 20 })
+// DB_URL_LOCAL sólo se carga en las pruebas locales: Deno no resuelve «supabase_db_…», el nombre que pone la CLI.
+export const sql = postgres(Deno.env.get('DB_URL_LOCAL') || Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 4, idle_timeout: 20 })
 type Tx = postgres.TransactionSql
 
 export type Vinculo = {

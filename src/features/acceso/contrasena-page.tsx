@@ -28,7 +28,7 @@ const TEXTOS: Record<MotivoContrasena, { titulo: string; bajada: string; boton: 
   },
   crear: {
     titulo: 'Creá tu contraseña',
-    bajada: 'Así, cuando salgas, entrás con tu celular y esta contraseña, sin esperar un código.',
+    bajada: 'Así, cuando salgas, entrás con tu celular y esta contraseña, sin esperar ningún mensaje.',
     boton: 'Guardar',
   },
   cambiar: {
@@ -52,7 +52,7 @@ export function ContrasenaPage() {
   if (!loading && !session) return <Navigate to="/login" replace />
 
   const textos = TEXTOS[motivo]
-  const falta = faltaEnContrasena(contrasena)
+  const falta = faltaEnContrasena(contrasena, session?.user.phone)
 
   async function guardar() {
     setIntento(true)
@@ -98,7 +98,7 @@ export function ContrasenaPage() {
             setContrasena(v)
             setFallo(null)
           }}
-          ayuda={`Al menos ${MINIMO_CONTRASENA} letras o números. Con el ojo la ves.`}
+          ayuda={`Al menos ${MINIMO_CONTRASENA} letras o números. Dos o tres palabras juntas andan bien.`}
           error={intento && falta ? falta : undefined}
           autoFocus
         />

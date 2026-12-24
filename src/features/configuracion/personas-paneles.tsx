@@ -77,7 +77,7 @@ export function InvitarPanel({ abierto, empresa, rolInicial, soloDueno = false, 
         bajada={
           acceso === 'whatsapp'
             ? 'Mandale el número de Troppero: con su primer mensaje queda adentro, sin bajarse nada. Vence en 7 días.'
-            : 'Mandale el link por WhatsApp: confirma su celular con un código y elige su contraseña. Vence en 7 días.'
+            : 'Mandale el link por WhatsApp: confirma su celular y elige su contraseña. Vence en 7 días.'
         }
         chico
         pie={

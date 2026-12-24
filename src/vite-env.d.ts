@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   /** Opcional: WhatsApp de soporte de Orka, E.164 sin "+" (5492244472369).
    *  Sin ella, el asistente no ofrece "Hablar con una persona". */
   readonly VITE_WHATSAPP_SOPORTE?: string
+  /** Por dónde se confirma un celular: `boton` (WhatsApp con «Sí, soy yo») o `codigo`. Sin ella, `codigo`. */
+  readonly VITE_CONFIRMAR_CON?: string
 }
 
 interface ImportMeta {

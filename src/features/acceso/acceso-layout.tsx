@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { TEXTOS_CANAL } from './canal'
 import { ConTrazo } from './escena-acceso'
 
 // Marco de cada pantalla de Acceso (Lau, 30/11): el título con el trazo de la landing,
@@ -79,7 +80,7 @@ export function TarjetaWhatsApp({
 }: {
   tipo?: 'asi-llega' | 'sin-cuenta' | 'sin-senal' | 'error'
   pie?: React.ReactNode
-  /** El título del error, cuando no es «No salió el código» (A10). */
+  /** El título del error, cuando no es que no salió el mensaje (A10). */
   titulo?: string
 }) {
   if (tipo !== 'asi-llega') {
@@ -94,7 +95,7 @@ export function TarjetaWhatsApp({
         cuerpo:
           'Para entrar la primera vez en este celular hace falta señal. Si ya entraste antes, la app abre igual con lo último que tenías.',
       },
-      error: { titulo: titulo ?? 'No salió el código', cuerpo: pie },
+      error: { titulo: titulo ?? TEXTOS_CANAL.tituloNoSalio, cuerpo: pie },
     }[tipo]
     return (
       <div role="alert" className="flex flex-col gap-2 rounded-[18px] bg-estado-problema-suave px-[18px] py-4">
@@ -104,7 +105,7 @@ export function TarjetaWhatsApp({
     )
   }
   // Una sola línea, en celu y en compu (Lau 12/11: el ejemplo del mensaje era mucho texto).
-  return <p className="text-[14px] text-texto-suave">Te llega un código por WhatsApp.</p>
+  return <p className="text-[14px] text-texto-suave">{TEXTOS_CANAL.asiLlega}</p>
 }
 
 /** Términos y privacidad en letra chica (QA 10/11, A6). En registro e invitación, con «Al seguir aceptás…». */

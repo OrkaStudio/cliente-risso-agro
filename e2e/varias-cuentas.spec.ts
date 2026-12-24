@@ -45,7 +45,8 @@ async function entrarComoVete(page: Page) {
   await page.getByRole('button', { name: 'Recibir el código' }).click()
   await page.waitForURL('**/login/codigo')
   await page.locator('#codigo').fill(CODIGO_E2E)
-  await elegirContrasena(page)
+  // Cada vez una distinta: Supabase no deja repetir la que ya tenía.
+  await elegirContrasena(page, `campo-vete-${Date.now()}`)
 }
 
 test('con dos cuentas elige al entrar, ve sólo la elegida y cambia desde la barra', async ({ page }) => {

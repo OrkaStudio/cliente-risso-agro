@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { Icono } from '@/components/tropero/icono'
 import { SECCIONES_CON_PERMISO } from '@/features/empresa/secciones'
 import { cn } from '@/lib/utils'
 import { recordarQueAcepto } from '@/features/legales/aceptacion'
+import { useAuth } from '@/features/auth/auth-context'
 import { separarNombre, WHATSAPP_TROPERO } from './reglas'
-import { AccesoLayout, Legales, TarjetaWhatsApp } from './acceso-layout'
-import { leerInvitacion, marcarEnviado, pedirCodigo, type Invitacion } from './envio'
+import { AccesoLayout, Legales, Preguntas, TarjetaWhatsApp } from './acceso-layout'
+import { TEXTOS_CANAL } from './canal'
+import { aceptarInvitacion, empezarConfirmacion, leerInvitacion, type Invitacion } from './envio'
 import { loQuePuede } from './invitacion-textos'
 
 type Carga = { tipo: 'cargando' } | { tipo: 'sin-senal' } | { tipo: 'no-existe' } | { tipo: 'lista'; inv: Invitacion }
@@ -16,6 +19,8 @@ type Carga = { tipo: 'cargando' } | { tipo: 'sin-senal' } | { tipo: 'no-existe' 
 export function TeInvitaronPage() {
   const { token = '' } = useParams()
   const navigate = useNavigate()
+  const { session } = useAuth()
+  const cache = useQueryClient()
   const [carga, setCarga] = useState<Carga>({ tipo: 'cargando' })
   const [mandando, setMandando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
@@ -85,32 +90,38 @@ export function TeInvitaronPage() {
   const puede = [...loQuePuede(inv.niveles), ...(comoDueno ? [{ seccion: 'personas', nivel: 'carga', texto: 'Invitar gente y elegir qué ve cada uno', aclara: undefined as string | undefined }] : [])]
   const icono = (s: string) => SECCIONES_CON_PERMISO.find((x) => x.id === s)?.icono ?? 'Usuario'
 
+  const yaAdentro = !!session?.user.phone && `+${session.user.phone}` === inv.celular
+
   async function entrar() {
     setMandando(true)
     setFallo(null)
-    const { nombre, apellido } = separarNombre(inv.nombre)
-    // Crea la cuenta del invitado si no existe; si ya tiene, sólo le manda el código.
     recordarQueAcepto('invitacion')
-    const r = await pedirCodigo(inv.celular, {
-      nombre: nombre || inv.nombre,
-      apellido,
-      mail: '',
-    })
+    // Ya está adentro con ese número (un veterinario que atiende varios campos): se suma y listo.
+    if (yaAdentro) {
+      const a = await aceptarInvitacion(token)
+      if (a.ok) {
+        await cache.invalidateQueries()
+        navigate('/', { replace: true })
+        return
+      }
+      setMandando(false)
+      setFallo(a.mensaje)
+      return
+    }
+    const { nombre, apellido } = separarNombre(inv.nombre)
+    // Crea la cuenta del invitado si no existe; si ya tiene, sólo confirma que es él.
+    const r = await empezarConfirmacion({ motivo: 'invitacion', celular: inv.celular, nombre: nombre || inv.nombre, apellido, invitacion: token })
     setMandando(false)
-    if (r.ok || r.error.tipo === 'esperar') {
-      marcarEnviado(inv.celular, {
-        alta: false,
-        invitacion: token,
-        soloWhatsapp: inv.acceso === 'whatsapp',
-        esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined,
-      })
-      navigate('/login/codigo')
+    if (r.ok) {
+      navigate(TEXTOS_CANAL.ruta)
       return
     }
     setFallo(
       r.error.tipo === 'sin-senal'
         ? 'Sin señal. Para entrar la primera vez hace falta conexión.'
-        : 'No pudimos mandar el código. Probá de nuevo en un rato.',
+        : r.error.tipo === 'otro'
+          ? r.error.mensaje
+          : TEXTOS_CANAL.noSalio,
     )
   }
 
@@ -121,8 +132,8 @@ export function TeInvitaronPage() {
       encabezado={{
         // Lo personal va en el título del formulario: se ve también en el celular (27/11).
         titulo: comoDueno ? `${inv.invita} te sumó como dueño de ${inv.empresa}.` : `${inv.invita} te sumó a ${inv.empresa}.`,
-        // El código confirma que el número es el invitado; si no tenía contraseña, la elige después (A6).
-        bajada: 'Confirmás tu celular con un código y listo.',
+        // Confirmar el celular prueba que es la persona invitada: el link solo no alcanza.
+        bajada: yaAdentro ? 'Ya estás en Troppero con este número.' : TEXTOS_CANAL.invitacion,
       }}
     >
       {puede.length > 0 && (
@@ -145,9 +156,29 @@ export function TeInvitaronPage() {
       )}
       {fallo && <TarjetaWhatsApp tipo="error" pie={fallo} />}
       <BotonPrincipal icono="Celular" cargando={mandando} disabled={mandando} onClick={() => void entrar()}>
-        {mandando ? 'Enviando el código…' : 'Entrar con mi celular'}
+        {yaAdentro ? (mandando ? 'Sumándote…' : `Sumarme a ${inv.empresa}`) : mandando ? TEXTOS_CANAL.pidiendo : 'Entrar con mi celular'}
       </BotonPrincipal>
       <Legales aceptas />
+      {!yaAdentro && (
+        <Preguntas
+          filas={[
+            {
+              texto: '¿Ya tenés contraseña?',
+              boton: (
+                <BotonChico
+                  type="button"
+                  onClick={() => {
+                    recordarQueAcepto('invitacion')
+                    navigate('/login', { state: { celular: inv.celular, invitacion: token } })
+                  }}
+                >
+                  Entrá con ella
+                </BotonChico>
+              ),
+            },
+          ]}
+        />
+      )}
     </AccesoLayout>
   )
 }
