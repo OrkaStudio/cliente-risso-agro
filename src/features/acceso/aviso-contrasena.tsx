@@ -56,7 +56,7 @@ export function AvisoContrasena({ className }: { className?: string }) {
         <b className="font-semibold">Creá tu contraseña.</b> <span className="text-texto-suave">Así, cuando salgas, entrás con tu celular y la contraseña.</span>
       </p>
       <span className="ml-auto flex shrink-0 items-center gap-1">
-        <button type="button" onClick={posponer} className="inline-flex h-9 items-center rounded-full px-3 text-[13.5px] font-semibold text-texto-suave transition-colors duration-300 hover:bg-superficie-hundida">
+        <button type="button" onClick={posponer} className="inline-flex h-9 items-center rounded-full border-[1.5px] border-borde px-3 text-[13.5px] font-semibold text-texto-suave transition-colors duration-300 hover:bg-superficie-hundida">
           Ahora no
         </button>
         <button

@@ -76,7 +76,7 @@ export const TERMINOS: Seccion[] = [
     id: 'cuenta',
     titulo: 'Tu cuenta y tu celular',
     bloques: [
-      'Entrás con un código que te mandamos por WhatsApp; no hay contraseñas. Por eso tu celular es la llave de tu cuenta: cuidalo, no compartas el código con nadie y avisanos enseguida si lo perdiste o si alguien entró sin tu permiso.',
+      'Entrás con tu celular y una contraseña que elegís vos. Confirmamos tu celular por WhatsApp la primera vez y si te olvidás la contraseña. No la compartas con nadie y avisanos enseguida si perdiste el celular o si alguien entró sin tu permiso.',
       'Sos responsable de lo que se haga desde tu cuenta mientras no nos avises de un uso indebido. Los datos que cargás al registrarte tienen que ser verdaderos y estar al día.',
     ],
   },
@@ -226,7 +226,7 @@ export const PRIVACIDAD: Seccion[] = [
     titulo: 'Para qué los usamos',
     bloques: [
       [
-        'Prestarte el servicio: guardar lo que cargás, mostrártelo, calcular, mandarte el código para entrar y los avisos que elegiste.',
+        'Prestarte el servicio: guardar lo que cargás, mostrártelo, calcular, mandarte el mensaje para confirmar tu celular y los avisos que elegiste.',
         'Entender tus mensajes de WhatsApp y tus comprobantes con inteligencia artificial, y mostrarte lo que entendió para que lo confirmes.',
         'Ayudarte cuando nos escribís y avisarte cambios importantes del servicio.',
         'Cuidar la seguridad de las cuentas y prevenir abusos.',
@@ -277,7 +277,7 @@ export const PRIVACIDAD: Seccion[] = [
     id: 'seguridad',
     titulo: 'Cómo los cuidamos',
     bloques: [
-      'Los datos viajan cifrados, cada persona ve sólo lo que su rol le permite y el acceso a la cuenta depende de un código que llega a tu celular. Ningún sistema es completamente seguro: si pasara algo que afecte tus datos, te avisamos y te contamos qué hicimos.',
+      'Los datos viajan cifrados, cada persona ve sólo lo que su rol le permite y a la cuenta se entra con tu celular confirmado y tu contraseña. Ningún sistema es completamente seguro: si pasara algo que afecte tus datos, te avisamos y te contamos qué hicimos.',
     ],
   },
   {

@@ -1,9 +1,10 @@
 // Qué contraseña sirve. La usan la app (para avisar mientras la elige) y la función confirmar-celular (que es la que
-// decide). Sin mayúsculas ni símbolos obligatorios (24/12): empujan a «Campo123!» y a olvidársela, y cada olvido es un
-// WhatsApp más. Lo que cuida la cuenta es el largo y que no sea de las que se prueban primero.
+// decide). Al menos 8 y una mayúscula, sin símbolo obligatorio (Lau, 24/12). Además se frenan las que se prueban primero.
 
 /** Tiene que coincidir con Supabase (Auth → Passwords → Minimum length). */
 export const MINIMO_CONTRASENA = 8
+/** Lo que se le explica debajo del campo, antes de que escriba. */
+export const AYUDA_CONTRASENA = `Al menos ${MINIMO_CONTRASENA} letras o números, con una mayúscula.`
 /** Supabase guarda hasta 72 bytes. */
 const MAXIMO_BYTES = 72
 
@@ -34,6 +35,7 @@ export function faltaEnContrasena(contrasena: string, celular?: string | null): 
   if (contrasena.trim().length === 0) return 'La contraseña no puede ser sólo espacios.'
   if (contrasena.length < MINIMO_CONTRASENA) return `Tiene que tener al menos ${MINIMO_CONTRASENA} letras o números.`
   if (new TextEncoder().encode(contrasena).length > MAXIMO_BYTES) return 'Es demasiado larga. Elegí una más corta.'
+  if (!/\p{Lu}/u.test(contrasena)) return 'Le falta una mayúscula.'
   const numeros = contrasena.replace(/\D/g, ''), propio = (celular ?? '').replace(/\D/g, '').slice(-10)
   if (propio.length === 10 && numeros.length >= 6 && (numeros.includes(propio) || propio.endsWith(numeros)))
     return 'No uses tu número de celular: es lo primero que probarían.'

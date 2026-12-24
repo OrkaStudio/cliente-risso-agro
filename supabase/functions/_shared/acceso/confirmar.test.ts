@@ -93,18 +93,19 @@ describe('el link', () => {
 })
 
 describe('qué contraseña sirve', () => {
-  it('no pide mayúsculas ni símbolos', () => {
-    for (const c of ['la vaca overa', 'tranquera azul', 'molino-viejo', 'campo-nuevo-1', 'Ñandú2241x']) expect(faltaEnContrasena(c, '+5492241558820')).toBeNull()
+  it('pide una mayúscula, no símbolos', () => {
+    for (const c of ['La vaca overa', 'tranquera Azul', 'MolinoViejo', 'Campo-nuevo-1', 'Ñandú2241x']) expect(faltaEnContrasena(c, '+5492241558820'), c).toBeNull()
+    for (const c of ['la vaca overa', 'molino-viejo-1', 'ñandú2241x']) expect(faltaEnContrasena(c), c).toBe('Le falta una mayúscula.')
   })
   it('frena las que se prueban primero', () => {
     for (const c of ['12345678', '87654321', '1234567890', 'aaaaaaaa', '12121212', 'troppero', 'Troppero1', 'contraseña', 'Contraseña123!', 'password', 'campo2026']) expect(contrasenaFacil(c), c).toBe(true)
   })
   it('ni su propio celular, entero o el final', () => {
-    for (const c of ['2241558820', '5492241558820', '41558820']) expect(faltaEnContrasena(c, '+5492241558820'), c).toContain('celular')
-    expect(faltaEnContrasena('molino 2241', '+5492241558820')).toBeNull()
+    for (const c of ['Tel2241558820', 'T5492241558820', 'T41558820']) expect(faltaEnContrasena(c, '+5492241558820'), c).toContain('celular')
+    expect(faltaEnContrasena('Molino 2241', '+5492241558820')).toBeNull()
   })
   it('largo: de 8 letras a lo que guarda Supabase', () => {
     expect(faltaEnContrasena('molino7')).toContain('al menos 8')
-    expect(faltaEnContrasena('la vaca '.repeat(10))).toContain('demasiado larga')
+    expect(faltaEnContrasena('La vaca '.repeat(10))).toContain('demasiado larga')
   })
 })

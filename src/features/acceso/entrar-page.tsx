@@ -85,7 +85,7 @@ export function EntrarPage() {
             error={estado === 'no-coincide' ? 'El celular o la contraseña no coinciden.' : undefined}
             autoFocus={!!celular}
           />
-          <BotonChico type="button" className="self-end border-0 bg-transparent px-1 text-[14px] font-semibold text-principal hover:bg-transparent" onClick={recuperar}>
+          <BotonChico type="button" className="mt-1 self-end" onClick={recuperar}>
             Me olvidé la contraseña
           </BotonChico>
         </div>

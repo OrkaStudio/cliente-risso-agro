@@ -1,6 +1,6 @@
 // Reglas de Acceso (spec «Troppero para código», sección 1). Sin React ni red:
 // se prueban solas en reglas.test.ts.
-import { contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA } from '../../../supabase/functions/_shared/acceso/contrasena'
+import { AYUDA_CONTRASENA, contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA } from '../../../supabase/functions/_shared/acceso/contrasena'
 
 /** El código vence a los 10 minutos de mandado. */
 export const VENCE_MS = 10 * 60 * 1000
@@ -99,7 +99,7 @@ export function errorAlPedir(error: {
 }
 
 // Qué contraseña sirve: lo mismo que controla el servidor (función confirmar-celular).
-export { contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA }
+export { AYUDA_CONTRASENA, contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA }
 
 /**
  * Dónde queda anotado que eligió su contraseña (user_metadata). Las cuentas creadas con

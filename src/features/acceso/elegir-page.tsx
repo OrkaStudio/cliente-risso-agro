@@ -8,7 +8,7 @@ import { AccesoLayout, TarjetaWhatsApp } from './acceso-layout'
 import { CampoContrasena } from './campo-contrasena'
 import { elegirConLink, verLink, type Link } from './confirmar'
 import { aceptarInvitacion, borrarEnvio, entrarConContrasena } from './envio'
-import { faltaEnContrasena, MINIMO_CONTRASENA } from './reglas'
+import { AYUDA_CONTRASENA, faltaEnContrasena } from './reglas'
 
 /** El link que el bot manda al WhatsApp que tocó «Sí, soy yo»: elige la contraseña y entra. */
 export function ElegirPage() {
@@ -120,7 +120,7 @@ export function ElegirPage() {
             setContrasena(v)
             setFallo(null)
           }}
-          ayuda={`Al menos ${MINIMO_CONTRASENA} letras o números. Dos o tres palabras juntas andan bien.`}
+          ayuda={AYUDA_CONTRASENA}
           error={intento && falta ? falta : undefined}
           autoFocus
         />

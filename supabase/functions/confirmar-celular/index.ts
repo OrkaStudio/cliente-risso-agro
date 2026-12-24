@@ -173,6 +173,9 @@ async function elegir(d: Record<string, unknown>): Promise<Response> {
   }
 }
 
+/** Desde qué conexión llega. El primer valor de x-forwarded-for lo puede inventar quien llama y saltearse el tope; el de Cloudflare, no. */
+const conexion = (h: Headers) => (h.get('cf-connecting-ip') ?? h.get('x-forwarded-for')?.split(',')[0] ?? '').trim()
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ estado: 'mal-pedido' }, 405)
@@ -185,7 +188,7 @@ Deno.serve(async (req) => {
     return json({ estado: 'mal-pedido' }, 400)
   }
   try {
-    if (d?.accion === 'pedir') return await pedir(d, (req.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim())
+    if (d?.accion === 'pedir') return await pedir(d, conexion(req.headers))
     if (d?.accion === 'estado') return await estado(d)
     if (d?.accion === 'ver') return await ver(d)
     if (d?.accion === 'elegir') return await elegir(d)

@@ -27,7 +27,7 @@ export async function llenarEntrar(page: Page, celular = CELULAR_E2E, contrasena
 }
 
 /** Después del código de una cuenta sin contraseña (alta, invitación, recuperar): la elige y entra (A6). */
-export async function elegirContrasena(page: Page, contrasena = 'campo-nuevo-1') {
+export async function elegirContrasena(page: Page, contrasena = 'Campo-nuevo-1') {
   await page.waitForURL('**/login/contrasena')
   await page.getByLabel(/^(Tu contraseña|La contraseña nueva)$/).fill(contrasena)
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()

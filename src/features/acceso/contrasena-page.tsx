@@ -6,7 +6,7 @@ import { useAuth } from '@/features/auth/auth-context'
 import { AccesoLayout, TarjetaWhatsApp } from './acceso-layout'
 import { CampoContrasena } from './campo-contrasena'
 import { borrarEnvio, guardarContrasena } from './envio'
-import { faltaEnContrasena, MINIMO_CONTRASENA } from './reglas'
+import { AYUDA_CONTRASENA, faltaEnContrasena } from './reglas'
 
 /**
  * Por qué llega acá: recién confirmó el celular (alta, invitación o una cuenta de antes que
@@ -98,7 +98,7 @@ export function ContrasenaPage() {
             setContrasena(v)
             setFallo(null)
           }}
-          ayuda={`Al menos ${MINIMO_CONTRASENA} letras o números. Dos o tres palabras juntas andan bien.`}
+          ayuda={AYUDA_CONTRASENA}
           error={intento && falta ? falta : undefined}
           autoFocus
         />

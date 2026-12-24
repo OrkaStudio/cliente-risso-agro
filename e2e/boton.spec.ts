@@ -5,7 +5,7 @@ import { despejarGuia, invitarComoDueno } from './helpers'
 // Confirmar el celular con «Sí, soy yo». Corre con playwright.boton.config.ts, contra el Supabase local.
 const TELEFONO = 'http://localhost:5190'
 const FUNCION = 'http://127.0.0.1:54321/functions/v1/confirmar-celular'
-const CLAVE = 'la vaca overa'
+const CLAVE = 'La vaca overa'
 
 const sql = (q: string) => execSync('docker exec -i supabase_db_cliente-risso-agro psql -U postgres -d postgres -tAq -v ON_ERROR_STOP=1', { input: q }).toString().trim()
 const nuevo = () => `22418${String(Date.now()).slice(-5)}`
@@ -65,7 +65,7 @@ test('cuenta nueva desde la compu: «Sí» en el WhatsApp, la contraseña en el 
   await expect(titulo(page, 'Ahora, tu contraseña')).toBeVisible()
 
   const celu = await enElCelular(browser, await link(n))
-  await elegir(celu, 'troppero1')
+  await elegir(celu, 'Troppero1')
   await expect(celu.getByText(/muy fácil de adivinar/)).toBeVisible()
   await elegir(celu)
   await expect(celu).toHaveURL(/\/onboarding/)
@@ -108,13 +108,13 @@ test('me olvidé la contraseña: la nueva entra, la vieja no, y lo que estaba ab
   await expect(titulo(page, 'Ahora, tu contraseña')).toBeVisible()
   const otro = await enElCelular(browser, await link(n))
   await expect(titulo(otro, 'Elegí una contraseña nueva')).toBeVisible()
-  await elegir(otro, 'tranquera azul')
+  await elegir(otro, 'Tranquera azul')
   await expect(otro).toHaveURL(/\/onboarding/)
   expect(Number(sql(`select count(*) from auth.sessions s join auth.users u on u.id = s.user_id where u.phone = '549${n}'`))).toBe(1)
 
   await entrar(page, n, CLAVE)
   await expect(page.getByText('El celular o la contraseña no coinciden.')).toBeVisible()
-  await entrar(page, n, 'tranquera azul')
+  await entrar(page, n, 'Tranquera azul')
   await expect(page).toHaveURL(/\/onboarding/)
 })
 
@@ -195,7 +195,7 @@ test('abusos: link repetido o vencido, toque desde otro número, aviso sin firma
   expect((await pedir({ accion: 'elegir', token, contrasena: '12345678' })).estado).toBe('floja')
   const dos = await Promise.all([1, 2].map(() => pedir({ accion: 'elegir', token, contrasena: CLAVE })))
   expect(dos.map((r) => r.estado).sort()).toEqual(['listo', 'vencido'])
-  expect((await pedir({ accion: 'elegir', token, contrasena: 'otra distinta' })).estado).toBe('vencido')
+  expect((await pedir({ accion: 'elegir', token, contrasena: 'Otra distinta' })).estado).toBe('vencido')
 
   // Entra la dueña con la suya; el intruso, no, y la cuenta lleva el nombre de ella.
   const clave = async (password: string) => (await fetch('http://127.0.0.1:54321/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH', 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: `+549${n}`, password }) })).status
@@ -211,7 +211,7 @@ test('abusos: link repetido o vencido, toque desde otro número, aviso sin firma
   const viejo = (await link(n)).split('/').at(-1)!
   sql(`update interno.confirmacion_celular set clave_vence_at = now() - interval '1 second'`)
   expect((await pedir({ accion: 'ver', token: viejo })).estado).toBe('vencido')
-  expect((await pedir({ accion: 'elegir', token: viejo, contrasena: 'tranquera azul' })).estado).toBe('vencido')
+  expect((await pedir({ accion: 'elegir', token: viejo, contrasena: 'Tranquera azul' })).estado).toBe('vencido')
   // Un número sin cuenta no recibe un «me olvidé», y uno con cuenta no recibe un alta.
   expect((await pedir({ accion: 'pedir', motivo: 'recuperar', celular: `549${ajeno}` })).estado).toBe('sin-cuenta')
   expect((await pedir({ accion: 'pedir', motivo: 'alta', celular: `549${n}`, nombre: 'Ana' })).estado).toBe('ya-tiene-cuenta')

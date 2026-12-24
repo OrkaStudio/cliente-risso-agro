@@ -133,7 +133,8 @@ describe('la contraseña', () => {
     expect(faltaEnContrasena('')).toBe('Elegí una contraseña.')
     expect(faltaEnContrasena('      ')).toBe('La contraseña no puede ser sólo espacios.')
     expect(faltaEnContrasena('campo-1')).toBe('Tiene que tener al menos 8 letras o números.')
-    expect(faltaEnContrasena('la vaca overa')).toBeNull()
+    expect(faltaEnContrasena('la vaca overa')).toBe('Le falta una mayúscula.')
+    expect(faltaEnContrasena('La vaca overa')).toBeNull()
   })
 })
 
