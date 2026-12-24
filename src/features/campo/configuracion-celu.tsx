@@ -29,6 +29,7 @@ import { nombrePropio } from '@/lib/texto'
 import { cn } from '@/lib/utils'
 import { AgregarIphone } from './agregar-iphone'
 import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
+import { eligioContrasena } from '@/features/acceso/reglas'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 
 export const VIDRIO =
@@ -192,6 +193,9 @@ function TuCuentaCelu() {
   const [panel, setPanel] = useState<'nombre' | 'cuentas' | 'numero' | null>(null)
   const [salir, setSalir] = useState(false)
   const cambioDeNumero = whatsappCambioDeNumero({ nombre: nombre || null, empresa: empresa || null, actual: celular })
+  // Las cuentas de antes entraban sólo con código: todavía no eligieron contraseña.
+  const tieneContrasena = eligioContrasena(user?.user_metadata)
+  const irA = useNavigate()
   const soporte = linkWhatsapp({ nombre: nombre || null, empresa: empresa || null, seccion: 'Configuración', consulta: '' })
 
   return (
@@ -213,9 +217,15 @@ function TuCuentaCelu() {
           </div>
           <Fila icono="Usuario" titulo="Tu nombre" valor={nombre || 'Ponelo'} onClick={() => setPanel('nombre')} />
           <Fila icono="Celular" titulo="Tu número" valor={celular} onClick={() => setPanel('numero')} />
+          <Fila
+            icono="Candado"
+            titulo="Tu contraseña"
+            valor={tieneContrasena ? 'Cambiarla' : 'Creala'}
+            onClick={() => irA('/login/contrasena', { state: { motivo: tieneContrasena ? 'cambiar' : 'crear' } })}
+          />
           {varias && <Fila icono="Campos" titulo="Cambiar de cuenta" valor={empresa} onClick={() => setPanel('cuentas')} />}
         </div>
-        <p className="mt-2 px-1 text-[12.5px] leading-snug text-texto-suave">Entrás con tu número y un código por WhatsApp. Sin contraseña.</p>
+        <p className="mt-2 px-1 text-[12.5px] leading-snug text-texto-suave">{tieneContrasena ? 'Entrás con tu número y tu contraseña.' : 'Todavía no tenés contraseña: creala y, cuando salgas, entrás con tu número y la contraseña.'}</p>
       </div>
 
       {/* Qué te llega por WhatsApp (Lau, 10/12: dentro de Tu cuenta; por ahora, sólo el piloto). */}

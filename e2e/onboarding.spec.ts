@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { codigoDelLog, elegirContrasena } from './helpers'
+import { codigoDelLog, elegirContrasena, llenarEntrar } from './helpers'
 
 // Onboarding (spec «Troppero para código», 2 · Onboarding), contra Supabase local.
 // Cada test crea su propia cuenta: el onboarding es de una empresa nueva.
@@ -102,15 +102,9 @@ test('retoma donde quedó: al recargar y desde otro equipo', async ({ page, brow
   await page.reload()
   await expect(page.getByRole('heading', { name: '¿Qué hay en el 2A?' })).toBeVisible()
 
-  // Otro equipo (sin el progreso de este navegador): entra y vuelve al paso pendiente.
+  // Otro equipo (sin el progreso de este navegador): entra con la contraseña que eligió y vuelve al paso pendiente.
   const otro = await browser.newPage({ viewport: { width: 390, height: 844 } })
-  await otro.goto('/login')
-  await otro.getByLabel('Tu celular, el que tiene WhatsApp').fill(numero)
-  await otro.getByRole('button', { name: 'Recibir el código' }).click()
-  await otro.waitForURL('**/login/codigo')
-  await otro.waitForTimeout(800)
-  await otro.locator('#codigo').fill(codigoDelLog(`549${numero}`))
-  await elegirContrasena(otro)
+  await llenarEntrar(otro, numero, 'campo-nuevo-1')
   await expect(otro).toHaveURL(/\/onboarding/)
   await expect(otro.getByRole('heading', { name: '¿Qué hay en el 2A?' })).toBeVisible()
   await otro.close()

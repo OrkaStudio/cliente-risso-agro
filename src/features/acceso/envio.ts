@@ -2,7 +2,16 @@ import type { Niveles } from '@/features/empresa/secciones'
 import { VERSION_LEGALES } from '@/features/legales/textos'
 import { guardarCuentaElegida } from '@/features/empresa/cuenta-activa'
 import { supabase } from '@/lib/supabase/client'
-import { errorAlEntrar, errorAlGuardarContrasena, errorAlPedir, REENVIO_MS, type ErrorAlEntrar, type ErrorAlPedir } from './reglas'
+import {
+  CONTRASENA_ELEGIDA,
+  eligioContrasena,
+  errorAlEntrar,
+  errorAlGuardarContrasena,
+  errorAlPedir,
+  REENVIO_MS,
+  type ErrorAlEntrar,
+  type ErrorAlPedir,
+} from './reglas'
 
 // El recorrido A1 → A2 (o A3 → A2) en curso: a qué número se mandó el código,
 // cuándo y cuántas veces se erró. Vive en sessionStorage para que recargar la
@@ -169,13 +178,11 @@ export async function entrarConContrasena(
  * Dónde queda anotado que la persona eligió su contraseña. No alcanza con mirar si la cuenta
  * tiene una: las cuentas creadas con código traen una al azar que nadie conoce (Supabase, 22/12).
  */
-const CONTRASENA_ELEGIDA = 'contrasena_elegida_at'
-
 /** ¿La persona con la que entró ya eligió su contraseña? null si no se pudo saber. */
 export async function tengoContrasena(): Promise<boolean | null> {
   const { data, error } = await supabase.auth.getUser()
   if (error || !data.user) return null
-  return !!data.user.user_metadata?.[CONTRASENA_ELEGIDA]
+  return eligioContrasena(data.user.user_metadata)
 }
 
 /** Guarda la contraseña de la cuenta con la que entró (la primera vez o una nueva). */

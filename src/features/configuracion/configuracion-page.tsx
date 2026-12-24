@@ -22,6 +22,7 @@ import { fechaLarga } from './fecha-alta'
 import { nombrePropio } from '@/lib/texto'
 import { Baja } from './baja'
 import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
+import { eligioContrasena } from '@/features/acceso/reglas'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
 import { PESTANAS, type Pestana } from './pestanas'
@@ -222,6 +223,8 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
   const [guardado, setGuardado] = useState(actual)
   const celular = user?.phone ? celularLindo(user.phone) : null
   const cambioDeNumero = whatsappCambioDeNumero({ nombre: guardado || null, empresa, actual: celular })
+  // Las cuentas de antes entraban sólo con código: todavía no eligieron contraseña.
+  const tieneContrasena = eligioContrasena(user?.user_metadata)
 
   async function guardar() {
     if (!nombre.trim()) return 'falta'
@@ -256,7 +259,7 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             <p className="t-cifra mt-0.5 text-[20px] text-texto">{celular}</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-texto-suave">
               <Icono nombre="Candado" tamano={16} />
-              Y tu contraseña
+              {tieneContrasena ? 'Y tu contraseña' : 'Todavía sin contraseña'}
             </p>
           </div>
         )}
@@ -280,10 +283,14 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             </a>
           )}
         </Ajuste>
-        <Ajuste icono="Candado" titulo="Tu contraseña" bajada="Con tu celular y la contraseña entrás desde cualquier lado.">
-          <button type="button" onClick={() => irA('/login/contrasena', { state: { motivo: 'cambiar' } })} className={BOTON_CHICO}>
-            <Icono nombre="Editar" tamano={16} />
-            Cambiarla
+        <Ajuste
+          icono="Candado"
+          titulo="Tu contraseña"
+          bajada={tieneContrasena ? 'Con tu celular y la contraseña entrás desde cualquier lado.' : 'Todavía no tenés. Creala y, cuando salgas, entrás con tu celular y la contraseña.'}
+        >
+          <button type="button" onClick={() => irA('/login/contrasena', { state: { motivo: tieneContrasena ? 'cambiar' : 'crear' } })} className={BOTON_CHICO}>
+            <Icono nombre={tieneContrasena ? 'Editar' : 'Candado'} tamano={16} />
+            {tieneContrasena ? 'Cambiarla' : 'Crearla'}
           </button>
         </Ajuste>
         {antesDeSalir}

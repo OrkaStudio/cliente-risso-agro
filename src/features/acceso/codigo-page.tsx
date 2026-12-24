@@ -62,11 +62,12 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
         }
       }
       // El celular quedó confirmado. La contraseña se elige recién ahora, no en el alta:
-      // así la pone quien probó que el número es suyo. Si se olvidó, elige una nueva.
-      const tiene = envio.recuperar ? false : envio.soloWhatsapp ? true : await tengoContrasena()
+      // así la pone quien probó que el número es suyo. Si se olvidó, elige una nueva; si
+      // nunca tuvo (cuentas de antes, que entraban con código), la elige por primera vez.
+      const tiene = envio.soloWhatsapp && !envio.recuperar ? true : await tengoContrasena()
       borrarEnvio()
-      if (tiene === false) {
-        navigate('/login/contrasena', { replace: true, state: { motivo: envio.recuperar ? 'nueva' : 'primera' } })
+      if (envio.recuperar || tiene === false) {
+        navigate('/login/contrasena', { replace: true, state: { motivo: tiene === true ? 'nueva' : 'primera' } })
         return
       }
       // La regla de destino la aplican los guardas: sin empresa → onboarding.

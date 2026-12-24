@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAuth } from '@/features/auth/auth-context'
 import { AccesoLayout, TarjetaWhatsApp } from './acceso-layout'
@@ -7,8 +8,12 @@ import { CampoContrasena } from './campo-contrasena'
 import { borrarEnvio, guardarContrasena } from './envio'
 import { faltaEnContrasena, MINIMO_CONTRASENA } from './reglas'
 
-/** Por qué llega acá: recién confirmó el celular (alta o invitación), se olvidó la contraseña, o la cambia desde Configuración. */
-export type MotivoContrasena = 'primera' | 'nueva' | 'cambiar'
+/**
+ * Por qué llega acá: recién confirmó el celular (alta, invitación o una cuenta de antes que
+ * nunca tuvo contraseña), se olvidó la contraseña, la crea estando adentro (cuentas de antes,
+ * desde el aviso o Configuración) o la cambia desde Configuración.
+ */
+export type MotivoContrasena = 'primera' | 'nueva' | 'crear' | 'cambiar'
 
 const TEXTOS: Record<MotivoContrasena, { titulo: string; bajada: string; boton: string }> = {
   primera: {
@@ -20,6 +25,11 @@ const TEXTOS: Record<MotivoContrasena, { titulo: string; bajada: string; boton: 
     titulo: 'Elegí una contraseña nueva',
     bajada: 'Ya confirmaste tu celular. La próxima vez entrás con esta.',
     boton: 'Guardar y entrar',
+  },
+  crear: {
+    titulo: 'Creá tu contraseña',
+    bajada: 'Así, cuando salgas, entrás con tu celular y esta contraseña, sin esperar un código.',
+    boton: 'Guardar',
   },
   cambiar: {
     titulo: 'Cambiá tu contraseña',
@@ -56,9 +66,16 @@ export function ContrasenaPage() {
       return
     }
     borrarEnvio()
-    if (motivo === 'cambiar') navigate(-1)
+    if (motivo === 'crear' || motivo === 'cambiar') {
+      toast.success('Listo: guardamos tu contraseña', { description: 'La próxima vez entrás con tu celular y esta.' })
+      // Vuelve a donde estaba; si abrió esta pantalla directo, al Inicio.
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+      if (idx > 0) navigate(-1)
+      else navigate('/', { replace: true })
+      return
+    }
     // La regla de destino la aplican los guardas: sin empresa → onboarding.
-    else navigate('/', { replace: true })
+    navigate('/', { replace: true })
   }
 
   return (
@@ -74,7 +91,7 @@ export function ContrasenaPage() {
         {/* Para que el celular la guarde junto al número (gestores de contraseñas). */}
         <input type="text" name="username" autoComplete="username" value={session?.user.phone ? `+${session.user.phone}` : ''} readOnly hidden />
         <CampoContrasena
-          etiqueta={motivo === 'primera' ? 'Tu contraseña' : 'La contraseña nueva'}
+          etiqueta={motivo === 'primera' || motivo === 'crear' ? 'Tu contraseña' : 'La contraseña nueva'}
           autoComplete="new-password"
           valor={contrasena}
           onCambio={(v) => {

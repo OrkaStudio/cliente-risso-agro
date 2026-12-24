@@ -125,14 +125,16 @@ export function CrearCuentaPage() {
           falta={celular && !e164 ? (queFaltaCelular(celular) ?? undefined) : undefined}
           error={yaTiene ? 'Ese número ya tiene cuenta.' : errorDe('celular')}
         >
+          {/* Las cuentas de antes no tienen contraseña: que no tengan que pasar por Entrar para enterarse. */}
           {yaTiene && (
-            <BotonChico
-              type="button"
-              className="self-start"
-              onClick={() => navigate('/login', { state: { celular: e164 } })}
-            >
-              Entrar con este número
-            </BotonChico>
+            <span className="flex flex-wrap gap-x-4 self-start">
+              <BotonChico type="button" onClick={() => navigate('/login', { state: { celular: e164 } })}>
+                Entrar con este número
+              </BotonChico>
+              <BotonChico type="button" onClick={() => navigate('/login/recuperar', { state: { celular: e164 } })}>
+                No tengo contraseña
+              </BotonChico>
+            </span>
           )}
         </CampoCelular>
         <CampoTexto

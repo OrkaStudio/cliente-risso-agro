@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CONTRASENA_ELEGIDA,
+  eligioContrasena,
+  mostrarAvisoContrasena,
+  POSPONER_AVISO_MS,
   codigoDeLoPegado,
   errorAlPedir,
   estadoDelCodigo,
@@ -159,5 +163,32 @@ describe('errores al guardar la contraseña', () => {
     expect(errorAlGuardarContrasena({ code: 'reauthentication_needed', message: 'Password update requires reauthentication' })).toContain('Me olvidé la contraseña')
     expect(errorAlGuardarContrasena({ name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' })).toContain('Sin señal')
     expect(errorAlGuardarContrasena({ status: 500, message: 'boom' })).toBe('No pudimos guardar la contraseña. Probá de nuevo en un rato.')
+  })
+})
+
+describe('quién ya eligió su contraseña', () => {
+  it('sólo cuenta la marca que deja guardarla, no la contraseña al azar de las cuentas con código', () => {
+    expect(eligioContrasena({ [CONTRASENA_ELEGIDA]: '2026-12-22T10:00:00Z' })).toBe(true)
+    expect(eligioContrasena({ nombre: 'Daniel' })).toBe(false)
+    expect(eligioContrasena(undefined)).toBe(false)
+    expect(eligioContrasena(null)).toBe(false)
+  })
+})
+
+describe('aviso «Creá tu contraseña»', () => {
+  const ahoraMs = Date.parse('2026-12-22T12:00:00Z')
+  const base = { eligio: false, soloWhatsapp: false, pospuestoMs: null, ahoraMs }
+
+  it('aparece para una cuenta de antes, sin contraseña', () => {
+    expect(mostrarAvisoContrasena(base)).toBe(true)
+  })
+  it('no aparece si ya la eligió ni para quien sólo usa WhatsApp', () => {
+    expect(mostrarAvisoContrasena({ ...base, eligio: true })).toBe(false)
+    expect(mostrarAvisoContrasena({ ...base, soloWhatsapp: true })).toBe(false)
+  })
+  it('«Ahora no» lo esconde una semana y después vuelve', () => {
+    expect(mostrarAvisoContrasena({ ...base, pospuestoMs: ahoraMs - 1000 })).toBe(false)
+    expect(mostrarAvisoContrasena({ ...base, pospuestoMs: ahoraMs - POSPONER_AVISO_MS + 1000 })).toBe(false)
+    expect(mostrarAvisoContrasena({ ...base, pospuestoMs: ahoraMs - POSPONER_AVISO_MS })).toBe(true)
   })
 })

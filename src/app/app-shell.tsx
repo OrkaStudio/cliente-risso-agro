@@ -23,6 +23,7 @@ import { GordoSlot } from '@/features/cotizaciones/gordo-slot'
 import { useDolarBlue } from '@/features/cotizaciones/hooks'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { SoloMirar } from '@/features/empresa/solo-mirar'
+import { AvisoContrasena } from '@/features/acceso/aviso-contrasena'
 import { abiertoSinMapa, seccionBloqueada, useMapaPendiente } from '@/features/mapa/bloqueo'
 import { MARCA } from '@/lib/marca'
 import { useIsMobile } from '@/lib/use-is-mobile'
@@ -183,6 +184,7 @@ export function AppShell() {
             style={bienvenida && !contenidoListo ? { opacity: 0 } : undefined}
           >
             <SoloMirar className="mb-5" />
+            <AvisoContrasena className="mb-5" />
             <Suspense fallback={<SeccionCargando />}>
               <Outlet />
             </Suspense>

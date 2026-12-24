@@ -107,6 +107,32 @@ export function faltaEnContrasena(contrasena: string): string | null {
   return null
 }
 
+/**
+ * Dónde queda anotado que eligió su contraseña (user_metadata). Las cuentas creadas con
+ * código traen una contraseña al azar que nadie conoce: auth.users no sirve para saberlo.
+ */
+export const CONTRASENA_ELEGIDA = 'contrasena_elegida_at'
+
+/** ¿Ya eligió su contraseña? Se lee de los datos de la sesión, sin ir a la red. */
+export function eligioContrasena(metadata: Record<string, unknown> | null | undefined): boolean {
+  return !!metadata?.[CONTRASENA_ELEGIDA]
+}
+
+/** «Ahora no» en el aviso «Creá tu contraseña» lo guarda una semana en este equipo. */
+export const POSPONER_AVISO_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * El aviso «Creá tu contraseña», para quien entró con código antes de que hubiera
+ * contraseñas y sigue con la sesión abierta: si la crea ahora, el día que salga no
+ * depende del código. No va para quien sólo usa WhatsApp, ni si lo pospuso hace menos
+ * de una semana.
+ */
+export function mostrarAvisoContrasena(p: { eligio: boolean; soloWhatsapp: boolean; pospuestoMs: number | null; ahoraMs: number }): boolean {
+  if (p.eligio || p.soloWhatsapp) return false
+  if (p.pospuestoMs !== null && p.ahoraMs - p.pospuestoMs < POSPONER_AVISO_MS) return false
+  return true
+}
+
 export type ErrorAlEntrar =
   | { tipo: 'no-coincide' }
   | { tipo: 'sin-confirmar' }

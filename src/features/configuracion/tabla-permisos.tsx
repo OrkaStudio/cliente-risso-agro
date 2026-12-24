@@ -138,7 +138,7 @@ function Glosario() {
         ))}
       </dl>
       <p className="mt-3 border-t border-borde/70 pt-3 text-[13.5px] leading-snug text-texto-suave">
-        Si ve algo en la app, entra con su número y un código por WhatsApp. Si sólo manda, no necesita la app: le alcanza con WhatsApp.
+        Si ve algo en la app, entra con su número y su contraseña. Si sólo manda, no necesita la app: le alcanza con WhatsApp.
       </p>
     </section>
   )

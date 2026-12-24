@@ -130,7 +130,7 @@ function useCachesDeLaCuenta(empresaId: string | null, cuentas: Membresia[] | un
  * Sin red y sin membresía conocida (nunca cargó la app con señal en este
  * dispositivo). No podemos saber si tiene empresa → pedimos conexión una vez.
  */
-/** La sesión venció o la cerraron en otro lado: se entra de nuevo con el código de WhatsApp. */
+/** La sesión venció o la cerraron en otro lado: se entra de nuevo con el celular y la contraseña. */
 function SesionCerrada() {
   const { signOut } = useAuth()
   return (
@@ -138,7 +138,7 @@ function SesionCerrada() {
       pantallaEntera
       conImagen={false}
       titulo="Tu sesión se cerró"
-      texto="Cada tanto hay que volver a entrar. Te mandamos un código por WhatsApp y seguís donde estabas."
+      texto="Cada tanto hay que volver a entrar. Con tu celular y tu contraseña seguís donde estabas."
       etiqueta={{ texto: 'Hay que entrar de nuevo', tono: 'trigo' }}
       subrayar="se cerró"
       accion="Entrar de nuevo"
