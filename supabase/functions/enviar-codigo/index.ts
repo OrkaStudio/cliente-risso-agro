@@ -1,5 +1,11 @@
 // Edge function: enviar-codigo
 //
+// HOY APAGADO EN PRODUCCIÓN (22/12): mientras Meta no deje crear la plantilla de
+// autenticación (pide el negocio verificado, y eso necesita monotributo), el código
+// sale por SMS con Twilio Verify, configurado como proveedor en Supabase. Este hook
+// vuelve cuando esté la plantilla: prenderlo en Auth → Hooks y poner
+// CANAL_DEL_CODIGO = 'whatsapp' en src/features/acceso/reglas.ts.
+//
 // Hook «Send SMS» de Supabase Auth: cuando alguien pide entrar con su celular,
 // Supabase genera el código de 6 números y, en vez de mandar un SMS, llama a
 // esta función. Acá se manda por WhatsApp con la plantilla de autenticación de

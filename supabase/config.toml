@@ -292,8 +292,10 @@ max_frequency = "5s"
 # inactivity_timeout = "8h"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
-# El código no sale por SMS: Supabase llama a enviar-codigo, que lo manda por
-# WhatsApp. En prod se configura igual en Auth → Hooks → Send SMS.
+# En local el código no sale: Supabase llama a enviar-codigo, que sin los secretos
+# WA_* lo escribe en el log. En prod, desde el 22/12, este hook está APAGADO y el
+# código sale por SMS con Twilio Verify (ver [auth.sms.twilio_verify] más abajo).
+# Si el hook queda prendido, Supabase lo usa en lugar de Twilio Verify.
 [auth.hook.send_sms]
 enabled = true
 uri = "http://host.docker.internal:54321/functions/v1/enviar-codigo"
@@ -318,6 +320,17 @@ account_sid = "no-se-usa"
 message_service_sid = "no-se-usa"
 # DO NOT commit your Twilio auth token to git. Use environment variable substitution instead:
 auth_token = "no-se-usa"
+
+# Producción: proveedor «Twilio Verify» (Auth → Sign In / Providers → Phone), con el hook
+# Send SMS apagado. Twilio arma el código (6 números, vence a los 10 minutos) y lo controla.
+# message_service_sid es el SID del SERVICIO de Verify (empieza con VA), no uno de Messaging.
+# Para probar en local con SMS de verdad: apagar [auth.hook.send_sms] y [auth.sms.twilio],
+# prender este bloque y poner los tres datos en supabase/.env (nunca en git).
+# [auth.sms.twilio_verify]
+# enabled = true
+# account_sid = "env(TWILIO_ACCOUNT_SID)"
+# message_service_sid = "env(TWILIO_VERIFY_SERVICE_SID)"
+# auth_token = "env(TWILIO_AUTH_TOKEN)"
 
 # Multi-factor-authentication is available to Supabase Pro plan.
 [auth.mfa]

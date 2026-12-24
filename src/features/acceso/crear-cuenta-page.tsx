@@ -69,7 +69,9 @@ export function CrearCuentaPage() {
     setFallo(
       r.error.tipo === 'sin-senal'
         ? 'Sin señal. Para crear la cuenta hace falta conexión.'
-        : 'No pudimos mandar el código. Probá de nuevo en un rato.',
+        : r.error.tipo === 'otro'
+          ? r.error.mensaje
+          : 'No pudimos mandar el código. Probá de nuevo en un rato.',
     )
   }
 
