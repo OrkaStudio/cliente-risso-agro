@@ -11,7 +11,7 @@ import postgres from 'npm:postgres@3.4.5'
 import { finDeMes, sumarDias,hoyAR } from '../_shared/wa/texto.ts'
 import { empresaEnPiloto } from '../_shared/wa/servicios.ts'
 import { cargaSeccion, nivelDe, nivelesDe, tieneSeccion, veSeccion, type Niveles, type Seccion } from '../_shared/wa/permisos.ts'
-import type { Agua, Borrador, Campo, Categoria, Contexto, Cuenta, PendienteCuenta, Electrico, InfraNueva, Pasto, Pendiente, PendienteInfra, PendienteMortandad, PendienteTurno } from '../_shared/wa/tipos.ts'
+import type { Agua, Borrador, Campo, CampoEliminado, Categoria, Contexto, Cuenta, PendienteCuenta, Electrico, InfraNueva, Pasto, Pendiente, PendienteInfra, PendienteMortandad, PendienteTurno } from '../_shared/wa/tipos.ts'
 import type { PotreroDibujado } from '../_shared/wa/resolver.ts'
 import type { FilaHacienda, FilaVencimiento } from '../_shared/wa/respuestas.ts'
 import type { PeriodoSemana, SemanaCampo } from '../_shared/wa/semanal.ts'
@@ -457,7 +457,7 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
 
     // Altas, bajas y movimientos de la semana. El campo es el de origen del movimiento si lo hay; si no, donde está el animal.
     const eventos = ve.hacienda ? await tx<SemanaCampo['eventos']>`select ev.tipo::text tipo, ev.datos->>'motivo' motivo, a.categoria::text categoria,
-        coalesce(co.nombre, ca.nombre) campo, cd.nombre destino, ev.fecha::text fecha, count(*)::int n
+        coalesce(co.nombre, ev.datos->>'campo_eliminado', ca.nombre) campo, cd.nombre destino, ev.fecha::text fecha, count(*)::int n
       from evento ev join animal a on a.id=ev.animal_id
       left join potrero pa on pa.id=a.potrero_id left join campo ca on ca.id=pa.campo_id
       left join potrero po on po.id=(ev.datos->>'potrero_origen_id')::uuid left join campo co on co.id=po.campo_id
@@ -465,7 +465,7 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
       where ev.empresa_id=${v.empresa_id} and ev.tipo in ('alta','baja','movimiento') and ev.fecha between ${desde}::date and ${hasta}::date
       group by 1,2,3,4,5,6 order by 6,1` : []
 
-    const cobrosVenta = ve.plata ? await tx<SemanaCampo['cobrosVenta']>`select m.fecha_devengo::text fecha, ca.nombre campo
+    const cobrosVenta = ve.plata ? await tx<SemanaCampo['cobrosVenta']>`select m.fecha_devengo::text fecha, coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') campo
       from movimiento_financiero m join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
       where m.empresa_id=${v.empresa_id} and m.tipo='ingreso' and m.estado<>'anulado' and c.nombre='Venta de hacienda'
       and m.fecha_devengo between ${desde}::date - 3 and ${hasta}::date + 7` : []
@@ -552,6 +552,9 @@ export async function contexto(v: Vinculo, hoy: string): Promise<Contexto & { ca
       if (f.potrero_id) c.potreros.push({ id: f.potrero_id, nombre: f.potrero! })
     }
     for (const c of campos) c.potreros.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
+    const eliminados = await tx<CampoEliminado[]>`
+      select nombre, (eliminado_at at time zone 'America/Argentina/Buenos_Aires')::date::text as fecha, animales, pagado, pendiente
+      from campo_eliminado_registro where empresa_id = ${v.empresa_id} order by eliminado_at desc limit 100`
     const cats = await tx<{ id: string; nombre: string; grupo: string | null; aplica_a: string | null }[]>`
       select id, nombre, grupo::text, aplica_a::text from categoria_movimiento
       where (empresa_id is null or empresa_id = ${v.empresa_id})
@@ -561,7 +564,7 @@ export async function contexto(v: Vinculo, hoy: string): Promise<Contexto & { ca
       .map((c) => ({ id: c.id, nombre: c.nombre }))
     const [m] = await tx<{ rol: string; niveles: Niveles }[]>`
       select m.rol, to_jsonb(m)->'niveles' as niveles from miembro_empresa m where user_id = ${v.user_id} and empresa_id = ${v.empresa_id}`
-    return { hoy, nombre: u?.nombre ?? null, campos, categoriasGasto, categoriasOcr: cats, niveles: m ? nivelesDe(m) : {} }
+    return { hoy, nombre: u?.nombre ?? null, campos, eliminados: [...eliminados], categoriasGasto, categoriasOcr: cats, niveles: m ? nivelesDe(m) : {} }
   })
 }
 
@@ -888,14 +891,15 @@ export function novedades(v: Vinculo, desde: string, hasta: string, campoId: str
     order by r.fecha desc,o.created_at desc,o.id desc limit 11`)
 }
 
+// left join: la plata guardada de un campo eliminado sigue contando, con su nombre (23/12).
 export function resumenGastos(v: Vinculo, desde: string, hasta: string, campoId: string | null, categoriaId: string | null) {
   return comoUsuario(v, (tx) => tx<{ campo: string; categoria: string; cantidad: number; total: number }[]>`
-    select c.nombre as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total
-    from movimiento_financiero m join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
+    select coalesce(c.nombre,m.campo_eliminado||' (eliminado)') as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total
+    from movimiento_financiero m left join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
     where m.empresa_id=${v.empresa_id} and m.tipo='gasto' and m.estado<>'anulado' and m.monto>0
       and m.fecha_devengo between ${desde} and ${hasta}
       and (${campoId}::uuid is null or m.campo_id=${campoId}) and (${categoriaId}::uuid is null or m.categoria_id=${categoriaId})
-    group by c.nombre,cat.nombre order by c.nombre,cat.nombre`)
+    group by 1,cat.nombre order by 1,cat.nombre`)
 }
 
 export type CargaReciente = { fecha: string; tipo: string; campo: string; cantidad: number | null; contenido?: string | null }
@@ -914,8 +918,8 @@ export async function cargasRecientes(v: Vinculo, campoId: string | null, nivele
       from captura cap join lluvia l on cap.escrito_tabla='lluvia' and l.id=cap.escrito_id and l.empresa_id=cap.empresa_id join campo c on c.id=l.campo_id
       where ${campos} and cap.empresa_id=${v.empresa_id} and cap.user_id=${v.user_id} and cap.estado='confirmada' and (${campoId}::uuid is null or c.id=${campoId})
       union all
-      select cap.created_at,m.fecha_devengo::text,'gasto',c.nombre,m.monto::float8,null::text
-      from captura cap join movimiento_financiero m on cap.escrito_tabla='movimiento_financiero' and m.id=cap.escrito_id and m.empresa_id=cap.empresa_id join campo c on c.id=m.campo_id
+      select cap.created_at,m.fecha_devengo::text,'gasto',coalesce(c.nombre,m.campo_eliminado||' (eliminado)'),m.monto::float8,null::text
+      from captura cap join movimiento_financiero m on cap.escrito_tabla='movimiento_financiero' and m.id=cap.escrito_id and m.empresa_id=cap.empresa_id left join campo c on c.id=m.campo_id
       where ${plata} and cap.empresa_id=${v.empresa_id} and cap.user_id=${v.user_id} and cap.estado='confirmada' and m.estado<>'anulado' and (${campoId}::uuid is null or c.id=${campoId})
       union all
       select cap.created_at,r.fecha::text,'recorrida',c.nombre,null::float8,null::text

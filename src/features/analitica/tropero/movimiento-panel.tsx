@@ -113,11 +113,12 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
       toast.error(`Elegí ${tipo === 'gasto' ? 'en qué se fue' : 'de qué entró'}.`)
       return 'falta'
     }
-    if (!campoId) {
+    // El de un campo eliminado se corrige sin tener que pasarlo a otro.
+    if (!campoId && !m.campo_eliminado) {
       toast.error('Elegí de qué campo es.')
       return 'falta'
     }
-    await corregir.mutateAsync({ id: m.id, tipo, categoriaId, campoId, monto: n, descripcion: detalleVisto.trim(), fecha, pagado })
+    await corregir.mutateAsync({ id: m.id, tipo, categoriaId, campoId: campoId || null, monto: n, descripcion: detalleVisto.trim(), fecha, pagado })
     return () => toast.success('Listo: el movimiento quedó corregido', { description: 'Los totales de Plata ya lo toman así.' })
   }
   async function anularlo() {

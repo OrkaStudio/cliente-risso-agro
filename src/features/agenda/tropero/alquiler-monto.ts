@@ -43,7 +43,7 @@ export function loQueVaAPasar({ v, siguen, monto, todos, pagando }: { v: Vencimi
  * $120 dice «Alquiler Ferretti · hasta…». Si el monto sigue siendo el pactado, queda igual.
  */
 export function descripcionAlDia(descripcion: string, monto: number | string | null): string {
-  const m = / · \$ ?([\d.]+(?:,\d+)?)[^·]*(?= · hasta \d{2}\/\d{2}\/\d{4})/.exec(descripcion)
+  const m = / · \$ ?([\d.]+(?:,\d+)?)[^·]*(?=(?: · desde \d{2}\/\d{2}\/\d{4})? · hasta \d{2}\/\d{2}\/\d{4})/.exec(descripcion)
   if (!m) return descripcion
   const pactado = Number(m[1]!.replace(/\./g, '').replace(',', '.'))
   return Math.abs(pactado - Number(monto ?? 0)) < 1 ? descripcion : descripcion.replace(m[0], '')

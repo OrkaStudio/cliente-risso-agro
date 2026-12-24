@@ -135,7 +135,7 @@ function historiaDeEventos(eventos: EventoFicha[]): { id: string; dia: string; a
           // Ronda 7 (A1): «eso que dice "cargado con el campo" no se entiende». Quién y por dónde va en la línea de abajo.
           return { ...base, titulo: 'Entró al rodeo', detalle: texto(dato(d, 'caravana')) ? `Con la caravana ${dato(d, 'caravana')}` : dato(d, 'propuesta') || dato(d, 'carga') === 'masiva' ? (dato(d, 'propuesta') ? 'Sin caravana' : 'Al armar el campo, sin caravana') : nota, tono: 'neutro' as Tono }
         case 'movimiento': {
-          const de = texto(dato(d, 'potrero_origen'))
+          const de = origenDe(d)
           const a = texto(dato(d, 'potrero_destino'))
           return { ...base, titulo: a ? `Pasó al ${a}` : 'Se movió', detalle: de ? `Venía del ${de}` : nota, tono: 'atencion' as Tono }
         }
@@ -224,6 +224,13 @@ export function rasgosDelAnimal(a: { fecha_nacimiento: string | null; raza: stri
   return r
 }
 
+/** De qué potrero vino. Si su campo se eliminó, también de cuál: el potrero solo ya no dice nada (Lau, 23/12). */
+function origenDe(d: EventoFicha['datos']): string | null {
+  const potrero = texto(dato(d, 'potrero_origen'))
+  const campo = texto(dato(d, 'campo_eliminado'))
+  return potrero && campo ? `${potrero} de ${campo} (eliminado)` : potrero
+}
+
 /** «Desde el 12 de septiembre. Venía del 3A.»: desde cuándo está en su potrero. */
 export function desdeCuando(eventos: EventoFicha[], potrero: string | null): string | null {
   const llego = eventos
@@ -232,7 +239,7 @@ export function desdeCuando(eventos: EventoFicha[], potrero: string | null): str
   const alta = eventos.filter((e) => e.tipo === 'alta').sort((x, y) => x.fecha.localeCompare(y.fecha))[0]
   const f = llego?.fecha ?? alta?.fecha
   if (!f) return null
-  const de = llego ? texto(dato(llego.datos, 'potrero_origen')) : null
+  const de = llego ? origenDe(llego.datos) : null
   return `Desde el ${Number(f.slice(8, 10))} de ${MES[Number(f.slice(5, 7)) - 1]}${f.slice(0, 4) !== String(new Date().getFullYear()) ? ` de ${f.slice(0, 4)}` : ''}.${de ? ` Venía del ${de}.` : ''}`
 }
 

@@ -413,7 +413,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   const leerSemanal = (t: string): Semanal | null => comandoSemanal(t) ?? pedidoSemana(t, ctx.hoy)
   async function atenderSemanal(weekly: Semanal, texto: string, porAudio: boolean) {
     if (await pedirCuenta(texto, porAudio)) return
-    await responderSemanal(weekly, v)
+    await responderSemanal(weekly, v!)
   }
   async function responderSemanal(weekly: Semanal, v: db.Vinculo) {
     if (Deno.env.get('WA_WEEKLY_ENABLED') !== 'true') {

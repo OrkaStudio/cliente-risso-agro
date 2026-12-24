@@ -33,12 +33,19 @@ export function campoEnTexto(texto: string, campos: Campo[]): Campo | null {
   return hallados.length === 1 ? hallados[0] : null
 }
 
-export function resolverCampo(mencion: string | null | undefined, campos: Campo[]): Resultado<Campo> {
+/** El campo eliminado que se nombra, sólo por su nombre exacto. El más nuevo si hubo dos iguales. */
+export function campoEliminado<T extends { nombre: string }>(mencion: string | null | undefined, eliminados: T[] = []): T | null {
+  const m = sinArticulo(mencion ?? '')
+  return m ? eliminados.find((c) => sinArticulo(c.nombre) === m) ?? null : null
+}
+
+/** Con `eliminados`, el nombre de un campo que ya no está no se toma por otro parecido («La Loma» no es «La Loma Chica»). */
+export function resolverCampo(mencion: string | null | undefined, campos: Campo[], eliminados: { nombre: string }[] = []): Resultado<Campo> {
   const m = sinArticulo(mencion ?? '')
   if (!m) return { ninguno: true }
   const exactos = campos.filter((c) => sinArticulo(c.nombre) === m)
   if (exactos.length === 1) return { ok: exactos[0] }
-  if (m.length < 3) return { ninguno: true }
+  if (m.length < 3 || campoEliminado(mencion, eliminados)) return { ninguno: true }
   const parecidos = campos.filter((c) => {
     const n = sinArticulo(c.nombre)
     return n.includes(m) || m.includes(n)

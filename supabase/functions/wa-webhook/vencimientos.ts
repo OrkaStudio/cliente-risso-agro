@@ -109,7 +109,7 @@ type Detalle = Mov & { categoria: string | null; campo: string | null; quien: st
 /** «Ver detalle»: concepto, categoría, campo, quién lo cargó y si tiene factura. */
 async function detalle(yo: Vinculo, ids: string[], hoy: string): Promise<Mensaje> {
   const ds = await comoUsuario(yo, (tx) => tx<Detalle[]>`select m.id, m.tipo, m.estado, m.monto::float8 as monto, m.contraparte, m.descripcion,
-      m.fecha_vencimiento::text, m.fecha_cobro_pago::text, c.nombre as categoria, ca.nombre as campo, m.canal,
+      m.fecha_vencimiento::text, m.fecha_cobro_pago::text, c.nombre as categoria, coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') as campo, m.canal,
       (to_jsonb(m)->>'comprobante_url') is not null as factura,
       (select n.nombre from public.nombres_de_empresa() n where n.user_id = m.created_by) as quien
     from movimiento_financiero m left join categoria_movimiento c on c.id = m.categoria_id left join campo ca on ca.id = m.campo_id
