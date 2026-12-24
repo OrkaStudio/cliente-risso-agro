@@ -1,3 +1,4 @@
+import { pruebasRonda9 } from './ronda9.ts'
 import { preguntaIdentificador,preguntaLugar } from './evaluacion.ts'
 import postgres from 'npm:postgres@3.4.5'
 import * as db from '../../../functions/wa-webhook/db.ts'
@@ -593,7 +594,7 @@ await test('Hasta tres mapas por turno, en croquis y sin satélite: el campo y d
 await test('«Ver mapa»: se ofrece al hablar de un potrero y al tocarlo manda el croquis sin llamar al modelo (TASK-077)',async()=>{
   let ronda=0
   responderModelo=()=>++ronda===1?pedirHerramientas({nombre:'resolver_lugar',entrada:{campo:'La Porteña',potrero:'9B'}}):finalizar('En el 9B de La Porteña hay 2 vacas.')
-  const a=await enviarTexto(v1,'cuántas hay en el 9B?')
+  const a=await enviarTexto(v1,'fijate si entran veinte más en el 9B')
   const ids=botonesSalida(a)
   assert(ids.includes(`wamapa|${C1}|${P9}`),'Sin «Ver mapa»: '+JSON.stringify(ids))
   assert(!a.some(x=>x.type==='image'),'No debía mandar el mapa sin que lo pidan')
@@ -628,8 +629,8 @@ await test('Un saludo solo se contesta al instante, sin modelo y con opciones (T
 await test('Una opción tocada vuelve como si la hubiera escrito y el formato sale para WhatsApp (TASK-077)',async()=>{
   let recibido=''
   responderModelo=p=>{recibido=JSON.stringify(p.messages);return finalizar('Tenés **186 cabezas**.\n- **La Porteña:** 138\n¿Te mando el mapa?\n[[Sí|No]]')}
-  const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|¿Cuántas hay en el 9B?',title:'Cuántas en el 9B'}}})
-  assert(recibido.includes('¿Cuántas hay en el 9B?'),'La opción no llegó como texto')
+  const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|¿Entran más en el 9B?',title:'Entran más en el 9B'}}})
+  assert(recibido.includes('¿Entran más en el 9B?'),'La opción no llegó como texto')
   const t=textoSalida(a)
   assert(!t.includes('**')&&t.includes('*186 cabezas*')&&t.includes('• *La Porteña:* 138')&&!t.includes('[['),t)
   assert(JSON.stringify(botonesSalida(a))===JSON.stringify(['waop|Sí','waop|No']),JSON.stringify(botonesSalida(a)))
@@ -652,8 +653,8 @@ await test('Ronda 2: «Cómo viene el campo» lo arma el servidor al instante, p
   const antes=peticiones.length
   const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|¿Cómo viene el campo?',title:'Cómo viene el campo'}}}),t=textoSalida(a)
   assert(peticiones.length===antes,'Usó el modelo')
-  assert(/\*La Porteña\*/.test(t)&&/\d+ cabezas/.test(t)&&!/según/i.test(t)&&!/potreros/.test(t)&&!/🟡|🔵|\(zona\)/.test(t),t)
-  assert(botonesSalida(a).filter(b=>b.startsWith('wamapa|')).length===(await admin`select count(*)::int n from campo where empresa_id=${v1.empresa_id}`)[0].n,'Un mapa por campo: '+JSON.stringify(botonesSalida(a)))
+  assert(/^\*Así viene La Porteña\*/.test(t)&&/\d+ (?:cabezas|animales|vacunos)/.test(t)&&!/según/i.test(t)&&!/potreros/.test(t)&&!/🟡|🔵|\(zona\)/.test(t),t)
+  assert(botonesSalida(a).length>0&&botonesSalida(a).length<=3,JSON.stringify(botonesSalida(a)))
   const b=await enviarTexto(v1,'buen día, cómo viene todo?')
   assert(peticiones.length===antes&&/La Porteña/.test(textoSalida(b)),'El resumen escrito no salió al instante')
 })
@@ -722,9 +723,9 @@ await test('Ronda 3: para seguir se resuelve lo de antes; al guardarlo aparece l
   assert(/Antes de guardar esto, quedó sin resolver/.test(t)&&/Eléctrico cortado/.test(t)&&!/\*Lluvia de 22 mm\*/.test(t),t)
   assert(bs.length===3&&bs[2].startsWith('waas|luego|'),JSON.stringify(bs))
   const g=await pulsar(v1,bs[0]),tg=textoSalida(g)
-  assert(/✅ \*Guardado\*\n> ⚡ Eléctrico cortado/.test(tg)&&/Lo ves en la app, en \*Campos, en La Porteña\*/.test(tg)&&/\*Sigue:\*/.test(tg)&&/Lluvia de 22 mm/.test(tg),tg)
+  assert(/✅ \*Guardado\*\n⚡ Eléctrico cortado/.test(tg)&&/Lo ves en la app, en \*Campos, en La Porteña\*/.test(tg)&&/\*Sigue:\*/.test(tg)&&/Lluvia de 22 mm/.test(tg),tg)
   const s=await enviarTexto(v1,'si'),ts=textoSalida(s)
-  assert(/✅ \*Guardado\*\n> 🌧️ Lluvia de 22 mm/.test(ts),ts)
+  assert(/✅ \*Guardado\*\n🌧️ Lluvia de 22 mm/.test(ts),ts)
   assert((await store.propuestas(v1)).every(p=>p.estado!=='propuesta'),'Quedó algo sin guardar')
 })
 await test('Ronda 3: «Después» deja lo anterior para mañana y muestra lo nuevo (E2)',async()=>{
@@ -828,7 +829,7 @@ await test('Ronda 4: junto a una tarjeta, el texto del modelo no la repite (E3, 
   await limpiarCargas()
   const {salida}=await cargarPorModelo(v1,'llovieron 9 mm en La Porteña',[{tipo:'lluvia',campo:'La Porteña',mm:9}],'*Preparé la lluvia de 9 mm en La Porteña.*\n\n• 🌧️ 9 mm, hoy\n\nConfirmala con el botón de la tarjeta.')
   const t=textoSalida(salida)
-  assert((t.match(/9 mm/g)??[]).length===1&&!/Preparé|Confirmala/.test(t)&&/^> 🌧️ \*Lluvia de 9 mm\*/m.test(t),t)
+  assert((t.match(/9 mm/g)??[]).length===1&&!/Preparé|Confirmala/.test(t)&&/^🌧️ \*Lluvia de 9 mm\*/m.test(t),t)
 })
 await test('Lau, 01/12: «lo pagué yo» es un gasto pagado con quién pagó y su potrero; «a pagar» es la deuda con su vencimiento',async()=>{
   await limpiarCargas()
@@ -1245,7 +1246,7 @@ await test('Alquiler: «pagué el alquiler, 900 mil» no anota otro gasto: cierr
 await test('Alquiler: sin los pesos pregunta cuánto fue; con la respuesta completa el mismo pago',async()=>{
   await sinAlquileres();await limpiarCargas();await alquiler(-3)
   const s=await rondasDelModelo(v1,'ya pagué el alquiler',[[{nombre:'consultar_registros',entrada:{tipo:'vencimientos'}}],[{nombre:'proponer_registro',entrada:{tipo:'pago_hecho',pago_agenda:'pago:1',fuente:'ya pagué el alquiler'}}]])
-  assert(/Cuánto fue/.test(textoSalida(s))&&!/undefined|null|NaN/.test(textoSalida(s)),textoSalida(s))
+  assert(/¿Cuánto pagaste por el alquiler/.test(textoSalida(s))&&!/undefined|null|NaN/.test(textoSalida(s)),textoSalida(s))
   const c=await rondasDelModelo(v1,'850 mil',[[{nombre:'ver_pendientes',entrada:{}}],[{nombre:'proponer_registro',entrada:{tipo:'pago_hecho',referencia_propuesta:'propuesta:1',monto:850000,fuente:'850 mil'}}]])
   await pulsar(v1,botonesSalida(c).find(x=>x.startsWith('waas|si|'))!)
   const m=await movs()
@@ -1429,6 +1430,9 @@ await test('Avisos diarios: «Ya está» marca el pago como la persona con Desha
     assert(/Ya la había pasado/.test(textoSalida(await pulsar(v1,'watarea|manana|'+tarea.id))))
   })
 })
+// ── Ronda 9 (22/12): consultas del servidor y sus botones ────────────────────────────────────────────────────────
+await pruebasRonda9({admin,test,assert,enviarTexto,firmado,textoSalida,botonesSalida,peticiones,hoy:hoyAR(),dias:enDias,
+  audio:t=>{transcripcion=t;mediaEntrante.set('qa-audio-r9',{bytes:new Uint8Array([1,2,3]),mime:'audio/ogg'})},modelo:t=>{responderModelo=()=>finalizar(t)}})
 type MedicionTurno={productor:string;ms:number;rondas:number;entrada:number;salida:number;cacheLeida:number;cacheEscrita:number;rehechas:number;largo:number;markdown:boolean;herramientas:string[];estado:string}
 const mediciones:{caso:string;repeticion:number;ms:number;ok:boolean;objetivo:boolean;error?:string;turnos:MedicionTurno[];conversacion:unknown[];llamadas:unknown[]}[]=[]
 // Métricas por turno (TASK-077): lo que se compara entre corridas.

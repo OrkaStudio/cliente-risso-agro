@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { despejarGuia, entrar, llenarEntrar } from './helpers'
+import { entrar } from './helpers'
 
 // Una dirección que no existe se dice dentro de la app, con el camino al Inicio (no «Algo salió mal»).
 test('una página que no existe lleva al Inicio', async ({ page }) => {
@@ -12,9 +12,10 @@ test('una página que no existe lleva al Inicio', async ({ page }) => {
 
 // El celular no tiene Agenda propia (auditoría del 7/12, MOV-03): /campo/agenda lleva a lo que vence en Plata.
 test('en el celular, /campo/agenda lleva a «Lo que viene» de Plata', async ({ page }) => {
+  // Se entra en la compu, donde está «Salir», y después se pasa al tamaño del celular.
+  await entrar(page)
   await page.setViewportSize({ width: 390, height: 844 })
-  await despejarGuia(page)
-  await llenarEntrar(page)
+  await page.goto('/campo')
   await expect(page.getByRole('navigation', { name: 'Modo Campo' })).toBeVisible()
   await page.goto('/campo/agenda')
   await expect(page).toHaveURL(/\/campo\/plata#lo-que-viene$/)

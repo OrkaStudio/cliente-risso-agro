@@ -92,15 +92,15 @@ describe('el contenido según la semana', () => {
     expect([r.pendientes, r.viene, r.atrasado, r.panel.pendientes, r.lluvia!.nota]).toEqual([null, null, null, null, null])
     expect(r.hacienda!.titulo).toBe('Tenías 207 vacunos.'); expect(r.hacienda!.campos!.contra).toBe('el lunes 7/12')
     expect(r.proximo).toBe('lunes 21 de diciembre')
-    expect(leyendaResumen(r)).toBe('*Resumen semanal de Orka Pruebas*\nDel lunes 7 al domingo 13 de diciembre\n\n🌧️ Llovieron *51 mm*\n🐄 Tenías *207 vacunos*\n💵 Entraron *$9,8 M* y gastaste *$440 mil*')
+    expect(leyendaResumen(r)).toBe('📊 *Tu semana, del 7 al 13 de diciembre*\n\n🐄 Tenías 219 animales: 207 vacunos y 12 ovinos\n💵 Cobraste $9,8 M y pagaste $440 mil\n\nAdentro del PDF está el detalle.')
   })
   it('sin nada pendiente lo dice; sin lluvia ni plata no inventa renglones', () => {
     const s = con('resumen semanal', SAB); s.pendientes = []; s.tareas = []; s.eventos = []; s.plata = []; s.clima = { semana: [0, 0, 0, 0, 0, 0], antes: 0, pronostico: [0, 0, 0, 0, 0, 0, 0] }
-    expect(leyendaResumen(armarResumen(s))).toBe('*Resumen semanal de Orka Pruebas*\nDel lunes 14 a hoy, sábado 19 de diciembre\n\n☀️ No llovió\n🐄 Tenés *207 vacunos*\n\n✅ No quedó nada pendiente')
+    expect(leyendaResumen(armarResumen(s))).toBe('📊 *Tu semana, del lunes a hoy*\n\n🐄 219 animales: 207 vacunos y 12 ovinos\n\n✅ No quedó nada para revisar\n\nAdentro del PDF está el detalle.')
   })
-  it('miles con punto en negrita', () => {
+  it('miles con punto', () => {
     const s = semanaOrkaPruebas(); s.hacienda = s.hacienda.map((h) => ({ ...h, cabezas: h.cabezas * 10 }))
-    expect(leyendaResumen(armarResumen(s))).toContain('🐄 Tenés *2.070 vacunos*')
+    expect(leyendaResumen(armarResumen(s))).toContain('🐄 2.190 animales: 2.070 vacunos y 120 ovinos')
   })
   it('una semana sin nada cargado se reconoce', () => {
     const s = semanaOrkaPruebas(); expect(semanaVacia(s)).toBe(false)

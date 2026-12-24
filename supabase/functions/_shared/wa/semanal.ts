@@ -65,19 +65,28 @@ export type SemanaCampo = {
   /** Altas, bajas y movimientos de la semana, agrupados. `campo` es el del animal; en un movimiento, el de origen. */
   eventos: { tipo: 'alta' | 'baja' | 'movimiento'; motivo: string | null; categoria: string; campo: string | null; destino: string | null; fecha: string; n: number }[]
   /** Los cobros de venta de hacienda alrededor de la semana, para cruzarlos con las ventas. */
-  cobrosVenta: { fecha: string; campo: string | null }[]
+  cobrosVenta: { fecha: string; campo: string | null; /** false: anotado, pero todavía no entró. */ cobrado?: boolean }[]
+  /** Lo que se pagó y se cobró en la semana, por la fecha en que se movió la plata. Lo que falta pagar va en `pendientes`. */
   plata: MovimientoPlata[]
   plataAntes: { ingresos: number; gastos: number }
   pendientes: PendientePlata[]
   /** Tareas sin hacer cuyo vencimiento ya pasó. */
-  tareas: { descripcion: string; campo: string | null; vence: string }[]
+  tareas: { id?: string; descripcion: string; campo: string | null; vence: string }[]
+  /** Pagos o cobros que parecen cargados dos veces, con la misma cuenta que el chat (y sin los que alguien ya dijo que son distintos). Sin dato, se calculan de `pendientes`. */
+  repetidos?: RepetidoSemana[]
+  /** Los avisos de potreros sin cerrar, el más urgente primero. */
+  avisos?: { potreroId: string; potrero: string; campo: string; texto: string; hace: number }[]
   /** Quién anotó en la semana y por dónde. */
   cargas: { nombre: string; rol: string | null; canal: 'whatsapp' | 'app'; n: number }[]
   /** La lluvia anotada a mano (pluviómetro), por campo. */
   lluviaManual: { campo: string; mm: number; mediciones: number }[]
   /** La lluvia de la zona (Open-Meteo): los días de la semana (en curso, hasta la hora del pedido), el total de los 7 anteriores y el pronóstico de los próximos 7 (vacío en una semana pasada). null si no respondió. */
   clima?: { semana: number[]; antes: number; pronostico: number[] } | null
+  /** De qué campo es `clima` y cuánto llovió en cada uno (ronda 9: con varios campos, ningún número de lluvia sin decir dónde). */
+  climaCampo?: string | null
+  lluviaCampos?: { campo: string; mm: number }[]
 }
+export type RepetidoSemana = { id: string; misma: boolean; veces: number; gasto: boolean; quien: string | null; monto: number; fecha: string; /** Una ya figura pagada. */ pagada: boolean }
 
 export type EnvioSemanaDeps = {
   reclamar: () => Promise<boolean>

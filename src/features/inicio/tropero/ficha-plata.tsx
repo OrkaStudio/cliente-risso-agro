@@ -46,10 +46,12 @@ export function FichaPlata({ id, className, conAutor = true }: { id: string; cla
   const v = q.data
   if (!v) return null
   const a = autor(v.createdBy, v.canal, v.createdAt)
+  const marco = v.estado === 'liquidado' ? autor(v.liquidadoPor, v.liquidadoCanal, v.liquidadoAt) : null
   const datos: [string, React.ReactNode][] = [
     // Sin repetir la palabra («Cuota · 1 de 4») ni la cuota adentro de lo pactado.
     ...datosDe(v).map(([k, val]): [string, string] => [k, k === 'Cuota' ? val.replace(/^cuota\s+/i, '') : k === 'Pactado' ? val.replace(/\s*\(cuota [^)]*\)/i, '') : val]),
     ...(a && conAutor ? [['Lo cargó', <Autor key="a" {...a} />] as [string, React.ReactNode]] : []),
+    ...(marco ? [['Lo marcó', <Autor key="m" {...marco} />] as [string, React.ReactNode]] : []),
     ['Comprobante', v.conComprobante ? 'Con foto' : 'Sin foto'],
   ]
   const linea = hitos(v, hoy)

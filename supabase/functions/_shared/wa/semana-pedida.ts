@@ -5,6 +5,7 @@
 // - «de la semana pasada», «de hace 3 semanas», «de la semana del 23 de noviembre»: de lunes a domingo.
 // - «del 5 al 10 de diciembre»: esos días, hasta 7.
 import type { PeriodoSemana } from './semanal.ts'
+import { enderezar } from './consulta-pedida.ts'
 import { diasEntre, esFecha, inicioSemana, norm, sumarDias } from './texto.ts'
 
 /** `elegir`: no se puede armar una sola semana con lo que dijo; se le muestran para tocar. */
@@ -58,16 +59,17 @@ function resolver(p: Partes, hoy: string): string | null {
 }
 
 const CORTESIA = /^(?:(?:hola+|buenas|buen dia|buenos dias|buenas tardes|buenas noches|che|troppero)[ ,]*)+/
-const PEDIR = '(?:(?:me |nos )?(?:podes |podrias |puedes )?(?:ver|mostra(?:r|me|rme)?|envia(?:r|me|rme)?|manda(?:r|me|rme)?|pasa(?:r|me|rme)?|arma(?:r|me|rme)?|hace(?:r|me|rme)?|dame|quiero(?: ver)?|quisiera(?: ver)?|necesito) )?'
+const PEDIR = '(?:(?:me |nos )?(?:podes |podrias |puedes )?(?:ver|mostra(?:r|me|rme)?|envia(?:r|me|rme)?|manda(?:r|me|rme)?|pasa(?:r|me|rme|s)?|arma(?:r|me|rme)?|hace(?:r|me|rme)?|dame|quiero(?: ver)?|quisiera(?: ver)?|necesito) )?'
 const BASE = new RegExp(`^${PEDIR}(?:el |mi |un |tu |los )?(?:pdf (?:del |con el )?)?(resumen|resumenes)(?: del campo)?(?: (.+))?$`)
 
 /** null si no está pidiendo el resumen de una semana. */
 export function pedidoSemana(texto: string, hoy: string): PedidoSemana | null {
   const t = norm(texto).replace(/[¿?¡!«»"'“”‘’]/g, '').replace(/[.,;:]+(?=\s|$)/g, '').replace(/\s+/g, ' ').trim()
     .replace(CORTESIA, '').replace(/ ?\b(?:por favor|porfa|porfavor|gracias)\b/g, '').trim()
-  const b = BASE.exec(t)
+  // «resumen semanalllll», «resumne semanal»: con las letras repetidas y los errores corregidos (ronda 9, E4).
+  const b = BASE.exec(t) ?? BASE.exec(enderezar(t))
   if (!b) return null
-  const cola = (b[2] ?? '').replace(/ del campo$/, '')
+  const cola = enderezar((b[2] ?? '').replace(/ del campo$/, ''))
   const armar = (p: PeriodoSemana | null): PedidoSemana => (p ? { periodo: p } : { elegir: 'futura' })
   const lunes = inicioSemana(hoy)
 

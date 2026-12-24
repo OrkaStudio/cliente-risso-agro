@@ -10,6 +10,8 @@ import * as store from './asistente-store.ts'
 import { canalOriginal } from './asistente-medios.ts'
 import { lluviaDeLaZona } from './resumen-campo.ts'
 import { camposDeLaObservacion } from '../_shared/wa/observacion.ts'
+import { facturaDe, textoCobrar, textoGasto, textoPagar } from '../_shared/wa/consulta-plata.ts'
+import { datosPlata } from './consultas.ts'
 import { cuandoFue, mismoHecho } from '../_shared/wa/repetidos.ts'
 import { resolverResponsable, resolverVencimiento, resumenTarea, type Miembro, type OpcionResponsable } from '../_shared/wa/tareas.ts'
 import { diaConSemana } from '../_shared/wa/fechas-elegir.ts'
@@ -101,6 +103,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   const stocks=new Map<string,{estado:string;categorias:{categoria:string;cabezas:number}[]}>()
   // Tareas abiertas vistas en este turno (referencias tarea:N) y la gente de la cuenta (para el responsable).
   const tareas=new Map<string,TareaAbierta>()
+  /** Las que devolvió la última consulta de tareas de este turno, para ponerles sus botones. */
+  let vistasTareas:TareaAbierta[]=[]
   // Lo que falta pagar o cobrar visto en este turno (referencias pago:N): para cerrarlo sin anotarlo dos veces.
   const pagos=new Map<string,PagoAbierto>()
   const verPago=(p:PagoAbierto)=>({referencia:referenciar(pagos,'pago',p),que:p.descripcion?.split(' · ')[0]||p.contraparte||p.categoria||'Pago',es:p.tipo==='gasto'?'a pagar':'a cobrar',
@@ -113,7 +117,14 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
       where m.empresa_id=${v.empresa_id} and m.estado::text='pendiente' and m.fecha_vencimiento is not null
         and (${campoId}::uuid is null or m.campo_id=${campoId}::uuid) and (${eliminado}::text is null or (m.campo_id is null and m.campo_eliminado=${eliminado}::text)) and (not ${soloAlquiler}::boolean or c.nombre=${ALQUILER}))
     select id,tipo,monto,descripcion,contraparte,categoria,campo,campo_id,vence from p
-    where vence::date<=${hasta}::date or (categoria=${ALQUILER} and orden=1) order by (categoria is distinct from ${ALQUILER}),vence,id limit 30`)
+    where vence::date<=${hasta}::date or (categoria=${ALQUILER} and orden=1) order by (categoria is distinct from ${ALQUILER}),vence,id limit 60`)
+  /** Los totales de plata que ve la persona en el atajo, para que el modelo no sume ni recorte (ronda 9: $70.980.000 por $48.100.800). */
+  const cuenta=async(que:'pagar'|'cobrar'|'gasto',campoId?:string)=>{
+    const n=await store.conAlcance(v,async(_tx,n)=>n)
+    if(!veSeccion(n,'plata'))return null
+    const {ms,o}=await datosPlata(v,ctx,ctx.fechaMensaje??ctx.hoy,n,campoId)
+    return (que==='pagar'?textoPagar:que==='cobrar'?textoCobrar:textoGasto)(ms,o).texto.replace(/\*/g,'')
+  }
   let gente:Miembro[]|null=null
   /** La gente de la cuenta con sus nombres, leída como la persona (RLS: nombres_de_empresa de la cuenta del vínculo). */
   const miembros=async()=>gente??=await store.conAlcance(v,tx=>store.datosComoPersona(tx,v,()=>tx<Miembro[]>`
@@ -143,8 +154,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     let guardado=stocks.get(potreroId)
     if(!guardado){
       const filas=await store.leerDatos(v,'hacienda',tx=>tx<{categoria:string;cabezas:number}[]>`
-        select categoria::text,count(*)::int as cabezas from animal where empresa_id=${v.empresa_id}
-          and potrero_id=${potreroId} and estado='activo' group by categoria`)
+        select categoria::text,sum(cabezas)::int as cabezas from v_composicion_potrero where empresa_id=${v.empresa_id}
+          and potrero_id=${potreroId} group by categoria`)
       const categorias=[...new Set([...CATEGORIAS_MORTANDAD,...filas.map(f=>f.categoria)])]
       guardado={estado:'consultado',categorias:categorias.map(c=>({categoria:c,cabezas:filas.find(f=>f.categoria===c)?.cabezas??0}))}
       stocks.set(potreroId,guardado)
@@ -173,6 +184,14 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
       return f?de(f,`Lluvia de ${f.mm.toLocaleString('es-AR')} mm`,l.campo.nombre):null
     }
     if((tipo==='gasto'||tipo==='ingreso')&&typeof op.monto==='number'){
+      // El mismo número de factura es la misma boleta, aunque la hayan cargado hace meses o con otra categoría (ronda 9).
+      const factura=facturaDe({descripcion:`${String(op.descripcion??'')} ${String(op.fuente??'')}`})
+      if(factura){
+        const fs=await store.leerDatos(v,'plata',tx=>tx<{descripcion:string|null;created_at:string;by:string|null}[]>`select descripcion,created_at::text,created_by::text as by
+          from movimiento_financiero where empresa_id=${v.empresa_id} and tipo=${tipo} and estado::text<>'anulado' and monto=${op.monto as number} and descripcion is not null order by created_at desc limit 500`)
+        const f=fs.find(x=>facturaDe(x)===factura)
+        if(f)return de(f,`$${(op.monto as number).toLocaleString('es-AR')}, ${f.descripcion!.split(' · ')[0]}`)
+      }
       const [f]=await store.leerDatos(v,'plata',tx=>tx<{descripcion:string|null;created_at:string;by:string|null}[]>`select descripcion,created_at::text,created_by::text as by
         from movimiento_financiero where empresa_id=${v.empresa_id} and tipo=${tipo} and estado<>'anulado' and monto=${op.monto as number}
           and (${(op.categoriaId as string|null)??null}::uuid is null or categoria_id=${(op.categoriaId as string|null)??null}::uuid)
@@ -339,6 +358,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         if (tipo==='tareas') {
           const [filas,lista]=await Promise.all([tareasAbiertas(),miembros()])
           const hoy=ctx.fechaMensaje??ctx.hoy
+          vistasTareas=filas
           if(veSeccion(niveles,'campos'))seccionesLeidas.add('campos')
           return {estado:'consultado',tareas:filas.map(t=>({referencia:referenciar(tareas,'tarea',t),descripcion:t.descripcion,
             para:nombreDe(t.responsable_id,lista),pidio:nombreDe(t.created_by,lista),vence:diaConSemana(t.vence),vencida:t.vence<hoy,
@@ -375,11 +395,11 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         // y el modelo, sin el dato, lo sacaba de respuestas viejas («Más temprano, en el resumen de hoy…», Lau 17/12).
         if (tipo==='lluvia'&&!l.campo&&!l.potrero&&ctx.campos.length){
           const hoyM=ctx.fechaMensaje??ctx.hoy
-          const zonas=(await Promise.all(ctx.campos.slice(0,8).map(async c=>({campo:c.nombre,...((await lluviaDeLaZona(v,c.id,hoyM).catch(()=>null))??{})}))))
+          const zonas=(await Promise.all(ctx.campos.slice(0,20).map(async c=>({campo:c.nombre,...((await lluviaDeLaZona(v,c.id,hoyM).catch(()=>null))??{})}))))
             .filter((z):z is {campo:string;ultimos_7_dias_mm:number;hoy_mm:number|null}=>'ultimos_7_dias_mm' in z)
           if (zonas.length) return {estado:'consultado',clima_de_la_zona:{por_campo:zonas,fuente:'clima de la zona de cada campo (la misma fuente que la app). Es el dato principal.',
             hoy_mm_nota:'hoy_mm es lo que va del día y lo pronosticado',
-            como_decirlo:'Empezá por la zona. Si los campos dan parecido (hasta 5 mm de diferencia), un solo número para todos y aparte el que se despegue. Nunca empieces por lo que no se cargó.'},
+            como_decirlo:'Empezá por la zona. Con varios campos, cada número con su campo (los iguales, juntos): nunca un promedio ni un rango sin decir de dónde es. Nunca empieces por lo que no se cargó.'},
             cargado_por_la_persona:{resultado,como_decirlo:'«tu pluviómetro», en una línea al final y sólo si cargó algo'}}
         }
         if (tipo==='lluvia'&&l.campo){
@@ -392,12 +412,14 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         if (tipo==='vencimientos'){
           const hoyM=ctx.fechaMensaje??ctx.hoy
           const abiertos=await pagosAbiertos(sumarDiasISO(hoyM,periodo==='mes'?30:periodo==='anio'?365:7),l.campo?.id??null)
-          return {estado:'consultado',resultado,...anteriorConPlata,pagos:abiertos.map(verPago),
+          return {estado:'consultado',resultado:(await cuenta('pagar',l.campo?.id))??resultado,a_cobrar:await cuenta('cobrar',l.campo?.id),...anteriorConPlata,pagos:abiertos.map(verPago),
+            totales:'Los totales ya están sumados en resultado y a_cobrar: usá esos. No sumes la lista de pagos.',
             nota:'pagos trae las referencias para pago_hecho y el próximo pago de cada alquiler, aunque venza más adelante.'}
         }
         if (tipo==='gastos'){
           // El alquiler vencido sin pesos no está en la suma: si no se dice, el total parece completo (Lau, 21/12).
           const faltan=(await pagosAbiertos(ctx.fechaMensaje??ctx.hoy,l.campo?.id??null,true)).filter(p=>p.tipo==='gasto'&&!(p.monto>0)&&p.vence<(ctx.fechaMensaje??ctx.hoy))
+          if (!periodo||periodo==='mes'){const r=await cuenta('gasto',l.campo?.id);if(r)return {estado:'consultado',resultado:r,...anteriorConPlata,totales:'Ya están sumados: pagado y por pagar van separados, nunca en un solo total.',...(faltan.length?{vencido_y_sin_pesos:faltan.map(verPago)}:{})}}
           if (faltan.length) return {estado:'consultado',resultado,...anteriorConPlata,vencido_y_sin_pesos:faltan.map(verPago),
             como_decirlo:'En una línea al final: ese alquiler venció y no está sumado porque faltan los pesos. Si dice cuánto fue, pago_hecho con su referencia.'}
         }
@@ -750,9 +772,16 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
     }
   }
   /** La referencia de una tarea abierta por su id (el botón «Ya está hecha» de un recordatorio), si la persona la puede ver. */
+  /** Una referencia para el pago que la persona ya eligió con un botón. null si ya no está pendiente. */
+  const referenciaPago=async(id:string)=>{
+    const [p]=await store.leerDatos(v,'plata',tx=>tx<PagoAbierto[]>`select m.id,m.tipo::text as tipo,m.monto::float8 as monto,m.descripcion,m.contraparte,c.nombre as categoria,coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') as campo,m.campo_id,
+      coalesce(m.fecha_vencimiento,m.fecha_devengo)::text as vence from movimiento_financiero m left join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
+      where m.id=${id}::uuid and m.empresa_id=${v.empresa_id} and m.estado::text='pendiente'`)
+    return p?referenciar(pagos,'pago',p):null
+  }
   const referenciaTarea=async(id:string)=>{const [t]=await tareasAbiertas(id);return t?referenciar(tareas,'tarea',t):null}
-  return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,propuestasNuevas,aDescartar,lugaresUsados,
-    contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos}),referenciaDe,referenciaTarea}
+  return {herramientas:HERRAMIENTAS,ejecutar,mapas,devoluciones,seccionesLeidas,propuestasMostradas,propuestasNuevas,aDescartar,lugaresUsados,tareasVistas:()=>vistasTareas,
+    contexto:async()=>({propuestas:(await listarPendientes()).propuestas,archivos:(await listarArchivos()).archivos}),referenciaDe,referenciaTarea,referenciaPago}
 }
 /** «Se murió un animal con caravana 77 en el 9B (La Porteña).» → «Se murió un animal con caravana 77»: el lugar va aparte. */
 export function sinLugar(descripcion:string,l:{campo?:{nombre:string}|null;potrero?:{nombre:string}|null}):string{
