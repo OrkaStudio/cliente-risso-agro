@@ -71,6 +71,9 @@ export async function drenarPlata(): Promise<void> {
   }
   const loop = async () => {
     try {
+      // Lo que falló antes (señal floja) vuelve a la cola una vez por pasada. «Reintentar» estaba en la pantalla
+      // vieja de Plata, que ya no se abre: sin esto quedaba en el teléfono para siempre. El id evita el duplicado.
+      await platadb.outbox.where('estado').equals('error').modify({ estado: 'pendiente' })
       do {
         rerun = false
         const pendientes = await platadb.outbox
