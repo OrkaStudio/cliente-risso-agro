@@ -89,11 +89,11 @@ export function useMiPlan() {
 }
 
 /**
- * Crea la suscripción en Mercado Pago y devuelve el link donde se pone la
- * tarjeta (mp-suscribir).
+ * El link de Mercado Pago donde pone la tarjeta para pagar por mes, o para
+ * cambiarla (mp-suscribir). Hasta que la pone no cambia nada.
  */
-export async function suscribirme(): Promise<{ url: string } | { error: string }> {
-  const { data, error } = await supabase.functions.invoke('mp-suscribir', { body: {} })
+export async function suscribirme(cambiarTarjeta = false): Promise<{ url: string } | { error: string }> {
+  const { data, error } = await supabase.functions.invoke('mp-suscribir', { body: { cambiarTarjeta } })
   if (error) {
     // La función contesta el motivo en el cuerpo, en castellano.
     const cuerpo = await (error as { context?: Response }).context?.json?.().catch(() => null)

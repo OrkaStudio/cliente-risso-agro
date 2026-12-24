@@ -119,6 +119,12 @@ export async function cuentaPausada(empresaId: string): Promise<boolean> {
   return r?.pausada === true
 }
 
+/** ¿Este número es de quien paga la cuenta? */
+export async function esDueno(v: Vinculo): Promise<boolean> {
+  const [r] = await sql`select 1 from miembro_empresa where empresa_id = ${v.empresa_id}::uuid and user_id = ${v.user_id}::uuid and rol = 'dueno'`
+  return r !== undefined
+}
+
 /** true la primera vez del día que se le dice a este número que la cuenta está pausada (COB-04). */
 export async function avisarCuentaPausadaHoy(v: Vinculo): Promise<boolean> {
   const [r] = await sql<{ avisar: boolean }[]>`select interno.avisar_cuenta_pausada_hoy(${v.id}::uuid, ${v.empresa_id}::uuid) as avisar`

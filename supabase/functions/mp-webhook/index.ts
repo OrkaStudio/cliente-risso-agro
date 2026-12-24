@@ -1,7 +1,8 @@
 // Edge function: mp-webhook (COB-06, TRO-99; 14/12)
 //
-// Mercado Pago avisa acá cuando una suscripción cambia (subscription_preapproval)
-// y cuando se intenta cada cobro (subscription_authorized_payment). El aviso no
+// Mercado Pago avisa acá cuando una suscripción cambia (subscription_preapproval),
+// cuando se intenta cada cobro (subscription_authorized_payment) y cuando se paga
+// el año (payment). Si algo falla lo vuelve a mirar mp-tareas. El aviso no
 // trae los datos y puede llegar repetido: se guarda, se contesta enseguida y se
 // consulta el estado real en la API. La base hace el resto (interno.registrar_*).
 //
@@ -10,36 +11,12 @@
 // Mercado Pago: nunca se toma un estado del cuerpo del aviso.
 //
 // Secretos: MP_ACCESS_TOKEN y MP_WEBHOOK_SECRET. SUPABASE_DB_URL lo pone Supabase.
-// En Mercado Pago: Tus integraciones → Webhooks, con esta URL y los dos eventos.
+// En Mercado Pago: Tus integraciones → Webhooks, con esta URL y los eventos «Planes y suscripciones» y «Pagos».
 
-import postgres from 'npm:postgres@3.4.5'
-import { API_MP, estadoMp, firmaValida, leerCobro, type CobroMp } from '../_shared/cobro/mercado-pago.ts'
+import { firmaValida } from '../_shared/cobro/mercado-pago.ts'
+import { base, procesarAviso } from '../_shared/cobro/mp.ts'
 
-const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 1 })
-
-async function leer<T>(ruta: string): Promise<T> {
-  const r = await fetch(`${API_MP}${ruta}`, { headers: { authorization: `Bearer ${Deno.env.get('MP_ACCESS_TOKEN')}` } })
-  if (!r.ok) throw new Error(`Mercado Pago ${ruta}: ${r.status}`)
-  return await r.json() as T
-}
-
-async function procesar(tipo: string, id: string): Promise<string> {
-  if (tipo === 'subscription_preapproval') {
-    const p = await leer<{ id: string; status?: string; external_reference?: string }>(`/preapproval/${encodeURIComponent(id)}`)
-    const estado = estadoMp(p.status)
-    if (!estado) return `estado desconocido: ${p.status}`
-    const empresa = /^[0-9a-f-]{36}$/i.test(p.external_reference ?? '') ? p.external_reference! : null
-    const [r] = await sql<{ ok: boolean }[]>`select interno.registrar_estado_preapproval(${p.id}, ${empresa}::uuid, ${estado}) as ok`
-    return r?.ok ? `suscripción ${estado}` : 'suscripción de ninguna cuenta'
-  }
-  if (tipo === 'subscription_authorized_payment') {
-    const c = leerCobro(await leer<CobroMp>(`/authorized_payments/${encodeURIComponent(id)}`))
-    const [r] = await sql<{ mes: boolean }[]>`
-      select interno.registrar_cobro(${c.preapproval}, ${c.cobro}, ${c.payment}, ${c.estado}, ${c.aprobado}, ${c.monto}, ${c.fecha}::timestamptz) as mes`
-    return r?.mes ? 'cobro aprobado: un mes más' : `cobro ${c.estado}`
-  }
-  return 'tipo que no se usa'
-}
+const sql = base()
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('method not allowed', { status: 405 })
@@ -69,7 +46,7 @@ Deno.serve(async (req) => {
   // Se contesta enseguida; lo demás sigue en segundo plano (Mercado Pago reintenta si tardamos).
   const tarea = (async () => {
     try {
-      const resultado = await procesar(tipo, id)
+      const resultado = await procesarAviso(sql, Deno.env.get('MP_ACCESS_TOKEN') ?? '', tipo, id)
       if (fila) await sql`update interno.mp_notificacion set procesada_at = now(), error = null where id = ${fila}`
       console.log('mp-webhook', JSON.stringify({ tipo, resultado }))
     } catch (e) {

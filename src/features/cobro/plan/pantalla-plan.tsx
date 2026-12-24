@@ -11,10 +11,11 @@ import { ConTrazo, OrbeConAura } from '@/components/tropero/aviso-partes'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { Icono } from '@/components/tropero/icono'
 import { Logo } from '@/components/tropero/logo'
+import { Motivo, useAccion } from '@/components/tropero/use-accion'
 import { BajaPedida } from '@/features/configuracion/baja'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { cn } from '@/lib/utils'
-import { linkDelComprobante, useMiPlan, usePagos, useUltimaTransferencia } from '../api'
+import { linkDelComprobante, suscribirme, useMiPlan, usePagos, useUltimaTransferencia } from '../api'
 import { DIAS_DE_GRACIA, diasQueQuedan, pesos } from '../reglas'
 import { HojaDejarDePagar, HojaPagos } from './hojas'
 import { bajadaFundador, cuantoFalta, diasHasta, dolares, fecha, momentoDelPlan, numeros, PARA_PAGAR, type MiPlan, type Momento } from './momento'
@@ -27,7 +28,7 @@ import { LoQueTenes } from './lo-que-tenes'
 import { Rechazo } from './hoja-rechazo'
 import { useEscribinos } from './use-escribinos'
 import { usePago } from './use-pago'
-import { useVolverDePagar } from './volver-de-pagar'
+import { recordarAntesDePagar, useVolverDePagar } from './volver-de-pagar'
 
 const DIAS_DE_PRUEBA = 30
 
@@ -59,7 +60,7 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
     )
 
   const momento = momentoDelPlan(plan)
-  if (vuelta.pago) return <ListoPagado plan={plan} empresa={empresa} onCerrar={vuelta.cerrar} hoy={compu ? '/' : '/campo'} />
+  if (vuelta.pago) return <ListoPagado plan={plan} empresa={empresa} eraFundador={vuelta.eraFundador} onCerrar={vuelta.cerrar} hoy={compu ? '/' : '/campo'} />
 
   const quierePagar = params.get('pagar') === '1' && (momento === 'prueba' || momento === 'al_dia_mes')
   // Con `push`: «Volver» del encabezado y el gesto del teléfono lo traen de nuevo a esta pantalla.
@@ -69,7 +70,12 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
     <div className="flex flex-col gap-3 md:gap-5">
       {vuelta.confirmando && (
         <p role="status" className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">
-          <b>Estamos confirmando tu pago.</b> Puede tardar unos minutos.
+          <b>Estamos confirmando con Mercado Pago.</b> Puede tardar unos minutos.
+        </p>
+      )}
+      {vuelta.tarjeta && (
+        <p role="status" className="rounded-[18px] bg-estado-bien-suave px-4 py-3 text-[14.5px] leading-snug text-texto">
+          <b>Listo, tu tarjeta quedó guardada.</b> {diasHasta((plan.pagado_hasta ?? plan.prueba_hasta)!) === 0 ? 'Mercado Pago te cobra en un rato.' : `El próximo pago es el ${fecha.diaMes((plan.pagado_hasta ?? plan.prueba_hasta)!)}.`}
         </p>
       )}
       <Rechazo plan={plan} />
@@ -101,6 +107,7 @@ function Estado({ plan, momento, empresa, irAPagar, compu }: { plan: MiPlan; mom
   )
   const filas = (conDejar: boolean) => (
     <Filas>
+      {(momento === 'suscripto' || momento === 'al_dia_mes') && <CambiarTarjeta plan={plan} />}
       <FilaPlan icono="Comprobante" detalle="Lo que pagaste y cuándo." onClick={() => setHoja('pagos')}>Mis pagos</FilaPlan>
       {conDejar && <FilaPlan icono="Cerrar" detalle="Cuando quieras, sin costo." onClick={() => setHoja('dejar')}>Dejar de pagar</FilaPlan>}
     </Filas>
@@ -156,8 +163,10 @@ function Estado({ plan, momento, empresa, irAPagar, compu }: { plan: MiPlan; mom
     case 'al_dia_mes': {
       const primero = momento === 'suscripto'
       const cuando = (primero ? plan.prueba_hasta : plan.pagado_hasta)!
+      // Desde 3 días antes el monto ya está fijado: es el mismo del aviso y del cobro.
+      const monto = plan.proximo_monto ?? plan.mensual
       const proximo = (
-        <Proximo iso={cuando} arriba={primero ? 'Tu primer pago' : 'Tu próximo pago'} grande={plan.mensual !== null ? pesos(plan.mensual) : `USD ${dolares(plan.mensual_usd)}`} abajo={<><b>{cuantoFalta(cuando)}</b>{plan.mensual !== null && ` · USD ${dolares(plan.mensual_usd)}`}</>}>
+        <Proximo iso={cuando} arriba={primero ? 'Tu primer pago' : 'Tu próximo pago'} grande={monto !== null ? pesos(monto) : `USD ${dolares(plan.mensual_usd)}`} abajo={<><b>{cuantoFalta(cuando)}</b>{monto !== null && ` · USD ${dolares(plan.mensual_usd)}`}</>}>
           <AvisoPorWhatsapp dias="Te avisamos 3 días antes de cada pago" />
           <SeCobraSolo />
         </Proximo>
@@ -208,6 +217,21 @@ function Estado({ plan, momento, empresa, irAPagar, compu }: { plan: MiPlan; mom
         </section>
       )
   }
+}
+
+/** Va a Mercado Pago a poner otra. La de ahora sigue hasta que la nueva queda guardada. */
+function CambiarTarjeta({ plan }: { plan: MiPlan }) {
+  const cambiar = useAccion(
+    async () => {
+      const r = await suscribirme(true)
+      if ('error' in r) throw new Motivo(r.error)
+      recordarAntesDePagar(plan)
+      window.location.assign(r.url)
+    },
+    { sinListo: true },
+  )
+  const texto = cambiar.estado === 'cargando' ? 'Abriendo Mercado Pago…' : cambiar.estado === 'motivo' ? cambiar.motivo : cambiar.estado === 'fallo' ? 'No salió. Probá de nuevo' : 'Cambiar la tarjeta'
+  return <FilaPlan icono="Editar" detalle="La ponés en Mercado Pago." onClick={() => void cambiar.correr()}>{texto}</FilaPlan>
 }
 
 function VerComprobante({ ruta }: { ruta: string }) {
@@ -407,7 +431,7 @@ function PieDePago({ children }: { children: React.ReactNode }) {
 }
 
 /** Pagó: que sienta que hizo bien. Tapa todo hasta que vuelve a su campo. */
-export function ListoPagado({ plan, empresa, onCerrar, hoy }: { plan: MiPlan; empresa: string; onCerrar: () => void; /** A dónde es «mi campo»: el Inicio de la compu o el del celular. */ hoy: string }) {
+export function ListoPagado({ plan, empresa, eraFundador, onCerrar, hoy }: { plan: MiPlan; empresa: string; eraFundador: boolean; onCerrar: () => void; /** A dónde es «mi campo»: el Inicio de la compu o el del celular. */ hoy: string }) {
   const navigate = useNavigate()
   const pagos = usePagos(true).data
   const monto = pagos?.find((p) => p.estado === 'approved')?.monto
@@ -420,7 +444,7 @@ export function ListoPagado({ plan, empresa, onCerrar, hoy }: { plan: MiPlan; em
         <span className="mb-8 hidden md:block"><Logo alto={32} /></span>
         <OrbeConAura animo="festeja" tam={82} />
         <h1 className="titulo-display mt-2 text-[30px] !leading-[1.08] md:text-[42px] text-balance text-texto">
-          <ConTrazo texto={fundador ? 'Listo, ya sos fundador' : 'Listo, entró tu pago'} subrayar={fundador ? 'fundador' : 'pago'} />
+          <ConTrazo texto={fundador && !eraFundador ? 'Listo, ya sos fundador' : 'Listo, entró tu pago'} subrayar={fundador && !eraFundador ? 'fundador' : 'pago'} />
         </h1>
         <p className="mt-2.5 max-w-[320px] text-[16px] leading-snug text-texto-suave md:max-w-[400px] md:text-[18px]">
           {monto ? `Tu pago de ${pesos(monto)} entró. ` : ''}Usás Troppero hasta el <b className="text-texto">{fecha.larga(plan.pagado_hasta!)}</b>.

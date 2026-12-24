@@ -83,7 +83,7 @@ test('de punta a punta: borde a mano, los dos potreros y se abre la app', async 
   await page.getByRole('button', { name: 'Empezar' }).click()
   // Una sola pregunta: ¿tenés la boleta? Sin ella, se busca en el mapa.
   await expect(page.getByRole('heading', { name: '¿Tenés a mano la boleta de ARBA?' })).toBeVisible()
-  await page.getByRole('button', { name: /^No/ }).click()
+  await page.getByRole('button', { name: /^No\b/ }).click()
   await expect(page.getByRole('heading', { name: 'Buscá tu campo y tocalo' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Paraje, pueblo o ruta cerca de tu campo' })).toBeVisible()
   await captura(page, 't2-encontrar')
@@ -169,7 +169,7 @@ test('tocando el campo trae el borde del catastro y lo compara con el alta', asy
   await empresaConOnboarding(page)
   await page.getByRole('button', { name: 'Ubicar La Porteña en el mapa' }).click()
   await page.getByRole('button', { name: 'Empezar' }).click()
-  await page.getByRole('button', { name: /^No/ }).click()
+  await page.getByRole('button', { name: /^No\b/ }).click()
   await expect(page.getByRole('heading', { name: 'Buscá tu campo y tocalo' })).toBeVisible()
   await captura(page, 'c1-tocar')
   await page.mouse.click(580, 450)
@@ -225,7 +225,7 @@ test('en el borde se vuelve con un botón, paso por paso', async ({ page }) => {
   await empresaConOnboarding(page)
   await page.getByRole('button', { name: 'Ubicar La Porteña en el mapa' }).click()
   await page.getByRole('button', { name: 'Empezar' }).click()
-  await page.getByRole('button', { name: /^No/ }).click()
+  await page.getByRole('button', { name: /^No\b/ }).click()
   await expect(page.getByRole('heading', { name: 'Buscá tu campo y tocalo' })).toBeVisible()
   await captura(page, 'v1-tocar')
   // Encontró la boleta: vuelve y elige que sí.

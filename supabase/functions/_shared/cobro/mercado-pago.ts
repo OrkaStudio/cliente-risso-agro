@@ -1,62 +1,60 @@
 /**
- * Piezas de Mercado Pago que no dependen de la red (COB-05 y COB-06, 14/12).
+ * Piezas de Mercado Pago que no dependen de la red (COB-05, COB-06; rehecho el 24/12, TASK-083).
  *
- * Suscripción «sin plan asociado, con pago pendiente»: Troppero la crea por API
- * con status pending, Mercado Pago devuelve un link (init_point) y el productor
- * pone la tarjeta ahí. No se usa la prueba gratis de Mercado Pago (pide la
- * tarjeta al arrancar): los 30 días los cuenta Troppero (Lau, 14/12).
+ * Por mes: un plan de suscripción por cada intento, con su propio link. Así no hace falta el mail
+ * (si no coincide con el de su cuenta de Mercado Pago, rechaza el pago) y los días que ya tiene
+ * gratis o pagos van como prueba gratis del plan: el primer cobro sale cuando terminan.
+ * Por año: un pago único con la orden como referencia.
  *
- * Docs: https://www.mercadopago.com.ar/developers/es/docs/subscriptions/integration-configuration/subscription-no-associated-plan/pending-payments
+ * Docs: https://www.mercadopago.com.ar/developers/es/reference/online-payments/subscriptions/create-preapproval-plan/post
  */
 
 export const API_MP = 'https://api.mercadopago.com'
 
-export type DatosSuscripcion = {
-  empresaId: string
-  nombre: string
-  email: string
-  /** Por mes, en pesos. */
-  monto: number
-  /** Fin de la prueba gratis, si la hay. */
-  pruebaHasta: string | null
-  ahora: Date
-  /** Base de la app, sin barra final: https://app.troppero.com */
-  appUrl: string
-}
-
-/** Un mail razonable (Mercado Pago lo valida de verdad). */
-export function emailValido(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && email.trim().length <= 254
-}
-
-/** El motivo que ve el productor en Mercado Pago y en el resumen de la tarjeta. */
+/** Lo que ve el productor en Mercado Pago. El tope son 60 letras: más largo, lo rechaza. */
 export function motivo(nombre: string): string {
-  const limpio = nombre.replace(/\s+/g, ' ').trim().slice(0, 60)
-  return limpio ? `Troppero · ${limpio}` : 'Troppero'
+  const limpio = nombre.replace(/\s+/g, ' ').trim()
+  return (limpio ? `Troppero · ${limpio}` : 'Troppero').slice(0, 60).trim()
 }
 
-/**
- * El cuerpo de POST /preapproval. Si la prueba sigue, el primer cobro se pide
- * para el día que termina (start_date): así suscribirse antes no le quita días
- * gratis. Hay que confirmar en sandbox que Mercado Pago lo respeta en este modo.
- */
-export function armarPreapproval(d: DatosSuscripcion) {
-  const fin = d.pruebaHasta ? new Date(d.pruebaHasta) : null
-  const empiezaDespues = fin && !Number.isNaN(fin.getTime()) && fin.getTime() > d.ahora.getTime() + 60_000
+const vuelta = (appUrl: string, volvio: boolean) => `${appUrl.replace(/\/+$/, '')}/configuracion?tab=plan${volvio ? '&volvio=1' : ''}`
+
+/** Días hasta esa fecha, para arriba: nunca se cobra antes de lo que ya tiene. */
+export function diasSinCobrar(desde: string | null, ahora: Date): number {
+  const ms = desde ? new Date(desde).getTime() - ahora.getTime() : 0
+  return ms > 60_000 ? Math.ceil(ms / 86_400_000) : 0
+}
+
+/** El cuerpo de POST /preapproval_plan. `cobraDesde`: hasta cuándo ya tiene la cuenta gratis o paga. */
+export function armarPlan(d: { empresaId: string; nombre: string; monto: number; cobraDesde: string | null; ahora: Date; appUrl: string }) {
+  const dias = diasSinCobrar(d.cobraDesde, d.ahora)
   return {
     reason: motivo(d.nombre),
     // Sólo el id de la cuenta: Mercado Pago no acepta datos personales acá.
     external_reference: d.empresaId,
-    payer_email: d.email.trim(),
     auto_recurring: {
       frequency: 1,
       frequency_type: 'months',
       transaction_amount: Math.round(d.monto),
       currency_id: 'ARS',
-      ...(empiezaDespues ? { start_date: fin!.toISOString() } : {}),
+      ...(dias ? { free_trial: { frequency: dias, frequency_type: 'days' } } : {}),
     },
-    back_url: `${d.appUrl.replace(/\/+$/, '')}/configuracion?tab=plan&volvio=1`,
-    status: 'pending',
+    back_url: vuelta(d.appUrl, true),
+  }
+}
+
+/** El cuerpo de POST /checkout/preferences: el año, de una vez. Sin efectivo: tarda días y el precio vale 48 horas. */
+export function armarPagoDelAnio(d: { orden: string; nombre: string; monto: number; vence: string; appUrl: string }) {
+  return {
+    items: [{ id: 'plan-anual', title: motivo(d.nombre), description: 'Plan anual de Troppero', quantity: 1, currency_id: 'ARS', unit_price: Math.round(d.monto) }],
+    external_reference: d.orden,
+    // Si lo rechaza vuelve a la pantalla de pago, sin «estamos confirmando».
+    back_urls: { success: vuelta(d.appUrl, true), pending: vuelta(d.appUrl, true), failure: vuelta(d.appUrl, false) },
+    auto_return: 'approved',
+    payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }] },
+    statement_descriptor: 'TROPPERO',
+    expires: true,
+    expiration_date_to: new Date(d.vence).toISOString(),
   }
 }
 

@@ -20,7 +20,7 @@ export function Pausa({ empresa, sinSubir, compu }: { empresa: string; sinSubir:
   const vuelta = useVolverDePagar(plan)
   const copia = usePedirCopia('la cuenta pausada')
   const escribinos = useEscribinos()
-  if (plan && vuelta.pago) return <ListoPagado plan={plan} empresa={empresa} onCerrar={vuelta.cerrar} hoy={compu ? '/' : '/campo'} />
+  if (plan && vuelta.pago) return <ListoPagado plan={plan} empresa={empresa} eraFundador={vuelta.eraFundador} onCerrar={vuelta.cerrar} hoy={compu ? '/' : '/campo'} />
   return (
     <div className="relative isolate flex min-h-[100dvh] flex-col gap-3 bg-[#fff8ec] md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,500px)] md:items-center md:gap-14 md:px-[max(48px,calc((100vw-1120px)/2))] px-4 pt-[max(24px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]">
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 opacity-90 [background-size:120px_120px]" style={{ backgroundImage: `url(${grano})` }} />
@@ -41,7 +41,7 @@ export function Pausa({ empresa, sinSubir, compu }: { empresa: string; sinSubir:
       {sinSubir && <p className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">{sinSubir}</p>}
       {vuelta.confirmando && (
         <p role="status" className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">
-          <b>Estamos confirmando tu pago.</b> Puede tardar unos minutos.
+          <b>Estamos confirmando con Mercado Pago.</b> Puede tardar unos minutos.
         </p>
       )}
       {plan && <Pago plan={plan} />}

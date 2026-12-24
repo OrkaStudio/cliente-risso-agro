@@ -49,7 +49,7 @@ insert into caso values
   ('venció lo pago, Mercado Pago reintenta',     now() - interval '40 days',false, 'authorized', now() - interval '2 days', 'pago_pendiente'),
   ('venció lo pago y la gracia',                 now() - interval '40 days',false, 'authorized', now() - interval '8 days', 'pausada'),
   ('canceló y venció lo pago',                   now() - interval '40 days',false, 'cancelled',  now() - interval '1 day',  'pausada'),
-  ('Mercado Pago pausó y venció lo pago',        now() - interval '40 days',false, 'paused',     now() - interval '1 day',  'pausada'),
+  ('Mercado Pago pausó y venció lo pago',        now() - interval '40 days',false, 'paused',     now() - interval '1 day',  'pago_pendiente'),
   ('exenta con la prueba vencida',               now() - interval '90 days',true,  null,         null,                      'exenta'),
   ('cuenta de antes del lanzamiento',            null,                      false, null,         null,                      'sin_fecha');
 

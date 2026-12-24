@@ -91,6 +91,7 @@ export type Database = {
           precio_aceptado: 'lista' | 'fundador' | null
           exenta: boolean
           monto: number | null
+          monto_fijo_para: string | null
           mp_estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
           mp_preapproval_at: string | null
           mp_preapproval_id: string | null
@@ -2061,7 +2062,8 @@ export type Database = {
           prueba_hasta: string | null
           pagado_hasta: string | null
           mp_estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
-          payer_email: string | null
+          proximo_monto: number | null
+          tarjeta_desde: string | null
         }[]
       }
       pagar_por_transferencia: {

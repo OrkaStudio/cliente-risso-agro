@@ -16,9 +16,9 @@ const BASE: MiPlan = {
   empresa_id: '', estado: 'prueba', plan: null, metodo: null, tipo_precio: 'fundador', fundador_numero: null, lugares_libres: 63,
   mensual_usd: 15, mensual: 25_350, mensual_lista_usd: 20, mensual_lista: 33_800,
   anual_usd: 150, anual: 253_500, anual_lista_usd: 200, anual_lista: 338_000,
-  tope_para_pagar: null, transferencia: true, prueba_hasta: enDias(23.9), pagado_hasta: null, mp_estado: null, payer_email: null,
+  tope_para_pagar: null, transferencia: true, prueba_hasta: enDias(23.9), pagado_hasta: null, mp_estado: null, proximo_monto: null, tarjeta_desde: null,
 }
-const MES: MiPlan = { ...BASE, estado: 'al_dia', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized', fundador_numero: 38, prueba_hasta: enDias(-20), pagado_hasta: enMeses(1), payer_email: 'muestra@ejemplo.com' }
+const MES: MiPlan = { ...BASE, estado: 'al_dia', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized', fundador_numero: 38, prueba_hasta: enDias(-20), pagado_hasta: enMeses(1) }
 const ANIO: MiPlan = { ...MES, plan: 'anual', metodo: 'manual', mp_estado: null, pagado_hasta: enMeses(12) }
 
 const MOMENTOS: Record<Momento | 'faltan_5' | 'por_cobrar' | 'por_pausarse' | 'sin_lugares' | 'sin_cotizacion', MiPlan> = {
@@ -26,7 +26,7 @@ const MOMENTOS: Record<Momento | 'faltan_5' | 'por_cobrar' | 'por_pausarse' | 's
   prueba: BASE,
   ultimos_dias: { ...BASE, prueba_hasta: enDias(2.4) },
   en_revision: { ...BASE, estado: 'en_revision', prueba_hasta: enDias(2.4) },
-  suscripto: { ...BASE, prueba_hasta: enDias(2), mp_estado: 'authorized', payer_email: 'muestra@ejemplo.com' },
+  suscripto: { ...BASE, prueba_hasta: enDias(2), mp_estado: 'authorized' },
   al_dia_mes: MES,
   al_dia_anio: ANIO,
   por_vencer: { ...ANIO, estado: 'por_vencer', pagado_hasta: enDias(12) },

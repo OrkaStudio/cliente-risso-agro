@@ -341,7 +341,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
   // Cuenta pausada por el cobro (COB-04): no se carga nada y se dice una vez por día. Con
   // varias cuentas y sin decir cuál, todavía no se sabe de qué cuenta es: sigue a la pregunta.
   if ((!varias || confirmada || hilo) && await db.cuentaPausada(v.empresa_id)) {
-    if (await db.avisarCuentaPausadaHoy(v)) await responder(v, m.from, { texto: cuentaPausadaTexto(v.cuenta ?? cuentas.find((c) => c.id === v!.empresa_id)?.nombre ?? null) })
+    if (await db.avisarCuentaPausadaHoy(v)) await responder(v, m.from, cuentaPausada(v.cuenta ?? cuentas.find((c) => c.id === v!.empresa_id)?.nombre ?? null, await db.esDueno(v)))
     return
   }
 
@@ -1621,8 +1621,9 @@ function abrirTroppero(): Mensaje {
   }
 }
 
-/** Lo que dice el bot con la cuenta pausada (COB-04): qué pasó, que no cargó nada y quién lo arregla. */
-function cuentaPausadaTexto(cuenta: string | null): string {
-  const de = cuenta ? `de ${cuenta} ` : ''
-  return `La cuenta ${de}está pausada: terminó la prueba gratis o falta el pago del plan. No cargué lo que mandaste.\n\nEl dueño la reactiva desde la app, en Configuración → Plan: https://app.troppero.com/configuracion?tab=plan`
+/** Lo que dice el bot con la cuenta en pausa (COB-04): qué pasó, que no cargó nada y quién lo arregla. */
+function cuentaPausada(cuenta: string | null, dueno: boolean): Mensaje {
+  const que = `${cuenta ?? 'La cuenta'} está en pausa. No cargué lo que mandaste, y lo que ya estaba cargado sigue guardado.`
+  if (!dueno) return { texto: `${que}\n\nAvisale al dueño: la reactiva desde Troppero, en su plan.` }
+  return { texto: `${que}\n\nPagás tu plan y seguís donde la dejaste.`, enlace: { titulo: 'Volver a Troppero', url: 'https://app.troppero.com/configuracion?tab=plan' } }
 }

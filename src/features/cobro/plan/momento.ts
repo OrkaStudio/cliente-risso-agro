@@ -24,7 +24,7 @@ export type Momento =
   | 'pausada' // que vuelva en un paso
   | 'baja'
 
-type ParaMomento = Pick<MiPlan, 'estado' | 'plan' | 'metodo' | 'mp_estado' | 'prueba_hasta'>
+type ParaMomento = Pick<MiPlan, 'estado' | 'plan' | 'metodo' | 'mp_estado' | 'prueba_hasta' | 'pagado_hasta'>
 
 export function momentoDelPlan(p: ParaMomento, ahora: Date = new Date()): Momento {
   const porAnio = p.plan === 'anual' || p.metodo === 'manual'
@@ -40,7 +40,8 @@ export function momentoDelPlan(p: ParaMomento, ahora: Date = new Date()): Moment
       return dias !== null && dias <= AVISO_DESDE_DIAS ? 'ultimos_dias' : 'prueba'
     }
     case 'al_dia':
-      if (porAnio) return 'al_dia_anio'
+      // Terminó el año y puso la tarjeta para seguir por mes: ya no es anual, aunque falte el primer cobro.
+      if (porAnio && !(p.mp_estado === 'authorized' && p.pagado_hasta && new Date(p.pagado_hasta) <= ahora)) return 'al_dia_anio'
       return p.mp_estado === 'cancelled' ? 'dejo_de_pagar' : 'al_dia_mes'
     case 'pago_pendiente':
       return porAnio ? 'vencido' : 'no_salio'

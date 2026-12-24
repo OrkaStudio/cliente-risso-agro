@@ -1,16 +1,15 @@
-// Edge function: wa-avisos-cobro (COB-09, TRO-102; 14/12)
+// Edge function: wa-avisos-cobro (COB-09, TRO-102; 14/12, ampliada el 24/12)
 //
-// Avisos por WhatsApp al dueño: fin de la prueba (días 23, 28 y 30), cobro
-// rechazado, último día antes de que se pause, y el aviso de lanzamiento a las
-// cuentas de antes. Lo llama pg_cron (propuesta: cada hora de 9 a 20) con su
+// Avisos por WhatsApp al dueño: fin de la prueba, el próximo cobro con su monto, «Entró tu pago», un
+// cobro que no salió, el vencimiento del año (15, 7 y 2 días antes, y el día) y la cuenta en pausa. Qué toca lo
+// decide la base; qué dice, `_shared/cobro/avisos.ts`. La llama pg_cron (cada hora de 9 a 20) con su
 // token. Cada aviso sale una sola vez (interno.aviso_cobro_enviado).
 //
-// Dentro de las 24 h de su último mensaje va como texto; fuera, hace falta la
-// plantilla aprobada por Meta. Sin plantilla aprobada no se manda y queda
-// anotado como 'sin_plantilla' para volver a intentar en la corrida siguiente.
+// Dentro de las 24 h de su último mensaje va como texto con botón; fuera, hace falta la plantilla
+// aprobada por Meta. Sin plantilla no se manda y se vuelve a intentar en la corrida siguiente.
 //
-// Secretos: WA_AVISOS_COBRO_JOB_TOKEN, WA_AVISOS_COBRO_ENABLED=true y los nombres
-// de las plantillas (WA_PLANTILLA_COBRO_FIN_PRUEBA, _RECHAZADO, _LANZAMIENTO).
+// Secretos: WA_AVISOS_COBRO_JOB_TOKEN, WA_AVISOS_COBRO_ENABLED=true y los nombres de las plantillas
+// (los de PLANTILLA, en avisos.ts).
 
 import { secretoValido } from '../_shared/wa/servicios.ts'
 import { armarAviso, PLANTILLA, type TipoAvisoCobro } from '../_shared/cobro/avisos.ts'
@@ -22,14 +21,15 @@ const sql = db.sql
 
 type Pendiente = {
   empresa_id: string; empresa: string; vinculo_id: string; telefono: string; user_id: string; nombre: string | null
-  tipo: TipoAvisoCobro; clave: string; vence: string; precio: string
+  tipo: TipoAvisoCobro; clave: string; vence: string; tope: string; monto: string | null; anual: boolean
+  tipo_precio: 'lista' | 'fundador'; usd: string; usd_lista: string; fundador_numero: number | null
 }
 
 async function plantillaLista(cual: keyof typeof PLANTILLA, cache: Map<string, Promise<string | null>>): Promise<string | null> {
   if (!cache.has(cual)) cache.set(cual, (async () => {
     const nombre = Deno.env.get(PLANTILLA[cual].env)?.trim()
     if (!nombre) return null
-    const ok = await meta.plantillaAprobada(nombre, { cuerpo: PLANTILLA[cual].variables, encabezado: 0, botones: 0 }).catch(() => false)
+    const ok = await meta.plantillaAprobada(nombre, { cuerpo: PLANTILLA[cual].variables, encabezado: 0, botones: 1 }).catch(() => false)
     return ok ? nombre : null
   })())
   return cache.get(cual)!
@@ -46,12 +46,13 @@ Deno.serve(async (req) => {
   const resultados: { empresa_id: string; tipo: string; resultado: string }[] = []
   try {
     for (const p of await sql<Pendiente[]>`select * from interno.avisos_de_cobro_pendientes()`) {
-      const aviso = armarAviso({ tipo: p.tipo, nombre: p.nombre, empresa: p.empresa, vence: p.vence, precio: Number(p.precio), hoy })
+      const aviso = armarAviso({ tipo: p.tipo, nombre: p.nombre, empresa: p.empresa, vence: p.vence, monto: p.monto === null ? null : Number(p.monto), anual: p.anual, hoy,
+        tope: p.tope, oferta: p.tipo_precio === 'fundador' && p.fundador_numero === null, fundador: p.fundador_numero, usd: Number(p.usd), usdLista: Number(p.usd_lista) })
       const v: db.Vinculo = { id: p.vinculo_id, telefono: p.telefono, user_id: p.user_id, empresa_id: p.empresa_id, pendiente: null, pendiente_at: null }
       let resultado: string
       try {
         if (await enVentana(p.telefono)) {
-          const r = await meta.enviar(p.telefono, { texto: aviso.texto })
+          const r = await meta.enviar(p.telefono, { texto: aviso.texto, enlace: aviso.enlace })
           await db.guardarSaliente({ ...r, telefono: p.telefono, vinculo: v }).catch(() => {})
           resultado = 'enviado_texto'
         } else {

@@ -8,10 +8,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { MiPlan } from './momento'
 
 const CLAVE = 'troppero.antes-de-pagar'
-type Antes = Pick<MiPlan, 'pagado_hasta' | 'mp_estado'>
+type Antes = Pick<MiPlan, 'pagado_hasta' | 'mp_estado' | 'tarjeta_desde' | 'fundador_numero'>
 
 export function recordarAntesDePagar(p: Antes) {
-  sessionStorage.setItem(CLAVE, JSON.stringify({ pagado_hasta: p.pagado_hasta, mp_estado: p.mp_estado }))
+  sessionStorage.setItem(CLAVE, JSON.stringify({ pagado_hasta: p.pagado_hasta, mp_estado: p.mp_estado, tarjeta_desde: p.tarjeta_desde, fundador_numero: p.fundador_numero }))
 }
 
 export type Vuelta = 'nada' | 'pago' | 'tarjeta'
@@ -20,7 +20,8 @@ export type Vuelta = 'nada' | 'pago' | 'tarjeta'
 export function queCambio(antes: Antes | null, ahora: Antes): Vuelta {
   if (!antes) return 'nada'
   if (ahora.pagado_hasta && ahora.pagado_hasta !== antes.pagado_hasta) return 'pago'
-  if (ahora.mp_estado === 'authorized' && antes.mp_estado !== 'authorized') return 'tarjeta'
+  // La puso por primera vez, o la cambió.
+  if (ahora.mp_estado === 'authorized' && ahora.tarjeta_desde !== antes.tarjeta_desde) return 'tarjeta'
   return 'nada'
 }
 
@@ -35,7 +36,7 @@ function leer(): Antes | null {
 const TOPE_MS = 120_000
 
 /** Mientras Mercado Pago avisa se pregunta cada 5 s, hasta dos minutos. */
-export function useVolverDePagar(plan: MiPlan | null | undefined): { confirmando: boolean; pago: boolean; cerrar: () => void } {
+export function useVolverDePagar(plan: MiPlan | null | undefined): { confirmando: boolean; pago: boolean; tarjeta: boolean; /** Ya lo era: el pago no se lo da. */ eraFundador: boolean; cerrar: () => void } {
   const [params, setParams] = useSearchParams()
   const qc = useQueryClient()
   const volvio = params.get('volvio') === '1'
@@ -64,5 +65,5 @@ export function useVolverDePagar(plan: MiPlan | null | undefined): { confirmando
     }
   }, [esperando, qc])
 
-  return { confirmando: esperando, pago: cambio === 'pago', cerrar }
+  return { confirmando: esperando, pago: cambio === 'pago', tarjeta: cambio === 'tarjeta', eraFundador: antes?.fundador_numero != null, cerrar }
 }

@@ -20,6 +20,7 @@
     "test": "TZ=America/Argentina/Buenos_Aires vitest run",
     "test:watch": "TZ=America/Argentina/Buenos_Aires vitest",
     "build:local": "tsc -b && vite build --mode localdb",
+    "pagos:local": "npx -y deno run --no-config --no-lock --node-modules-dir=none -A supabase/tests/mp/servidor-local.ts",
     "codigo": "docker logs --tail 200 supabase_edge_runtime_cliente-risso-agro 2>&1 | grep 'enviar-codigo] sin WhatsApp' | tail -3"
   },
   "dependencies": {

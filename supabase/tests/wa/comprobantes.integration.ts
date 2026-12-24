@@ -8,7 +8,7 @@ const LAU = '5491100000001', FRAN = '5491100000002', DUENO = '5491100000003'
 for (const [k, v] of Object.entries({ WA_APP_SECRET: 'secreto', WA_TOKEN: 't', WA_ACCESS_TOKEN: 't', WA_PHONE_NUMBER_ID: '1', SUPABASE_URL: 'http://simulado', SUPABASE_SERVICE_ROLE_KEY: 'x',
   WA_EQUIPO_PAGOS: `Lau:${LAU},Fran:${FRAN}`, WA_COMPROBANTES_JOB_TOKEN: 'trabajo-de-prueba-largo-0123456789' })) Deno.env.set(k, v)
 
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- lo que contesta WhatsApp
 type Json = any
 let salidas: { to: string; m: Json }[] = [], n = 0, caido = false
 const archivos = new Map<string, { b: Uint8Array; t: string }>()

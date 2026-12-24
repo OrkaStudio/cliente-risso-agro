@@ -7,7 +7,7 @@ const AHORA = new Date('2026-12-22T12:00:00-03:00')
 const plan = (x: Partial<MiPlan>): MiPlan => ({
   empresa_id: 'e', estado: 'prueba', plan: null, metodo: null, tipo_precio: 'fundador', fundador_numero: null, lugares_libres: 63,
   mensual_usd: 15, mensual: 25_350, mensual_lista_usd: 20, mensual_lista: 33_800, anual_usd: 150, anual: 253_500, anual_lista_usd: 200, anual_lista: 338_000,
-  tope_para_pagar: null, transferencia: true, prueba_hasta: null, pagado_hasta: null, mp_estado: null, payer_email: null, ...x,
+  tope_para_pagar: null, transferencia: true, prueba_hasta: null, pagado_hasta: null, mp_estado: null, proximo_monto: null, tarjeta_desde: null, ...x,
 })
 const MES = { estado: 'al_dia', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized' } as const
 
@@ -85,13 +85,15 @@ describe('franjaDelPlan', () => {
 })
 
 describe('queCambio, al volver de Mercado Pago', () => {
-  const antes = { pagado_hasta: '2027-01-22', mp_estado: 'authorized' } as const
+  const antes = { pagado_hasta: '2027-01-22', mp_estado: 'authorized', tarjeta_desde: '2026-12-01', fundador_numero: null } as const
   it('no dice «Listo» si volvió sin pagar', () => {
     expect(queCambio(antes, { ...antes })).toBe('nada')
     expect(queCambio(null, antes)).toBe('nada')
   })
   it('distingue el pago de dejar la tarjeta', () => {
     expect(queCambio(antes, { ...antes, pagado_hasta: '2028-01-22' })).toBe('pago')
-    expect(queCambio({ pagado_hasta: null, mp_estado: 'pending' }, { pagado_hasta: null, mp_estado: 'authorized' })).toBe('tarjeta')
+    expect(queCambio({ pagado_hasta: null, mp_estado: null, tarjeta_desde: null, fundador_numero: null }, { pagado_hasta: null, mp_estado: 'authorized', tarjeta_desde: '2026-12-22', fundador_numero: null })).toBe('tarjeta')
+    // La cambió: el estado es el mismo, la fecha no.
+    expect(queCambio(antes, { ...antes, tarjeta_desde: '2026-12-22' })).toBe('tarjeta')
   })
 })

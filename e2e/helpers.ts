@@ -18,7 +18,8 @@ export async function entrar(page: Page) {
   await page.waitForURL('**/login/codigo')
   // Con 6 números entra solo.
   await page.locator('#codigo').fill(CODIGO_E2E)
-  await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible()
+  // En la compu está «Salir»; en el celular, la barra del Modo Campo.
+  await expect(page.getByRole('button', { name: 'Salir' }).or(page.getByRole('navigation', { name: 'Modo Campo' })).first()).toBeVisible()
 }
 
 /** Supabase local (supabase start) y su clave pública por defecto. */

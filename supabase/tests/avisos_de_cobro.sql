@@ -35,7 +35,7 @@ begin
   -- Faltan 6 días: prueba_7, con el nombre y el precio.
   update suscripcion set prueba_hasta = now() + interval '6 days' where empresa_id = 'e9b00000-0000-0000-0000-000000000001';
   select * into a from aviso;
-  assert a.tipo = 'prueba_7' and a.nombre = 'Daniel' and a.telefono = '5492249300001' and a.precio > 0, format('aviso inesperado: %s', row_to_json(a));
+  assert a.tipo = 'prueba_7' and a.nombre = 'Daniel' and a.telefono = '5492249300001' and a.monto > 0, format('aviso inesperado: %s', row_to_json(a));
   perform interno.marcar_aviso_de_cobro(a.empresa_id, a.tipo, a.clave, a.vinculo_id, 'enviado');
   assert (select count(*) from aviso) = 0, 'marcado, no vuelve';
 

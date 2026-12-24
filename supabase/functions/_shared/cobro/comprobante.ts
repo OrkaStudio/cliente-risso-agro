@@ -92,6 +92,16 @@ export const quedoResuelto = (empresa: string, confirmada: boolean, avisado: boo
 export const yaResuelto = (por: string | null, estado: string | null): Mensaje => ({ texto: `Ya estaba resuelto: ${por ?? 'alguien del equipo'} ${estado === 'confirmada' ? 'la confirmó' : 'la rechazó'}. No cambié nada.` })
 export const VIEJO: Mensaje = { texto: 'Ese comprobante ya no es el último que mandó. No cambié nada.' }
 
+const A_REVISAR: Record<string, string> = {
+  pago_doble: 'Pagó dos veces. Le contamos los dos, pero puede querer que le devuelvan uno.',
+  mensual_despues_del_anual: 'Se le cobró un mes después de pagar el año. Le sumamos el mes: miren si hay que devolverlo.',
+  devuelto: 'Mercado Pago devolvió o le discutieron este pago. La cuenta sigue igual hasta que lo decidan.',
+  sobrante: 'Hay plata de más de una transferencia: hay que devolverla.',
+}
+export const paraDevolver = (r: { empresa: string; motivo: string; monto: number | null; referencia: string }): Mensaje => ({
+  texto: `*Plata para revisar*\n\n${r.empresa}${r.monto === null ? '' : `: ${pesos(r.monto)}`}\n${A_REVISAR[r.motivo] ?? r.motivo}\n\nReferencia: ${r.referencia}`,
+})
+
 // ── Al dueño ─────────────────────────────────────────────────────────────
 const PLAN = 'https://app.troppero.com/configuracion?tab=plan'
 const dia = (iso: string | Date) => new Date(iso).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: 'numeric', month: 'long', year: 'numeric' })

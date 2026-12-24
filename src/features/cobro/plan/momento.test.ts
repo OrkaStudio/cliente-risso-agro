@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ahorroAlPasarAlAnio, ahorroPorFundador, desgloseDelAhorro, cuantoFalta, cuentaAtras, descuentoFundador, diasHasta, dolares, momentoDelPlan, numeros } from './momento'
 
 const AHORA = new Date('2026-12-22T12:00:00-03:00')
-const base = { estado: 'prueba', plan: null, metodo: null, mp_estado: null, prueba_hasta: '2027-01-15T12:00:00-03:00' } as const
+const base = { estado: 'prueba', plan: null, metodo: null, mp_estado: null, prueba_hasta: '2027-01-15T12:00:00-03:00', pagado_hasta: null } as const
 
 describe('momentoDelPlan', () => {
   it('la prueba: sin apuro, últimos 7 días, y con la tarjeta puesta', () => {
@@ -18,6 +18,10 @@ describe('momentoDelPlan', () => {
     expect(momentoDelPlan({ ...mes, mp_estado: 'cancelled' }, AHORA)).toBe('dejo_de_pagar')
     // Pasó del mes al año: la suscripción vieja quedó cancelada y sigue siendo anual.
     expect(momentoDelPlan({ ...mes, plan: 'anual', metodo: 'manual', mp_estado: 'cancelled' }, AHORA)).toBe('al_dia_anio')
+    // Terminó el año y puso la tarjeta para seguir por mes.
+    const deAnioAMes = { ...mes, plan: 'anual', metodo: 'manual' } as const
+    expect(momentoDelPlan({ ...deAnioAMes, pagado_hasta: '2027-03-01T12:00:00-03:00' }, AHORA)).toBe('al_dia_anio')
+    expect(momentoDelPlan({ ...deAnioAMes, pagado_hasta: '2026-12-22T10:00:00-03:00' }, AHORA)).toBe('al_dia_mes')
   })
   it('sin pagar: al del mes no le salió el cobro, al del año se le venció', () => {
     expect(momentoDelPlan({ ...base, estado: 'pago_pendiente', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized' }, AHORA)).toBe('no_salio')

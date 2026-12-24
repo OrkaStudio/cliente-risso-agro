@@ -121,6 +121,25 @@ export async function avisarResultados(orden?: string): Promise<number> {
   return n
 }
 
+/** Plata que el sistema no resuelve solo (un pago doble, algo para devolver): a cada uno, una vez. */
+export async function avisarARevisar(): Promise<number> {
+  let n = 0
+  for (const p of equipo()) {
+    if (!(await enVentana(p.telefono))) continue
+    for (const f of await sql<{ id: string; motivo: string; monto: string | null; empresa: string; referencia: string }[]>`
+      select r.id, r.motivo, r.monto, e.nombre as empresa, r.referencia from interno.cobro_a_revisar r join empresa e on e.id=r.empresa_id
+      where r.resuelto_at is null and not (${p.telefono} = any(r.avisado_a)) order by r.id limit 20`) {
+      const [mio] = await sql`update interno.cobro_a_revisar set avisado_a = array_append(avisado_a, ${p.telefono}) where id=${f.id} and not (${p.telefono} = any(avisado_a)) returning 1`
+      if (!mio) continue
+      try { await decir(p.telefono, c.paraDevolver({ ...f, monto: f.monto === null ? null : Number(f.monto) })); n++ } catch (e) {
+        console.error('a revisar: no salió', e instanceof Error ? e.message : e)
+        await sql`update interno.cobro_a_revisar set avisado_a = array_remove(avisado_a, ${p.telefono}) where id=${f.id}`
+      }
+    }
+  }
+  return n
+}
+
 // ── Lo que contestan ─────────────────────────────────────────────────────
 async function resolver(p: c.Persona, x: c.Comprobante, aprobada: boolean, motivo: string | null, recibido: number | null): Promise<void> {
   const [r] = await sql<{ resultado: string; por: string | null; estado: string | null }[]>`

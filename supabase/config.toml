@@ -451,12 +451,19 @@ verify_jwt = true
 [functions.mp-webhook]
 verify_jwt = false
 
-# Cancelar la suscripción (COB-08): la app con la sesión (se valida adentro) o pg_cron con MP_CANCELAR_JOB_TOKEN.
+# Dejar de pagar (COB-08) y pagar el año: los llama la app con la sesión.
 [functions.mp-cancelar]
-verify_jwt = false
+verify_jwt = true
+
+[functions.mp-pagar-anio]
+verify_jwt = true
 
 # Avisos del cobro por WhatsApp (COB-09): lo llama pg_cron con su token (WA_AVISOS_COBRO_JOB_TOKEN).
 [functions.wa-avisos-cobro]
+verify_jwt = false
+
+# El token propio lo verifica la función (MP_TAREAS_JOB_TOKEN).
+[functions.mp-tareas]
 verify_jwt = false
 
 # El token propio lo verifica la función (WA_COMPROBANTES_JOB_TOKEN).
