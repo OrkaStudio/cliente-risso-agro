@@ -104,7 +104,7 @@ test('retoma donde quedó: al recargar y desde otro equipo', async ({ page, brow
 
   // Otro equipo (sin el progreso de este navegador): entra con la contraseña que eligió y vuelve al paso pendiente.
   const otro = await browser.newPage({ viewport: { width: 390, height: 844 } })
-  await llenarEntrar(otro, numero, 'campo-nuevo-1')
+  await llenarEntrar(otro, numero, 'Campo-nuevo-1')
   await expect(otro).toHaveURL(/\/onboarding/)
   await expect(otro.getByRole('heading', { name: '¿Qué hay en el 2A?' })).toBeVisible()
   await otro.close()
