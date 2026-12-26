@@ -149,6 +149,7 @@ export type ResumenRodeo = {
 /** Una salida que restó del número sin decir qué animal fue (una fila propia en la lista). */
 export type FilaSalida = {
   salidaId: string
+  potreroId: string
   especie: Especie
   categoria: Categoria
   motivo: 'venta' | 'muerte'
@@ -170,6 +171,7 @@ export function filasDeSalidas(
     const p = pot.get(x.potreroId)
     return {
       salidaId: x.salidaId,
+      potreroId: x.potreroId,
       especie: especiePorCategoria[x.categoria],
       categoria: x.categoria,
       motivo: x.motivo,
@@ -260,7 +262,7 @@ export type GrupoPotrero = {
   atender: number
 }
 
-export function potrerosDelRodeo(filas: FilaRodeo[]): GrupoPotrero[] {
+export function potrerosDelRodeo(filas: FilaRodeo[], salidas: readonly Pick<FilaSalida, 'potreroId' | 'categoria' | 'pendientes'>[] = []): GrupoPotrero[] {
   const grupos = new Map<string, GrupoPotrero & { cats: Map<Categoria | null, number> }>()
   for (const f of filas) {
     const k = f.potreroId ?? ''
@@ -271,8 +273,16 @@ export function potrerosDelRodeo(filas: FilaRodeo[]): GrupoPotrero[] {
     if (ATENDER.includes(f.estado)) g.atender++
     g.cats.set(f.categoria, (g.cats.get(f.categoria) ?? 0) + 1)
   }
+  for (const salida of salidas) {
+    const grupo = grupos.get(salida.potreroId)
+    if (!grupo) continue
+    const pendientes = Math.min(grupo.cats.get(salida.categoria) ?? 0, salida.pendientes)
+    grupo.cats.set(salida.categoria, (grupo.cats.get(salida.categoria) ?? 0) - pendientes)
+    grupo.total -= pendientes
+    grupo.conCaravana = Math.max(0, grupo.conCaravana - pendientes)
+  }
   return [...grupos.values()]
-    .map(({ cats, ...g }) => ({ ...g, porCategoria: [...cats].map(([categoria, n]) => ({ categoria, n })).sort((a, b) => b.n - a.n) }))
+    .map(({ cats, ...g }) => ({ ...g, porCategoria: [...cats].filter(([, n]) => n > 0).map(([categoria, n]) => ({ categoria, n })).sort((a, b) => b.n - a.n) }))
     // Los que no están en un potrero, siempre al final.
     .sort((a, b) => Number(!a.potreroId) - Number(!b.potreroId) || b.atender - a.atender || b.total - a.total || (a.donde ?? '').localeCompare(b.donde ?? '', 'es'))
 }

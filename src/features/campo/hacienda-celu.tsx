@@ -86,7 +86,7 @@ export function HaciendaCelu() {
   )
   const items = juntarSinCaravana(lista)
   const visibles = mas ? items : items.slice(0, MAX)
-  const grupos = potrerosDelRodeo(base)
+  const grupos = potrerosDelRodeo(base, salidas)
   const nombrePotrero = potrero === undefined ? null : potrero === null ? 'Sin potrero' : (grupos.find((g) => g.potreroId === potrero)?.donde ?? '')
   const limpiar = () => {
     setBuscar('')
