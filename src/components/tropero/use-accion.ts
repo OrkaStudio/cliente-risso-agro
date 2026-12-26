@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { DEMORA_CARGANDO_MS, LISTO_MS, MINIMO_CARGANDO_MS, TELEFONO_MS } from "@/lib/animacion"
+import { haySenal } from "@/lib/senal"
 
 export type EstadoAccion = "reposo" | "cargando" | "listo" | "telefono" | "motivo" | "fallo"
 
@@ -53,7 +54,7 @@ export function motivoDe(e: unknown): string | null {
 
 /** El texto que dice el botón cuando algo no sale: «Sin señal», el motivo real, o «No salió». */
 export function textoDelMotivo(e: unknown): string {
-  if (typeof navigator !== "undefined" && !navigator.onLine) return "Sin señal"
+  if (!haySenal()) return "Sin señal"
   return motivoDe(e) ?? "No salió"
 }
 

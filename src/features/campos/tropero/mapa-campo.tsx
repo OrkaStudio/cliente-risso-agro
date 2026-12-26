@@ -3,7 +3,7 @@ import L from 'leaflet'
 import { puntoAdentro } from '@/features/mapa/punto-adentro'
 import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
-import { ponerSatelite, precargarVista } from '@/features/mapa/satelite'
+import { ponerSatelite, precargarVista, quitarMapa } from '@/features/mapa/satelite'
 import { VIAJE, recordarCampo, vistaGeneral } from './vista-mapa'
 import { ICONOS_SVG } from '@/components/tropero/iconos-svg'
 
@@ -155,7 +155,7 @@ export function MapaCampo({
       map.off()
       map.stop()
       quitar()
-      map.remove()
+      quitarMapa(map)
       mapa.current = null
     }
   }, [campo.id]) // eslint-disable-line react-hooks/exhaustive-deps

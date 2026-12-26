@@ -12,6 +12,7 @@ import { CargasDeOtraCuenta, ElegirCuentaPage } from '@/features/empresa/elegir-
 import { useAccesoEnVivo } from '@/features/empresa/cambio-de-acceso'
 import { leerMembresiaPersistida, useCuentas, type Membresia } from '@/features/empresa/use-empresa'
 import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
+import { haySenal } from '@/lib/senal'
 
 /**
  * Guard de membresía: un usuario autenticado sin empresa (recién registrado)
@@ -81,7 +82,7 @@ export function RequireEmpresa() {
   // viejo, un usuario recién dado de baja de su empresa (o una cuenta de
   // prueba reseteada) vería la app un instante y después el rebote al
   // onboarding. Y sólo la de este usuario: otro que usó el mismo equipo no entra con ella.
-  const sinRed = typeof navigator !== 'undefined' && navigator.onLine === false
+  const sinRed = !haySenal()
   const motivo = isError ? motivoDelFallo(error, sinRed) : null
   // La sesión ya no vale: aunque haya una cuenta guardada, adentro todo fallaría. Se vuelve a entrar.
   if (motivo === 'sesion') return <SesionCerrada />

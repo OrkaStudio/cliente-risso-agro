@@ -310,3 +310,12 @@ describe('restar con un potrero rodeado', () => {
     expect(libre.reduce((t, r) => t + hectareasDe(r), 0)).toBeCloseTo(hectareasDe(celda(1, 1)), 1)
   })
 })
+
+describe('un pedazo sin superficie', () => {
+  // Lo deja a veces el recorte entre potreros: una línea que va y vuelve. Rompía la pantalla de Campos.
+  it('mide cero, no falla', () => {
+    expect(hectareasDe([[-35, -60], [-35.01, -60], [-35, -60]])).toBe(0)
+    expect(hectareasDe([[-35, -60], [-35.01, -60]])).toBe(0)
+    expect(restar([[-35, -60], [-35.01, -60], [-35, -60]], [])).toEqual([])
+  })
+})

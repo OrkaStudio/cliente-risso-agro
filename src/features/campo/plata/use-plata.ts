@@ -11,6 +11,7 @@ import {
   type TipoMov,
 } from './api'
 import { hoyLocal } from '@/lib/fecha'
+import { haySenal, useHaySenal } from '@/lib/senal'
 
 /**
  * Lo que se le dice cuando algo cargado sin señal no se pudo subir. Si mientras tanto el
@@ -41,21 +42,6 @@ let draining = false
 let rerun = false
 let drainPromise: Promise<void> | null = null
 
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => navigator.onLine)
-  useEffect(() => {
-    const on = () => setOnline(true)
-    const off = () => setOnline(false)
-    window.addEventListener('online', on)
-    window.addEventListener('offline', off)
-    return () => {
-      window.removeEventListener('online', on)
-      window.removeEventListener('offline', off)
-    }
-  }, [])
-  return online
-}
-
 /**
  * Sube lo que quedó en la cola de Plata. Vive FUERA del hook para que el shell
  * pueda drenar sin tener la pantalla de Plata montada: antes esta cola sólo
@@ -63,7 +49,7 @@ function useOnline(): boolean {
  * "Listo" y los gastos quedaban en el teléfono.
  */
 export async function drenarPlata(): Promise<void> {
-  if (!navigator.onLine) return
+  if (!haySenal()) return
   if (draining) {
     rerun = true
     await drainPromise
@@ -122,7 +108,7 @@ export async function drenarPlata(): Promise<void> {
 }
 
 export function usePlata() {
-  const online = useOnline()
+  const online = useHaySenal()
   const refsArr = useLiveQuery(() => platadb.refs.toArray(), [])
   const outbox = useLiveQuery(
     () => platadb.outbox.orderBy('created_at').reverse().toArray(),
@@ -161,7 +147,7 @@ export function usePlata() {
   // Refresco por oportunidad: la app vuelve al frente con señal.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) {
+      if (document.visibilityState === 'visible' && haySenal()) {
         void cargarRefs()
         void sincronizar()
       }

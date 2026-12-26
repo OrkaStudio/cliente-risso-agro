@@ -9,6 +9,7 @@ import { useAuth } from '@/features/auth/auth-context'
 import { supabase } from '@/lib/supabase/client'
 import { errorDeBase } from '@/lib/error-de-base'
 import { abierta, cambioDeEstado, puedeMarcar, type EstadoTarea, type Tarea } from './tareas'
+import { haySenal } from '@/lib/senal'
 
 /** Las completadas que todavía se ven en la Agenda: las de la última semana. */
 const DIAS_COMPLETADAS = 7
@@ -129,7 +130,7 @@ export function useListoTarea(t: Tarea) {
 }
 
 function avisarError(e: unknown, titulo: string) {
-  const sinSenal = typeof navigator !== 'undefined' && !navigator.onLine
+  const sinSenal = !haySenal()
   toast.error(titulo, {
     description: sinSenal ? 'No hay señal. Probá de nuevo cuando tengas conexión.' : e instanceof NoSalioTarea ? e.queHacer : 'Algo falló del otro lado. Probá de nuevo en un rato.',
   })
