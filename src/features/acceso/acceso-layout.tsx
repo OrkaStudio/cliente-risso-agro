@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ConTrazo } from './escena-acceso'
+import { textosDelCanal } from './reglas'
 
 // Marco de cada pantalla de Acceso (Lau, 30/11): el título con el trazo de la landing,
 // la bajada y el formulario. En la compu va en una card clara centrada; en el celular,
@@ -104,7 +105,7 @@ export function TarjetaWhatsApp({
     )
   }
   // Una sola línea, en celu y en compu (Lau 12/11: el ejemplo del mensaje era mucho texto).
-  return <p className="text-[14px] text-texto-suave">Te llega un código por WhatsApp.</p>
+  return <p className="text-[14px] text-texto-suave">{textosDelCanal().asiLlega}</p>
 }
 
 /** Términos y privacidad en letra chica (QA 10/11, A6). En registro e invitación, con «Al seguir aceptás…». */

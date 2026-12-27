@@ -19,6 +19,8 @@ export function EntrarPage() {
     inicial ? formatearMientrasEscribe(inicial) : '',
   )
   const [estado, setEstado] = useState<Estado>('base')
+  // Qué dijo el proveedor cuando no salió el SMS (número que no recibe, demasiados pedidos…).
+  const [fallo, setFallo] = useState<string | null>(null)
 
   if (!loading && session) return <Navigate to="/" replace />
 
@@ -36,6 +38,7 @@ export function EntrarPage() {
       navigate('/login/codigo')
       return
     }
+    setFallo(r.error.tipo === 'otro' ? r.error.mensaje : null)
     setEstado(r.error.tipo === 'otro' ? 'error' : r.error.tipo)
   }
 
@@ -81,7 +84,7 @@ export function EntrarPage() {
         {estado === 'sin-cuenta' || estado === 'sin-senal' ? (
           <TarjetaWhatsApp tipo={estado} />
         ) : estado === 'error' ? (
-          <TarjetaWhatsApp tipo="error" pie="No pudimos mandar el código. Probá de nuevo en un rato." />
+          <TarjetaWhatsApp tipo="error" pie={fallo ?? 'No pudimos mandar el código. Probá de nuevo en un rato.'} />
         ) : (
           <TarjetaWhatsApp />
         )}
