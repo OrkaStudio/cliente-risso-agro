@@ -1,3 +1,4 @@
+import { categoriaDeTarea,conMedio,MEDIOS,montoDudoso,type DatoCosto,type TareaCosto } from '../_shared/wa/costo-tarea.ts'
 import type { HerramientaAsistente } from '../_shared/wa/asistente.ts'
 import type { Borrador, Contexto } from '../_shared/wa/tipos.ts'
 import { AGUA, ELECTRICO, PASTO, CATEGORIAS_MORTANDAD } from '../_shared/wa/tipos.ts'
@@ -42,6 +43,8 @@ const registro = {
   responsable: { ...opcional, description: 'En una tarea: para quién es, el nombre como lo dijo («Juan», «Fran»); «yo» si es para quien escribe. null si no lo dijo: el servidor pregunta con opciones.' },
   tarea: { ...opcional, description: 'En tarea_hecha: la referencia (tarea:N) que devolvió consultar_registros tipo tareas.' },
   pago_agenda: { ...opcional, description: 'En pago_hecho: la referencia (pago:N) que devolvió consultar_registros tipo vencimientos.' },
+  de_tarea: { type: ['boolean','null'], description: 'true sólo si es lo que costó (o quién hizo, si no costó) la tarea de tarea_recien_hecha del contexto. El servidor pone la tarea y el lugar.' },
+  medio_pago: { type: ['string','null'], enum: [...MEDIOS,null], description: 'En un gasto: con qué se pagó, sólo si lo dijo.' },
   pago_aparte: { type: ['boolean','null'], description: 'En un gasto de alquiler: true sólo si la persona dijo que NO es ninguno de los pagos que ya están en la Agenda.' },
   motivo: { type: ['string','null'], enum: ['muerte','venta',null], description: 'En una salida: murieron o se vendieron.' },
   nota_ficha: { type: ['string','null'], maxLength: 300, description: 'En un alta: lo que dijo del animal («rengueando», «flaca»). Queda en su ficha.' },
@@ -89,6 +92,12 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
   mapa: (campoId:string,potreroId?:string)=>Promise<Record<string,unknown>>
   /** El servidor rearma una carga que la persona ya decidió con un botón (ronda 7): sin volver a preguntar choques ni repetidos. */
   sinControles?: boolean
+  /** La tarea recién terminada de la que se espera el costo; `previo`, el gasto ya guardado que se está corrigiendo. */
+  tareaCosto?: (TareaCosto&{previo?:store.PropuestaAsistente;abierta?:store.PropuestaAsistente}) | null
+  /** Ya dijo que lo guarde aunque falten datos. */
+  guardarIgual?: boolean
+  /** La entrada viene de una carga que ya estaba armada, no de algo que la persona acaba de decir. */
+  rearmado?: boolean
 }) {
   // Las referencias y los resultados son nuevos por turno: nunca un caché global.
   const animales = new Map<string, Animal>(), archivos = new Map<string, store.EvidenciaAsistente>()
@@ -457,11 +466,18 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const literal=(x:string)=>fuentes.some(f=>f.includes(x))||fuentes.some(f=>norm(f).includes(norm(x)))
         if (!fuente||(!refArchivo&&!literal(fuente)&&!fuente.split(/\s+\/\s+|\s*\|\s*/).every(x=>x.trim()&&literal(x.trim()))))
           return {estado:'fuente_no_verificada',detalle:'Usá un fragmento literal del productor o la referencia del archivo leído (por ejemplo archivo:1), sin agregarle texto.'}
-        const ref=texto(o,'referencia_propuesta'),anterior=ref?pendientes.get(ref):undefined
+        const ref=texto(o,'referencia_propuesta')
+        // Lo que faltaba del costo de una tarea completa lo que ya había dicho, aunque el modelo no traiga la referencia.
+        const anterior=ref?pendientes.get(ref):o.de_tarea===true&&o.tipo==='gasto'?io.tareaCosto?.abierta:undefined
         if (ref&&!anterior) return {estado:'referencia_invalida'}
         const combinada=anterior?.datos.entrada&&typeof anterior.datos.entrada==='object'
           ?{...(anterior.datos.entrada as object),...Object.fromEntries(Object.entries(o).filter(([,v])=>v!==null))}:o
-        const datos:Record<string,unknown>={...combinada}
+        // Lo que costó una tarea recién terminada (28/12). Al corregirlo, lo que no volvió a decir queda como estaba.
+        const costo=(anterior?.datos.tareaCosto as TareaCosto|undefined)??(o.de_tarea===true&&['gasto','nota'].includes(String(o.tipo))?io.tareaCosto??undefined:undefined)
+        const previo=!anterior&&costo&&o.tipo==='gasto'?io.tareaCosto?.previo:undefined
+        const reemplaza=(anterior?.datos.reemplaza as string|undefined)??previo?.id
+        const datos:Record<string,unknown>={...(previo?.datos.entrada as object|undefined),...(previo?Object.fromEntries(Object.entries(o).filter(([,v])=>v!==null)):combinada)}
+        if (costo&&!texto(datos,'campo')&&!texto(datos,'potrero')) Object.assign(datos,{campo:costo.campo,...(costo.potrero?{potrero:costo.potrero}:{})})
         delete datos.referencia_propuesta
         const tipo=texto(datos,'tipo')
         if (!['nota','observacion','lluvia','gasto','ingreso','muerte','salida','movimiento','alta','vacunacion','tarea','tarea_hecha','pago_hecho'].includes(tipo??'')) return invalida()
@@ -506,14 +522,15 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         const base=ctx.fechaMensaje??ctx.hoy,dichaFecha=norm(texto(datos,'fecha')??'')
         // «hoy», «ayer», «anteayer» se resuelven acá (ronda 4, F1: «hoy» se rechazaba y costaba otra vuelta).
         const relativa=({hoy:0,ayer:1,anteayer:2,'antes de ayer':2} as Record<string,number>)[dichaFecha]
+        const sinFecha=!!costo&&(io.rearmado?anterior?.datos.sinFecha===true:!texto(o,'fecha')&&(anterior?anterior.datos.sinFecha===true:true))
         const faltantes:string[]=[],fecha=relativa!=null?sumarDiasISO(base,-relativa):texto(datos,'fecha')??base
         if (!esFecha(fecha)||(tipo!=='nota'&&fecha>ctx.hoy)) return {estado:'fecha_invalida'}
         // La ubicación puede resolverse otro día: conservar la fecha original también en propuestas incompletas.
         datos.fecha=fecha
-        const descripcion=texto(datos,'descripcion')??fuente
-        const op:Record<string,unknown>={tipo,fecha,fuente,descripcion,seccion,seccionNota:tipo==='nota'?seccion:undefined,campoId:l.campo?.id??null,potreroId:l.potrero?.id??null,entrada:datos}
+        const descripcion=costo?(tipo==='gasto'?costo.que:`${costo.que}: ${texto(datos,'descripcion')??fuente}`):texto(datos,'descripcion')??fuente
+        const op:Record<string,unknown>={tipo,fecha,fuente,descripcion,seccion,seccionNota:tipo==='nota'?seccion:undefined,campoId:l.campo?.id??null,potreroId:l.potrero?.id??null,entrada:datos,...(costo?{tareaCosto:{id:costo.id,que:costo.que,campo:costo.campo,potrero:costo.potrero}}:{}),...(reemplaza?{reemplaza}:{})}
         // El alquiler ya está en la Agenda: anotarlo como un gasto nuevo lo contaba dos veces y dejaba el pago sin cerrar (Lau, 21/12).
-        if (tipo==='gasto'&&!anterior&&!io.sinControles&&datos.pago_aparte!==true
+        if (tipo==='gasto'&&!costo&&!anterior&&!io.sinControles&&datos.pago_aparte!==true
           &&(norm(texto(datos,'categoria_gasto')??'')===norm(ALQUILER)||/\b(alquiler|arrendamiento|arriendo)\b.*\bcampo|\balquiler\b/i.test(texto(datos,'categoria_gasto')?'':`${descripcion} ${fuente}`))) {
           const abiertos=(await pagosAbiertos(fecha,l.campo?.id??null,true).catch(e=>{if(e instanceof store.AccesoAsistente)return [];throw e})).filter(p=>p.tipo==='gasto')
           if (abiertos.length&&nivelDe(niveles,'plata')==='carga') return {estado:'ya_esta_en_la_agenda',pagos:abiertos.slice(0,10).map(verPago),
@@ -532,21 +549,34 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           op.mm=mm??null
         }
         if (tipo==='gasto') {
-          const monto=numero(datos,'monto'),categoria=texto(datos,'categoria_gasto'),pago=texto(datos,'pago')
-          if (monto==null) faltantes.push('monto')
-          else if (monto<=0||monto>1e12) return invalida()
+          const dicho=numero(datos,'monto'),medio=texto(datos,'medio_pago')
+          if (medio&&!(MEDIOS as readonly string[]).includes(medio)) return invalida()
+          // «Por transferencia» ya dice que se pagó; un cheque puede ser a fecha y se pregunta.
+          const pagoDicho=texto(datos,'pago')??(costo&&medio&&medio!=='cheque'?'campo':undefined)
+          // Una tarea sin monto se guarda sin precio, como el alquiler en kilos. Si dijo que la pagó, se pregunta cuánto.
+          const sinPrecio=!!costo&&dicho==null&&(io.guardarIgual||(!!reemplaza&&(!pagoDicho||pagoDicho==='a_pagar')))
+          // Contestó a medias: una sola pregunta con todo lo que falta, no una por dato (Lau, 28/12).
+          const sin:DatoCosto[]=costo&&!reemplaza&&!io.guardarIgual?[...(dicho==null?['precio' as const]:!pagoDicho?['pago' as const]:[]),...(texto(datos,'contraparte')?[]:['quien' as const]),...(sinFecha?['fecha' as const]:[])]:[]
+          const monto=sinPrecio?0:dicho,pago=sinPrecio||(io.guardarIgual&&costo&&!pagoDicho)?'a_pagar':pagoDicho
+          if (sin.length) {faltantes.push('datos_costo');op.sin=sin}
+          if (monto==null&&sin.length) {/* va en la misma pregunta */}
+          else if (monto==null) faltantes.push('monto')
+          else if ((monto<=0&&!sinPrecio)||monto>1e12) return invalida()
+          else if (costo&&!anterior&&montoDudoso(io.mensaje,monto)) faltantes.push('monto_dudoso')
+          let categoria=texto(datos,'categoria_gasto')
+          if (costo&&!ctx.categoriasGasto.some(c=>norm(c.nombre)===norm(categoria??''))) {categoria=categoriaDeTarea(costo.que,ctx.categoriasGasto)??undefined;datos.categoria_gasto=categoria}
           const cat=categoria?ctx.categoriasGasto.filter(c=>norm(c.nombre)===norm(categoria)):[]
           if (cat.length!==1) faltantes.push('categoria_del_gasto')
-          if (!pago) faltantes.push('si_se_pago_y_quien_pago')
-          else if (!['campo','yo','a_pagar'].includes(pago)) return invalida()
+          if (!pago&&!sin.length) faltantes.push('si_se_pago_y_quien_pago')
+          else if (pago&&!['campo','yo','a_pagar'].includes(pago)) return invalida()
           // Ronda 4 (I2): con «vence 27/12/2026» el modelo calculó 26 días y la factura quedó para el 23/12.
           // Si hay fecha de vencimiento, los días los calcula el servidor.
           const venceFecha=texto(datos,'vencimiento')
           if (venceFecha&&(!esFecha(venceFecha)||venceFecha<fecha)) return {estado:'vencimiento_invalido',detalle:'El vencimiento va como AAAA-MM-DD y no puede ser anterior a la fecha del comprobante.'}
-          const vence=venceFecha?Math.round((Date.parse(venceFecha)-Date.parse(fecha))/86_400_000):numero(datos,'vence_dias')
+          const vence=venceFecha?Math.round((Date.parse(venceFecha)-Date.parse(fecha))/86_400_000):numero(datos,'vence_dias')??(costo&&pago==='a_pagar'?0:undefined)
           if (pago==='a_pagar'&&vence==null) faltantes.push('vencimiento')
           if (vence!=null&&(!Number.isSafeInteger(vence)||vence<0||vence>3650)) return invalida()
-          Object.assign(op,{monto:monto??null,categoriaId:cat[0]?.id??null,pago:pago??null,venceDias:vence??null,contraparte:texto(datos,'contraparte')??null,pagadoPor:pago==='yo'?ctx.nombre:null})
+          Object.assign(op,{monto:monto??null,categoriaId:cat[0]?.id??null,pago:pago??null,venceDias:vence??null,contraparte:texto(datos,'contraparte')??null,pagadoPor:pago==='yo'?ctx.nombre:null,...(medio?{medioPago:medio}:{}),...(sinPrecio?{sinPrecio:true}:{})})
         }
         if (tipo==='ingreso') {
           const monto=numero(datos,'monto'),cobro=texto(datos,'cobro')
@@ -715,7 +745,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           if(tipo==='observacion'&&muerto&&diferencia&&diferencia.registrados===0&&categoriaReportada)
             op.choque={tipo:'no_hay',motivo:'muerte',aviso:true,categoria:categoriaReportada,dichos:informados??1,hay:0,potrero:pot,otros:await dondeHay(categoriaReportada,l.potrero.id)}
         }
-        if(!faltantes.length&&!io.sinControles&&!op.choque){
+        if(!faltantes.length&&!io.sinControles&&!op.choque&&!op.sinPrecio&&!reemplaza){
           // Quien no ve esa sección (el encargado que sólo avisa) no puede ver lo que cargaron otros: no hay control de repetidos.
           const p=await repetido(tipo!,op,l).catch(e=>(e instanceof store.AccesoAsistente||console.error('repetido',tipo,e instanceof Error?e.message:e),null))
           if(p)op.repetido=p
@@ -742,12 +772,16 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
               potreroId:l.potrero.id,potrero:l.potrero.nombre,campo:l.campo?.nombre??null,descansa:['descanso','preparacion','rastrojo'].includes(i?.estado??''),nota}
           }
         }
+        if(reemplaza)efectos.push('Reemplaza lo que habías anotado de esta tarea')
         if(consecuencias.length)op.consecuencias=consecuencias
         if(efectos.length)op.efectos=efectos
         const pesos=(n:unknown)=>typeof n==='number'?`$ ${n.toLocaleString('es-AR',{maximumFractionDigits:2})}`:'monto por indicar,'
         const estadoPago=op.pago==='a_pagar'?`a pagar${typeof op.venceDias==='number'?` el ${ddmm(sumarDiasISO(fecha,op.venceDias))}`:''}`:op.pago==='yo'?'pagado por vos':op.pago==='campo'?'pagado':'sin decir si se pagó'
         const estadoCobro=op.cobro==='a_cobrar'?`a cobrar${typeof op.venceDias==='number'?` el ${ddmm(sumarDiasISO(fecha,op.venceDias))}`:''}`:op.cobro==='cobrado'?'cobrado':'sin decir si se cobró'
-        const detalle=tipo==='ingreso'?`${pesos(op.monto)} ${estadoCobro}, ${op.categoriaNombre??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`:tipo==='lluvia'?`${op.mm??'?'} mm`:tipo==='gasto'?`${pesos(op.monto)} ${estadoPago}, ${texto(datos,'categoria_gasto')??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`
+        const detalle=tipo==='ingreso'?`${pesos(op.monto)} ${estadoCobro}, ${op.categoriaNombre??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`:tipo==='lluvia'?`${op.mm??'?'} mm`
+          :tipo==='gasto'&&costo&&faltantes.includes('datos_costo')?`${costo.que.replace(/ · /g,', ')}${op.contraparte?` (${op.contraparte})`:''}${typeof op.monto==='number'?`, ${pesos(op.monto)}`:''}${op.pago?`${typeof op.monto==='number'?' ':', '}${op.pago==='a_pagar'?'a pagar':`${estadoPago}${conMedio(op.medioPago)}`}`:''}`
+          :tipo==='gasto'&&costo?`${op.sinPrecio?'Sin precio':`${pesos(op.monto)} ${op.pago==='a_pagar'&&!op.venceDias?'a pagar':estadoPago}${op.pago==='a_pagar'?'':conMedio(op.medioPago)}`}, ${costo.que.replace(/ · /g,', ')}${op.contraparte?` (${op.contraparte})`:''}`
+          :tipo==='gasto'?`${pesos(op.monto)} ${estadoPago}, ${texto(datos,'categoria_gasto')??'categoría por indicar'}${op.contraparte?` (${op.contraparte})`:''}`
           :tipo==='muerte'?`Baja por muerte de ${fichas?.[0]?.identificador??'animal por identificar'}`
           :tipo==='movimiento'?`Movimiento de ${fichas?.length??'?'} animales a ${texto(datos,'destino')??'destino por indicar'}`
           :tipo==='salida'?`${op.motivo==='venta'?'Venta de':'Murieron'} ${op.cantidad??'?'} ${op.cantidad===1?op.categoria:plural(String(op.categoria??'animales'))}`.replace(/^Murieron 1 /,'Murió 1 ')
@@ -756,7 +790,7 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
         // Ronda 3 (E2): «qué · dónde · cuándo», cada cosa una vez; el lugar no se repite dentro de la descripción.
         const que=tipo==='lluvia'?`Lluvia de ${op.mm??'?'} mm`:tipo==='vacunacion'||tipo==='muerte'||tipo==='salida'||tipo==='movimiento'||tipo==='alta'||tipo==='gasto'||tipo==='ingreso'?detalle:sinLugar(String(detalle??''),l)
         const resumen=resumenDeTarea??resumenDePago??[que,l.potrero?`${l.potrero.nombre} de ${l.campo!.nombre}`:l.campo?.nombre??'',`${fecha.slice(8,10)}/${fecha.slice(5,7)}`].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim()
-        const guardados=faltantes.length?{tipo:'incompleta',entrada:datos,faltantes,seccion,...(opcionesResponsable?{opciones:{responsable:opcionesResponsable.slice(0,10)}}:{})}:op
+        const guardados=faltantes.length?{tipo:'incompleta',entrada:datos,faltantes,seccion,...(op.tareaCosto?{tareaCosto:op.tareaCosto,sinFecha,...(op.sin?{sin:op.sin}:{})}:{}),...(reemplaza?{reemplaza}:{}),...(opcionesResponsable?{opciones:{responsable:opcionesResponsable.slice(0,10)}}:{})}:op
         const normalizada=Object.fromEntries(Object.entries(op).filter(([k])=>k!=='entrada').sort(([a],[b])=>a.localeCompare(b)))
         const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(normalizada)))
         const clave=[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('')
