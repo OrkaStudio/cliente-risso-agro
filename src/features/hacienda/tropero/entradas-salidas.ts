@@ -101,3 +101,23 @@ export function tituloListo(q: Que, items: { categoria: Categoria; cantidad: num
   if (q.que === 'deOtroCampo') return `${n === 1 ? 'Llegó' : 'Llegaron'} ${c}`
   return `Sumamos ${c}`
 }
+
+/** Completa por categoría, respetando las caravanas elegidas y priorizando animales sin caravana. */
+export function seleccionarTraslado(
+  animales: readonly { id: string; categoria: Categoria; caravana: boolean }[],
+  items: readonly { categoria: Categoria; cantidad: number }[],
+  elegidos: readonly string[],
+): string[] | null {
+  const indicados = new Set(elegidos)
+  const ids: string[] = []
+  for (const { categoria, cantidad } of items) {
+    const candidatos = animales.filter((a) => a.categoria === categoria)
+    const exactos = candidatos.filter((a) => indicados.has(a.id))
+    if (exactos.length > cantidad || candidatos.length < cantidad) return null
+    const restantes = candidatos.filter((a) => !indicados.has(a.id))
+      .sort((a, b) => Number(a.caravana) - Number(b.caravana))
+    ids.push(...exactos.map((a) => a.id), ...restantes.slice(0, cantidad - exactos.length).map((a) => a.id))
+    for (const exacto of exactos) indicados.delete(exacto.id)
+  }
+  return indicados.size === 0 ? ids : null
+}
