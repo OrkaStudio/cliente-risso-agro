@@ -82,7 +82,7 @@ export function ContrasenaPage() {
         return
       }
     }
-    const r = await guardarContrasena(contrasena)
+    const r = await guardarContrasena(contrasena, { valeLaMisma: motivo !== 'cambiar' })
     if (!r.ok) {
       // Si se quedó sin señal justo acá, no se lo deja afuera: se la pedimos cuando vuelva.
       if (volver) setSinSenal((await tengoContrasena()) === null)

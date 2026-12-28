@@ -230,13 +230,15 @@ export async function tengoContrasena(): Promise<boolean | null> {
   return eligioContrasena(data.user.user_metadata)
 }
 
-/** Guarda la contraseña de la cuenta con la que entró (la primera vez o una nueva). */
-export async function guardarContrasena(contrasena: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
+/**
+ * Guarda la contraseña de la cuenta con la que entró (la primera vez o una nueva). Con `valeLaMisma`, si ya era ésa
+ * se la da por elegida: Supabase la rechaza por repetida y la persona quedaba trabada (Lau, 28/12).
+ */
+export async function guardarContrasena(contrasena: string, { valeLaMisma }: { valeLaMisma: boolean }): Promise<{ ok: true } | { ok: false; mensaje: string }> {
   try {
-    const { error } = await supabase.auth.updateUser({
-      password: contrasena,
-      data: { [CONTRASENA_ELEGIDA]: new Date().toISOString() },
-    })
+    const data = { [CONTRASENA_ELEGIDA]: new Date().toISOString() }
+    let { error } = await supabase.auth.updateUser({ password: contrasena, data })
+    if (valeLaMisma && error?.code === 'same_password') ({ error } = await supabase.auth.updateUser({ data }))
     if (error) return { ok: false, mensaje: errorAlGuardarContrasena(error) }
     return { ok: true }
   } catch (e) {

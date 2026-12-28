@@ -204,6 +204,30 @@ test('A5 adentro: el número no se cambia solo; el link viejo lleva a Tu cuenta'
   await expect(page.getByRole('button', { name: 'Cambiar mi número' })).toHaveCount(0)
 })
 
+test('si elige la contraseña que ya tenía, queda guardada y sigue', async ({ page, context }) => {
+  const sesion = (await sesionDePrueba()) as { user: { user_metadata: Record<string, unknown> } }
+  delete sesion.user.user_metadata.contrasena_elegida_at
+  let elegida = false
+  await context.route('**/auth/v1/user', async (r) => {
+    if (r.request().method() === 'PUT') {
+      const dato = r.request().postDataJSON() as { password?: string; data: Record<string, unknown> }
+      // Así contesta Supabase cuando es la misma: no guarda nada, tampoco la marca.
+      if (dato.password) return r.fulfill({ status: 422, json: { code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' } })
+      expect(dato.data.contrasena_elegida_at).toBeTruthy()
+      elegida = true
+    }
+    return r.fulfill({ json: elegida ? { ...sesion.user, user_metadata: { ...sesion.user.user_metadata, contrasena_elegida_at: 'x' } } : sesion.user })
+  })
+  await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k!)) localStorage.setItem(k!, v!) }, [AUTH_KEY_LOCAL, JSON.stringify(sesion)])
+  await page.goto('/hacienda')
+  await page.waitForURL('**/login/contrasena')
+  await page.getByLabel('Tu contraseña').fill('Tranquera azul')
+  await page.getByLabel('Repetila').fill('Tranquera azul')
+  await page.getByRole('button', { name: 'Guardar y seguir' }).click()
+  await page.waitForURL('**/hacienda')
+  expect(elegida).toBe(true)
+})
+
 test('con señal, aunque el navegador diga que no hay: entra igual', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }))
   await entrar(page)
