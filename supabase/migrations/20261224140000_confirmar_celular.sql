@@ -1,8 +1,8 @@
 -- Confirmar el celular con un botón de WhatsApp (Fran, 22–24/12).
 --
--- Se entra con celular y contraseña. Para probar que el celular es de quien lo escribió (cuenta nueva, invitación,
--- contraseña olvidada) se manda la plantilla `confirmar_numero_v1` con «Sí, soy yo» y «No fui yo». El toque llega
--- firmado por Meta desde ese número. Con el «Sí», el bot manda al MISMO WhatsApp el link para elegir la contraseña:
+-- Se entra con celular y contraseña. Para probar que el celular es de quien lo escribió, a la cuenta nueva y al
+-- invitado se les manda la plantilla `util_alta_cuenta_v1` («Activar mi cuenta»); quien ya tiene cuenta nos escribe
+-- (28/12). Las dos cosas llegan firmadas por Meta desde ese número. Con eso, el bot manda al MISMO WhatsApp el link para elegir la contraseña:
 -- quien pidió la confirmación desde otra pantalla nunca lo recibe.
 --
 -- La cuenta se crea recién al elegir la contraseña: un pedido que nadie contesta no deja nada en auth.users.
@@ -32,7 +32,9 @@ create table interno.confirmacion_celular (
   -- El link para elegir la contraseña: sólo su sha-256, un uso.
   clave_hash text unique,
   clave_vence_at timestamptz,
-  usada_at timestamptz
+  usada_at timestamptz,
+  -- Escribió la persona («Quiero volver a entrar a Troppero»): no gasta del tope de mensajes que iniciamos nosotros.
+  por_mensaje boolean not null default false
 );
 create index confirmacion_celular_numero on interno.confirmacion_celular (celular, creada_at desc);
 create index confirmacion_celular_creada on interno.confirmacion_celular (creada_at);

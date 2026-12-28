@@ -5,8 +5,9 @@ import { useAuth } from '@/features/auth/auth-context'
 import { formatearCelularAR, formatearMientrasEscribe, normalizarCelularAR, queFaltaCelular } from '@/lib/telefono'
 import { AccesoLayout, Preguntas, TarjetaWhatsApp } from './acceso-layout'
 import { CampoCelular } from './campo-celular'
-import { TEXTOS_CANAL } from './canal'
+import { CANAL, TEXTOS_CANAL } from './canal'
 import { empezarConfirmacion } from './envio'
+import { RecuperarPorWhatsapp } from './recuperar-whatsapp'
 
 type Estado = 'base' | 'mandando' | 'sin-cuenta' | 'sin-senal' | 'error'
 
@@ -16,14 +17,17 @@ type Estado = 'base' | 'mandando' | 'sin-cuenta' | 'sin-senal' | 'error'
  */
 export function RecuperarPage() {
   const { session, loading } = useAuth()
+  if (!loading && session) return <Navigate to="/" replace />
+  return CANAL === 'boton' ? <RecuperarPorWhatsapp /> : <RecuperarConCodigo />
+}
+
+function RecuperarConCodigo() {
   const navigate = useNavigate()
   const location = useLocation()
   const inicial = (location.state as { celular?: string } | null)?.celular ?? ''
   const [celular, setCelular] = useState(() => (inicial ? formatearMientrasEscribe(inicial) : ''))
   const [estado, setEstado] = useState<Estado>('base')
   const [fallo, setFallo] = useState<string | null>(null)
-
-  if (!loading && session) return <Navigate to="/" replace />
 
   const e164 = normalizarCelularAR(celular)
 
@@ -56,7 +60,7 @@ export function RecuperarPage() {
       tituloCelu="Tu contraseña."
       encabezado={{
         titulo: 'Elegí tu contraseña',
-        bajada: TEXTOS_CANAL.recuperar,
+        bajada: 'Te mandamos un código para confirmar que el celular es tuyo, y elegís una contraseña nueva.',
       }}
     >
       <form

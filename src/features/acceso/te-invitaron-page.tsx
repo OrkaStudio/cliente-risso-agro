@@ -116,6 +116,11 @@ export function TeInvitaronPage() {
       navigate(TEXTOS_CANAL.ruta)
       return
     }
+    // Ya tiene cuenta (de antes, sin contraseña, o se la olvidó): nos escribe y vuelve con el link.
+    if (r.error.tipo === 'ya-tiene-cuenta') {
+      navigate('/login/recuperar', { state: { celular: inv.celular, invitacion: token } })
+      return
+    }
     setFallo(
       r.error.tipo === 'sin-senal'
         ? 'Sin señal. Para entrar la primera vez hace falta conexión.'

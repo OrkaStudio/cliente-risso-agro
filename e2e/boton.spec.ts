@@ -23,6 +23,23 @@ async function tocar(n: string, boton: string, desde?: string) {
   const r = await fetch(`${TELEFONO}/tocar`, { method: 'POST', body: JSON.stringify({ id: m.id, i: m.botones.findIndex((b) => b.texto === boton), desde: desde && `549${desde}` }) })
   expect((await r.json()).bot).toBe(200)
 }
+/** Toca «Abrir WhatsApp» y manda el mensaje que la app dejó escrito. */
+async function abrirYMandar(p: Page, n: string) {
+  await p.context().route('https://wa.me/**', (r) => r.fulfill({ body: 'WhatsApp' }))
+  const [wa] = await Promise.all([p.context().waitForEvent('page'), p.getByRole('button', { name: 'Abrir WhatsApp' }).click()])
+  await wa.waitForURL('https://wa.me/**')
+  const texto = new URL(wa.url()).searchParams.get('text')!
+  await wa.close()
+  await escribir(n, texto)
+}
+async function escribir(n: string, texto: string) {
+  const contestados = async () => (await chat(n)).filter((m) => !m.mio).length
+  const antes = await contestados()
+  const r = await fetch(`${TELEFONO}/escribir`, { method: 'POST', body: JSON.stringify({ tel: `549${n}`, texto }) })
+  expect((await r.json()).bot).toBe(200)
+  // Hasta que conteste: si no, se leería el botón del mensaje anterior.
+  await expect.poll(contestados).toBeGreaterThan(antes)
+}
 /** El link que llegó al WhatsApp, como ruta de la app que se está probando. */
 const link = async (n: string) => new URL((await llega(n, 'Elegir mi contraseña')).botones[0]!.url!).pathname
 const pedir = async (cuerpo: unknown) => (await (await fetch(FUNCION, { method: 'POST', body: JSON.stringify(cuerpo) })).json()) as { estado: string; id?: string }
@@ -106,11 +123,7 @@ test('me olvidé la contraseña: la nueva entra, la vieja no, y lo que estaba ab
   sql('delete from interno.confirmacion_celular')
 
   await page.goto('/login/recuperar')
-  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(n)
-  await page.getByRole('button', { name: 'Confirmar por WhatsApp' }).click()
-  await page.waitForURL('**/login/whatsapp')
-  await tocar(n, 'Volver a entrar')
-  await expect(titulo(page, 'Ahora, tu contraseña')).toBeVisible()
+  await abrirYMandar(page, n)
   const otro = await enElCelular(browser, await link(n))
   await expect(titulo(otro, 'Elegí una contraseña nueva')).toBeVisible()
   await elegir(otro, 'Tranquera azul')
@@ -162,6 +175,35 @@ test('invitación a quien ya tiene contraseña: entra con ella y queda sumado, s
   expect((await chat(n)).length).toBe(antes)
 })
 
+test('invitación a una cuenta de antes, sin contraseña: nos escribe, la elige y queda sumada', async ({ page, browser }) => {
+  const n = nuevo()
+  await registrarse(page, n)
+  await tocar(n, 'Activar mi cuenta')
+  await elegir(await enElCelular(browser, await link(n)))
+  await expect.poll(() => cuentas(n)).toBe(1)
+  const token = await invitarComoDueno(`549${n}`, 'Paula Prueba', 'vet')
+  await page.goto(`/invitacion/${token}`)
+  await page.getByRole('button', { name: 'Entrar con mi celular' }).click()
+  await page.waitForURL('**/login/recuperar')
+  await abrirYMandar(page, n)
+  const celu = await enElCelular(browser, await link(n))
+  await elegir(celu, 'Tranquera azul')
+  await celu.waitForURL((u) => u.pathname === '/' || u.pathname.startsWith('/campo'))
+  expect(sql(`select m.rol from miembro_empresa m join auth.users u on u.id = m.user_id where u.phone = '549${n}'`)).toBe('vet')
+})
+
+test('nos escribe un número sin cuenta: le ofrece crearla; y no manda links sin fin', async () => {
+  const n = nuevo()
+  await escribir(n, 'Quiero volver a entrar a Troppero')
+  expect((await llega(n, 'Crear mi cuenta')).botones[0]!.url).toContain('/registro')
+  expect(cuentas(n)).toBe(0)
+  await escribir('2240000001', 'Me olvidé la contraseña')
+  await llega('2240000001', 'Elegir mi contraseña')
+  sql(`insert into interno.confirmacion_celular (celular, motivo, por_mensaje) select '5492240000001', 'recuperar', true from generate_series(1, 5)`)
+  await escribir('2240000001', 'Me olvidé la contraseña')
+  await expect.poll(async () => (await chat('2240000001')).at(-1)?.texto ?? '').toContain('varios botones')
+})
+
 test('invitación con la sesión abierta: se suma de un toque', async ({ page }) => {
   const n = nuevo()
   await registrarse(page, n)
@@ -210,14 +252,12 @@ test('abusos: link repetido o vencido, toque desde otro número, aviso sin firma
 
   // Un link viejo.
   sql('delete from interno.confirmacion_celular')
-  await pedir({ accion: 'pedir', motivo: 'recuperar', celular: `549${n}` })
-  await tocar(n, 'Volver a entrar')
+  await escribir(n, 'Quiero volver a entrar a Troppero')
   await expect.poll(async () => (await link(n)).endsWith(token)).toBe(false)
   const viejo = (await link(n)).split('/').at(-1)!
   sql(`update interno.confirmacion_celular set clave_vence_at = now() - interval '1 second'`)
   expect((await pedir({ accion: 'ver', token: viejo })).estado).toBe('vencido')
   expect((await pedir({ accion: 'elegir', token: viejo, contrasena: 'Tranquera azul' })).estado).toBe('vencido')
-  // Un número sin cuenta no recibe un «me olvidé», y uno con cuenta no recibe un alta.
-  expect((await pedir({ accion: 'pedir', motivo: 'recuperar', celular: `549${ajeno}` })).estado).toBe('sin-cuenta')
+  // Uno con cuenta no recibe un alta.
   expect((await pedir({ accion: 'pedir', motivo: 'alta', celular: `549${n}`, nombre: 'Ana' })).estado).toBe('ya-tiene-cuenta')
 })

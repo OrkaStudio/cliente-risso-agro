@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuandoFue, esToken, estadoPedido, formaDe, freno, leerBotonConfirmar, mensajeDelToque, nombreSeguro, payloadBoton, payloadConfirmar, type PlantillaMeta, sha256, tokenNuevo, TOPES } from './confirmar.ts'
+import { cuandoFue, leerMensajeAcceso, MENSAJE_INVITACION, MENSAJE_VOLVER, esToken, estadoPedido, formaDe, freno, leerBotonConfirmar, mensajeDelToque, nombreSeguro, payloadBoton, payloadConfirmar, type PlantillaMeta, sha256, tokenNuevo, TOPES } from './confirmar.ts'
 import { contrasenaFacil, faltaEnContrasena } from './contrasena.ts'
 
 const ID = '0b3f7c1e-6a55-4d0c-9a10-1f2e3d4c5b6a'
@@ -45,6 +45,16 @@ describe('la plantilla, como la aprobó Meta', () => {
     const p = payloadConfirmar('5492240000001', 'confirmar_numero_v1', { idioma: 'es', variables: ['1'], orden: ['no', 'si'], boton: 'Sí' }, ID, { nombre: 'Ana', cuando: new Date() }) as { template: { language: { code: string }; components: { type: string; index?: string; parameters: { payload?: string; text?: string }[] }[] } }
     expect(p.template.language.code).toBe('es')
     expect(p.template.components.map((c) => c.parameters[0]!.text ?? c.parameters[0]!.payload)).toEqual(['Ana', `confcel|no|${ID}`, `confcel|si|${ID}`])
+  })
+})
+
+describe('quien ya tiene cuenta nos escribe', () => {
+  it('reconoce el mensaje entero, escrito como salga', () => {
+    for (const t of [MENSAJE_VOLVER, 'quiero volver a entrar a troppero.', ' Me olvidé la contraseña ', 'olvidé mi clave']) expect(leerMensajeAcceso(t), t).toBe('recuperar')
+    expect(leerMensajeAcceso(MENSAJE_INVITACION)).toBe('invitacion')
+  })
+  it('no se mete con lo que se le dice al bot', () => {
+    for (const t of [undefined, '', 'Hola, me sumaron a Troppero.', 'quiero volver a entrar las vacas al 3', 'me olvidé la contraseña del galpón, anotalo', 'aceptar invitación']) expect(leerMensajeAcceso(t)).toBeNull()
   })
 })
 

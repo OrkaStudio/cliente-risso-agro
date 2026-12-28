@@ -4,7 +4,7 @@
 //
 // La función y el bot le mandan los mensajes a él si supabase/functions/.env tiene:
 //   WA_GRAPH_URL=http://host.docker.internal:5190/graph   WA_TOKEN=local   WA_PHONE_NUMBER_ID=1
-//   WA_BUSINESS_ACCOUNT_ID=1   WA_PLANTILLA_ALTA=util_alta_cuenta_v1   WA_PLANTILLA_CONFIRMAR=util_volver_a_entrar_v1   WA_APP_SECRET=local   APP_URL=http://localhost:5173
+//   WA_BUSINESS_ACCOUNT_ID=1   WA_PLANTILLA_ALTA=util_alta_cuenta_v1    WA_APP_SECRET=local   APP_URL=http://localhost:5173
 //   DB_URL_LOCAL=postgresql://postgres:postgres@db:5432/postgres
 // Al tocar un botón le avisa al bot firmado con WA_APP_SECRET, igual que Meta.
 import { createHmac, randomUUID } from 'node:crypto'
@@ -13,14 +13,13 @@ import { createServer } from 'node:http'
 const PUERTO = Number(process.env.TELEFONO_PUERTO ?? 5190)
 const BOT = process.env.TELEFONO_BOT ?? 'http://127.0.0.1:54321/functions/v1/wa-webhook'
 const SECRETO = process.env.WA_APP_SECRET ?? 'local'
-// La de alta es la que aprobó Meta (28/12). La otra, la que falta aprobar: mismo formato.
+// La que aprobó Meta (28/12).
 const plantilla = (name, cuerpo, pie, boton) => ({
   name, status: 'APPROVED', language: 'es_AR', category: 'UTILITY',
   components: [{ type: 'HEADER', format: 'TEXT', text: 'Tu cuenta en Troppero' }, { type: 'BODY', text: cuerpo }, { type: 'FOOTER', text: pie }, { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: boton }] }],
 })
 const PLANTILLAS = [
   plantilla('util_alta_cuenta_v1', 'Hola 👋 Recibimos tu pedido para crear una cuenta en Troppero:\n\n👤 {{1}}\n📅 {{2}}\n\nFalta un solo paso: activarla.', 'Si no la pediste, no toques el botón.', 'Activar mi cuenta'),
-  plantilla('util_volver_a_entrar_v1', 'Hola 👋 Recibimos tu pedido para volver a entrar a tu cuenta de Troppero:\n\n👤 {{1}}\n📅 {{2}}\n\nFalta un solo paso: confirmarlo.', 'Si no lo pediste, no toques el botón.', 'Volver a entrar'),
 ]
 /** @type {{ id: string, tel: string, mio?: boolean, texto: string, botones: { texto: string, payload?: string, url?: string }[] }[]} */
 const mensajes = []
@@ -45,7 +44,18 @@ async function tocar(id, i, desde) {
   if (!b?.payload) return 400
   const from = desde ?? m.tel
   mensajes.push({ id: randomUUID(), tel: from, mio: true, texto: b.texto, botones: [] })
-  const cuerpo = JSON.stringify({ entry: [{ changes: [{ value: { messages: [{ id: `wamid.local.${randomUUID()}`, from, type: 'button', button: { payload: b.payload, text: b.texto }, context: { id } }] } }] }] })
+  return avisar({ from, type: 'button', button: { payload: b.payload, text: b.texto }, context: { id } })
+}
+
+/** La persona le escribe a Troppero. */
+function escribir(tel, texto) {
+  mensajes.push({ id: randomUUID(), tel, mio: true, texto, botones: [] })
+  return avisar({ from: tel, type: 'text', text: { body: texto } })
+}
+
+/** Le avisa al bot, firmado como Meta. */
+async function avisar(m) {
+  const cuerpo = JSON.stringify({ entry: [{ changes: [{ value: { messages: [{ id: `wamid.local.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), ...m }] } }] }] })
   const firma = `sha256=${createHmac('sha256', SECRETO).update(cuerpo).digest('hex')}`
   const r = await fetch(BOT, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': firma }, body: cuerpo })
   return r.status
@@ -80,6 +90,10 @@ createServer(async (req, res) => {
     if (url.pathname === '/tocar' && req.method === 'POST') {
       const { id, i, desde } = JSON.parse(crudo)
       return json({ bot: await tocar(id, i, desde) })
+    }
+    if (url.pathname === '/escribir' && req.method === 'POST') {
+      const { tel, texto } = JSON.parse(crudo)
+      return json({ bot: await escribir(tel, texto) })
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGINA)
   } catch (e) {

@@ -51,7 +51,7 @@ export function EntrarPage() {
   }
 
   // «Me olvidé» sirve también para las cuentas de antes, que entraban con un código y no tienen contraseña.
-  const recuperar = () => navigate('/login/recuperar', { state: { celular: e164 ?? undefined } })
+  const recuperar = () => navigate('/login/recuperar', { state: { celular: e164 ?? undefined, invitacion: llega?.invitacion } })
 
   return (
     <AccesoLayout
@@ -99,7 +99,7 @@ export function EntrarPage() {
           <TarjetaWhatsApp
             tipo="error"
             titulo="Falta confirmar tu celular"
-            pie="Tocá «Me olvidé la contraseña»: te mandamos un WhatsApp, confirmás el celular y elegís la contraseña."
+            pie="Tocá «Me olvidé la contraseña»: confirmás el celular por WhatsApp y elegís la contraseña."
           />
         ) : estado === 'sin-senal' ? (
           <TarjetaWhatsApp tipo="sin-senal" />

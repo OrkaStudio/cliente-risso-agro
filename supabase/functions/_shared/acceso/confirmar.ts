@@ -55,6 +55,20 @@ export function nombreSeguro(s: unknown): string {
   return typeof s === 'string' ? s.normalize('NFC').replace(/[^\p{L}\p{M}' -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim() : ''
 }
 
+/** Lo que manda quien ya tiene cuenta, escrito por la app en el link a WhatsApp. */
+export const MENSAJE_VOLVER = 'Quiero volver a entrar a Troppero'
+export const MENSAJE_INVITACION = 'Quiero aceptar mi invitación a Troppero'
+/** Links que se le contestan a un número en una hora. */
+export const MAX_POR_MENSAJE = 5
+
+/** ¿Es uno de esos mensajes? Entero, sin contar mayúsculas, acentos ni puntuación: nada más del bot lo confunde. */
+export function leerMensajeAcceso(texto: string | undefined | null): 'recuperar' | 'invitacion' | null {
+  const plano = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+  const t = plano(texto ?? '')
+  if (t === plano(MENSAJE_INVITACION)) return 'invitacion'
+  return t === plano(MENSAJE_VOLVER) || /^(me )?olvide (mi|la) (contrasena|clave)( de troppero)?$/.test(t) ? 'recuperar' : null
+}
+
 type Componente = { type: string; format?: string; text?: string; buttons?: { type?: string; text?: string }[] }
 export type PlantillaMeta = { name: string; status: string; language: string; category?: string; components?: Componente[] }
 export type FormaConfirmar = { idioma: string; variables: string[]; orden: ('si' | 'no')[]; boton: string }
@@ -114,19 +128,23 @@ export function estadoPedido(p: { usada: boolean; no: boolean; si: boolean; clav
 }
 
 /** Lo que contesta el bot al toque. */
-export type Respuesta = { tipo: 'link'; url: string } | { tipo: 'no' } | { tipo: 'vencido' } | { tipo: 'usado'; app: string } | { tipo: 'ajeno' }
+export type Respuesta = { tipo: 'link'; url: string } | { tipo: 'no' } | { tipo: 'vencido' } | { tipo: 'usado'; app: string } | { tipo: 'ajeno' } | { tipo: 'sin-cuenta'; app: string } | { tipo: 'muchos' }
 export function mensajeDelToque(r: Respuesta): Mensaje {
   switch (r.tipo) {
     case 'link':
       // El título del botón admite 20 letras: éste las usa todas.
       return {
-        texto: `Gracias. Ahora elegí tu contraseña: con ella y este número entrás a Troppero.\n\nEl botón vale ${VALE_MINUTOS} minutos y es sólo para vos. No se lo reenvíes a nadie.`,
+        texto: `Elegí tu contraseña: con ella y este número entrás a Troppero.\n\nEl botón vale ${VALE_MINUTOS} minutos y es sólo para vos. No se lo reenvíes a nadie.`,
         enlace: { titulo: 'Elegir mi contraseña', url: r.url },
       }
     case 'no':
       return { texto: 'Listo, no hicimos nada: nadie entró a ninguna cuenta con tu número.\n\nSi eras vos y tocaste sin querer, pedilo de nuevo en una hora.' }
     case 'usado':
       return { texto: 'Eso ya lo confirmaste. Entrá con tu celular y tu contraseña.', enlace: { titulo: 'Abrir Troppero', url: r.app } }
+    case 'sin-cuenta':
+      return { texto: 'Este número todavía no tiene cuenta en Troppero.\n\nSi entrabas con otro, escribinos desde ese.', enlace: { titulo: 'Crear mi cuenta', url: `${r.app}/registro` } }
+    case 'muchos':
+      return { texto: 'Ya te mandamos varios botones. Usá el último, o escribinos de nuevo en una hora.' }
     case 'vencido':
     case 'ajeno':
       return { texto: 'Ese pedido ya venció. Volvé a Troppero y pedilo de nuevo.' }
