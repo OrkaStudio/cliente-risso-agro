@@ -1,6 +1,8 @@
+import { createClient } from '@supabase/supabase-js'
 import type { Niveles } from '@/features/empresa/secciones'
 import { VERSION_LEGALES } from '@/features/legales/textos'
 import { guardarCuentaElegida } from '@/features/empresa/cuenta-activa'
+import { env } from '@/lib/env'
 import { supabase } from '@/lib/supabase/client'
 import { CANAL } from './canal'
 import { pedirConfirmacion, type DatosPedido } from './confirmar'
@@ -196,6 +198,25 @@ export async function entrarConContrasena(
   try {
     const { data, error } = await supabase.auth.signInWithPassword({ phone: celular, password: contrasena })
     if (error || !data.session) return { ok: false, error: errorAlEntrar(error ?? {}) }
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: errorAlEntrar(e as Error) }
+  }
+}
+
+/**
+ * ¿Es la contraseña que tiene ahora? Se prueba con un cliente aparte, que no guarda nada: la
+ * sesión abierta no se toca. Es para que nadie la cambie con un celular ajeno abierto.
+ */
+export async function esMiContrasena(celular: string, contrasena: string): Promise<{ ok: true } | { ok: false; error: ErrorAlEntrar }> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, error: { tipo: 'sin-senal' } }
+  try {
+    const aparte = createClient(env.supabaseUrl, env.supabasePublishableKey, {
+      auth: { storageKey: 'troppero-comprobar', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    })
+    const { error } = await aparte.auth.signInWithPassword({ phone: celular, password: contrasena })
+    if (error) return { ok: false, error: errorAlEntrar(error) }
+    await aparte.auth.signOut({ scope: 'local' }).catch(() => {})
     return { ok: true }
   } catch (e) {
     return { ok: false, error: errorAlEntrar(e as Error) }

@@ -17,7 +17,9 @@ type Estado = 'base' | 'mandando' | 'sin-cuenta' | 'sin-senal' | 'error'
  */
 export function RecuperarPage() {
   const { session, loading } = useAuth()
-  if (!loading && session) return <Navigate to="/" replace />
+  const adentro = !!(useLocation().state as { desdeAdentro?: boolean } | null)?.desdeAdentro
+  // Con la sesión abierta sólo se llega desde «Cambiá tu contraseña».
+  if (!loading && session && !adentro) return <Navigate to="/" replace />
   return CANAL === 'boton' ? <RecuperarPorWhatsapp /> : <RecuperarConCodigo />
 }
 

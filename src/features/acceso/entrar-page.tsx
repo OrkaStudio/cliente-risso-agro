@@ -120,6 +120,15 @@ export function EntrarPage() {
       <Preguntas
         filas={[
           {
+            // Las cuentas de antes: dicho acá, sin esperar a que prueben y fallen.
+            texto: '¿Entrabas con un código?',
+            boton: (
+              <BotonChico type="button" onClick={recuperar}>
+                Creá tu contraseña
+              </BotonChico>
+            ),
+          },
+          {
             texto: '¿Primera vez?',
             boton: (
               <BotonChico type="button" onClick={() => navigate('/registro', { state: { celular: e164 ?? undefined } })}>

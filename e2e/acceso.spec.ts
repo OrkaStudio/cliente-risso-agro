@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { VERSION_LEGALES } from '../src/features/legales/textos'
-import { AUTH_KEY_LOCAL, CELULAR_E2E, CODIGO_E2E, aceptacionesDe, codigoDelLog, entrar, invitarComoDueno, sesionDePrueba } from './helpers'
+import { AUTH_KEY_LOCAL, CELULAR_E2E, CODIGO_E2E, CONTRASENA_E2E, aceptacionesDe, codigoDelLog, entrar, invitarComoDueno, sesionDePrueba } from './helpers'
 
 // Acceso (spec «Troppero para código», 1 · Acceso; contraseña desde el 22/12): se entra con
 // celular y contraseña. El código confirma el celular al crear la cuenta, al aceptar una
@@ -224,7 +224,9 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
   caida = false
   await page.reload()
   await page.waitForURL('**/login/contrasena')
-  await expect(page.getByText('Creá tu contraseña').filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Elegí tu propia contraseña' })).toBeVisible()
+  await expect(page.getByText('Te pasábamos un código')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ver cómo funciona' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Ahora no|Seguir sin señal/ })).toHaveCount(0)
   await page.goto('/hacienda')
   await page.waitForURL('**/login/contrasena')
@@ -249,4 +251,39 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
   await page.waitForTimeout(1500)
   await expect(page).toHaveURL(/\/hacienda/)
   expect(guardada).toBe(true)
+})
+
+test('cambiar la contraseña: pide la actual, se puede volver y, si no se la acuerda, recuperarla', async ({ page, context }) => {
+  // No se guarda de verdad, para no cambiar la de la cuenta E2E.
+  let guardadas = 0
+  await context.route('**/auth/v1/user', async (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback()
+    guardadas++
+    const real = await r.fetch({ method: 'GET', postData: '' })
+    return r.fulfill({ response: real })
+  })
+  await entrar(page)
+  await page.goto('/configuracion?tab=cuenta')
+  await page.getByRole('button', { name: 'Cambiarla' }).click()
+  await page.waitForURL('**/login/contrasena')
+  await page.getByRole('button', { name: 'Volver' }).click()
+  await page.waitForURL('**/configuracion?tab=cuenta')
+
+  await page.getByRole('button', { name: 'Cambiarla' }).click()
+  await page.getByLabel('La contraseña que tenés ahora').fill('no-es-esta')
+  await page.getByLabel('La contraseña nueva').fill('Tranquera azul')
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByText('No es la que tenés ahora.')).toBeVisible()
+  expect(guardadas).toBe(0)
+
+  await page.getByLabel('La contraseña que tenés ahora').fill(CONTRASENA_E2E)
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await page.waitForURL('**/configuracion?tab=cuenta')
+  expect(guardadas).toBe(1)
+  // Comprobarla no cerró la sesión.
+  await page.reload()
+  await page.getByRole('button', { name: 'Cambiarla' }).click()
+  await page.getByRole('button', { name: 'Me olvidé la contraseña' }).click()
+  await page.waitForURL('**/login/recuperar')
+  await expect(page.getByRole('heading', { name: 'Elegí tu contraseña' })).toBeVisible()
 })
