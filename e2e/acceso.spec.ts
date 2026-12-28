@@ -83,9 +83,15 @@ test('A3 → A6: la cuenta nueva confirma el celular, elige la contraseña y ent
   await page.waitForURL('**/login/contrasena')
   await expect(page.getByRole('heading', { name: 'Elegí tu contraseña' })).toBeVisible()
   await page.getByLabel('Tu contraseña').fill('123')
+  await page.getByLabel('Repetila').fill('123')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
   await expect(page.getByText('al menos 8')).toBeVisible()
   await page.getByLabel('Tu contraseña').fill('Mi-campo-2026')
+  // Repetida con un error de tipeo: no se guarda.
+  await page.getByLabel('Repetila').fill('Mi-campo-2062')
+  await page.getByRole('button', { name: 'Guardar y entrar' }).click()
+  await expect(page.getByText('No es igual a la de arriba.')).toBeVisible()
+  await page.getByLabel('Repetila').fill('Mi-campo-2026')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
   await page.waitForURL('**/onboarding**')
   // Sale y vuelve a entrar con la contraseña.
@@ -138,6 +144,7 @@ test('A4: el invitado entra por el link con su código y queda en la empresa, si
   // Es su primera vez: elige la contraseña y entra.
   await page.waitForURL('**/login/contrasena')
   await page.getByLabel('Tu contraseña').fill('La-de-paula-1')
+  await page.getByLabel('Repetila').fill('La-de-paula-1')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
   await expect(page).not.toHaveURL(/\/onboarding/)
@@ -233,11 +240,13 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
   await page.goto('/hacienda')
   await page.waitForURL('**/login/contrasena')
   await page.getByLabel('Tu contraseña').fill('tranquera azul')
+  await page.getByLabel('Repetila').fill('tranquera azul')
   await page.getByRole('button', { name: 'Guardar y seguir' }).click()
   await expect(page.getByText(/falta una mayúscula/)).toBeVisible()
 
   // Se corta justo al guardar: puede seguir trabajando.
   await page.getByLabel('Tu contraseña').fill('Tranquera azul')
+  await page.getByLabel('Repetila').fill('Tranquera azul')
   caida = true
   await page.getByRole('button', { name: 'Guardar y seguir' }).click()
   await page.getByRole('button', { name: 'Seguir sin señal' }).click()
@@ -248,6 +257,7 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
   await page.reload()
   await page.waitForURL('**/login/contrasena')
   await page.getByLabel('Tu contraseña').fill('Tranquera azul')
+  await page.getByLabel('Repetila').fill('Tranquera azul')
   await page.getByRole('button', { name: 'Guardar y seguir' }).click()
   await page.waitForURL('**/hacienda')
   await page.waitForTimeout(1500)
@@ -274,6 +284,7 @@ test('cambiar la contraseña: pide la actual, se puede volver y, si no se la acu
   await page.getByRole('button', { name: 'Cambiarla' }).click()
   await page.getByLabel('La contraseña que tenés ahora').fill('no-es-esta')
   await page.getByLabel('La contraseña nueva').fill('Tranquera azul')
+  await page.getByLabel('Repetila').fill('Tranquera azul')
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   await expect(page.getByText('No es la que tenés ahora.')).toBeVisible()
   expect(guardadas).toBe(0)

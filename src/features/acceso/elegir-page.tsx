@@ -16,6 +16,7 @@ export function ElegirPage() {
   const navigate = useNavigate()
   const [link, setLink] = useState<Link | null>(null)
   const [contrasena, setContrasena] = useState('')
+  const [repetida, setRepetida] = useState('')
   const [intento, setIntento] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
@@ -66,11 +67,12 @@ export function ElegirPage() {
 
   const { celular, motivo } = link
   const falta = faltaEnContrasena(contrasena, celular)
+  const distinta = contrasena !== repetida
 
   async function guardar() {
     setIntento(true)
     setFallo(null)
-    if (falta || guardando) return
+    if (falta || distinta || guardando) return
     setGuardando(true)
     const r = await elegirConLink(token, contrasena)
     if (r.tipo !== 'listo') {
@@ -124,8 +126,18 @@ export function ElegirPage() {
           error={intento && falta ? falta : undefined}
           autoFocus
         />
+        <CampoContrasena
+          etiqueta="Repetila"
+          autoComplete="new-password"
+          valor={repetida}
+          onCambio={(v) => {
+            setRepetida(v)
+            setFallo(null)
+          }}
+          error={intento && !falta && distinta ? 'No es igual a la de arriba.' : undefined}
+        />
         {fallo && <TarjetaWhatsApp tipo="error" titulo="No se guardó" pie={fallo} />}
-        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || !contrasena}>
+        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || !contrasena || !repetida}>
           {guardando ? 'Guardando…' : 'Guardar y entrar'}
         </BotonPrincipal>
       </form>

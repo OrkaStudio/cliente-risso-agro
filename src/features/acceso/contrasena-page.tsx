@@ -51,6 +51,7 @@ export function ContrasenaPage() {
   const [actual, setActual] = useState('')
   const [actualMal, setActualMal] = useState(false)
   const [contrasena, setContrasena] = useState('')
+  const [repetida, setRepetida] = useState('')
   const [intento, setIntento] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
@@ -60,6 +61,7 @@ export function ContrasenaPage() {
 
   const textos = TEXTOS[motivo]
   const falta = faltaEnContrasena(contrasena, session?.user.phone)
+  const distinta = contrasena !== repetida
   const celular = session?.user.phone ? `+${session.user.phone}` : ''
   // Vuelve a donde estaba; si abrió esta pantalla directo, al Inicio.
   const volverAtras = () => (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? navigate(-1) : navigate('/', { replace: true }))
@@ -67,7 +69,7 @@ export function ContrasenaPage() {
   async function guardar() {
     setIntento(true)
     setFallo(null)
-    if (falta || guardando) return
+    if (falta || distinta || guardando) return
     setGuardando(true)
     if (motivo === 'cambiar') {
       const c = await esMiContrasena(celular, actual)
@@ -145,8 +147,18 @@ export function ContrasenaPage() {
           error={intento && falta ? falta : undefined}
           autoFocus={motivo !== 'cambiar' && motivo !== 'crear'}
         />
+        <CampoContrasena
+          etiqueta="Repetila"
+          autoComplete="new-password"
+          valor={repetida}
+          onCambio={(v) => {
+            setRepetida(v)
+            setFallo(null)
+          }}
+          error={intento && !falta && distinta ? 'No es igual a la de arriba.' : undefined}
+        />
         {fallo && <TarjetaWhatsApp tipo="error" titulo="No se guardó" pie={fallo} />}
-        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || !contrasena || (motivo === 'cambiar' && !actual)}>
+        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || !contrasena || !repetida || (motivo === 'cambiar' && !actual)}>
           {guardando ? 'Guardando…' : textos.boton}
         </BotonPrincipal>
         {volver && fallo && sinSenal && (

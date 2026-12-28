@@ -30,6 +30,7 @@ export async function llenarEntrar(page: Page, celular = CELULAR_E2E, contrasena
 export async function elegirContrasena(page: Page, contrasena = 'Campo-nuevo-1') {
   await page.waitForURL('**/login/contrasena')
   await page.getByLabel(/^(Tu contraseña|La contraseña nueva)$/).fill(contrasena)
+  await page.getByLabel('Repetila').fill(contrasena)
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
 }
 

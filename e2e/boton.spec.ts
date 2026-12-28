@@ -52,6 +52,7 @@ async function enElCelular(browser: Browser, ruta: string) {
 }
 async function elegir(p: Page, clave = CLAVE) {
   await p.getByLabel(/^(Tu contraseña|La contraseña nueva)$/).fill(clave)
+  await p.getByLabel('Repetila').fill(clave)
   await p.getByRole('button', { name: 'Guardar y entrar' }).click()
 }
 async function registrarse(p: Page, n: string) {
