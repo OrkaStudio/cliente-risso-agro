@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { VERSION_LEGALES } from '../src/features/legales/textos'
-import { CELULAR_E2E, CODIGO_E2E, aceptacionesDe, codigoDelLog, entrar, invitarComoDueno } from './helpers'
+import { AUTH_KEY_LOCAL, CELULAR_E2E, CODIGO_E2E, aceptacionesDe, codigoDelLog, entrar, invitarComoDueno, sesionDePrueba } from './helpers'
 
 // Acceso (spec «Troppero para código», 1 · Acceso; contraseña desde el 22/12): se entra con
 // celular y contraseña. El código confirma el celular al crear la cuenta, al aceptar una
@@ -193,4 +193,60 @@ test('A5 adentro: el número no se cambia solo; el link viejo lleva a Tu cuenta'
   await expect(page).toHaveURL(/\/configuracion\?tab=cuenta$/)
   await expect(page.getByText(/Escribinos y lo cambiamos/).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cambiar mi número' })).toHaveCount(0)
+})
+
+test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde estaba; sin señal no queda afuera', async ({ page, context }) => {
+  // La sesión de prueba sin la marca de «ya la eligió»: así se ven las cuentas que entraban con código.
+  const sesion = (await sesionDePrueba()) as { user: { user_metadata: Record<string, unknown> } }
+  delete sesion.user.user_metadata.contrasena_elegida_at
+  const usuario = sesion.user
+  let guardada = false
+  let caida = true
+  await context.route('**/auth/v1/user', async (r) => {
+    if (caida) return r.abort()
+    if (r.request().method() === 'PUT') {
+      const dato = r.request().postDataJSON() as { password: string; data: Record<string, unknown> }
+      expect(dato.password).toBe('Tranquera azul')
+      guardada = true
+      return r.fulfill({ json: { ...usuario, user_metadata: { ...usuario.user_metadata, ...dato.data } } })
+    }
+    return r.fulfill({ json: guardada ? { ...usuario, user_metadata: { ...usuario.user_metadata, contrasena_elegida_at: 'x' } } : usuario })
+  })
+  await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k!)) localStorage.setItem(k!, v!) }, [AUTH_KEY_LOCAL, JSON.stringify(sesion)])
+
+  // Sin respuesta del servidor: la app abre igual.
+  await page.goto('/campos')
+  await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(page).toHaveURL(/\/campos/)
+
+  // Con señal: se la pide, sin forma de saltearla, ni entrando por otra dirección.
+  caida = false
+  await page.reload()
+  await page.waitForURL('**/login/contrasena')
+  await expect(page.getByText('Creá tu contraseña').filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /Ahora no|Seguir sin señal/ })).toHaveCount(0)
+  await page.goto('/hacienda')
+  await page.waitForURL('**/login/contrasena')
+  await page.getByLabel('Tu contraseña').fill('tranquera azul')
+  await page.getByRole('button', { name: 'Guardar y seguir' }).click()
+  await expect(page.getByText(/falta una mayúscula/)).toBeVisible()
+
+  // Se corta justo al guardar: puede seguir trabajando.
+  await page.getByLabel('Tu contraseña').fill('Tranquera azul')
+  caida = true
+  await page.getByRole('button', { name: 'Guardar y seguir' }).click()
+  await page.getByRole('button', { name: 'Seguir sin señal' }).click()
+  await page.waitForURL('**/hacienda')
+
+  // Vuelve la señal: se la pide de nuevo, la guarda y queda donde estaba.
+  caida = false
+  await page.reload()
+  await page.waitForURL('**/login/contrasena')
+  await page.getByLabel('Tu contraseña').fill('Tranquera azul')
+  await page.getByRole('button', { name: 'Guardar y seguir' }).click()
+  await page.waitForURL('**/hacienda')
+  await page.waitForTimeout(1500)
+  await expect(page).toHaveURL(/\/hacienda/)
+  expect(guardada).toBe(true)
 })

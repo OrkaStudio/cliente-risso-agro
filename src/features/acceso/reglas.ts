@@ -112,19 +112,12 @@ export function eligioContrasena(metadata: Record<string, unknown> | null | unde
   return !!metadata?.[CONTRASENA_ELEGIDA]
 }
 
-/** «Ahora no» en el aviso «Creá tu contraseña» lo guarda una semana en este equipo. */
-export const POSPONER_AVISO_MS = 7 * 24 * 60 * 60 * 1000
-
 /**
- * El aviso «Creá tu contraseña», para quien entró con código antes de que hubiera
- * contraseñas y sigue con la sesión abierta: si la crea ahora, el día que salga no
- * depende del código. No va para quien sólo usa WhatsApp, ni si lo pospuso hace menos
- * de una semana.
+ * ¿Hay que pedirle que cree la contraseña? A toda cuenta que entra con su celular y no la
+ * eligió. No va para quien sólo usa WhatsApp, ni sin celular (no le serviría para entrar).
  */
-export function mostrarAvisoContrasena(p: { eligio: boolean; soloWhatsapp: boolean; pospuestoMs: number | null; ahoraMs: number }): boolean {
-  if (p.eligio || p.soloWhatsapp) return false
-  if (p.pospuestoMs !== null && p.ahoraMs - p.pospuestoMs < POSPONER_AVISO_MS) return false
-  return true
+export function debePedirContrasena(p: { celular: string | null | undefined; metadata: Record<string, unknown> | null | undefined; soloWhatsapp: boolean }): boolean {
+  return !!p.celular && !p.soloWhatsapp && !eligioContrasena(p.metadata)
 }
 
 export type ErrorAlEntrar =

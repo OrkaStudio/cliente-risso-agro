@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { BotonPrincipal } from '@/components/tropero/boton'
+import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { useAuth } from '@/features/auth/auth-context'
 import { AccesoLayout, TarjetaWhatsApp } from './acceso-layout'
 import { CampoContrasena } from './campo-contrasena'
-import { borrarEnvio, guardarContrasena } from './envio'
+import { borrarEnvio, guardarContrasena, tengoContrasena } from './envio'
 import { AYUDA_CONTRASENA, faltaEnContrasena } from './reglas'
 
 /**
  * Por qué llega acá: recién confirmó el celular (alta, invitación o una cuenta de antes que
- * nunca tuvo contraseña), se olvidó la contraseña, la crea estando adentro (cuentas de antes,
- * desde el aviso o Configuración) o la cambia desde Configuración.
+ * nunca tuvo contraseña), se olvidó la contraseña, la crea estando adentro (cuentas de antes:
+ * se les pide sí o sí, contrasena-obligatoria.tsx) o la cambia desde Configuración.
  */
 export type MotivoContrasena = 'primera' | 'nueva' | 'crear' | 'cambiar'
 
@@ -28,8 +28,8 @@ const TEXTOS: Record<MotivoContrasena, { titulo: string; bajada: string; boton: 
   },
   crear: {
     titulo: 'Creá tu contraseña',
-    bajada: 'Así, cuando salgas, entrás con tu celular y esta contraseña, sin esperar ningún mensaje.',
-    boton: 'Guardar',
+    bajada: 'Desde ahora entrás a Troppero con tu celular y una contraseña. Creala y seguís donde estabas.',
+    boton: 'Guardar y seguir',
   },
   cambiar: {
     titulo: 'Cambiá tu contraseña',
@@ -43,11 +43,15 @@ export function ContrasenaPage() {
   const { session, loading } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const motivo = (location.state as { motivo?: MotivoContrasena } | null)?.motivo ?? 'primera'
+  const llega = location.state as { motivo?: MotivoContrasena; volver?: string } | null
+  const motivo = llega?.motivo ?? 'primera'
+  // Se la pidió la app: a dónde vuelve.
+  const volver = llega?.volver
   const [contrasena, setContrasena] = useState('')
   const [intento, setIntento] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
+  const [sinSenal, setSinSenal] = useState(false)
 
   if (!loading && !session) return <Navigate to="/login" replace />
 
@@ -60,14 +64,21 @@ export function ContrasenaPage() {
     if (falta || guardando) return
     setGuardando(true)
     const r = await guardarContrasena(contrasena)
-    setGuardando(false)
     if (!r.ok) {
+      // Si se quedó sin señal justo acá, no se lo deja afuera: se la pedimos cuando vuelva.
+      if (volver) setSinSenal((await tengoContrasena()) === null)
+      setGuardando(false)
       setFallo(r.mensaje)
       return
     }
+    setGuardando(false)
     borrarEnvio()
     if (motivo === 'crear' || motivo === 'cambiar') {
       toast.success('Listo: guardamos tu contraseña', { description: 'La próxima vez entrás con tu celular y esta.' })
+      if (volver) {
+        navigate(volver, { replace: true })
+        return
+      }
       // Vuelve a donde estaba; si abrió esta pantalla directo, al Inicio.
       const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
       if (idx > 0) navigate(-1)
@@ -106,6 +117,11 @@ export function ContrasenaPage() {
         <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || !contrasena}>
           {guardando ? 'Guardando…' : textos.boton}
         </BotonPrincipal>
+        {volver && fallo && sinSenal && (
+          <BotonChico type="button" className="self-center" onClick={() => navigate(volver, { replace: true })}>
+            Seguir sin señal
+          </BotonChico>
+        )}
       </form>
     </AccesoLayout>
   )

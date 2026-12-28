@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { PantallaCargando } from '@/components/tropero/cargando'
+import { ContrasenaObligatoria } from '@/features/acceso/contrasena-obligatoria'
 import { useAuth } from '@/features/auth/auth-context'
 import { AceptacionLegal } from '@/features/legales/aceptacion-legal'
 
@@ -18,6 +19,7 @@ export function ProtectedRoute() {
     <>
       <Outlet />
       <AceptacionLegal />
+      <ContrasenaObligatoria />
     </>
   )
 }

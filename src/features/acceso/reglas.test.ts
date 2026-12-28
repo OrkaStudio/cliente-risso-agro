@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CONTRASENA_ELEGIDA,
   eligioContrasena,
-  mostrarAvisoContrasena,
-  POSPONER_AVISO_MS,
+  debePedirContrasena,
   codigoDeLoPegado,
   errorAlPedir,
   estadoDelCodigo,
@@ -175,20 +174,15 @@ describe('quién ya eligió su contraseña', () => {
   })
 })
 
-describe('aviso «Creá tu contraseña»', () => {
-  const ahoraMs = Date.parse('2026-12-22T12:00:00Z')
-  const base = { eligio: false, soloWhatsapp: false, pospuestoMs: null, ahoraMs }
+describe('la contraseña es obligatoria', () => {
+  const base = { celular: '5492240000001', metadata: { nombre: 'Daniel' }, soloWhatsapp: false }
 
-  it('aparece para una cuenta de antes, sin contraseña', () => {
-    expect(mostrarAvisoContrasena(base)).toBe(true)
+  it('se le pide a una cuenta de antes, sin contraseña', () => {
+    expect(debePedirContrasena(base)).toBe(true)
   })
-  it('no aparece si ya la eligió ni para quien sólo usa WhatsApp', () => {
-    expect(mostrarAvisoContrasena({ ...base, eligio: true })).toBe(false)
-    expect(mostrarAvisoContrasena({ ...base, soloWhatsapp: true })).toBe(false)
-  })
-  it('«Ahora no» lo esconde una semana y después vuelve', () => {
-    expect(mostrarAvisoContrasena({ ...base, pospuestoMs: ahoraMs - 1000 })).toBe(false)
-    expect(mostrarAvisoContrasena({ ...base, pospuestoMs: ahoraMs - POSPONER_AVISO_MS + 1000 })).toBe(false)
-    expect(mostrarAvisoContrasena({ ...base, pospuestoMs: ahoraMs - POSPONER_AVISO_MS })).toBe(true)
+  it('no a quien ya la eligió, a quien sólo usa WhatsApp ni a una cuenta sin celular', () => {
+    expect(debePedirContrasena({ ...base, metadata: { [CONTRASENA_ELEGIDA]: '2026-12-22T10:00:00Z' } })).toBe(false)
+    expect(debePedirContrasena({ ...base, soloWhatsapp: true })).toBe(false)
+    expect(debePedirContrasena({ ...base, celular: '' })).toBe(false)
   })
 })
