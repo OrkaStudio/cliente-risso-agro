@@ -8,7 +8,7 @@ if (typeof window !== 'undefined') (window as unknown as { L: typeof L }).L = L
 await import('@geoman-io/leaflet-geoman-free')
 import { cn } from '@/lib/utils'
 import { hectareasDe, type LatLng, type PotreroMapa } from './reglas'
-import { ponerSatelite } from './satelite'
+import { ponerSatelite, quitarMapa } from './satelite'
 
 // Colores de Troppero (Leaflet dibuja en SVG: no lee las clases de Tailwind).
 const TERRACOTA = '#b85c2e'
@@ -249,7 +249,7 @@ export const MapaTutorial = forwardRef<
     return () => {
       ro.disconnect()
       quitarSatelite()
-      map.remove()
+      quitarMapa(map)
       mapa.current = null
     }
     // El centro inicial se usa una vez; después se mueve con `irA`.

@@ -3,6 +3,7 @@ import { useAuth } from '@/features/auth/auth-context'
 import { drenarOffline, type ColaCampo } from '@/features/campo/drenar-offline'
 import { limpiarBasesViejas } from '@/features/campo/limpiar-bases-viejas'
 import { sembrarOffline, type SeedDetalle } from '@/features/campo/seed-offline'
+import { haySenal, useHaySenal } from '@/lib/senal'
 export type { FeatureSeed } from '@/features/campo/seed-offline'
 
 /**
@@ -17,24 +18,9 @@ const LS_KEY = 'campo.seed.lastOk.v1'
 
 export type SeedEstado = 'idle' | 'sembrando' | 'listo' | 'error'
 
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => navigator.onLine)
-  useEffect(() => {
-    const on = () => setOnline(true)
-    const off = () => setOnline(false)
-    window.addEventListener('online', on)
-    window.addEventListener('offline', off)
-    return () => {
-      window.removeEventListener('online', on)
-      window.removeEventListener('offline', off)
-    }
-  }, [])
-  return online
-}
-
 export function useSeedOffline() {
   const { user } = useAuth()
-  const online = useOnline()
+  const online = useHaySenal()
   // Una vez: las bases viejas de recorrida/manga del teléfono no se usan más.
   useEffect(() => limpiarBasesViejas(), [])
   const [estado, setEstado] = useState<SeedEstado>('idle')
@@ -52,7 +38,7 @@ export function useSeedOffline() {
   const corriendo = useRef(false)
 
   const sembrar = useCallback(async () => {
-    if (!navigator.onLine || corriendo.current) return
+    if (!haySenal() || corriendo.current) return
     corriendo.current = true
     setEstado('sembrando')
     setError(null)
@@ -99,7 +85,7 @@ export function useSeedOffline() {
   // Volver al frente con señal (tuvo la app minimizada) → refrescar.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine && user) {
+      if (document.visibilityState === 'visible' && haySenal() && user) {
         void sembrar()
       }
     }

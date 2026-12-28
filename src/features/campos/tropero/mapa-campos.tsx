@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
-import { ponerSatelite, precargarVista } from '@/features/mapa/satelite'
+import { ponerSatelite, precargarVista, quitarMapa } from '@/features/mapa/satelite'
 import { VIAJE, recordarGeneral, vistaDeCampo } from './vista-mapa'
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
@@ -171,7 +171,7 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
       map.off()
       map.stop()
       quitar()
-      map.remove()
+      quitarMapa(map)
     }
   }, [clave]) // eslint-disable-line react-hooks/exhaustive-deps
 
