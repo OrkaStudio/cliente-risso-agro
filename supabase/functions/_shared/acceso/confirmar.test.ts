@@ -97,11 +97,10 @@ describe('lo que ve la pantalla que espera', () => {
 
 describe('lo que contesta el bot', () => {
   it('sólo el «Sí» lleva el link, en un botón que entra en lo que admite WhatsApp', () => {
-    const si = mensajeDelToque({ tipo: 'link', url: 'https://app/x', app: 'https://app' })
+    const si = mensajeDelToque({ tipo: 'link', url: 'https://app/x' })
     expect(si.enlace).toEqual({ titulo: 'Elegir mi contraseña', url: 'https://app/x' })
     expect([...si.enlace!.titulo].length).toBeLessThanOrEqual(20)
     expect(si.texto).not.toContain('https://')
-    expect(si.imagen).toBe('https://app/wa/contrasena.jpg')
     // Meta corta el pie a las 60.
     expect([...si.pie!].length).toBeLessThanOrEqual(60)
     for (const tipo of ['no', 'vencido', 'ajeno'] as const) expect(mensajeDelToque({ tipo }).enlace).toBeUndefined()
