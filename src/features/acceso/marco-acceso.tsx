@@ -40,7 +40,7 @@ export function BarraAcceso({ conSalida = true }: { conSalida?: boolean }) {
         <Logo alto={22} className="md:hidden" />
         <Logo alto={26} className="hidden md:block" />
       </a>
-      {/* En una invitación no se ofrece salir a la landing (Lau, 05/12): lo único que tiene que hacer es entrar. Tampoco al crear o cambiar la contraseña: ya es cliente (28/12). */}
+      {/* Sólo en Entrar y Crear cuenta: en las demás ya está en medio de algo y no se lo saca de ahí (Lau, 05/12 y 28/12). */}
       {conSalida && <a
         href="https://troppero.com"
         className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/80 pr-3 pl-4 text-[14px] font-medium text-[#33261a] shadow-[0_6px_18px_-10px_rgb(120_60_10/.5),inset_0_0_0_1px_rgb(51_38_26/.1)] backdrop-blur-sm transition-colors hover:bg-white md:h-11 md:text-[14.5px]"

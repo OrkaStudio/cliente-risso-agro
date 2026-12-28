@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
-import { Icono } from '@/components/tropero/icono'
 import { useAuth } from '@/features/auth/auth-context'
-import { formatearCelularAR } from '@/lib/telefono'
 import { AccesoLayout, Preguntas, TarjetaWhatsApp } from './acceso-layout'
 import { CampoContrasena } from './campo-contrasena'
+import { ConTuCelular } from './con-tu-celular'
 import { borrarEnvio, esMiContrasena, guardarContrasena, tengoContrasena } from './envio'
 import { NuevaContrasena } from './nueva-contrasena'
 import { faltaEnContrasena } from './reglas'
@@ -21,7 +20,7 @@ export type MotivoContrasena = 'primera' | 'nueva' | 'crear' | 'cambiar'
 const TEXTOS: Record<MotivoContrasena, { titulo: string; bajada: string; boton: string }> = {
   primera: {
     titulo: 'Elegí tu contraseña',
-    bajada: 'Con tu celular y esta contraseña entrás desde cualquier celular o compu.',
+    bajada: 'La vas a usar para entrar desde cualquier celular o compu.',
     boton: 'Guardar y entrar',
   },
   nueva: {
@@ -117,7 +116,7 @@ export function ContrasenaPage() {
       >
         {/* Para que el celular la guarde junto al número (gestores de contraseñas). */}
         <input type="text" name="username" autoComplete="username" value={celular} readOnly hidden />
-        {motivo === 'crear' && <ConTuCelular celular={celular} />}
+        {motivo !== 'cambiar' && celular && <ConTuCelular celular={celular} />}
         {motivo === 'cambiar' && (
           <div className="flex flex-col gap-1.5">
             <CampoContrasena
@@ -181,18 +180,5 @@ export function ContrasenaPage() {
         />
       )}
     </AccesoLayout>
-  )
-}
-
-/** Con qué entra de ahora en más: su número, ya puesto, arriba de la contraseña que elige (Lau, 28/12). */
-function ConTuCelular({ celular }: { celular: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white/70 px-[18px] py-3 shadow-[inset_0_0_0_1px_rgb(51_38_26/.08)]">
-      <Icono nombre="Celular" tamano={24} className="shrink-0 text-principal" />
-      <p className="flex flex-col text-[14px] leading-snug text-texto-suave">
-        Entrás con tu celular
-        <span className="text-[16px] font-semibold whitespace-nowrap text-texto">{formatearCelularAR(celular)}</span>
-      </p>
-    </div>
   )
 }

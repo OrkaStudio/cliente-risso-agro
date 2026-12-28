@@ -128,13 +128,15 @@ export function estadoPedido(p: { usada: boolean; no: boolean; si: boolean; clav
 }
 
 /** Lo que contesta el bot al toque. */
-export type Respuesta = { tipo: 'link'; url: string } | { tipo: 'no' } | { tipo: 'vencido' } | { tipo: 'usado'; app: string } | { tipo: 'ajeno' } | { tipo: 'sin-cuenta'; app: string } | { tipo: 'muchos' }
+export type Respuesta = { tipo: 'link'; url: string; app: string } | { tipo: 'no' } | { tipo: 'vencido' } | { tipo: 'usado'; app: string } | { tipo: 'ajeno' } | { tipo: 'sin-cuenta'; app: string } | { tipo: 'muchos' }
 export function mensajeDelToque(r: Respuesta): Mensaje {
   switch (r.tipo) {
     case 'link':
       // El título del botón admite 20 letras: éste las usa todas.
       return {
-        texto: `Elegí tu contraseña: con ella y este número entrás a Troppero.\n\nEl botón vale ${VALE_MINUTOS} minutos y es sólo para vos. No se lo reenvíes a nadie.`,
+        texto: '*Tocá el botón de abajo para elegirla* 👇\n\nDespués, para entrar a Troppero usás:\n📱 Este número de celular\n🔒 La contraseña que elijas',
+        imagen: `${r.app}/wa/contrasena.jpg`,
+        pie: `Vale ${VALE_MINUTOS} minutos. Es sólo para vos: no lo reenvíes.`,
         enlace: { titulo: 'Elegir mi contraseña', url: r.url },
       }
     case 'no':

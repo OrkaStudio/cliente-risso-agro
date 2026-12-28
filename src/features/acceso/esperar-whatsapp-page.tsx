@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { useAuth } from '@/features/auth/auth-context'
-import { formatearCelularAR } from '@/lib/telefono'
 import { cn } from '@/lib/utils'
 import { AccesoLayout, TarjetaWhatsApp } from './acceso-layout'
+import { ConTuCelular } from './con-tu-celular'
 import { estadoDelPedido, pedirConfirmacion, type EstadoPedido } from './confirmar'
 import { borrarEnvio, guardarEnvio, leerEnvio, type Envio } from './envio'
 import { relojMinutos, segundosParaReenviar, WHATSAPP_TROPERO } from './reglas'
@@ -60,8 +60,6 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
     }
   }, [pedido, terminado])
 
-  // Con espacios y guion que no cortan: el número va entero en un renglón.
-  const numero = formatearCelularAR(envio.celular).replaceAll(' ', '\u00a0').replaceAll('-', '\u2011')
   const faltan = segundosParaReenviar(envio.enviadoMs, ahora)
 
   async function mandarOtro() {
@@ -88,9 +86,9 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
   }
 
   const textos: Record<EstadoPedido, { titulo: string; bajada: string }> = {
-    esperando: { titulo: `Tocá «${boton}»`, bajada: `Te mandamos un WhatsApp al ${numero}.` },
+    esperando: { titulo: `Tocá «${boton}»`, bajada: 'Te acabamos de mandar un WhatsApp a este número.' },
     tocado: { titulo: 'Ahora, tu contraseña', bajada: 'En el mismo chat tocá «Elegir mi contraseña».' },
-    listo: { titulo: 'Tu contraseña está lista', bajada: `Entrá con el ${numero} y la contraseña que elegiste.` },
+    listo: { titulo: 'Tu contraseña está lista', bajada: 'Entrá con este número y la contraseña que elegiste.' },
     rechazado: { titulo: 'Tocaste «No fui yo»', bajada: 'No hicimos nada. Si eras vos, pedilo de nuevo en una hora.' },
     vencido: { titulo: 'El mensaje venció', bajada: 'Valía 15 minutos. Te mandamos uno nuevo con un toque.' },
   }
@@ -101,6 +99,7 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
       <p className="sr-only" role="status">
         {t.titulo}. {t.bajada}
       </p>
+      {(estado === 'esperando' || estado === 'listo') && <ConTuCelular celular={envio.celular} />}
       {(estado === 'esperando' || estado === 'tocado') && (
         <>
           <ol className="flex flex-col gap-3 rounded-[20px] border border-[#33261a]/10 bg-white/75 p-5">

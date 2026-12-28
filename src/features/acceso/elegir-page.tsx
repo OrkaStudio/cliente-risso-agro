@@ -3,10 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { recordarQueAcepto } from '@/features/legales/aceptacion'
-import { formatearCelularAR } from '@/lib/telefono'
 import { AccesoLayout, TarjetaWhatsApp } from './acceso-layout'
 import { elegirConLink, verLink, type Link } from './confirmar'
 import { aceptarInvitacion, borrarEnvio, entrarConContrasena } from './envio'
+import { ConTuCelular } from './con-tu-celular'
 import { NuevaContrasena } from './nueva-contrasena'
 import { faltaEnContrasena } from './reglas'
 
@@ -102,7 +102,7 @@ export function ElegirPage() {
   return (
     <AccesoLayout
       tituloCelu="Elegí tu contraseña."
-      encabezado={{ titulo: nueva ? 'Elegí una contraseña nueva' : 'Elegí tu contraseña', bajada: `Con el ${formatearCelularAR(celular)} y esta contraseña entrás desde cualquier celular o compu.` }}
+      encabezado={{ titulo: nueva ? 'Elegí una contraseña nueva' : 'Elegí tu contraseña', bajada: 'La vas a usar para entrar desde cualquier celular o compu.' }}
     >
       <form
         className="contents"
@@ -114,6 +114,7 @@ export function ElegirPage() {
       >
         {/* Para que el celular la guarde junto al número (gestores de contraseñas). */}
         <input type="text" name="username" autoComplete="username" value={celular} readOnly hidden />
+        <ConTuCelular celular={celular} />
         <NuevaContrasena
           etiqueta={nueva ? 'La contraseña nueva' : 'Tu contraseña'}
           celular={celular}

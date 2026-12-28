@@ -8,7 +8,8 @@ type Marca = 'falta' | 'cumple' | 'mal'
 
 /**
  * Elegir una contraseña: los dos campos y qué le falta, mientras la escribe (Lau, 28/12). Cada condición se tilda sola
- * cuando se cumple; en rojo recién cuando terminó de escribir, para no retarlo a mitad de camino.
+ * cuando se cumple; en rojo cuando terminó de escribir,
+ * o apenas llega a las 8 sin mayúscula: ahí ya es lo único que le falta.
  * La usan todas las pantallas donde se elige una (contrasena-page, elegir-page).
  */
 export function NuevaContrasena({
@@ -36,7 +37,8 @@ export function NuevaContrasena({
 
   const requisitos = requisitosContrasena(valor)
   const cumpleTodos = requisitos.every((r) => r.cumple)
-  const marcar = intento || (termino && valor !== '')
+  const largoBien = requisitos[0]!.cumple
+  const marcar = intento || (termino && valor !== '') || (largoBien && !cumpleTodos)
   // Las que no se ven en la lista: muy fácil, su propio número, demasiado larga.
   const otra = cumpleTodos ? faltaEnContrasena(valor, celular) : null
   const condiciones = (
