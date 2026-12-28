@@ -40,7 +40,7 @@ export function RecuperarPorWhatsapp() {
         {/* Es un dibujo de lo que le llega, no un botón: va oculto a los lectores y no responde. */}
         <div aria-hidden className="mx-auto w-full max-w-[300px] rounded-[20px] bg-white p-1.5 shadow-[0_18px_40px_-22px_rgb(120_60_10/.55),inset_0_0_0_1px_rgb(51_38_26/.08)]">
           <img src={respuesta.imagen} alt="" width={1200} height={628} className="h-auto w-full rounded-[15px]" />
-          <p className="px-3 py-2.5 text-[14.5px] text-texto-suave">{respuesta.texto}</p>
+          <p className="px-3 py-2.5 text-[14px] leading-snug whitespace-pre-line text-texto-suave">{respuesta.texto}</p>
           <p className="rounded-[14px] py-3 text-center text-[16.5px] font-bold text-principal ring-2 ring-principal ring-inset">{respuesta.enlace?.titulo}</p>
         </div>
         <Preguntas
@@ -60,7 +60,7 @@ export function RecuperarPorWhatsapp() {
     )
 
   return (
-    <AccesoLayout tituloCelu="Tu contraseña." encabezado={{ titulo: t.titulo, bajada: 'Se abre WhatsApp con el mensaje escrito: sólo mandalo.' }}>
+    <AccesoLayout tituloCelu="Tu contraseña." encabezado={{ titulo: t.titulo, bajada: 'Primero validamos que el número es tuyo: mandanos el WhatsApp que ya está escrito.' }}>
       <BotonPrincipal type="button" icono="Celular" logo={<LogoWhatsapp className="size-6" />} onClick={abrir}>
         {t.boton}
       </BotonPrincipal>

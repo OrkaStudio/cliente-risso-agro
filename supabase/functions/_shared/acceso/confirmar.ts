@@ -137,7 +137,7 @@ export function mensajeDelToque(r: Respuesta): Mensaje {
       // El título del botón admite 20 letras: éste las usa todas.
       return {
         imagen: `${r.app}/wa/${r.cambio ? 'cambiar' : 'elegir'}-contrasena.jpg`,
-        texto: r.cambio ? 'Tocá el botón y elegí la nueva 👇' : 'Tocá el botón y elegí la tuya 👇',
+        texto: `Listo, validamos tu número ✅\nTocá el botón y elegí tu contraseña${r.cambio ? ' nueva' : ''} 👇`,
         pie: `Vale ${VALE_MINUTOS} minutos. No lo reenvíes.`,
         enlace: { titulo: r.cambio ? 'Cambiar contraseña' : 'Elegir mi contraseña', url: r.url },
       }
