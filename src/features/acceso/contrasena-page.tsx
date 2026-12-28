@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
+import { Icono } from '@/components/tropero/icono'
 import { useAuth } from '@/features/auth/auth-context'
 import { formatearCelularAR } from '@/lib/telefono'
 import { AccesoLayout, Preguntas, TarjetaWhatsApp } from './acceso-layout'
@@ -28,8 +29,8 @@ const TEXTOS: Record<MotivoContrasena, { titulo: string; bajada: string; boton: 
     boton: 'Guardar y entrar',
   },
   crear: {
-    titulo: 'Elegí tu propia contraseña',
-    bajada: 'Cambió la forma de entrar a Troppero.',
+    titulo: 'Entrá sin esperar códigos',
+    bajada: 'Elegí tu contraseña y entrás al toque, desde tu celular o la compu.',
     boton: 'Guardar y seguir',
   },
   cambiar: {
@@ -115,7 +116,7 @@ export function ContrasenaPage() {
       >
         {/* Para que el celular la guarde junto al número (gestores de contraseñas). */}
         <input type="text" name="username" autoComplete="username" value={celular} readOnly hidden />
-        {motivo === 'crear' && <QueCambio celular={celular} />}
+        {motivo === 'crear' && <ConTuCelular celular={celular} />}
         {motivo === 'cambiar' && (
           <div className="flex flex-col gap-1.5">
             <CampoContrasena
@@ -166,6 +167,7 @@ export function ContrasenaPage() {
             Seguir sin señal
           </BotonChico>
         )}
+        {motivo === 'crear' && <p className="text-center text-[14px] leading-snug text-balance text-texto-suave">Tus campos y todo lo que cargaste siguen igual.</p>}
       </form>
       {motivo === 'cambiar' && (
         <Preguntas
@@ -185,19 +187,15 @@ export function ContrasenaPage() {
   )
 }
 
-/** Quien ya usaba Troppero: cómo entraba, cómo entra ahora y que no se toca nada de lo suyo (Lau, 28/12). */
-function QueCambio({ celular }: { celular: string }) {
+/** Con qué entra de ahora en más: su número, ya puesto, arriba de la contraseña que elige (Lau, 28/12). */
+function ConTuCelular({ celular }: { celular: string }) {
   return (
-    <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2.5 rounded-[18px] bg-white/70 px-[18px] py-4 text-[15px] leading-snug shadow-[inset_0_0_0_1px_rgb(51_38_26/.08)]">
-        <dt className="text-texto-suave">Antes</dt>
-        <dd className="text-texto-suave">Te pasábamos un código</dd>
-        <dt className="font-bold text-principal">Ahora</dt>
-        <dd className="font-semibold text-texto">
-          Tu celular <span className="whitespace-nowrap">{formatearCelularAR(celular)}</span> y una contraseña que elegís vos
-        </dd>
-      </dl>
-      <p className="text-center text-[14px] leading-snug text-balance text-texto-suave">Es sólo tuya: nosotros no la vemos. Todo lo que cargaste sigue igual.</p>
+    <div className="flex items-center gap-3 rounded-2xl bg-white/70 px-[18px] py-3 shadow-[inset_0_0_0_1px_rgb(51_38_26/.08)]">
+      <Icono nombre="Celular" tamano={24} className="shrink-0 text-principal" />
+      <p className="flex flex-col text-[14px] leading-snug text-texto-suave">
+        Entrás con tu celular
+        <span className="text-[16px] font-semibold whitespace-nowrap text-texto">{formatearCelularAR(celular)}</span>
+      </p>
     </div>
   )
 }

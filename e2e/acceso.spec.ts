@@ -233,8 +233,8 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
   caida = false
   await page.reload()
   await page.waitForURL('**/login/contrasena')
-  await expect(page.getByRole('heading', { name: 'Elegí tu propia contraseña' })).toBeVisible()
-  await expect(page.getByText('Te pasábamos un código')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Entrá sin esperar códigos' })).toBeVisible()
+  await expect(page.getByText('Entrás con tu celular')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver cómo funciona' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Ahora no|Seguir sin señal/ })).toHaveCount(0)
   await page.goto('/hacienda')
