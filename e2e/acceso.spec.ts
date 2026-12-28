@@ -178,6 +178,8 @@ test('A4: un link que no es de una invitación avisa', async ({ page }) => {
 
 test('A5 afuera: un solo camino, escribirnos desde el número nuevo, sin pedir el CUIT', async ({ page }) => {
   await page.goto('/login')
+  // En la entrada quedan sólo entrar, olvidé y crear cuenta (Lau, 28/12): el cambio de número está en «Me olvidé».
+  await page.getByRole('button', { name: 'Me olvidé la contraseña' }).click()
   await page.getByRole('button', { name: 'Te ayudamos' }).click()
   await expect(page).toHaveURL(/\/cambie-de-numero$/)
   await expect(page.getByText(/Contanos el número nuevo y lo cambiamos/).filter({ visible: true }).first()).toBeVisible()

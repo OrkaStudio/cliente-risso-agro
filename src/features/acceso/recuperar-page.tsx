@@ -104,6 +104,14 @@ function RecuperarConCodigo() {
               </BotonChico>
             ),
           },
+          {
+            texto: '¿Cambiaste de número?',
+            boton: (
+              <BotonChico type="button" onClick={() => navigate('/cambie-de-numero')}>
+                Te ayudamos
+              </BotonChico>
+            ),
+          },
         ]}
       />
       {estado === 'sin-cuenta' && e164 && (
