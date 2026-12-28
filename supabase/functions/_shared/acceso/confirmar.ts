@@ -137,7 +137,8 @@ export function mensajeDelToque(r: Respuesta): Mensaje {
       // El título del botón admite 20 letras: éste las usa todas.
       return {
         imagen: `${r.app}/wa/${r.cambio ? 'cambiar' : 'elegir'}-contrasena.jpg`,
-        texto: `Listo, validamos tu número ✅\nAhora elegí tu contraseña${r.cambio ? ' nueva' : ''} 👇`,
+        // El espacio duro pega cada emoji a su palabra: nunca cae solo en otro renglón.
+        texto: `Listo, validamos tu número\u00a0✅\nAhora elegí tu contraseña${r.cambio ? ' nueva' : ''}\u00a0👇`,
         pie: `Vale ${VALE_MINUTOS} minutos. No lo reenvíes.`,
         enlace: { titulo: r.cambio ? 'Cambiar contraseña' : 'Elegir mi contraseña', url: r.url },
       }
