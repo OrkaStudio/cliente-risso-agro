@@ -39,9 +39,11 @@ export function opcionesComoBotones(texto: string): Pick<Mensaje, 'texto' | 'bot
   const opciones = [...new Set(m[1].split('|').map(o => o.trim()).filter(Boolean))].slice(0, 10)
   const limpio = texto.replace(OPCIONES, '').trim()
   if (!opciones.length) return { texto: limpio }
-  // Con más de 3, o alguna que no entra en un botón (ronda 4, G3: «Sumar 10 mm (45 tota»), van como lista, que admite 24.
-  if (opciones.length > 3 || opciones.some(o => [...o].length > 20)) return { texto: limpio, lista: { boton: 'Elegir', filas: opciones.map(o => ({ id: `waop|${o.slice(0, 200)}`, titulo: recortar(o, 24) })) } }
-  return { texto: limpio, botones: opciones.map(o => ({ id: `waop|${o.slice(0, 200)}`, titulo: [...o].slice(0, 20).join('') })) }
+  // Con más de 3 van como lista. Dos o tres van a la vista aunque haya que acortarlas (Lau, 28/12: «Ver opciones» escondía
+  // dos), salvo que al acortarlas queden iguales o se pierda un número: ahí la lista, que admite 24 (ronda 4, G3: «Sumar 10 mm (45 tota»).
+  const cortas = opciones.map(o => recortar(o, 20))
+  if (opciones.length > 3 || new Set(cortas).size < cortas.length || opciones.some((o, i) => cortas[i] !== o && /[\d(]/.test(o.slice(cortas[i].length - 1)))) return { texto: limpio, lista: { boton: 'Elegir', filas: opciones.map(o => ({ id: `waop|${o.slice(0, 200)}`, titulo: recortar(o, 24) })) } }
+  return { texto: limpio, botones: opciones.map((o, i) => ({ id: `waop|${o.slice(0, 200)}`, titulo: cortas[i] })) }
 }
 
 /** Corta en el último espacio antes del límite, sin dejar un paréntesis abierto. */

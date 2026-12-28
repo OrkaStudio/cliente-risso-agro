@@ -20,12 +20,13 @@ import { marcar } from './reloj.ts'
 import { alertarEquipo } from './alertas.ts'
 import { esAgradecimiento,esConfirmacionDeGuardar,esPedidoDeAyuda,esPedidoDePendientes,esPedidoDeResumen,esSaludo,formatoWhatsApp,opcionesComoBotones,OPCIONES_INICIO,PREGUNTA_CARGAR,respuestaAyuda,respuestaSaludo,sinSegun } from '../_shared/wa/respuesta-whatsapp.ts'
 import { elegirMapa } from './resumen-campo.ts'
+import { botonDudoso,botonesCosto,esperaDe,esTareaDePagar,leerPasoCosto,pasoEscrito,PEDIDO_COSTO,pedidoFalta,PREGUNTA_COSTO,preguntaIgual,type DatoCosto,type EsperaCosto,type PasoCosto,type TareaCosto } from '../_shared/wa/costo-tarea.ts'
 import { atenderBotonConsulta,botonConsulta,botonEscribe,contestarConsulta,pagoPreguntado,resumenDeHoy,type TareaPedida } from './consultas.ts'
 import { leerConsulta } from '../_shared/wa/consulta-pedida.ts'
 import { soloMonto } from '../_shared/wa/consulta-plata.ts'
 import { armarRespuesta,controlDiseno } from '../_shared/wa/diseno-respuesta.ts'
 import { fechasParaElegir } from '../_shared/wa/fechas-elegir.ts'
-import { diasEntre,esFecha,lineaPendiente,norm } from '../_shared/wa/texto.ts'
+import { esFecha,lineaPendiente,norm } from '../_shared/wa/texto.ts'
 import type { Boton } from '../_shared/wa/tipos.ts'
 import { partesTarea } from '../_shared/wa/tareas.ts'
 import { fechaLarga,leerBotonTarea } from '../_shared/wa/avisos-diarios.ts'
@@ -56,7 +57,7 @@ type Propuesta=store.PropuestaAsistente
 // ── Tarjetas de carga (ronda 3: D2, D3, E2, E3, E4) ─────────────────────────────────────────────────────────────
 // Lau: «no se termina de entender lo que propone hacer», «repite lo mismo… está todo muy junto». La carga la muestra
 // el servidor, siempre igual: qué (con un ícono), dónde y cuándo, una vez cada cosa, y los botones.
-const ICONOS:[RegExp,string][]=[[/^Tarea hecha/,'✅'],[/^Tarea/,'📌'],[/^lluvia/i,'🌧️'],[/^\$|\bgasto|\bfactura/i,'💵'],[/agua|aguada|bebedero|tanque/i,'💧'],
+const ICONOS:[RegExp,string][]=[[/^Tarea hecha/,'✅'],[/^Tarea/,'📌'],[/^lluvia/i,'🌧️'],[/^\$|^Sin precio|\bgasto|\bfactura/i,'💵'],[/agua|aguada|bebedero|tanque/i,'💧'],
   [/el[eé]ctric|alambr|boyero/i,'⚡'],[/molino|ruido|roto|rota|tranquera/i,'🔧'],[/vacun/i,'💉'],[/muri|muert|baja|alta de|movimiento|vaca|ternero|novillo|toro/i,'🐄'],[/pasto|verdeo|pastura/i,'🌾']]
 const icono=(que:string)=>ICONOS.find(([r])=>r.test(que))?.[1]??'📝'
 const FECHA=/^\d\d\/\d\d$/
@@ -74,7 +75,7 @@ function renglones(ps:Propuesta[]){
     return `${i+1}. ${icono(x.que)} ${x.que}${donde?` · ${donde}`:''}${cuando.size===1?'':x.cuando?` · ${x.cuando}`:''}`})
   return {comun,lineas}
 }
-const FALTA:Record<string,string>={potrero:'el potrero',campo:'el campo',milimetros:'los milímetros',monto:'el monto',categoria_del_gasto:'en qué se gastó',
+const FALTA:Record<string,string>={datos_costo:'completar los datos',monto_dudoso:'confirmar el monto',potrero:'el potrero',campo:'el campo',milimetros:'los milímetros',monto:'el monto',categoria_del_gasto:'en qué se gastó',
   si_se_pago_y_quien_pago:'si se pagó',vencimiento:'cuándo hay que pagarlo',vacuna:'la vacuna',categoria_animal:'la categoría',cantidad:'cuántos son',
   responsable:'para quién es',para_cuando:'para cuándo es'}
 /** «⚠️ Vaca caída · falta el potrero» (ronda 4, F2/H1/H2: la frase larga del modelo entre comillas, pegada al final de cada mensaje). */
@@ -148,11 +149,11 @@ function tarjetaPrioridad(p:Propuesta):Mensaje{
 }
 const PREGUNTAS:Record<string,string>={campo:'📍 *¿De qué campo es?*',vencimiento:'📅 *¿Para cuándo hay que pagarlo?*',fecha_de_cobro:'📅 *¿Para cuándo se cobra?*',
   si_se_pago_y_quien_pago:'💵 *¿Ya está pagado?*',si_se_cobro:'💵 *¿Ya lo cobraste?*',categoria_del_gasto:'🏷️ *¿En qué se gastó?*',categoria_del_ingreso:'🏷️ *¿De qué es esa plata?*',
-  monto:'💵 *¿Cuánto fue?* Escribime el monto.',milimetros:'🌧️ *¿Cuántos milímetros?*',cantidad:'🐄 *¿Cuántos son?*',categoria_animal:'🐄 *¿Qué animales son?* (vacas, terneros…)',
+  monto:'💵 *¿Cuánto fue?* Escribime el monto.',monto_dudoso:'💵 *¿Cuánto salió?*',milimetros:'🌧️ *¿Cuántos milímetros?*',cantidad:'🐄 *¿Cuántos son?*',categoria_animal:'🐄 *¿Qué animales son?* (vacas, terneros…)',
   motivo:'🐄 *¿Se murieron o se vendieron?*',vacuna:'💉 *¿Qué vacuna?*',responsable:'👤 *¿Para quién es?*',para_cuando:'📅 *¿Para cuándo es?*'}
 const BOTON_LISTA:Record<string,string>={campo:'Elegir campo',vencimiento:'Elegir fecha',fecha_de_cobro:'Elegir fecha',categoria_del_gasto:'Elegir',categoria_del_ingreso:'Elegir',
   responsable:'Elegir',para_cuando:'Elegir fecha'}
-const ORDEN_FALTA=['potrero','campo','responsable','para_cuando','motivo','categoria_animal','cantidad','monto','milimetros','si_se_pago_y_quien_pago','si_se_cobro','categoria_del_gasto','categoria_del_ingreso','vencimiento','fecha_de_cobro','vacuna']
+const ORDEN_FALTA=['monto_dudoso','datos_costo','potrero','campo','responsable','para_cuando','motivo','categoria_animal','cantidad','monto','milimetros','si_se_pago_y_quien_pago','si_se_cobro','categoria_del_gasto','categoria_del_ingreso','vencimiento','fecha_de_cobro','vacuna']
 /** «$ 45.000 pagado por vos, categoría por indicar» → «$ 45.000 pagado por vos»: lo que falta se pregunta abajo. */
 const sinLoQueFalta=(que:string)=>que.replace(/,?\s*(categor[ií]a por indicar|sin decir si se (pag[oó]|cobr[oó])|destino por indicar)/gi,'').replace(/\$ \?/,'$ …').replace(/\s+,/g,',').trim()
 /**
@@ -170,6 +171,14 @@ function preguntaFaltante(ctx:Contexto,p:Propuesta,hoy:string):Mensaje|null{
   if(falta==='campo')opciones=filasDeCampos(ctx,c=>`waco|${m}|campo|${c.id}`)
   if(falta==='motivo')opciones=[op('motivo','muerte','Se murieron'),op('motivo','venta','Se vendieron')]
   if(falta==='si_se_pago_y_quien_pago')opciones=[op('pago','campo','Ya está pagado'),op('pago','yo','Lo pagué yo'),op('pago','a_pagar','Falta pagarlo')]
+  // Lo que costó una tarea: sólo si ya se pagó; quién la hizo ya se preguntó (28/12).
+  if(falta==='si_se_pago_y_quien_pago'&&costoDe(p))opciones=[op('pago','campo','Ya lo pagué'),op('pago','a_pagar','Lo debo')]
+  if(falta==='datos_costo')return {texto:`${cita(`💵 *${x.que}*`,[x.donde,sinDe(p).includes('fecha')?'':x.cuando].filter(Boolean).join(' · '))}\n\n${preguntaIgual(sinDe(p))}`,
+    botones:[op('igual','si','Sí, guardala'),op('igual','no','No, la completo')]}
+  if(falta==='monto_dudoso'){
+    const n=Number((p.datos as {entrada?:{monto?:number}}).entrada?.monto),chico=n<1000?n:n/1000
+    return {texto:`${PREGUNTAS.monto_dudoso}\nEs por «${costoDe(p)?.que??''}».`,botones:[chico*1000,chico].map(x=>op('monto',String(x),botonDudoso(x)))}
+  }
   if(falta==='si_se_cobro')opciones=[op('cobro','cobrado','Ya lo cobré'),op('cobro','a_cobrar','Lo cobro después')]
   if(falta==='categoria_del_gasto')opciones=ctx.categoriasGasto.slice(0,10).map(c=>op('categoria',c.id,corto(c.nombre)))
   if(falta==='categoria_del_ingreso')opciones=['Venta de hacienda','Venta de cosecha','Otros ingresos'].map(n=>op('categoria_ingreso',n,n))
@@ -241,6 +250,11 @@ async function delGrupo(v:Vinculo,marcas:string[]):Promise<Propuesta[]|null>{
   const r=marcas.map(m=>{const [id,rev]=m.split('.');return ps.find(p=>p.id.startsWith(id)&&p.revision.startsWith(rev))})
   return r.every(Boolean)&&r.length?r as Propuesta[]:null
 }
+/** La tarea de la que es este costo (28/12), si es eso. */
+const costoDe=(p:Propuesta)=>(p.datos as {tareaCosto?:TareaCosto}).tareaCosto??null
+/** Lo que costó una tarea se guarda al contestar, con Deshacer: ya dijo que sí. Una corrección o un choque se confirman. */
+const sinDe=(p:Propuesta)=>(p.datos as {sin?:DatoCosto[]}).sin??[]
+const seGuardaSolo=(p:Propuesta)=>p.estado==='propuesta'&&!!costoDe(p)&&!(p.datos as {reemplaza?:string}).reemplaza&&!esPrioridad(p)
 /** Guarda una por una (cada una con su permiso y su revisión) y lo dice en una tarjeta: qué quedó, dónde verlo y qué implica. */
 async function guardar(v:Vinculo,ps:Propuesta[]):Promise<{texto:string;hechas:Propuesta[]}>{
   const hechas:Propuesta[]=[],fallas:string[]=[]
@@ -269,11 +283,12 @@ async function guardar(v:Vinculo,ps:Propuesta[]):Promise<{texto:string;hechas:Pr
   const nota=hechas.some(p=>(p.datos as {tipo?:string}).tipo==='nota'&&p.seccion==='hacienda')?'\nQuedó como nota: la hacienda no cambia.':''
   const ok=hechas.length===1?(()=>{const x=partes(hechas[0]);return `✅ *Guardado*\n${cita(`${icono(x.que)} ${x.que}`,[x.donde,x.cuando].filter(Boolean).join(' · '))}`})()
     :hechas.length?`✅ *Guardé ${hechas.length} cargas*\n${cita(...renglones(hechas).lineas)}`:''
+  const precio=hechas.some(p=>(p.datos as {sinPrecio?:boolean}).sinPrecio)?'\n\nQuedó pendiente en la app, en *Agenda*: ahí le ponés el precio.':''
   const mal=fallas.length?`${ok?'\n\n':''}⚠️ No se guardó:\n${fallas.map(f=>`• ${f}`).join('\n')}`:''
   // Lo urgente que carga el equipo le llega al dueño (plan del 03/12). Nunca frena la respuesta a quien cargó.
   if(hechas.length)await avisos.avisarAlDueno(v,hechas.map(p=>{const x=partes(p);return {que:x.que,donde:x.donde,datos:p.datos as avisos.CargaHecha}}))
     .catch(e=>console.error('aviso al dueño',e instanceof Error?e.message:e))
-  return {texto:`${ok}${donde}${nota}${mal}`.trim(),hechas}
+  return {texto:`${ok}${precio&&hechas.length===1?'':donde}${precio}${nota}${mal}`.trim(),hechas}
 }
 /** Después de resolver algo, lo que seguía esperando (E2); si no hay nada y venía a cargar, se le vuelve a preguntar. */
 async function conLoQueSigue(v:Vinculo,mensajeId:string,texto:string,siNoHayNada?:Mensaje['botones']):Promise<Mensaje>{
@@ -285,7 +300,17 @@ async function conLoQueSigue(v:Vinculo,mensajeId:string,texto:string,siNoHayNada
 /** Guarda y deja «Deshacer» a un toque (plan del 03/12: «Listo», qué cambió, dónde verlo y Deshacer). */
 async function guardarYSeguir(v:Vinculo,mensajeId:string,ps:Propuesta[]):Promise<Mensaje>{
   const {texto,hechas}=await guardar(v,ps)
-  const deshacer=hechas.length===1?[{id:`waas|deshacer|${hechas[0].id}|${hechas[0].revision}`,titulo:'Deshacer'}]
+  // Una tarea terminada: la única pregunta es lo que costó (Lau, 28/12). Si no contesta, la tarea ya quedó hecha.
+  const una=hechas.length===1?hechas[0]:null,d1=una?.datos as {tipo?:string;tareaId?:string;descripcion?:string;campoId?:string}|undefined
+  if(una&&d1?.tipo==='tarea_hecha'&&d1.tareaId&&await store.conAlcance(v,async(_tx,n)=>nivelDe(n,'plata')==='carga')){
+    const volver={id:`waas|deshacer|${una.id}|${una.revision}`,titulo:'Deshacer'}
+    // «Pagar el gasoil» no tiene un costo aparte: es un pago que ya está en la Agenda.
+    if(esTareaDePagar(d1.descripcion??''))return {texto:`${texto}\n\n¿Marcamos también el pago?`,botones:[{id:`wac|pague|${d1.campoId??'todos'}|0`,titulo:'Elegir el pago'},volver]}
+    return {texto:`${texto}\n\n${PREGUNTA_COSTO}`,botones:[...botonesCosto(d1.tareaId),volver]}
+  }
+  // El Deshacer del costo de una tarea vuelve las dos cosas: el gasto y la tarea.
+  const suTarea=una&&costoDe(una)?(await store.confirmadasRecientes(v).catch(()=>[])).find(p=>(p.datos as {tareaId?:string}).tareaId===costoDe(una)!.id):undefined
+  const deshacer=suTarea?[{id:grupo('deshacer',[suTarea,una!]),titulo:'Deshacer'}]:hechas.length===1?[{id:`waas|deshacer|${hechas[0].id}|${hechas[0].revision}`,titulo:'Deshacer'}]
     :hechas.length>1&&hechas.length<=10?[{id:grupo('deshacer',hechas),titulo:`Deshacer las ${hechas.length}`}]:undefined
   // Ronda 7 (A5): «el bot debería preguntar si quiere avisar una fecha de cobro o anotar la plata, y así para ventas,
   // compras, etc.». Después de una venta o una compra de hacienda, la plata a un toque (si no queda otra cosa abierta).
@@ -308,12 +333,12 @@ function seguimientoDePlata(p:Propuesta):{texto:string;botones:Boton[]}|null{
  * potrero, o pasarla a aviso. Va por la misma herramienta que usa el modelo (mismas reglas y permisos), sin el modelo.
  * Si cambia el tipo (un aviso de muerte pasa a salida), se prepara una nueva y la anterior se descarta.
  */
-async function reproponer(v:Vinculo,ctx:Contexto,mensajeId:string,p:Propuesta,cambios:Record<string,unknown>,o:{tipo?:string;sinControles?:boolean}={}):Promise<Propuesta|{error:string}>{
+async function reproponer(v:Vinculo,ctx:Contexto,mensajeId:string,p:Propuesta,cambios:Record<string,unknown>,o:{tipo?:string;sinControles?:boolean;guardarIgual?:boolean}={}):Promise<Propuesta|{error:string}>{
   const d=p.datos as {tipo?:string;entrada?:Record<string,unknown>;fuente?:string}
   const entrada={...(d.entrada??{})}
   const tipo=String(d.tipo==='incompleta'?entrada.tipo:d.tipo),fuente=String(entrada.fuente??d.fuente??'')
   const h=herramientasAsistente(v,ctx,mensajeId,{mensaje:fuente,historial:await store.historial(v,mensajeId).catch(()=>[]),
-    consultar:async()=>'',leer:async()=>null,mapa:async()=>({estado:'no_disponible'}),sinControles:o.sinControles})
+    consultar:async()=>'',leer:async()=>null,mapa:async()=>({estado:'no_disponible'}),sinControles:o.sinControles,guardarIgual:o.guardarIgual,rearmado:true})
   const ps=await store.propuestas(v),lista=await h.ejecutar('ver_pendientes',{}) as {propuestas?:{referencia:string}[]}
   const ref=lista.propuestas?.[ps.findIndex(x=>x.id===p.id)]?.referencia
   const cambiaTipo=!!o.tipo&&o.tipo!==tipo
@@ -410,6 +435,13 @@ async function memoriaDeTrabajo(v:Vinculo,ctx:Contexto,mensajeId:string,texto:st
 /** Deshace lo guardado, al revés y en una transacción por carga. */
 async function deshacer(v:Vinculo,ps:Propuesta[]):Promise<string>{
   if(!ps.length)return 'Eso ya no se puede deshacer desde acá. Corregilo en la app.'
+  // Al deshacer una tarea se va también lo que se anotó que costó, aunque el botón sea el de antes de cargarlo.
+  const tareas=new Set(ps.map(p=>(p.datos as {tareaId?:string}).tareaId).filter(Boolean))
+  if(tareas.size){
+    const costos=(await store.confirmadasRecientes(v)).filter(p=>costoDe(p)&&tareas.has(costoDe(p)!.id))
+    const viejos=new Set(costos.map(p=>(p.datos as {reemplaza?:string}).reemplaza))
+    ps=[...ps,...costos.filter(p=>!viejos.has(p.id)&&!ps.some(x=>x.id===p.id))]
+  }
   const ok:string[]=[],mal:string[]=[]
   for(const p of ps){
     const r=await store.deshacerPropuesta(v,p.id,(tx,rev)=>aplicarReversas(tx,v,rev)).catch(e=>(console.error('deshacer',p.id,e),{estado:'error' as const}))
@@ -417,6 +449,76 @@ async function deshacer(v:Vinculo,ps:Propuesta[]):Promise<string>{
   }
   return [ok.length?`↩️ *Deshice ${ok.length===1?'la carga':`${ok.length} cargas`}*\n${cita(...ok)}\n\nVolvió todo a como estaba.`:'',
     mal.length?`⚠️ No pude deshacer: ${mal.join(', ')}. Corregilo en la app.`:''].filter(Boolean).join('\n\n')
+}
+/** La tarea terminada y, si ya se anotó, lo que costó. null: se reabrió o no es de esta cuenta. */
+async function tareaTerminada(v:Vinculo,id:string):Promise<(TareaCosto&{previo?:Propuesta})|null>{
+  const [t]=await store.conAlcance(v,async(tx,n)=>nivelDe(n,'plata')==='carga'?await tx<{que:string;campo:string;potrero:string|null}[]>`select t.descripcion as que,c.nombre as campo,p.nombre as potrero
+    from campo_tarea t join campo c on c.id=t.campo_id left join potrero p on p.id=t.potrero_id where t.id=${id} and t.empresa_id=${v.empresa_id} and t.estado='completa'`:[])
+  if(!t)return null
+  const previo=(await store.confirmadasRecientes(v)).find(p=>costoDe(p)?.id===id&&(p.datos as {tipo?:string}).tipo==='gasto')
+  return {id,que:t.que.trim(),campo:t.campo,potrero:t.potrero,...(previo?{previo}:{})}
+}
+/**
+ * La tarea de la que se está hablando: la pregunta del costo fue lo último que dijo el bot, o lo último fue el gasto ya
+ * guardado (para corregirlo). Si en el medio se habló de otra cosa, no hay ninguna: nada se ata por las dudas.
+ */
+type CostoAbierto={tarea:TareaCosto&{previo?:Propuesta;abierta?:Propuesta};espera:EsperaCosto|null}
+async function costoAbierto(v:Vinculo,mensajeId:string):Promise<CostoAbierto|null>{
+  const u=await db.ultimoIntercambio(v,mensajeId)
+  if(!u)return null
+  const espera=esperaDe(u.dicho)
+  if(!espera&&!/Guardado\*/.test(u.dicho))return null
+  if(espera==='igual'||espera==='falta'){
+    const abierta=(await store.propuestas(v)).filter(p=>p.estado==='incompleta'&&costoDe(p)&&sinDe(p).length).sort((a,b)=>String(b.creada).localeCompare(String(a.creada)))[0]
+    const tarea=abierta?await tareaTerminada(v,costoDe(abierta)!.id):null
+    return tarea?{tarea:{...tarea,abierta},espera}:null
+  }
+  const recientes=await store.confirmadasRecientes(v)
+  const id=espera?/^watarea\|(?:hecha|costo)\|([0-9a-f-]{36})$/i.exec(u.boton??'')?.[1]??(recientes.find(p=>(p.datos as {tipo?:string}).tipo==='tarea_hecha')?.datos as {tareaId?:string}|undefined)?.tareaId
+    :recientes[0]&&(recientes[0].datos as {tipo?:string}).tipo==='gasto'?costoDe(recientes[0])?.id:undefined
+  const tarea=id?await tareaTerminada(v,id):null
+  return tarea&&(espera||tarea.previo)?{tarea,espera}:null
+}
+/** «¿La guardo sin…?»: sí la guarda como está; no, le pide lo que falta. */
+async function costoIgual(v:Vinculo,ctx:Contexto,mensajeId:string,p:Propuesta,si:boolean):Promise<Mensaje>{
+  if(!si)return {texto:pedidoFalta(sinDe(p))}
+  const r=await reproponer(v,ctx,mensajeId,p,{},{guardarIgual:true})
+  if('error' in r){console.error('costo igual',r.error);return {texto:'La tarea quedó hecha, pero no pude guardar el gasto. Contame cuánto salió y lo anoto.'}}
+  return seGuardaSolo(r)?await guardarYSeguir(v,mensajeId,[r]):mostrar(ctx,r,ctx.fechaMensaje??ctx.hoy)
+}
+/** Un paso escrito: sobre lo que ya contó a medias, o sobre la pregunta del principio. */
+async function pasoAbierto(v:Vinculo,ctx:Contexto,mensajeId:string,c:CostoAbierto,paso:PasoCosto):Promise<Mensaje>{
+  const p=c.tarea.abierta
+  if(!p||!['igual','falta'].includes(c.espera??''))return await pasoCosto(v,ctx,mensajeId,paso,c.tarea.id)
+  if(paso==='nocosto'){await store.descartarPropuesta(v,p.id,p.revision);return await pasoCosto(v,ctx,mensajeId,paso,c.tarea.id)}
+  // «No sé» después de pedirle lo que falta: se le vuelve a ofrecer guardarla así.
+  return c.espera==='falta'?mostrar(ctx,p,ctx.fechaMensaje??ctx.hoy):await costoIgual(v,ctx,mensajeId,p,paso==='costo')
+}
+/** Los pasos de «¿Me pasás cuánto salió…?», por botón o escritos. */
+async function pasoCosto(v:Vinculo,ctx:Contexto,mensajeId:string,paso:PasoCosto,id:string):Promise<Mensaje>{
+  const t=await tareaTerminada(v,id)
+  if(!t)return {texto:'Esa tarea ya no figura como hecha, así que no anoté nada.'}
+  if(t.previo)return {texto:`Ya está anotado:\n${cita(partes(t.previo).que)}\n\nSi algo cambió, decímelo y lo corrijo.`}
+  if(paso==='costo')return {texto:PEDIDO_COSTO}
+  if(paso==='nocosto')return {texto:'👍 Listo. La tarea queda hecha y no anoto ningún gasto.'}
+  const h=herramientasAsistente(v,ctx,mensajeId,{mensaje:t.que,historial:[],consultar:async()=>'',leer:async()=>null,mapa:async()=>({estado:'no_disponible'}),tareaCosto:t,guardarIgual:true})
+  const r=await h.ejecutar('proponer_registro',{tipo:'gasto',fuente:t.que,de_tarea:true}) as {estado?:string}
+  const p=(await store.propuestas(v)).find(x=>h.propuestasNuevas.has(x.id))
+  if(!p){console.error('costo sin precio',r.estado);return {texto:'La tarea quedó hecha, pero no pude guardar el gasto. Contame cuánto salió y lo anoto.'}}
+  const r2=seGuardaSolo(p)?await guardarYSeguir(v,mensajeId,[p]):mostrar(ctx,p,ctx.fechaMensaje??ctx.hoy)
+  // Si la tarea no costó nada, se saca el gasto y la tarea sigue hecha.
+  return {...r2,botones:r2.botones?.map(b=>b.titulo==='Deshacer'?{id:`waas|deshacer|${p.id}|${p.revision}`,titulo:'Sacar el gasto'}:b)}
+}
+/** «sí», «no» o «no costó nada» escritos en lugar del botón. */
+async function costoEscrito(v:Vinculo,ctx:Contexto,mensajeId:string,dijo:string,io:{responder:(m:Mensaje)=>Promise<void>}):Promise<boolean>{
+  if(!pasoEscrito(dijo))return false
+  const c=await costoAbierto(v,mensajeId),paso=c?.espera?pasoEscrito(dijo):null
+  if(!c||!paso)return false
+  const turno=await store.iniciarTurno(v,mensajeId,dijo,'texto')
+  if(!turno.nuevo)return true
+  const mensaje=await pasoAbierto(v,ctx,mensajeId,c,paso)
+  await io.responder(mensaje);await store.finalizarTurno(v,mensajeId,{mensaje,secciones:[]}).catch(()=>{})
+  return true
 }
 /**
  * El botón `watarea|hecha|<id>` del recordatorio (y `watarea|manana|…`, `watarea|hecha|g:<aviso>` del aviso diario): la tarea se cierra con el mismo camino que una carga (propuesta de
@@ -427,6 +529,8 @@ async function tareaHecha(v:Vinculo,ctx:Contexto,payload:string,m:EntradaAsisten
   const turno=await store.iniciarTurno(v,mensajeId,dijo,'texto').catch(()=>null)
   if(!turno?.nuevo)return
   const responder=async(x:Mensaje)=>{await io.responder(x);await store.finalizarTurno(v,mensajeId,{mensaje:x,secciones:[]}).catch(()=>{})}
+  const paso=leerPasoCosto(payload)
+  if(paso){await responder(await pasoCosto(v,ctx,mensajeId,paso.paso,paso.id));return}
   const b=leerBotonTarea(payload)
   if(!b){await responder({texto:'Ese botón ya no está disponible.'});return}
   // Los botones del recordatorio diario (10/12): «Recordámelo mañana» corre el vencimiento; con varias tareas, «Listo» las lista.
@@ -555,38 +659,6 @@ async function mapaSegunAcceso(v:Vinculo,campoId:string,niveles:Niveles):Promise
   return {...datos,potreros:datos.potreros.map(p=>({id:p.id,nombre:p.nombre,poligono:p.poligono,hectareas:p.hectareas}))}
 }
 /** «Quedaron 3 avisos de La Porteña del 13/11 sin guardar…»: con contexto, para que se entienda de qué se habla. */
-/** «Venta de hacienda en La Porteña, 07/12: cobrado, falta el monto»: qué es y qué le falta. */
-function lineaSinTerminar(p:Propuesta){
-  const l=lineaPendiente(p.resumen).slice(2),f=((p.datos as {faltantes?:string[]}).faltantes??[]).map(x=>FALTA[x]??x.replace(/_/g,' '))
-  const faltan=f.filter(x=>!l.includes(`falta ${x}`))
-  return faltan.length?`${l}${l.includes('falta ')?' y ':': falta '}${faltan.join(' y ')}`:l
-}
-/** Dos cargas iguales hechas con menos de dos minutos de diferencia: puede ser la misma (ronda 9: dos ventas con 29 segundos). */
-function mismaCarga(ps:Propuesta[]):[Propuesta,Propuesta]|null{
-  const huella=(p:Propuesta)=>{const d=p.datos as {tipo?:string;entrada?:{tipo?:string;campo?:string;categoria_ingreso?:string;categoria_gasto?:string}};const e=d.entrada??{};return [d.tipo==='incompleta'?e.tipo:d.tipo,e.campo,e.categoria_ingreso,e.categoria_gasto,partes(p).donde].join('|')}
-  const faltan=(p:Propuesta)=>((p.datos as {faltantes?:string[]}).faltantes??[]).length
-  for(const a of ps)for(const b of ps)if(a.id<b.id&&a.creada&&b.creada&&Math.abs(Date.parse(a.creada)-Date.parse(b.creada))<120_000&&huella(a)===huella(b))
-    // Se conserva la que tiene más datos.
-    return faltan(a)<=faltan(b)?[a,b]:[b,a]
-  return null
-}
-/** Las cargas sin terminar van en su propio mensaje, una vez por día, con lo que le falta a cada una y cómo sacarlas (ronda 9). */
-function mensajePendientes(ps:Propuesta[]):Mensaje{
-  const ahoraNo={id:'wapend|luego',titulo:'Ahora no'}
-  if(ps.length===1)return {texto:`📝 *Quedó una carga sin terminar*\n${lineaSinTerminar(ps[0])}.`,
-    botones:[{id:'wapend|ver',titulo:'Terminarla'},{id:`waas|no|${ps[0].id}|${ps[0].revision}`,titulo:'Descartarla'},ahoraNo]}
-  const par=mismaCarga(ps)
-  const texto=`📝 *Quedaron ${ps.length} cargas sin terminar*\n\n${ps.slice(0,5).map(p=>`• ${lineaSinTerminar(p)}`).join('\n')}${ps.length>5?`\n• Y ${ps.length-5} más`:''}`
-  return par?{texto:`${texto}\n\nDos se cargaron con segundos de diferencia. ¿Son la misma?`,botones:[{id:`waas|no|${par[1].id}|${par[1].revision}`,titulo:'Sí, es la misma'},{id:'wapend|ver',titulo:'Son distintas'},ahoraNo]}
-    :{texto,botones:[{id:'wapend|ver',titulo:'Terminarlas'},ahoraNo]}
-}
-/** Después de contestar una consulta: lo que quedó de otro día. Nunca en medio de una carga ni pegado a la respuesta. */
-async function ofrecerPendientes(v:Vinculo,hoy:string,io:{responder:(m:Mensaje)=>Promise<void>}){
-  try{
-    const viejos=(await store.propuestas(v)).filter(p=>p.fecha&&p.fecha<hoy&&diasEntre(p.fecha,hoy)<=30)
-    if(viejos.length&&!(await abiertasRecientes(v)).length&&!await db.pendientesOfrecidosHoy(v))await io.responder(mensajePendientes(viejos))
-  }catch(e){console.error('pendientes ofrecidos',e instanceof Error?e.message:e)}
-}
 /** Lo que se abre con «Terminarlas»: la primera incompleta con su pregunta, o la tarjeta de lo que está listo. */
 function terminar(ctx:Contexto,ps:Propuesta[],hoy:string):Mensaje{
   if(ps.some(p=>p.estado==='propuesta'))return tarjeta(ps)
@@ -631,7 +703,8 @@ async function esRespuesta(v:Vinculo,mensajeId:string,dijo:string){
 /** Las consultas de todos los días, contestadas por el servidor con los datos de hoy. null: sigue el modelo. */
 async function atajo(v:Vinculo,ctx:Contexto,mensajeId:string,dijo:string):Promise<Mensaje|null>{
   const hoy=ctx.fechaMensaje??ctx.hoy,q=leerConsulta(dijo,ctx.campos)
-  if(q&&!await esRespuesta(v,mensajeId,dijo)){
+  // «Le pagué a Juan» contestando lo que costó la tarea no es uno de los pagos de la Agenda.
+  if(q&&!await esRespuesta(v,mensajeId,dijo)&&!(q.k==='pague'&&await costoAbierto(v,mensajeId).catch(()=>null))){
     const r=await contestarConsulta(v,ctx,hoy,q).catch(e=>{if(e instanceof store.AccesoAsistente)throw e;console.error('consulta',q.k,e);return null})
     if(r)return r
   }
@@ -680,7 +753,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   // Pendientes (TASK-077): se ofrecen una vez por día con contexto; «Sí» los muestra para guardar, «Mañana» los deja quietos.
   // Honesto (ronda 2; revisado el 10/12): el bot ya escribe solo los avisos diarios (pagos, cobros y tareas, a la hora
   // que elige cada uno), pero las cargas sin terminar no están entre ellos: no se promete un aviso a una hora.
-  if(boton(m)==='wapend|luego'){await io.responder({texto:'Dale. Mañana, la primera vez que me escribas, te las muestro.'});return}
+  if(boton(m)==='wapend|luego'){await io.responder({texto:'Dale. Cuando quieras verlas, escribime «qué me quedó pendiente».'});return}
   if(boton(m)==='wapend|ver'){
     const ps=(await store.propuestas(v)).filter(p=>p.estado==='propuesta'||p.estado==='incompleta')
     await io.responder(ps.length?terminar(ctx,ps,ctx.fechaMensaje??ctx.hoy):{texto:'No te queda nada pendiente.'})
@@ -715,11 +788,13 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       const t=tarjeta(ps)
       // Con una sola cosa a medias, a un toque: completarla o descartarla (ronda 5, A5: «no da botón de acción»).
       const sola=ps.length===1&&ps[0].estado==='incompleta'?ps[0]:null
+      if(sola&&costoDe(sola)){await io.responder(mostrar(ctx,sola,ctx.fechaMensaje??ctx.hoy));return}
       const botones=sola?[{id:`waop|Quiero completar: ${partes(sola).que}`.slice(0,200),titulo:'Completarla'},{id:`waas|no|${sola.id}|${sola.revision}`,titulo:'Descartarla'}]:t.botones
       await io.responder({...t,botones,texto:`${ps.length===1?'Te queda *1 cosa* sin terminar:':`Te quedan *${ps.length} cosas* sin terminar:`}\n\n${t.texto.replace(/\nDecímelo y la completo\.$/,'')}`});return
     }
     // Un «gracias» se contesta con 👍 sobre su mensaje, sin texto (ronda 3, C3).
     if(esAgradecimiento(dijo)){await meta.reaccionar(v.telefono,m.id,'👍');return}
+    if(await costoEscrito(v,ctx,mensajeId,dijo,io))return
     // «sí», «guardalas», «confirmá todas» justo a la tarjeta: guarda lo que esa tarjeta ofrecía (ronda 3, E3).
     if(esConfirmacionDeGuardar(dijo)){
       const ofrecidas=await db.propuestasOfrecidas(v).catch(()=>[])
@@ -732,7 +807,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     if(dijo==='Quiero mandar una boleta'){await io.responder({texto:'Dale, mandame la foto o el PDF por acá 📷'});return}
     if(await pagoConMonto(v,ctx,mensajeId,dijo,io))return
     const directa=await atajo(v,ctx,mensajeId,dijo)
-    if(directa){await io.responder(directa);await ofrecerPendientes(v,ctx.fechaMensaje??ctx.hoy,io);return}
+    if(directa){await io.responder(directa);return}
     if(esPedidoDeResumen(dijo)){
       // Quien sólo avisa no ve el resumen: se le dice simple y se le deja lo que sí puede hacer (03/12, V4).
       const n=await store.conAlcance(v,async(_tx,x)=>x)
@@ -749,11 +824,13 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     const [,marcaP,clave,valor]=boton(m)!.split('|'),[a,b]=(marcaP??'').split('.'),hoy=ctx.fechaMensaje??ctx.hoy
     const p=(await store.propuestas(v)).find(x=>a&&b&&x.id.startsWith(a)&&x.revision.startsWith(b)&&['propuesta','incompleta'].includes(x.estado))
     if(!p){await responder({texto:'Esa carga ya cambió. Contámela de nuevo y la armo.'});return}
+    if(clave==='igual'){await responder(await costoIgual(v,ctx,mensajeId,p,valor==='si'));return}
     const cambios:Record<string,unknown>={}
     if(clave==='campo')cambios.campo=ctx.campos.find(c=>c.id===valor)?.nombre
     else if(clave==='categoria')cambios.categoria_gasto=ctx.categoriasGasto.find(c=>c.id===valor)?.nombre
     else if(clave==='categoria_ingreso')cambios.categoria_ingreso=valor
     else if(clave==='pago'&&['campo','yo','a_pagar'].includes(valor))cambios.pago=valor
+    else if(clave==='monto'&&Number(valor)>0&&(p.datos as {faltantes?:string[]}).faltantes?.includes('monto_dudoso'))cambios.monto=Number(valor)
     else if(clave==='cobro'&&['cobrado','a_cobrar'].includes(valor))cambios.cobro=valor
     else if(clave==='motivo'&&['muerte','venta'].includes(valor))cambios.motivo=valor
     else if(clave==='fecha'&&esFecha(valor)&&valor>=hoy)cambios.vencimiento=valor
@@ -761,7 +838,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     if(!Object.values(cambios).some(Boolean)){await responder({texto:'Esa opción ya no está disponible. Decímelo escrito y lo completo.'});return}
     const r=await reproponer(v,ctx,mensajeId,p,cambios).catch(e=>({error:e instanceof Error?e.message:String(e)}))
     if('error' in r){console.error('completar',r.error);await responder({texto:'No pude completar esa carga. Decímelo escrito y la armo de nuevo.'});return}
-    await responder(mostrar(ctx,r,hoy));return
+    await responder(seGuardaSolo(r)?await guardarYSeguir(v,mensajeId,[r]):mostrar(ctx,r,hoy));return
   }
   // Ronda 7 (A7, A8): las salidas de un choque con Hacienda.
   {
@@ -821,7 +898,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
         let n=0;for(const p of ps)if(await store.descartarPropuesta(v,p.id,p.revision))n++
         await io.responder(await conLoQueSigue(v,mensajeId,n?`🗑️ ${n===1?'Descartada':`Descarté ${n === ps.length ? `las ${n}` : n}`}. No se guardó nada.`:'Esas cargas ya cambiaron.'));return
       }
-      if(id==='luego'){await io.responder(await conLoQueSigue(v,mensajeId,`Quedan para después. Mañana, la primera vez que me escribas, te las muestro.`));return}
+      if(id==='luego'){await io.responder(await conLoQueSigue(v,mensajeId,`Quedan para después. Cuando quieras verlas, escribime «qué me quedó pendiente».`));return}
       const primera=ps[0]
       await io.responder({...tarjeta([primera]),texto:`${ps.length>1?`1 de ${ps.length}\n\n`:''}${tarjeta([primera]).texto}`});return
     }
@@ -848,7 +925,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       return
     }
     if(accion==='luego'){
-      await io.responder(actual?await conLoQueSigue(v,mensajeId,'Queda para después. Mañana, la primera vez que me escribas, te la muestro.'):{texto:'Esa propuesta ya cambió o no está disponible.'})
+      await io.responder(actual?await conLoQueSigue(v,mensajeId,'Queda para después. Cuando quieras verla, escribime «qué me quedó pendiente».'):{texto:'Esa propuesta ya cambió o no está disponible.'})
       return
     }
     if(accion!=='si'){await io.responder({texto:'Ese botón ya no está disponible.'});return}
@@ -902,7 +979,6 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
   let respuesta:RespuestaGuardada
   // El campo de una carga sin potrero: después de responder se manda su croquis para ubicarlo (ronda 5, E2).
   let ubicarDespues:string|null=null
-  let ofrecerDespues=false
   const imagenes=new Map<string,{bytes:Uint8Array;caption:string;campoId:string;potreroId?:string}>()
   let herramientas:ReturnType<typeof herramientasAsistente>|undefined
   try{
@@ -920,7 +996,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       // Por audio, el resumen de una semana sale igual que escrito: sin el modelo.
       const listo=async()=>{await trabajando;await meta.reaccionar(v.telefono,m.id,'')}
       if(await io.semanal?.(texto)){await store.finalizarTurno(v,mensajeId,{mensaje:{texto:'Le mandé el resumen semanal que pidió.'},secciones:[]});await listo();return}
-      const directa=await atajo(v,ctx,mensajeId,texto)
+      const c=pasoEscrito(texto)?await costoAbierto(v,mensajeId):null,paso=c?.espera?pasoEscrito(texto):null
+      const directa=c&&paso?await pasoAbierto(v,ctx,mensajeId,c,paso):await atajo(v,ctx,mensajeId,texto)
       if(directa){
         await store.finalizarTurno(v,mensajeId,{mensaje:directa,secciones:[]})
         if(await store.tomarSalida(v,mensajeId)){let ok=false;try{await io.responder(directa);ok=true}finally{await store.terminarSalida(v,mensajeId,ok);await listo()}}
@@ -930,7 +1007,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     marcar(mensajeId,'turno_y_original')
     const historia=await store.historial(v,mensajeId)
     marcar(mensajeId,'historial')
-    herramientas=herramientasAsistente(v,ctx,mensajeId,{mensaje:texto,ubicacion:m.type==='location'?m.location:undefined,historial:historia,consultar:io.consultar,
+    const costo=await costoAbierto(v,mensajeId).catch(e=>{if(e instanceof store.AccesoAsistente)throw e;console.error('costo de la tarea',e);return null})
+    herramientas=herramientasAsistente(v,ctx,mensajeId,{mensaje:texto,tareaCosto:costo?.tarea,ubicacion:m.type==='location'?m.location:undefined,historial:historia,consultar:io.consultar,
       leer:(e,desde)=>leerOriginal(v,e,desde),
       mapa:async(campoId,potreroId)=>{
         // Tope de mapas por turno (TASK-077): con el satélite, cuatro en un turno agotaron la CPU de Edge el 26/11.
@@ -972,7 +1050,8 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
         campos:ctx.campos.map(c=>({nombre:c.nombre,potreros:c.potreros.map(p=>p.nombre)})),
         categoriasGasto:ctx.categoriasGasto.map(c=>c.nombre),categoriasIngreso:['Venta de hacienda','Venta de cosecha','Otros ingresos'],historial:historia,archivos:contexto.archivos,
         // Lo que el sistema ya sabe y el modelo no tiene que preguntar (plan del 01/12, fase 1).
-        ...memoria},
+        ...memoria,
+        ...(costo?{tarea_recien_hecha:{que:costo.tarea.que,campo:costo.tarea.campo,potrero:costo.tarea.potrero,ya_anotado:costo.tarea.previo?.resumen??null,ya_dijo:costo.tarea.abierta?.resumen??null}}:{})},
     })
     const pendientes=await store.propuestas(v)
     // Formato de WhatsApp y opciones como botones, lo hace el servidor (TASK-077).
@@ -998,7 +1077,10 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     let mensaje:Mensaje
     // La pregunta de un dato que falta va sola: sin el botón del mapa ni los pendientes de otros días (ronda 7, R8).
     let preguntaSola=false
-    if(descartar.length){
+    // Lo que costó la tarea que se acaba de cerrar: se guarda con su Deshacer; si falta algo que no se puede suponer, sólo eso.
+    const suCosto=nuevas.length===1&&!descartar.length&&costoDe(nuevas[0])?nuevas[0]:null
+    if(suCosto){mensaje=seGuardaSolo(suCosto)?await guardarYSeguir(v,mensajeId,[suCosto]):mostrar(ctx,suCosto,ctx.fechaMensaje??ctx.hoy);preguntaSola=true}
+    else if(descartar.length){
       // E4: nunca descarta solo; pregunta con botones. El texto del modelo queda si no dice que ya lo hizo.
       const t=tarjetaDescartar(descartar)
       mensaje={...t,texto:juntar(/descart/i.test(final.texto)?'':sinPreguntaDeGuardar(final.texto),t.texto)}
@@ -1044,8 +1126,6 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       if(ofreceMapa)mensaje={texto:mensaje.texto.replace(/\n*[^\n]*\bmapa\b[^\n]*\?\s*$/i,'').trim()||mensaje.texto}
       mensaje={...mensaje,botones:[{id:`wamapa|${lugares[0].campoId}${p?'|'+p.id:''}`,titulo:[...`Mapa ${p?.nombre??c?.nombre??''}`.trim()].slice(0,20).join('')}]}
     }
-    // Lo que quedó de otro día va después, en su propio mensaje, y sólo si esto fue una consulta ya contestada (ronda 9).
-    ofrecerDespues=!preguntaSola&&!nuevas.length&&!vistas.length&&!descartar.length&&!/\?\s*$/.test(mensaje.texto.trim())
     if(archivo&&!archivo.archivado)mensaje={...mensaje,texto:mensaje.texto+'\n\nEl original todavía no pudo archivarse. Su referencia y lo que recibí quedan para revisión.'}
     respuesta={mensaje,mapas:[...imagenes.values()].map(i=>({campoId:i.campoId,potreroId:i.potreroId})),
       archivos:herramientas.devoluciones.map(a=>a.id),secciones:[...herramientas.seccionesLeidas]}
@@ -1085,7 +1165,6 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     for(const id of respuesta.archivos??[])await devolverOriginal(v,id)
     enviado=true
     if(ubicarDespues)await ayudarAUbicar(v,ctx,ubicarDespues,mensajeId,io).catch(e=>console.error('ubicar potrero',e))
-    else if(ofrecerDespues)await ofrecerPendientes(v,ctx.fechaMensaje??ctx.hoy,io)
   }finally{
     await store.terminarSalida(v,mensajeId,enviado)
     await trabajando;await meta.reaccionar(v.telefono,m.id,'')

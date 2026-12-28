@@ -44,29 +44,38 @@ function valido(m: Mensaje) {
 }
 
 describe('lo que hay que pagar', () => {
-  it('un campo: todos los vencidos, por vencer aparte y lo repetido se avisa', () => {
-    const m = valido(textoPagar(movs, { ...op, campo: { id: LP, nombre: LP }, duplicados: duplicados(movs) }))
-    expect(m.texto).toBe('📅 *En La Porteña hay $47.550.000 vencidos*\nSon 9 pagos. Los más grandes:\n\n• 110 terneros: $22.000.000\n• Camioneta, 4 cuotas: $13.000.000\n• Pulverización: $6.700.000\n\n*Vencen el domingo: $550.800*\nSon 2 cargas de la misma factura. Puede sobrar una.')
-    expect(titulos(m)).toEqual(['Ver los 9 vencidos', 'Ver lo duplicado', 'Ya pagué uno'])
+  it('un campo: un número, los tres más grandes y la lista', () => {
+    const m = valido(textoPagar(movs, { ...op, campo: { id: LP, nombre: LP } }))
+    expect(m.texto).toBe('📅 *En La Porteña hay $47.550.000 vencidos*\nSon 9 pagos. Los más grandes:\n\n• 110 terneros: $22.000.000\n• Camioneta, 4 cuotas: $13.000.000\n• Pulverización: $6.700.000\n\nEn los próximos 7 días vencen $550.800 más.\n\nSi ya pagaste alguno, tocalo en la lista y lo marco.')
+    expect(m.botones).toBeUndefined(); expect(m.lista!.boton).toBe('Ver los pagos')
   })
-  it('toda la cuenta: por campo, y el alquiler sin precio no se estima', () => {
-    const m = valido(textoPagar(movs, { ...op, duplicados: duplicados(movs) }))
-    expect(m.texto).toContain('📅 *Tenés $74.310.000 vencidos*\n\n• La Porteña: $47.550.000\n• Los Pampas: $16.780.000\n• Don Gilberto: $7.580.000\n• Toimil: $2.400.000')
-    expect(m.texto).toContain('Falta sumar el alquiler de Toimil, que venció el 15/12 y no tiene precio.')
-    expect(titulos(m)).toEqual(['Ver un campo', 'Poner el alquiler', 'Ya pagué uno'])
+  it('toda la cuenta: cada pago con su campo, y el alquiler sin precio no se estima', () => {
+    const m = valido(textoPagar(movs, op))
+    expect(m.texto).toContain('📅 *Tenés $74.310.000 vencidos*\nSon 16 pagos. Los más grandes:\n\n• 110 terneros: $22.000.000 (La Porteña)')
+    expect(m.texto).toContain('Aparte, el alquiler de Toimil está sin precio.')
+    expect([...m.texto].length).toBeLessThan(420)
+    // El alquiler sin precio pregunta el monto antes de marcarlo.
+    const todas = [0, 9, 18].flatMap((d) => listaPague(movs, op, d).lista!.filas)
+    expect(todas.find((f) => f.id === `wac|alqsi|${alquiler.id}`)?.detalle).toMatch(/^144 kg de novillo/)
   })
-  it('un solo campo en la cuenta: no se nombra', () => {
+  it('un solo pago, sin nombrar el campo si hay uno solo', () => {
     const m = valido(textoPagar([mov('El Uno', 'Gasoil', 100, '2026-12-01')], { ...op, variosCampos: false }))
-    expect(m.texto).toBe('📅 *Tenés $100 vencidos*\nEs Gasoil, que venció el 01/12.')
+    expect(m.texto).toBe('📅 *Tenés $100 vencidos*\nEs Gasoil, que venció el 01/12.\n\nSi ya pagaste alguno, tocalo en la lista y lo marco.')
   })
-  it('nada vencido, nada para pagar y sólo un alquiler sin precio', () => {
-    expect(valido(textoPagar([mov(LP, 'Gasoil', 500, '2027-02-01')], op)).texto).toBe('📅 *No hay nada vencido*\nLo próximo vence el 01/02: Gasoil, $500.')
+  it('nada vencido, nada para pagar y sólo cosas sin precio', () => {
+    expect(valido(textoPagar([mov(LP, 'Gasoil', 500, '2027-02-01')], op)).texto).toContain('📅 *No hay nada vencido*\nLo próximo es Gasoil, $500 (La Porteña): vence el 01/02.')
+    expect(valido(textoPagar([mov(LP, 'Gasoil', 500, '2026-12-23')], op)).texto).toContain('📅 *Vencen $500 en los próximos 7 días*\nEs Gasoil (La Porteña), que vence mañana.')
     expect(valido(textoPagar([], op)).texto).toContain('No hay nada para pagar')
     const m = valido(textoPagar([alquiler], op))
-    expect(m.texto).toContain('*El alquiler de Toimil está sin precio*'); expect(m.texto).toContain('144 kg de novillo'); expect(m.texto).not.toMatch(/\$\d/)
+    expect(m.texto).toContain('*El alquiler de Toimil está sin precio*\nVenció el 15/12. Son 144 kg de novillo.'); expect(m.texto).not.toMatch(/\$\d/)
+    const t = mov(LP, 'Fumigar', 0, hoy)
+    expect(valido(textoPagar([t], op)).texto).toContain('*«Fumigar» está sin precio*\nVence hoy.')
+    expect(textoSinPrecio(t, hoy).texto).toContain('Todavía no tiene precio')
+    expect(valido(textoPagar([t, alquiler], op)).texto).toContain('*2 pagos están sin precio*')
   })
-  it('quien no carga plata no recibe acciones', () => {
-    expect(titulos(textoPagar(movs, { ...op, puedeCargar: false }))).toEqual(['Ver un campo'])
+  it('quien no carga plata ve los pagos, sin marcarlos', () => {
+    const m = textoPagar(movs, { ...op, puedeCargar: false })
+    expect(m.lista).toBeUndefined(); expect(titulos(m)).toEqual(['Ver los pagos']); expect(m.texto).not.toContain('tocalo')
   })
   it('listas largas: se ven todos, de a tramos', () => {
     const cien = Array.from({ length: 30 }, (_, i) => mov(LP, `Pago largo de prueba número ${i} con detalle`, 1000, '2026-12-01'))

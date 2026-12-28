@@ -1055,11 +1055,15 @@ export async function veniaACargar(v: Vinculo, mensajeId: string): Promise<boole
   return /\b(cargar algo|quiero cargar)\b/i.test(r?.t ?? '')
 }
 
-/** Si en las últimas 24 h ya se le ofreció a esta persona terminar sus pendientes (o pidió dejarlo para mañana). */
-export async function pendientesOfrecidosHoy(v: Vinculo): Promise<boolean> {
-  const filas = await sql`select 1 from wa_mensaje where vinculo_id=${v.id} and empresa_id=${v.empresa_id}
-    and created_at >= now() - interval '24 hours' and cuerpo::text like '%wapend|%' limit 1`
-  return filas.length > 0
+/** Lo último que dijo el bot (hasta 2 h antes) y el botón que se había tocado, si lo anterior fue un botón. */
+export async function ultimoIntercambio(v: Vinculo, mensajeId: string): Promise<{ dicho: string; boton: string | null } | null> {
+  const [r] = await sql<{ dicho: string | null; boton: string | null }[]>`select coalesce(s.cuerpo #>> '{interactive,body,text}', s.cuerpo #>> '{text,body}') as dicho,
+      (select coalesce(e.cuerpo #>> '{interactive,button_reply,id}', e.cuerpo #>> '{interactive,list_reply,id}', e.cuerpo #>> '{button,payload}') from wa_mensaje e
+        where e.vinculo_id = ${v.id} and e.empresa_id = ${v.empresa_id} and e.direccion = 'entrante' and e.id <> actual.id and e.created_at <= s.created_at order by e.created_at desc limit 1) as boton
+    from wa_mensaje s join wa_mensaje actual on actual.id = ${mensajeId}
+    where s.vinculo_id = ${v.id} and s.empresa_id = ${v.empresa_id} and s.direccion = 'saliente'
+      and s.created_at <= actual.created_at and s.created_at >= actual.created_at - interval '2 hours' order by s.created_at desc limit 1`
+  return r?.dicho ? { dicho: r.dicho, boton: r.boton } : null
 }
 
 /** El archivo de WhatsApp de un mapa idéntico mandado en esta cuenta hace menos de 29 días (Meta lo guarda 30). */

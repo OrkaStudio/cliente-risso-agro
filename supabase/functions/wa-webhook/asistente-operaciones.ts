@@ -106,7 +106,9 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
     const cat=typeof d.categoriaId==='string'?d.categoriaId:null
     if (!cat||(await tx`select 1 from categoria_movimiento where id=${cat} and (empresa_id is null or empresa_id=${v.empresa_id})`).length!==1)
       throw Error('Revisá la categoría')
-    if (typeof d.monto!=='number'||!Number.isFinite(d.monto)||d.monto<=0||d.monto>1e12) throw Error('Revisá el monto')
+    // Sin precio (lo que costó una tarea y todavía no se sabe): en 0 y a pagar, como el alquiler en kilos.
+    const sinPrecio=d.sinPrecio===true&&d.monto===0&&d.pago==='a_pagar'
+    if (typeof d.monto!=='number'||!Number.isFinite(d.monto)||(d.monto<=0&&!sinPrecio)||d.monto>1e12) throw Error('Revisá el monto')
     if (!['campo','yo','a_pagar'].includes(String(d.pago))) throw Error('Falta aclarar si se pagó')
     // Lau, 01/12: «no hay reintegros, hay gastos o ganancia; si algo se pagó va a gastos, de última se carga quién lo pagó;
     // si todavía no se le pagó, hay una deuda con el veterinario». Pagado (por el campo o por quien escribe) = liquidado;
@@ -117,10 +119,12 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
     const contraparte=typeof d.contraparte==='string'?d.contraparte:null
     const pagadoPor=d.pago==='yo'&&typeof d.pagadoPor==='string'&&d.pagadoPor.trim()?` · Pagó ${d.pagadoPor.trim()}`:''
     const potrero=typeof d.potreroId==='string'?(await potreroValido(tx,v,d.potreroId,d.campoId)).id:null
+    // Corregir lo que costó una tarea cambia ese gasto: el de antes se anula acá mismo, no quedan los dos.
+    if (typeof d.reemplaza==='string') await tx`update movimiento_financiero set estado='anulado' where id=${d.reemplaza} and empresa_id=${v.empresa_id} and estado<>'anulado'`
     await tx`insert into movimiento_financiero(id,empresa_id,tipo,campo_id,potrero_id,categoria_id,monto,fecha_devengo,fecha_cobro_pago,estado,
-      descripcion,contraparte,canal,fecha_vencimiento)
+      descripcion,contraparte,canal,fecha_vencimiento,medio_pago)
       values(${p.id},${v.empresa_id},'gasto',${campo},${potrero},${cat},${d.monto},${fecha},${pendiente?null:fecha},${pendiente?'pendiente':'liquidado'},
-        ${descripcion+pagadoPor},${contraparte},'whatsapp',${vencimiento})`
+        ${descripcion+pagadoPor},${contraparte},'whatsapp',${vencimiento},${typeof d.medioPago==='string'?d.medioPago:null}::medio_pago)`
     return {tabla:'movimiento_financiero',id:p.id,detalle:p.resumen,reversas:[{tipo:'anular_mov',id:p.id}] as Reversa[]}
   }
   // Lo que entra (ronda 7, A5: «el bot debería preguntar si quiere avisar una fecha de cobro o anotar la plata»):

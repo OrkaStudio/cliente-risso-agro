@@ -88,49 +88,37 @@ function lineaSinPrecio(ms: MovPlata[], hoy: string): string {
 }
 const ref = (o: OpcionesPlata) => o.campo?.id ?? 'todos'
 
-/** «¿Qué tengo que pagar?», de toda la cuenta o de un campo. */
+/**
+ * «¿Qué tengo que pagar?», de toda la cuenta o de un campo. Lau, 28/12: «mensajes muy largos, con malos call to action y sin
+ * un objetivo claro». Un número, los tres más grandes y una sola acción: la lista, donde se marca el que ya se pagó.
+ */
 export function textoPagar(ms: MovPlata[], o: OpcionesPlata): Mensaje {
   const c = separar(ms, 'gasto', o.hoy, o.campo?.id), en = o.campo && o.variosCampos ? o.campo.nombre : null
-  const dups = (o.duplicados ?? []).filter((d) => d.movs[0].tipo === 'gasto' && (!o.campo || d.movs.some((m) => m.campo_id === o.campo!.id)))
-  const alquiler = c.sinPrecio[0], b: string[] = [], botones: Boton[] = []
-  const abiertos = c.vencidos.length + c.semana.length + c.despues.length
-  if (!abiertos && !c.sinPrecio.length) return { texto: `✅ *No hay nada para pagar${en ? ` en ${en}` : ''}*\nSi te llega una boleta, mandame la foto y la anoto.`,
+  const abiertos = [...c.vencidos, ...c.semana, ...c.despues], n = abiertos.length + c.sinPrecio.length
+  if (!n) return { texto: `✅ *No hay nada para pagar${en ? ` en ${en}` : ''}*\nSi te llega una boleta, mandame la foto y la anoto.`,
     ...(en ? { botones: [{ id: 'wac|pagar|todos', titulo: 'Ver los otros campos' }] } : {}) }
-  const campos = [...new Set(c.vencidos.map(claveCampo))]
-  if (c.vencidos.length) {
-    const uno = c.vencidos.length === 1
-    const t = `📅 *${en ? `En ${en} hay` : 'Tenés'} ${pesos(suma(c.vencidos))} vencidos*`
-    if (!o.campo && o.variosCampos && campos.length > 1) {
-      const filas = campos.map((k) => c.vencidos.filter((m) => claveCampo(m) === k)).map((x) => ({ campo: x[0].campo ?? 'Sin campo', total: suma(x) })).sort((a, z) => z.total - a.total)
-      b.push(t, filas.slice(0, 8).map((f) => `• ${f.campo}: ${pesos(f.total)}`).join('\n') + (filas.length > 8 ? `\n• Y ${filas.length - 8} campos más: ${pesos(filas.slice(8).reduce((a, f) => a + f.total, 0))}` : ''))
-    } else {
-      const g = agrupar(c.vencidos), donde = !en && o.variosCampos && c.vencidos[0].campo ? ` de ${c.vencidos[0].campo}` : ''
-      b.push(uno ? `${t}\nEs ${g[0].nombre}${donde}, que venció ${cuandoEs(c.vencidos[0].vence, o.hoy)}.` : `${t}\nSon ${c.vencidos.length} pagos${donde}. ${g.length > 3 ? 'Los más grandes:' : ''}`.trimEnd())
-      if (!uno) b.push(g.slice(0, 3).map(renglon).join('\n'))
+  const de = (m: MovPlata) => !o.campo && o.variosCampos && m.campo ? ` (${m.campo})` : ''
+  const cuando = (m: MovPlata) => `${m.vence < o.hoy ? 'venció' : 'vence'} ${cuandoEs(m.vence, o.hoy)}`
+  const b: string[] = [], principal = c.vencidos.length ? c.vencidos : c.semana.length ? c.semana : c.despues
+  if (principal.length) {
+    const g = agrupar(principal), total = pesos(suma(principal))
+    b.push(c.vencidos.length ? `📅 *${en ? `En ${en} hay` : 'Tenés'} ${total} vencidos*` : c.semana.length ? `📅 *${en ? `En ${en} v` : 'V'}encen ${total} en los próximos 7 días*` : `📅 *${en ? `En ${en} no` : 'No'} hay nada vencido*`)
+    if (principal === c.despues) b[0] += `\nLo próximo es ${nombreMov(c.despues[0])}, ${pesos(c.despues[0].monto)}${de(c.despues[0])}: ${cuando(c.despues[0])}.`
+    else if (principal.length === 1) b[0] += `\nEs ${g[0].nombre}${de(principal[0])}, que ${cuando(principal[0])}.`
+    else {
+      b[0] += `\nSon ${principal.length} pagos.${g.length > 3 ? ' Los más grandes:' : ''}`
+      b.push(g.slice(0, 3).map((x) => `${renglon(x)}${de(x.movs[0])}`).join('\n'))
     }
   }
-  if (c.semana.length) {
-    const fechas = [...new Set(c.semana.map((m) => m.vence))], cuando = fechas.length === 1 ? cuandoEs(fechas[0], o.hoy) : 'en los próximos 7 días'
-    const dup = dups.find((d) => d.tipo === 'misma' && d.movs.every((m) => c.semana.some((s) => s.id === m.id)))
-    const nota = dup && dup.movs.length === c.semana.length ? `Son ${dup.movs.length} cargas de la misma factura. Puede sobrar una.`
-      : agrupar(c.semana).slice(0, 3).map((g) => `${renglon(g)}${!en && !o.campo && o.variosCampos && g.movs[0].campo ? ` (${g.movs[0].campo})` : ''}`).join('\n') + (agrupar(c.semana).length > 3 ? `\n• Y ${agrupar(c.semana).length - 3} más` : '')
-    b.push(`${c.vencidos.length ? '' : '📅 '}*${!c.vencidos.length && en ? `En ${en} vence${c.semana.length > 1 ? 'n' : ''}` : c.semana.length > 1 ? 'Vencen' : 'Vence'} ${cuando}: ${pesos(suma(c.semana))}*\n${nota}`)
+  const x = c.sinPrecio, falta = !x.length ? '' : x.length === 1 ? `${loQueEs(x[0])} está sin precio` : `${x.length} pagos están sin precio`
+  if (!principal.length) b.push(`📅 *${mayus(falta)}*${x.length === 1 ? `\n${mayus(cuando(x[0]))}${montoTexto(x[0]) === 'sin precio' ? '' : `. Son ${montoTexto(x[0])}`}.` : ''}`)
+  else {
+    const mas = c.vencidos.length && c.semana.length ? `En los próximos 7 días vencen ${pesos(suma(c.semana))} más.` : '', aparte = falta ? `Aparte, ${falta}.` : ''
+    if (mas || aparte) b.push([mas, aparte].filter(Boolean).join(' '))
   }
-  if (c.despues.length) {
-    const t = pesos(suma(c.despues)), prox = cuandoEs(c.despues[0].vence, o.hoy)
-    b.push(c.vencidos.length || c.semana.length ? `Más adelante vencen ${t}.` : `📅 *${en ? `En ${en} no` : 'No'} hay nada vencido*\nLo próximo vence ${prox}: ${nombreMov(c.despues[0])}, ${pesos(c.despues[0].monto)}.${c.despues.length > 1 ? ` En total quedan ${t}.` : ''}`)
-  }
-  const falta = lineaSinPrecio(c.sinPrecio, o.hoy)
-  if (falta) b.push(abiertos ? falta : `📅 *${mayus(falta.replace(/^Falta sumar /, '').replace(/, que .*$/s, ''))} está sin precio*\n${alquiler.vence < o.hoy ? 'Venció' : 'Vence'} ${cuandoEs(alquiler.vence, o.hoy)}. Son ${montoTexto(alquiler)}.`)
-  const vistos = c.vencidos.length || c.semana.length + c.despues.length
-  if (!o.campo && o.variosCampos && new Set([...c.vencidos, ...c.semana, ...c.despues].map(claveCampo)).size > 1) botones.push({ id: 'wac|pagar|elegir', titulo: 'Ver un campo' })
-  else if (vistos > 1) botones.push({ id: `wac|pagos|${ref(o)}|0`, titulo: c.vencidos.length ? recorte(`Ver los ${c.vencidos.length} vencidos`, 20) : 'Ver todos' })
-  if (o.puedeCargar && alquiler) botones.push({ id: `wac|alq|${alquiler.id}`, titulo: esAlquiler(alquiler) ? 'Poner el alquiler' : 'Poner el precio' })
-  if (dups.length) botones.push({ id: `wac|dup|${dups[0].movs[0].id}`, titulo: dups[0].tipo === 'misma' ? 'Ver lo duplicado' : 'Ver si se repite' })
-  if (o.puedeCargar && abiertos) botones.push({ id: `wac|pague|${ref(o)}|0`, titulo: 'Ya pagué uno' })
-  // «Ya pagué uno» es lo que más se usa: si no entra, sale el del medio.
-  const quedan = botones.length > 3 ? [...botones.slice(0, 2), botones.at(-1)!] : botones
-  return { texto: b.join('\n\n'), ...(quedan.length ? { botones: quedan } : {}) }
+  // Tocar uno lo marca como pagado: se dice antes, y sólo a quien puede.
+  if (!o.puedeCargar) return { texto: b.join('\n\n'), ...(abiertos.length > 1 ? { botones: [{ id: `wac|pagos|${ref(o)}|0`, titulo: 'Ver los pagos' }] } : {}) }
+  return { texto: `${b.join('\n\n')}\n\nSi ya pagaste alguno, tocalo en la lista y lo marco.`, lista: { ...listaPague(ms, o).lista!, boton: 'Ver los pagos' } }
 }
 
 /** Todos, uno por renglón: los vencidos o, si no hay, lo que viene. */
@@ -249,7 +237,7 @@ export function textoDuplicado(d: Duplicado, o: OpcionesPlata): Mensaje {
 
 // ── El alquiler sin precio y lo que se pagó sin decir cuál ──────────────────────────────────────────────────────
 export function textoSinPrecio(m: MovPlata, hoy: string): Mensaje {
-  return { texto: `📅 *${mayus(loQueEs(m).replace(/[«»]/g, ''))} ${m.vence < hoy ? 'venció' : 'vence'} ${cuandoEs(m.vence, hoy)}*\nSon ${montoTexto(m)}. ¿Ya lo pagaste?`,
+  return { texto: `📅 *${mayus(loQueEs(m).replace(/[«»]/g, ''))} ${m.vence < hoy ? 'venció' : 'vence'} ${cuandoEs(m.vence, hoy)}*\n${montoTexto(m) === 'sin precio' ? 'Todavía no tiene precio' : `Son ${montoTexto(m)}`}. ¿Ya lo pagaste?`,
     botones: [{ id: `wac|alqsi|${m.id}`, titulo: 'Sí, ya lo pagué' }, { id: `wac|alqno|${m.id}`, titulo: 'Todavía no' }] }
 }
 export const preguntaMonto = (m: MovPlata) => `💵 *¿Cuánto pagaste por ${loQueEs(m)}?*\nEscribime el monto o mandame la foto de la factura.`

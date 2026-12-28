@@ -6,7 +6,7 @@ import * as store from '../../../functions/wa-webhook/asistente-store.ts'
 import { herramientasAsistente } from '../../../functions/wa-webhook/asistente-herramientas.ts'
 import { ejecutarOperacion } from '../../../functions/wa-webhook/asistente-operaciones.ts'
 import { abrirOriginal } from '../../../functions/wa-webhook/asistente-archivos.ts'
-import { hoyAR } from '../../../functions/_shared/wa/texto.ts'
+import { hoyAR,sumarDias } from '../../../functions/_shared/wa/texto.ts'
 import type { RespuestaModelo } from '../../../functions/_shared/wa/asistente.ts'
 
 if(Deno.env.get('WA_QA_ASISTENTE')!=='1'||!Deno.env.get('SUPABASE_DB_URL')?.includes('@127.0.0.1:55443/postgres')||Deno.env.get('SUPABASE_URL')!=='https://qa.invalid')
@@ -635,18 +635,15 @@ await test('Una opción tocada vuelve como si la hubiera escrito y el formato sa
   assert(!t.includes('**')&&t.includes('*186 cabezas*')&&t.includes('• *La Porteña:* 138')&&!t.includes('[['),t)
   assert(JSON.stringify(botonesSalida(a))===JSON.stringify(['waop|Sí','waop|No']),JSON.stringify(botonesSalida(a)))
 })
-await test('Los pendientes de otro día se ofrecen una sola vez por día, con contexto y botones (TASK-077, A1/B5)',async()=>{
+await test('Los pendientes de otro día no se mandan detrás de una consulta; se ven al preguntar en qué se quedó (28/12)',async()=>{
   await propuestaDe(v1,'Anotá 30 milímetros en La Porteña',{tipo:'lluvia',campo:'La Porteña',mm:30})
   await admin`update interno.wa_asistente_propuesta set created_at=now()-interval '3 days'`
-  // El mensaje con el que se preparó la propuesta ya fue atendido (si no, la cola lo procesa antes que el nuevo).
   await admin`update interno.wa_cola set estado='completo'`
   await admin`update interno.wa_asistente_turno set estado='respondido',salida_estado='enviada'`
   responderModelo=()=>finalizar('En La Porteña hay 3 cabezas.')
-  const a=await enviarTexto(v1,'cuántas hay en La Porteña?'),t=textoSalida(a)
-  assert(/sin terminar/i.test(t)&&/30/.test(t)&&botonesSalida(a).includes('wapend|ver'),t)
-  const b=await enviarTexto(v1,'y en el 9B?')
-  assert(!/sin terminar/i.test(textoSalida(b)),'Volvió a ofrecer los pendientes el mismo día: '+textoSalida(b))
-  const c=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'wapend|ver',title:'Sí, terminarlas'}}})
+  const a=await enviarTexto(v1,'cuántas hay en La Porteña?')
+  assert(!/sin terminar/i.test(textoSalida(a))&&!botonesSalida(a).some(x=>x.startsWith('wapend|')),textoSalida(a))
+  const c=await enviarTexto(v1,'en qué nos quedamos?')
   assert(/30/.test(textoSalida(c))&&botonesSalida(c).some(x=>x.startsWith('waas|si|')),JSON.stringify(c))
 })
 await test('Ronda 2: «Cómo viene el campo» lo arma el servidor al instante, por campo y sin modelo (TASK-077)',async()=>{
@@ -663,11 +660,11 @@ await test('Ronda 2: «Cargar algo» pregunta al instante, «Mañana» no promet
   const a=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'waop|Quiero cargar algo',title:'Cargar algo'}}})
   assert(peticiones.length===antes&&/qué querés cargar/i.test(textoSalida(a)),textoSalida(a))
   const b=await firmado(v1,{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'wapend|luego',title:'Mañana'}}})
-  assert(/primera vez que me escribas/.test(textoSalida(b))&&!/te lo recuerdo/.test(textoSalida(b)),textoSalida(b))
+  assert(/qué me quedó pendiente/.test(textoSalida(b))&&!/te lo recuerdo/.test(textoSalida(b)),textoSalida(b))
   let historia=''
   responderModelo=p=>{historia=JSON.stringify(p.messages);return finalizar('Dale.')}
   await enviarTexto(v1,'llovieron 5 mm en La Porteña')
-  assert(historia.includes('primera vez que me escribas')&&/qué querés cargar/i.test(historia),'Las respuestas al instante no quedaron en la charla')
+  assert(historia.includes('qué me quedó pendiente')&&/qué querés cargar/i.test(historia),'Las respuestas al instante no quedaron en la charla')
 })
 await test('Ronda 2: después de descartar, si venía a cargar algo, se lo vuelve a preguntar (TASK-077)',async()=>{
   const {p}=await propuestaDe(v1,'Anotá 40 mm en La Porteña',{tipo:'lluvia',campo:'La Porteña',mm:40})
@@ -1384,6 +1381,145 @@ await test('Tareas: el botón «Ya está hecha» la cierra como la persona, con 
     assert(/ya está cerrada/.test(textoSalida(otra)),textoSalida(otra))
     await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('waas|deshacer|'))!)
     assert((await admin`select estado from campo_tarea where id=${t.id}`)[0].estado==='pendiente','No se reabrió')
+  })
+})
+// ── Lo que costó una tarea (Lau, 28/12) ──
+const costosDe=()=>admin`select id,monto::float8 as monto,estado::text as estado,contraparte,medio_pago::text as medio,fecha_devengo::text as fecha,descripcion,campo_id,potrero_id from movimiento_financiero
+  where empresa_id=${E1} and descripcion like 'Fumigar%' and estado::text<>'anulado' order by created_at`
+const conTarea=async(fn:(t:{id:string},salida:Record<string,unknown>[])=>Promise<void>,descripcion='Fumigar el lote')=>{
+  await admin`insert into categoria_movimiento(id,empresa_id,nombre) select gen_random_uuid(),null,'Maquinaria / labores' where not exists(select 1 from categoria_movimiento where nombre='Maquinaria / labores')`
+  await limpiarCargas()
+  await conJuanes(false,async()=>{
+    await admin`delete from movimiento_financiero where empresa_id=${E1} and descripcion like 'Fumigar%'`
+    const t=await tareaDe(U1,{descripcion,responsable:U1,potrero:P9})
+    await fn(t,await pulsar(v1,'watarea|hecha|'+t.id))
+  })
+}
+const estadoTarea=async(id:string)=>(await admin`select estado from campo_tarea where id=${id}`)[0].estado
+const gastoDe=(entrada:Record<string,unknown>)=>[[{nombre:'proponer_registro',entrada:{tipo:'gasto',de_tarea:true,...entrada}}]]
+const mostrarCharla=(quien:string,s:Record<string,unknown>[])=>{if(Deno.env.get('WA_QA_CHARLA'))console.log(`\n── ${quien}\n${textoSalida(s)}\n   ${JSON.stringify(s.flatMap(x=>{const i=x.interactive as {action?:{button?:string;buttons?:{reply:{title:string}}[]}}|undefined;return i?.action?.buttons?.map(b=>b.reply.title)??(i?.action?.button?[i.action.button]:[])}))}`)}
+
+await test('Costo de la tarea: la tarea queda hecha antes de preguntar; «Sí» y todo junto se guarda solo, y Deshacer vuelve las dos cosas',async()=>{
+  await conTarea(async(t,a)=>{
+    mostrarCharla('Ya está hecha',a)
+    assert(/¿Me pasás cuánto salió, quién la hizo, cómo se pagó y cuándo\?$/.test(textoSalida(a)),textoSalida(a))
+    assert(await estadoTarea(t.id)==='completa','La tarea se perdería si no contesta')
+    const si=await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('watarea|costo|'))!)
+    mostrarCharla('Sí',si); assert(/mandámelo todo junto/.test(textoSalida(si)),textoSalida(si))
+    const texto='45 mil, la hizo Juan ayer, por transferencia'
+    const g=await rondasDelModelo(v1,texto,gastoDe({fuente:texto,monto:45000,contraparte:'Juan',medio_pago:'transferencia',fecha:'ayer'}))
+    mostrarCharla(texto,g)
+    assert(JSON.stringify(peticiones.at(-1)).includes('tarea_recien_hecha'),'El modelo no supo de qué tarea se hablaba')
+    const [m,...mas]=await costosDe()
+    assert(!mas.length&&m.monto===45000&&m.estado==='liquidado'&&m.contraparte==='Juan'&&m.medio==='transferencia'&&m.fecha===sumarDias(hoyAR(),-1)&&m.potrero_id===P9,JSON.stringify([m,...mas]))
+    assert(/Guardado/.test(textoSalida(g))&&/45\.000 pagado por transferencia, Fumigar el lote \(Juan\)/.test(textoSalida(g))&&!botonesSalida(g).some(b=>b.startsWith('waas|si|')),textoSalida(g))
+    const d=await pulsar(v1,botonesSalida(g).find(b=>b.startsWith('waas|todas|deshacer|'))!)
+    mostrarCharla('Deshacer',d)
+    assert(!(await costosDe()).length&&await estadoTarea(t.id)==='pendiente',textoSalida(d))
+  })
+})
+await test('Costo de la tarea: «No» la anota sin precio y pendiente, sin preguntar más; no se repite; sacar el gasto deja la tarea hecha',async()=>{
+  await conTarea(async(t,a)=>{
+    const g=await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('watarea|sinprecio|'))!); mostrarCharla('No',g)
+    const [m]=await costosDe()
+    assert(m?.monto===0&&m.estado==='pendiente'&&m.fecha===hoyAR()&&/Sin precio, Fumigar el lote/.test(textoSalida(g))&&/pendiente en la app, en \*Agenda\*/.test(textoSalida(g)),textoSalida(g)+JSON.stringify(m))
+    const otra=await pulsar(v1,'watarea|sinprecio|'+t.id)
+    assert(/Ya está anotado/.test(textoSalida(otra))&&(await costosDe()).length===1,textoSalida(otra))
+    const x=await pulsar(v1,botonesSalida(g)[0]); mostrarCharla('Sacar el gasto',x)
+    assert(!(await costosDe()).length&&await estadoTarea(t.id)==='completa',textoSalida(x))
+  })
+})
+await test('Costo de la tarea: «no» escrito vale como el botón y «no costó nada» no anota gasto, sin el modelo',async()=>{
+  const antes=peticiones.length
+  await conTarea(async()=>{const r=await enviarTexto(v1,'no'); assert(/Sin precio/.test(textoSalida(r))&&(await costosDe()).length===1,textoSalida(r))})
+  await conTarea(async(t)=>{const r=await enviarTexto(v1,'no costó nada'); mostrarCharla('no costó nada',r); assert(/no anoto ningún gasto/.test(textoSalida(r))&&!(await costosDe()).length&&await estadoTarea(t.id)==='completa',textoSalida(r))})
+  assert(peticiones.length===antes)
+})
+await test('Costo de la tarea, a medias: una sola pregunta con todo lo que falta; «Sí» la guarda así',async()=>{
+  await conTarea(async()=>{
+    const a=await rondasDelModelo(v1,'salió 45 mil',gastoDe({fuente:'salió 45 mil',monto:45000}))
+    mostrarCharla('salió 45 mil',a)
+    assert(/¿La guardo para pagar, con fecha de hoy y sin el nombre de quien la hizo\?/.test(textoSalida(a))&&botonesSalida(a).length===2&&!(await costosDe()).length,textoSalida(a))
+    const g=await pulsar(v1,botonesSalida(a).find(b=>b.endsWith('|igual|si'))!); mostrarCharla('Sí, guardala',g)
+    const [m]=await costosDe(); assert(m?.monto===45000&&m.estado==='pendiente'&&m.fecha===hoyAR()&&/Guardado/.test(textoSalida(g)),textoSalida(g))
+  })
+  await conTarea(async()=>{
+    const a=await rondasDelModelo(v1,'ya le pagué a Juan',gastoDe({fuente:'ya le pagué a Juan',contraparte:'Juan',pago:'campo'})); mostrarCharla('ya le pagué a Juan',a)
+    assert(/con fecha de hoy y sin precio\?/.test(textoSalida(a)),textoSalida(a))
+    const antes=peticiones.length,g=await enviarTexto(v1,'sí'),[m]=await costosDe()
+    assert(m?.monto===0&&m.estado==='pendiente'&&m.contraparte==='Juan'&&peticiones.length===antes,textoSalida(g))
+  })
+})
+await test('Costo de la tarea, a medias: «No» pide lo que falta y lo suma a lo que ya dijo, aunque el modelo no traiga la referencia',async()=>{
+  await conTarea(async()=>{
+    const a=await rondasDelModelo(v1,'la hizo Juan ayer',gastoDe({fuente:'la hizo Juan ayer',contraparte:'Juan',fecha:'ayer'})); mostrarCharla('la hizo Juan ayer',a)
+    assert(/¿La guardo sin precio\?/.test(textoSalida(a)),textoSalida(a))
+    const n=await pulsar(v1,botonesSalida(a).find(b=>b.endsWith('|igual|no'))!); mostrarCharla('No, la completo',n)
+    assert(/pasame lo que falta: cuánto salió\./.test(textoSalida(n)),textoSalida(n))
+    const x=await enviarTexto(v1,'no sé'); assert(/¿La guardo sin precio/.test(textoSalida(x)),textoSalida(x))
+    const g=await rondasDelModelo(v1,'80 mil, ya está pago',gastoDe({fuente:'80 mil, ya está pago',monto:80000,pago:'campo'})); mostrarCharla('80 mil, ya está pago',g)
+    const [m,...mas]=await costosDe(); assert(!mas.length&&m?.monto===80000&&m.estado==='liquidado'&&m.contraparte==='Juan'&&m.fecha===sumarDias(hoyAR(),-1),textoSalida(g)+JSON.stringify(m))
+    assert(!(await store.propuestas(v1)).some(p=>p.estado==='incompleta'),'Quedó una carga a medias')
+  })
+})
+await test('Costo de la tarea: «350» se confirma antes de guardar',async()=>{
+  await conTarea(async()=>{
+    const a=await rondasDelModelo(v1,'350 a Juan, pagado',gastoDe({fuente:'350 a Juan, pagado',monto:350,contraparte:'Juan',pago:'campo',fecha:'hoy'}))
+    mostrarCharla('350 a Juan, pagado',a)
+    assert(/¿Cuánto salió\?/.test(textoSalida(a))&&!(await costosDe()).length,textoSalida(a))
+    const g=await pulsar(v1,botonesSalida(a).find(b=>b.endsWith('|monto|350000'))!)
+    const [m]=await costosDe(); assert(m?.monto===350000&&/Guardado/.test(textoSalida(g)),textoSalida(g))
+  })
+})
+await test('Costo de la tarea: corregirlo cambia el gasto, no suma otro, y conserva lo que no se repitió',async()=>{
+  await conTarea(async(t)=>{
+    await rondasDelModelo(v1,'45 mil a Juan, pagado',gastoDe({fuente:'45 mil a Juan, pagado',monto:45000,contraparte:'Juan',pago:'campo',fecha:'hoy'}))
+    const a=await rondasDelModelo(v1,'perdón, eran 50 mil',gastoDe({fuente:'perdón, eran 50 mil',monto:50000}))
+    mostrarCharla('perdón, eran 50 mil',a)
+    assert(/Reemplaza/.test(textoSalida(a)),textoSalida(a))
+    const g=await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('waas|si|'))!)
+    const [m,...mas]=await costosDe(); assert(!mas.length&&m?.monto===50000&&m.contraparte==='Juan'&&m.estado==='liquidado',JSON.stringify([m,...mas]))
+    await pulsar(v1,botonesSalida(g).find(b=>b.includes('deshacer'))!)
+    assert(!(await costosDe()).length&&await estadoTarea(t.id)==='pendiente','Quedó algo del costo')
+  })
+})
+await test('Costo de la tarea: si habla de otra cosa no se mezcla, y el Deshacer de antes también saca el gasto',async()=>{
+  await conTarea(async(t,a)=>{
+    const x=await rondasDelModelo(v1,'pagué 20 mil de gasoil para La Porteña',[[{nombre:'proponer_registro',entrada:{tipo:'gasto',fuente:'pagué 20 mil de gasoil',descripcion:'Gasoil',monto:20000,pago:'campo',categoria_gasto:'Sanidad',campo:'La Porteña'}}]])
+    assert(/Guardar|Gasoil|20\.000/.test(textoSalida(x))&&botonesSalida(x).some(b=>b.startsWith('waas|si|'))&&!(await costosDe()).length,textoSalida(x))
+    await limpiarCargas()
+    // Después de otra charla, un «sí» suelto ya no es la respuesta del costo.
+    responderModelo=()=>finalizar('Dale.')
+    await enviarTexto(v1,'sí'); assert(!(await costosDe()).length,'Ató un «sí» de otra charla')
+    await pulsar(v1,'watarea|sinprecio|'+t.id); assert((await costosDe()).length===1)
+    await pulsar(v1,botonesSalida(a).find(b=>b.startsWith('waas|deshacer|'))!)
+    assert(!(await costosDe()).length&&await estadoTarea(t.id)==='pendiente','El Deshacer viejo dejó el gasto')
+    const tarde=await pulsar(v1,'watarea|sinprecio|'+t.id)
+    assert(/no figura como hecha/.test(textoSalida(tarde))&&!(await costosDe()).length,textoSalida(tarde))
+  })
+})
+await test('Costo de la tarea: por audio también; una tarea de pagar ofrece marcar el pago; otra cuenta no llega',async()=>{
+  await conTarea(async(t)=>{
+    transcripcion='Me salió ochenta mil, la hizo Pedro y la pagué en efectivo'
+    let r=0
+    responderModelo=()=>++r===1?pedirHerramientas({nombre:'proponer_registro',entrada:{tipo:'gasto',de_tarea:true,fuente:transcripcion,monto:80000,contraparte:'Pedro',pago:'campo',medio_pago:'efectivo',fecha:'hoy'}}):finalizar('Dale.')
+    const g=await firmado(v1,{type:'audio',audio:{id:'qa-audio'}})
+    const [m]=await costosDe(); assert(m?.monto===80000&&m.medio==='efectivo'&&/Guardado/.test(textoSalida(g)),textoSalida(g))
+    const ajena=await pulsar(v2,'watarea|sinprecio|'+t.id)
+    assert(/no figura/.test(textoSalida(ajena))&&(await costosDe()).length===1,textoSalida(ajena))
+  })
+  await conTarea(async(_t,a)=>{
+    assert(!/cuánto salió/.test(textoSalida(a))&&/Marcamos también el pago/.test(textoSalida(a))&&botonesSalida(a).some(b=>b.startsWith('wac|pague|')),textoSalida(a))
+  },'Pagar el gasoil')
+})
+await test('Costo de la tarea: a quien no carga plata no se le pregunta',async()=>{
+  await limpiarCargas()
+  await conJuanes(false,async()=>{
+    const t=await tareaDe(U3,{descripcion:'Fumigar el lote',responsable:U3})
+    const a=await pulsar(v3,'watarea|hecha|'+t.id)
+    assert(!/cuánto salió/.test(textoSalida(a)),textoSalida(a))
+    const b=await pulsar(v3,'watarea|sinprecio|'+t.id)
+    assert(!(await admin`select 1 from movimiento_financiero where descripcion like 'Fumigar%' and created_by=${U3}`).length,textoSalida(b))
   })
 })
 await test('Tareas: quien sólo avisa no crea tareas; sólo quien la creó la anula, y una anulada o vieja no cambia',async()=>{
