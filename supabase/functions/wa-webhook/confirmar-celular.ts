@@ -24,7 +24,7 @@ async function anotar(id: string, telefono: string, si: boolean): Promise<Respue
     const token = tokenNuevo()
     await tx`update interno.confirmacion_celular set si_at = now(), clave_hash = ${await sha256(token)},
       clave_vence_at = now() + ${`${VALE_MINUTOS} minutes`}::interval where id = ${id}`
-    return { tipo: 'link', url: `${app()}/login/elegir/${token}` }
+    return { tipo: 'link', url: `${app()}/login/elegir/${token}`, app: app(), cambio: false }
   })
 }
 
@@ -45,7 +45,7 @@ async function porMensaje(telefono: string, motivo: 'recuperar' | 'invitacion'):
     const token = tokenNuevo()
     await tx`insert into interno.confirmacion_celular (celular, motivo, invitacion_token, por_mensaje, si_at, clave_hash, clave_vence_at)
       values (${telefono}, ${i ? 'invitacion' : 'recuperar'}, ${i?.token ?? null}, true, now(), ${await sha256(token)}, now() + ${`${VALE_MINUTOS} minutes`}::interval)`
-    return { tipo: 'link', url: `${app()}/login/elegir/${token}` }
+    return { tipo: 'link', url: `${app()}/login/elegir/${token}`, app: app(), cambio: !i }
   })
 }
 

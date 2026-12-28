@@ -56,6 +56,8 @@ export function nombreSeguro(s: unknown): string {
 }
 
 /** Lo que manda quien ya tiene cuenta, escrito por la app en el link a WhatsApp. */
+export const MENSAJE_CAMBIAR = 'Quiero cambiar mi contraseña de Troppero'
+/** El de la primera versión: puede haber quedado abierto en algún celular. */
 export const MENSAJE_VOLVER = 'Quiero volver a entrar a Troppero'
 export const MENSAJE_INVITACION = 'Quiero aceptar mi invitación a Troppero'
 /** Links que se le contestan a un número en una hora. */
@@ -66,7 +68,7 @@ export function leerMensajeAcceso(texto: string | undefined | null): 'recuperar'
   const plano = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
   const t = plano(texto ?? '')
   if (t === plano(MENSAJE_INVITACION)) return 'invitacion'
-  return t === plano(MENSAJE_VOLVER) || /^(me )?olvide (mi|la) (contrasena|clave)( de troppero)?$/.test(t) ? 'recuperar' : null
+  return t === plano(MENSAJE_VOLVER) || /^(quiero cambiar|(me )?olvide) (mi|la) (contrasena|clave)( de troppero)?$/.test(t) ? 'recuperar' : null
 }
 
 type Componente = { type: string; format?: string; text?: string; buttons?: { type?: string; text?: string }[] }
@@ -128,15 +130,16 @@ export function estadoPedido(p: { usada: boolean; no: boolean; si: boolean; clav
 }
 
 /** Lo que contesta el bot al toque. */
-export type Respuesta = { tipo: 'link'; url: string } | { tipo: 'no' } | { tipo: 'vencido' } | { tipo: 'usado'; app: string } | { tipo: 'ajeno' } | { tipo: 'sin-cuenta'; app: string } | { tipo: 'muchos' }
+export type Respuesta = { tipo: 'link'; url: string; app: string; /** Ya tenía cuenta: la cambia. */ cambio: boolean } | { tipo: 'no' } | { tipo: 'vencido' } | { tipo: 'usado'; app: string } | { tipo: 'ajeno' } | { tipo: 'sin-cuenta'; app: string } | { tipo: 'muchos' }
 export function mensajeDelToque(r: Respuesta): Mensaje {
   switch (r.tipo) {
     case 'link':
       // El título del botón admite 20 letras: éste las usa todas.
       return {
-        texto: '*Elegí tu contraseña*\nTocá el botón de abajo y listo.',
+        imagen: `${r.app}/wa/${r.cambio ? 'cambiar' : 'elegir'}-contrasena.jpg`,
+        texto: r.cambio ? 'Tocá el botón y elegí la nueva 👇' : 'Tocá el botón y elegí la tuya 👇',
         pie: `Vale ${VALE_MINUTOS} minutos. No lo reenvíes.`,
-        enlace: { titulo: 'Elegir mi contraseña', url: r.url },
+        enlace: { titulo: r.cambio ? 'Cambiar contraseña' : 'Elegir mi contraseña', url: r.url },
       }
     case 'no':
       return { texto: 'Listo, no hicimos nada: nadie entró a ninguna cuenta con tu número.\n\nSi eras vos y tocaste sin querer, pedilo de nuevo en una hora.' }

@@ -141,6 +141,7 @@ export function Boton({
  *  círculo se llena de pasto desde el centro; al volver, el pasto se recoge. */
 export function BotonPrincipal({
   icono,
+  logo,
   cargando = false,
   accion: propia,
   fallo,
@@ -150,6 +151,8 @@ export function BotonPrincipal({
   ...props
 }: ButtonPrimitive.Props & {
   icono: NombreIcono
+  /** En lugar del ícono, cuando el botón lleva a otra app (WhatsApp). */
+  logo?: React.ReactNode
   cargando?: boolean
   /** Para los flujos con su propio `correr`: el motivo del último fallo. El botón se sacude,
    *  lo dice un momento y pasa a «Probar de nuevo» (como con `accion`), sin cambiar su onClick. */
@@ -167,7 +170,7 @@ export function BotonPrincipal({
     <>
       <ButtonPrimitive
         ref={scope}
-        render={<motion.button data-movimiento="" whileTap={tap(1)} />}
+        render={<motion.button data-movimiento="" data-principal="" whileTap={tap(1)} />}
         className={cn(
           BASE,
           "group/principal w-full justify-between rounded-full bg-principal py-2 pr-2 pl-[26px] text-left text-[16.5px] font-bold text-principal-texto hover:bg-terracota-600",
@@ -194,7 +197,7 @@ export function BotonPrincipal({
             )}
           </AnimatePresence>
           <span className={cn("relative grid place-items-center", listo && "text-listo-texto")}>
-            {cargando ? <Giro className="size-5" /> : (estadoIcono ?? (accion ? <Vuelve><Icono nombre={icono} /></Vuelve> : <Icono nombre={icono} />))}
+            {cargando ? <Giro className="size-5" /> : (estadoIcono ?? (accion ? <Vuelve><Icono nombre={icono} /></Vuelve> : (logo ?? <Icono nombre={icono} />)))}
           </span>
         </span>
       </ButtonPrimitive>

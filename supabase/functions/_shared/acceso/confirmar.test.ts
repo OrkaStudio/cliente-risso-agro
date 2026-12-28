@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuandoFue, leerMensajeAcceso, MENSAJE_INVITACION, MENSAJE_VOLVER, esToken, estadoPedido, formaDe, freno, leerBotonConfirmar, mensajeDelToque, nombreSeguro, payloadBoton, payloadConfirmar, type PlantillaMeta, sha256, tokenNuevo, TOPES } from './confirmar.ts'
+import { cuandoFue, leerMensajeAcceso, MENSAJE_CAMBIAR, MENSAJE_INVITACION, MENSAJE_VOLVER, esToken, estadoPedido, formaDe, freno, leerBotonConfirmar, mensajeDelToque, nombreSeguro, payloadBoton, payloadConfirmar, type PlantillaMeta, sha256, tokenNuevo, TOPES } from './confirmar.ts'
 import { contrasenaFacil, faltaEnContrasena } from './contrasena.ts'
 
 const ID = '0b3f7c1e-6a55-4d0c-9a10-1f2e3d4c5b6a'
@@ -97,10 +97,16 @@ describe('lo que ve la pantalla que espera', () => {
 
 describe('lo que contesta el bot', () => {
   it('sólo el «Sí» lleva el link, en un botón que entra en lo que admite WhatsApp', () => {
-    const si = mensajeDelToque({ tipo: 'link', url: 'https://app/x' })
+    const si = mensajeDelToque({ tipo: 'link', url: 'https://app/x', app: 'https://app', cambio: false })
     expect(si.enlace).toEqual({ titulo: 'Elegir mi contraseña', url: 'https://app/x' })
     expect([...si.enlace!.titulo].length).toBeLessThanOrEqual(20)
     expect(si.texto).not.toContain('https://')
+    expect(si.imagen).toBe('https://app/wa/elegir-contrasena.jpg')
+    const cambio = mensajeDelToque({ tipo: 'link', url: 'https://app/x', app: 'https://app', cambio: true })
+    expect([cambio.enlace!.titulo, cambio.imagen]).toEqual(['Cambiar contraseña', 'https://app/wa/cambiar-contrasena.jpg'])
+    expect(leerMensajeAcceso(MENSAJE_CAMBIAR)).toBe('recuperar')
+    expect(leerMensajeAcceso('quiero cambiar mi contraseña')).toBe('recuperar')
+    expect(leerMensajeAcceso('quiero cambiar la tranquera')).toBeNull()
     // Meta corta el pie a las 60.
     expect([...si.pie!].length).toBeLessThanOrEqual(60)
     for (const tipo of ['no', 'vencido', 'ajeno'] as const) expect(mensajeDelToque({ tipo }).enlace).toBeUndefined()

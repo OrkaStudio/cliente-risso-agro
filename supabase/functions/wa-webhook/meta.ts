@@ -59,6 +59,7 @@ export function payload(to: string, m: Mensaje): Record<string, unknown> {
       type: 'interactive',
       interactive: {
         type: 'cta_url',
+        ...(m.imagen ? { header: { type: 'image', image: { link: m.imagen } } } : {}),
         body: { text: m.texto.slice(0, 1024) },
         ...(m.pie ? { footer: { text: m.pie.slice(0, 60) } } : {}),
         action: { name: 'cta_url', parameters: { display_text: m.enlace.titulo.slice(0, 20), url: m.enlace.url } },

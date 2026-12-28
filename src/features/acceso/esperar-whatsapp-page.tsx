@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
+import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
 import { useAuth } from '@/features/auth/auth-context'
 import { cn } from '@/lib/utils'
@@ -106,7 +107,7 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
             <Paso n={1} hecho={estado === 'tocado'} texto={`Abrí el mensaje de Troppero y tocá «${boton}».`} />
             <Paso n={2} texto="Te contestamos con un botón: tocá «Elegir mi contraseña»." />
           </ol>
-          <BotonPrincipal type="button" icono="Celular" onClick={() => window.open(`https://wa.me/${WHATSAPP_TROPERO}`, '_blank', 'noopener')}>
+          <BotonPrincipal type="button" icono="Celular" logo={<LogoWhatsapp className="size-6" />} onClick={() => window.open(`https://wa.me/${WHATSAPP_TROPERO}`, '_blank', 'noopener')}>
             Abrir WhatsApp
           </BotonPrincipal>
         </>

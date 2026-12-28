@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { BotonChico, BotonPrincipal } from '@/components/tropero/boton'
-import { MENSAJE_INVITACION, MENSAJE_VOLVER } from '../../../supabase/functions/_shared/acceso/confirmar'
+import { MENSAJE_CAMBIAR, MENSAJE_INVITACION, mensajeDelToque } from '../../../supabase/functions/_shared/acceso/confirmar'
 import { AccesoLayout, Preguntas } from './acceso-layout'
 import { WHATSAPP_TROPERO } from './reglas'
 
@@ -15,26 +16,53 @@ export function RecuperarPorWhatsapp() {
   const navigate = useNavigate()
   const llega = useLocation().state as { celular?: string; invitacion?: string } | null
   const [abierto, setAbierto] = useState(false)
-  const mensaje = llega?.invitacion ? MENSAJE_INVITACION : MENSAJE_VOLVER
-  const link = `https://wa.me/${WHATSAPP_TROPERO}?text=${encodeURIComponent(mensaje)}`
-  return (
-    <AccesoLayout
-      tituloCelu="Tu contraseña."
-      encabezado={
-        abierto
-          ? { titulo: 'Tocá este botón en WhatsApp', bajada: 'Te lo mandamos al mismo chat.' }
-          : { titulo: 'Elegí una contraseña nueva', bajada: 'Mandanos el WhatsApp que ya está escrito.' }
-      }
-    >
-      {abierto && (
-        // Es un dibujo de lo que le llega, no un botón: va oculto a los lectores y no responde.
-        <div aria-hidden className="mx-auto flex w-full max-w-[290px] flex-col overflow-hidden rounded-[20px] rounded-bl-[6px] bg-white shadow-[0_14px_34px_-20px_rgb(120_60_10/.5),inset_0_0_0_1px_rgb(51_38_26/.1)]">
-          <span className="px-4 py-3 text-[14.5px] text-texto-suave">Tocá el botón y elegila.</span>
-          <span className="border-t border-[#33261a]/10 py-3.5 text-center text-[17px] font-bold text-principal">Elegir mi contraseña</span>
+  // A quien viene de una invitación y nunca tuvo contraseña no se le habla de cambiarla.
+  const t = llega?.invitacion
+    ? { mensaje: MENSAJE_INVITACION, titulo: 'Elegí tu contraseña', boton: 'Elegir contraseña' }
+    : { mensaje: MENSAJE_CAMBIAR, titulo: 'Cambiá tu contraseña', boton: 'Cambiar contraseña' }
+  const respuesta = mensajeDelToque({ tipo: 'link', url: '', app: '', cambio: !llega?.invitacion })
+  const abrir = () => {
+    window.open(`https://wa.me/${WHATSAPP_TROPERO}?text=${encodeURIComponent(t.mensaje)}`, '_blank', 'noopener')
+    setAbierto(true)
+  }
+  const cambieDeNumero = {
+    texto: '¿Cambiaste de número?',
+    boton: (
+      <BotonChico type="button" onClick={() => navigate('/cambie-de-numero')}>
+        Te ayudamos
+      </BotonChico>
+    ),
+  }
+
+  if (abierto)
+    return (
+      <AccesoLayout tituloCelu="Tu contraseña." encabezado={{ titulo: 'Ahora tocá este botón', bajada: 'Te llega a WhatsApp apenas mandás el mensaje.' }}>
+        {/* Es un dibujo de lo que le llega, no un botón: va oculto a los lectores y no responde. */}
+        <div aria-hidden className="mx-auto w-full max-w-[300px] rounded-[20px] bg-white p-1.5 shadow-[0_18px_40px_-22px_rgb(120_60_10/.55),inset_0_0_0_1px_rgb(51_38_26/.08)]">
+          <img src={respuesta.imagen} alt="" width={1200} height={628} className="h-auto w-full rounded-[15px]" />
+          <p className="px-3 py-2.5 text-[14.5px] text-texto-suave">{respuesta.texto}</p>
+          <p className="rounded-[14px] py-3 text-center text-[16.5px] font-bold text-principal ring-2 ring-principal ring-inset">{respuesta.enlace?.titulo}</p>
         </div>
-      )}
-      <BotonPrincipal type="button" icono="Celular" onClick={() => (window.open(link, '_blank', 'noopener'), setAbierto(true))}>
-        {abierto ? 'Abrir WhatsApp de nuevo' : 'Abrir WhatsApp'}
+        <Preguntas
+          filas={[
+            {
+              texto: '¿No te llegó?',
+              boton: (
+                <BotonChico type="button" onClick={abrir}>
+                  Mandalo de nuevo
+                </BotonChico>
+              ),
+            },
+            cambieDeNumero,
+          ]}
+        />
+      </AccesoLayout>
+    )
+
+  return (
+    <AccesoLayout tituloCelu="Tu contraseña." encabezado={{ titulo: t.titulo, bajada: 'Se abre WhatsApp con el mensaje escrito: sólo mandalo.' }}>
+      <BotonPrincipal type="button" icono="Celular" logo={<LogoWhatsapp className="size-6" />} onClick={abrir}>
+        {t.boton}
       </BotonPrincipal>
       <Preguntas
         filas={[
@@ -46,14 +74,7 @@ export function RecuperarPorWhatsapp() {
               </BotonChico>
             ),
           },
-          {
-            texto: '¿Cambiaste de número?',
-            boton: (
-              <BotonChico type="button" onClick={() => navigate('/cambie-de-numero')}>
-                Te ayudamos
-              </BotonChico>
-            ),
-          },
+          cambieDeNumero,
         ]}
       />
     </AccesoLayout>

@@ -260,7 +260,8 @@ export type Mensaje = {
   lista?: { boton: string; filas: Boton[] }
   /** Botón que abre una página (cta_url): nunca un link suelto en el texto. */
   enlace?: { titulo: string; url: string }
-  /** Sólo con `enlace`: una línea chica al pie (hasta 60 letras). */
+  /** Sólo con `enlace`: una imagen arriba (dirección pública) y una línea chica al pie (hasta 60 letras). */
+  imagen?: string
   pie?: string
 }
 
