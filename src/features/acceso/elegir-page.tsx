@@ -10,7 +10,7 @@ import { elegirConLink, verLink, type Link } from './confirmar'
 import { aceptarInvitacion, borrarEnvio, entrarConContrasena } from './envio'
 import { AYUDA_CONTRASENA, faltaEnContrasena } from './reglas'
 
-/** El link que el bot manda al WhatsApp que tocó «Sí, soy yo»: elige la contraseña y entra. */
+/** El link que el bot manda al WhatsApp que tocó el botón: elige la contraseña y entra. */
 export function ElegirPage() {
   const { token = '' } = useParams()
   const navigate = useNavigate()

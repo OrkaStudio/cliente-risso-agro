@@ -10,7 +10,7 @@ import { borrarEnvio, guardarEnvio, leerEnvio, type Envio } from './envio'
 import { relojMinutos, segundosParaReenviar, WHATSAPP_TROPERO } from './reglas'
 
 /**
- * A2 con botón · Esperando el toque en WhatsApp. Esta pantalla sólo mira: aunque la persona toque «Sí, soy yo», acá no
+ * A2 con botón · Esperando el toque en WhatsApp. Esta pantalla sólo mira: aunque la persona toque el botón, acá no
  * se entra solo. La contraseña se elige con el botón que llega al mismo WhatsApp; si no, quien escribió el número de
  * otro entraría con el toque del dueño.
  */
@@ -32,6 +32,7 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
   const [reenviando, setReenviando] = useState(false)
   const [fallo, setFallo] = useState<string | null>(null)
   const pedido = envio.pedido!
+  const boton = envio.boton ?? 'Sí, soy yo'
   const terminado = estado === 'listo' || estado === 'rechazado' || estado === 'vencido'
 
   useEffect(() => {
@@ -69,7 +70,7 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
     setFallo(null)
     const r = await pedirConfirmacion(envio.datos)
     setReenviando(false)
-    if (r.ok) return onEnvio({ ...envio, pedido: r.id, enviadoMs: Date.now() })
+    if (r.ok) return onEnvio({ ...envio, pedido: r.id, boton: r.boton, enviadoMs: Date.now() })
     setFallo(
       r.error.tipo === 'sin-senal'
         ? 'Sin señal. Probá de nuevo cuando tengas conexión.'
@@ -87,7 +88,7 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
   }
 
   const textos: Record<EstadoPedido, { titulo: string; bajada: string }> = {
-    esperando: { titulo: 'Tocá «Sí, soy yo»', bajada: `Te mandamos un WhatsApp al ${numero}.` },
+    esperando: { titulo: `Tocá «${boton}»`, bajada: `Te mandamos un WhatsApp al ${numero}.` },
     tocado: { titulo: 'Ahora, tu contraseña', bajada: 'En el mismo chat tocá «Elegir mi contraseña».' },
     listo: { titulo: 'Tu contraseña está lista', bajada: `Entrá con el ${numero} y la contraseña que elegiste.` },
     rechazado: { titulo: 'Tocaste «No fui yo»', bajada: 'No hicimos nada. Si eras vos, pedilo de nuevo en una hora.' },
@@ -103,7 +104,7 @@ function Esperar({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void
       {(estado === 'esperando' || estado === 'tocado') && (
         <>
           <ol className="flex flex-col gap-3 rounded-[20px] border border-[#33261a]/10 bg-white/75 p-5">
-            <Paso n={1} hecho={estado === 'tocado'} texto="Abrí el mensaje de Troppero y tocá «Sí, soy yo»." />
+            <Paso n={1} hecho={estado === 'tocado'} texto={`Abrí el mensaje de Troppero y tocá «${boton}».`} />
             <Paso n={2} texto="Te contestamos con un botón: tocá «Elegir mi contraseña»." />
           </ol>
           <BotonPrincipal type="button" icono="Celular" onClick={() => window.open(`https://wa.me/${WHATSAPP_TROPERO}`, '_blank', 'noopener')}>

@@ -4,7 +4,7 @@
 //
 // La función y el bot le mandan los mensajes a él si supabase/functions/.env tiene:
 //   WA_GRAPH_URL=http://host.docker.internal:5190/graph   WA_TOKEN=local   WA_PHONE_NUMBER_ID=1
-//   WA_BUSINESS_ACCOUNT_ID=1   WA_PLANTILLA_CONFIRMAR=confirmar_numero_v1   WA_APP_SECRET=local   APP_URL=http://localhost:5173
+//   WA_BUSINESS_ACCOUNT_ID=1   WA_PLANTILLA_ALTA=util_alta_cuenta_v1   WA_PLANTILLA_CONFIRMAR=util_volver_a_entrar_v1   WA_APP_SECRET=local   APP_URL=http://localhost:5173
 //   DB_URL_LOCAL=postgresql://postgres:postgres@db:5432/postgres
 // Al tocar un botón le avisa al bot firmado con WA_APP_SECRET, igual que Meta.
 import { createHmac, randomUUID } from 'node:crypto'
@@ -13,22 +13,25 @@ import { createServer } from 'node:http'
 const PUERTO = Number(process.env.TELEFONO_PUERTO ?? 5190)
 const BOT = process.env.TELEFONO_BOT ?? 'http://127.0.0.1:54321/functions/v1/wa-webhook'
 const SECRETO = process.env.WA_APP_SECRET ?? 'local'
-// Texto de muestra: el de verdad es el que aprobó Meta.
-const PLANTILLA = {
-  name: 'confirmar_numero_v1', status: 'APPROVED', language: 'es_AR', category: 'UTILITY',
-  components: [
-    { type: 'BODY', text: 'Hola. Alguien puso este número para entrar a Troppero. ¿Sos vos?' },
-    { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Sí, soy yo' }, { type: 'QUICK_REPLY', text: 'No fui yo' }] },
-  ],
-}
+// La de alta es la que aprobó Meta (28/12). La otra, la que falta aprobar: mismo formato.
+const plantilla = (name, cuerpo, pie, boton) => ({
+  name, status: 'APPROVED', language: 'es_AR', category: 'UTILITY',
+  components: [{ type: 'HEADER', format: 'TEXT', text: 'Tu cuenta en Troppero' }, { type: 'BODY', text: cuerpo }, { type: 'FOOTER', text: pie }, { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: boton }] }],
+})
+const PLANTILLAS = [
+  plantilla('util_alta_cuenta_v1', 'Hola 👋 Recibimos tu pedido para crear una cuenta en Troppero:\n\n👤 {{1}}\n📅 {{2}}\n\nFalta un solo paso: activarla.', 'Si no la pediste, no toques el botón.', 'Activar mi cuenta'),
+  plantilla('util_volver_a_entrar_v1', 'Hola 👋 Recibimos tu pedido para volver a entrar a tu cuenta de Troppero:\n\n👤 {{1}}\n📅 {{2}}\n\nFalta un solo paso: confirmarlo.', 'Si no lo pediste, no toques el botón.', 'Volver a entrar'),
+]
 /** @type {{ id: string, tel: string, mio?: boolean, texto: string, botones: { texto: string, payload?: string, url?: string }[] }[]} */
 const mensajes = []
 
 function recibir(c) {
   const m = { id: `wamid.local.${randomUUID()}`, tel: String(c.to), texto: '', botones: [] }
   if (c.type === 'template') {
-    m.texto = PLANTILLA.components[0].text
-    m.botones = c.template.components.filter((x) => x.type === 'button').map((x) => ({ texto: PLANTILLA.components[1].buttons[Number(x.index)].text, payload: x.parameters[0].payload }))
+    const p = PLANTILLAS.find((x) => x.name === c.template.name), de = (t) => p.components.find((x) => x.type === t)
+    const valores = c.template.components.find((x) => x.type === 'body')?.parameters ?? []
+    m.texto = de('BODY').text.replace(/\{\{(\d)\}\}/g, (_, n) => valores[n - 1].text)
+    m.botones = c.template.components.filter((x) => x.type === 'button').map((x) => ({ texto: de('BUTTONS').buttons[Number(x.index)].text, payload: x.parameters[0].payload }))
   } else if (c.interactive?.type === 'cta_url') {
     m.texto = c.interactive.body.text
     m.botones = [{ texto: c.interactive.action.parameters.display_text, url: c.interactive.action.parameters.url }]
@@ -69,7 +72,7 @@ createServer(async (req, res) => {
   for await (const t of req) crudo += t
   try {
     if (url.pathname.startsWith('/graph/')) {
-      if (url.pathname.endsWith('/message_templates')) return json({ data: url.searchParams.get('name') === PLANTILLA.name ? [PLANTILLA] : [] })
+      if (url.pathname.endsWith('/message_templates')) return json({ data: PLANTILLAS.filter((p) => p.name === url.searchParams.get('name')) })
       const c = JSON.parse(crudo || '{}')
       return json(c.status === 'read' ? { success: true } : { messages: [{ id: recibir(c) }] })
     }

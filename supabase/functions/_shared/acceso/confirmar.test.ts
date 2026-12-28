@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { esToken, estadoPedido, formaDe, freno, leerBotonConfirmar, mensajeDelToque, nombreSeguro, payloadBoton, payloadConfirmar, type PlantillaMeta, sha256, tokenNuevo, TOPES } from './confirmar.ts'
+import { cuandoFue, esToken, estadoPedido, formaDe, freno, leerBotonConfirmar, mensajeDelToque, nombreSeguro, payloadBoton, payloadConfirmar, type PlantillaMeta, sha256, tokenNuevo, TOPES } from './confirmar.ts'
 import { contrasenaFacil, faltaEnContrasena } from './contrasena.ts'
 
 const ID = '0b3f7c1e-6a55-4d0c-9a10-1f2e3d4c5b6a'
@@ -18,18 +18,31 @@ describe('el botón', () => {
 
 describe('la plantilla, como la aprobó Meta', () => {
   it('toma el idioma, si nombra a la persona y el orden de los botones', () => {
-    expect(formaDe([plantilla()], 'confirmar_numero_v1')).toEqual({ idioma: 'es_AR', conNombre: false, orden: ['si', 'no'] })
-    expect(formaDe([plantilla({ language: 'es' }, 'Hola {{1}}, ¿sos vos?', ['No fui yo', 'Si, soy yo'])], 'confirmar_numero_v1')).toEqual({ idioma: 'es', conNombre: true, orden: ['no', 'si'] })
+    expect(formaDe([plantilla()], 'confirmar_numero_v1')).toEqual({ idioma: 'es_AR', variables: [], orden: ['si', 'no'], boton: 'Sí, soy yo' })
+    expect(formaDe([plantilla({ language: 'es' }, 'Hola {{1}}, ¿sos vos?', ['No fui yo', 'Si, soy yo'])], 'confirmar_numero_v1')).toEqual({ idioma: 'es', variables: ['1'], orden: ['no', 'si'], boton: 'Si, soy yo' })
     expect(formaDe([plantilla({ language: 'es' }), plantilla()], 'confirmar_numero_v1')?.idioma).toBe('es_AR')
+  })
+  it('un solo botón, con quién y cuándo (util_alta_cuenta_v1)', () => {
+    const f = formaDe([plantilla({}, 'Recibimos tu pedido:\n{{1}}\n{{2}}', ['Activar mi cuenta'])], 'confirmar_numero_v1')!
+    expect(f).toEqual({ idioma: 'es_AR', variables: ['1', '2'], orden: ['si'], boton: 'Activar mi cuenta' })
+    const cuando = new Date('2026-12-22T21:30:00Z')
+    expect(cuandoFue(cuando)).toBe('22/12 a las 18:30')
+    const c = (payloadConfirmar('5492240000001', 'x', f, ID, { nombre: 'Juan Pérez', cuando }) as { template: { components: unknown[] } }).template.components
+    expect(c).toEqual([
+      { type: 'body', parameters: [{ type: 'text', text: 'Juan Pérez' }, { type: 'text', text: '22/12 a las 18:30' }] },
+      { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `confcel|si|${ID}` }] },
+    ])
+    const n = payloadConfirmar('5492240000001', 'x', { ...f, variables: ['nombre', 'fecha'] }, ID, { nombre: '', cuando }) as { template: { components: { parameters: unknown[] }[] } }
+    expect(n.template.components[0]!.parameters[0]).toEqual({ type: 'text', parameter_name: 'nombre', text: 'Vos' })
   })
   it('sin aprobar, con otro nombre o con otra forma no se manda', () => {
     for (const t of [
       plantilla({ status: 'PENDING' }), plantilla({ name: 'otra' }), plantilla({ language: 'en_US' }),
-      plantilla({}, '{{1}} y {{2}}'), plantilla({}, 'x', ['Sí, soy yo']), plantilla({}, 'x', ['Aceptar', 'Cancelar']), plantilla({}, 'x', ['Siempre', 'Nosotros']),
+      plantilla({}, '{{1}}, {{2}} y {{3}}'), plantilla({}, 'x', []), plantilla({}, 'x', ['Aceptar', 'Cancelar']), plantilla({}, 'x', ['Siempre', 'Nosotros']),
     ]) expect(formaDe([t], 'confirmar_numero_v1')).toBeNull()
   })
   it('cada botón lleva su respuesta aunque Meta los tenga al revés', () => {
-    const p = payloadConfirmar('5492240000001', 'confirmar_numero_v1', { idioma: 'es', conNombre: true, orden: ['no', 'si'] }, ID, 'Ana') as { template: { language: { code: string }; components: { type: string; index?: string; parameters: { payload?: string; text?: string }[] }[] } }
+    const p = payloadConfirmar('5492240000001', 'confirmar_numero_v1', { idioma: 'es', variables: ['1'], orden: ['no', 'si'], boton: 'Sí' }, ID, { nombre: 'Ana', cuando: new Date() }) as { template: { language: { code: string }; components: { type: string; index?: string; parameters: { payload?: string; text?: string }[] }[] } }
     expect(p.template.language.code).toBe('es')
     expect(p.template.components.map((c) => c.parameters[0]!.text ?? c.parameters[0]!.payload)).toEqual(['Ana', `confcel|no|${ID}`, `confcel|si|${ID}`])
   })

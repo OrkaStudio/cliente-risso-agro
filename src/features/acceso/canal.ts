@@ -1,5 +1,5 @@
-// Por dónde se confirma un celular (Fran, 22–24/12). `boton`: un WhatsApp con «Sí, soy yo» (función confirmar-celular
-// y plantilla confirmar_numero_v1). `codigo`: los 6 números de siempre (hook enviar-codigo; por WhatsApp o por SMS).
+// Por dónde se confirma un celular (Fran, 22–24/12). `boton`: un WhatsApp con un botón (función confirmar-celular
+// y plantillas util_alta_cuenta_v1 y util_volver_a_entrar_v1). `codigo`: los 6 números de siempre (hook enviar-codigo; por WhatsApp o por SMS).
 // Se elige con VITE_CONFIRMAR_CON al compilar. Sin nada queda `codigo`: publicar esta rama no cambia el canal hasta
 // que la plantilla, la función y el bot estén en producción.
 export type Canal = 'boton' | 'codigo'

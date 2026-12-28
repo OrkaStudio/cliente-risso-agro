@@ -15,12 +15,12 @@ async function llamar(cuerpo: Record<string, unknown>): Promise<Record<string, u
 }
 
 /** Traduce la respuesta de «pedir». */
-export function resultadoDePedir(r: Record<string, unknown> | 'sin-senal' | null): { ok: true; id: string } | { ok: false; error: ErrorAlPedir } {
+export function resultadoDePedir(r: Record<string, unknown> | 'sin-senal' | null): { ok: true; id: string; boton?: string } | { ok: false; error: ErrorAlPedir } {
   const falla = (error: ErrorAlPedir) => ({ ok: false as const, error })
   if (r === 'sin-senal') return falla({ tipo: 'sin-senal' })
   switch (r?.estado) {
     case 'enviado':
-      return { ok: true, id: String(r.id) }
+      return { ok: true, id: String(r.id), boton: typeof r.boton === 'string' ? r.boton : undefined }
     case 'sin-cuenta':
       return falla({ tipo: 'sin-cuenta' })
     case 'ya-tiene-cuenta':
@@ -36,7 +36,7 @@ export function resultadoDePedir(r: Record<string, unknown> | 'sin-senal' | null
   }
 }
 
-/** Manda el WhatsApp con «Sí, soy yo». */
+/** Manda el WhatsApp con el botón que confirma; `boton` es lo que dice, según la plantilla que aprobó Meta. */
 export async function pedirConfirmacion(p: DatosPedido) {
   return resultadoDePedir(await llamar({ accion: 'pedir', ...p, ...(p.motivo === 'recuperar' ? {} : { legales: VERSION_LEGALES }) }))
 }

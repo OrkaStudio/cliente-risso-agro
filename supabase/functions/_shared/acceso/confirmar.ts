@@ -57,13 +57,15 @@ export function nombreSeguro(s: unknown): string {
 
 type Componente = { type: string; format?: string; text?: string; buttons?: { type?: string; text?: string }[] }
 export type PlantillaMeta = { name: string; status: string; language: string; category?: string; components?: Componente[] }
-export type FormaConfirmar = { idioma: string; conNombre: boolean; orden: ('si' | 'no')[] }
+export type FormaConfirmar = { idioma: string; variables: string[]; orden: ('si' | 'no')[]; boton: string }
 
-const variables = (t = '') => new Set(t.match(/\{\{\s*[\w]+\s*\}\}/g)?.map((x) => x.replace(/\s/g, '')) ?? []).size
+/** Las variables de un texto, en orden y sin repetir: «1», «2» o su nombre. */
+const variables = (t = '') => [...new Set([...t.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((x) => x[1]!))]
 
 /**
- * Cómo mandar la plantilla según lo que aprobó Meta: su idioma, si nombra a la persona y en qué orden van los botones.
- * null si no está aprobada o no tiene la forma esperada (un «sí» y un «no», a lo sumo una variable): no se manda nada.
+ * Cómo mandar la plantilla según lo que aprobó Meta: su idioma, sus variables y sus botones. Con un solo botón
+ * («Activar mi cuenta»), tocarlo es el «sí»; con dos, tienen que ser un «sí» y un «no». Las variables van en este orden:
+ * quién y cuándo. null si no está aprobada o no tiene esa forma: no se manda nada.
  */
 export function formaDe(plantillas: PlantillaMeta[], nombre: string): FormaConfirmar | null {
   const candidatas = plantillas.filter((t) => t.name === nombre && t.status === 'APPROVED' && /^es(_|$)/.test(t.language))
@@ -71,21 +73,31 @@ export function formaDe(plantillas: PlantillaMeta[], nombre: string): FormaConfi
   if (!t) return null
   const de = (tipo: string) => t.components?.find((c) => c.type === tipo)
   if (de('HEADER')?.format && de('HEADER')!.format !== 'TEXT') return null
-  if (variables(de('HEADER')?.text) > 0 || variables(de('BODY')?.text) > 1) return null
+  const vars = variables(de('BODY')?.text)
+  if (variables(de('HEADER')?.text).length > 0 || vars.length > 2) return null
   const botones = de('BUTTONS')?.buttons ?? []
-  if (botones.length !== 2 || botones.some((b) => b.type && b.type !== 'QUICK_REPLY')) return null
-  const orden = botones.map((b) => (/^\s*s[ií](?!\p{L})/iu.test(b.text ?? '') ? 'si' as const : /^\s*no(?!\p{L})/iu.test(b.text ?? '') ? 'no' as const : null))
-  if (!orden.includes('si') || !orden.includes('no')) return null
-  return { idioma: t.language, conNombre: variables(de('BODY')?.text) === 1, orden: orden as ('si' | 'no')[] }
+  if (botones.length < 1 || botones.length > 2 || botones.some((b) => !b.text || (b.type && b.type !== 'QUICK_REPLY'))) return null
+  const orden = botones.length === 1
+    ? ['si' as const]
+    : botones.map((b) => (/^\s*s[ií](?!\p{L})/iu.test(b.text!) ? 'si' as const : /^\s*no(?!\p{L})/iu.test(b.text!) ? 'no' as const : null))
+  if (!orden.includes('si') || (botones.length === 2 && !orden.includes('no'))) return null
+  return { idioma: t.language, variables: vars, orden: orden as ('si' | 'no')[], boton: botones[orden.indexOf('si')]!.text!.trim() }
 }
 
-export function payloadConfirmar(to: string, plantilla: string, f: FormaConfirmar, id: string, nombre: string): Record<string, unknown> {
+/** «22/12 a las 18:30», en hora argentina. */
+export function cuandoFue(d: Date): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]))
+  return `${p.day}/${p.month} a las ${p.hour}:${p.minute}`
+}
+
+export function payloadConfirmar(to: string, plantilla: string, f: FormaConfirmar, id: string, datos: { nombre: string; cuando: Date }): Record<string, unknown> {
+  const valores = [datos.nombre || 'Vos', cuandoFue(datos.cuando)]
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'template',
     template: {
       name: plantilla, language: { code: f.idioma },
       components: [
-        ...(f.conNombre ? [{ type: 'body', parameters: [{ type: 'text', text: nombre || 'vos' }] }] : []),
+        ...(f.variables.length ? [{ type: 'body', parameters: f.variables.map((v, i) => ({ type: 'text', ...(/^\d+$/.test(v) ? {} : { parameter_name: v }), text: valores[i]! })) }] : []),
         ...f.orden.map((que, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: payloadBoton(que, id) }] })),
       ],
     },

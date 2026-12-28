@@ -1,8 +1,9 @@
 import { execSync } from 'node:child_process'
+import { createHmac } from 'node:crypto'
 import { type Browser, expect, type Page, test } from '@playwright/test'
 import { despejarGuia, invitarComoDueno } from './helpers'
 
-// Confirmar el celular con «Sí, soy yo». Corre con playwright.boton.config.ts, contra el Supabase local.
+// Confirmar el celular con el botón de WhatsApp. Corre con playwright.boton.config.ts, contra el Supabase local.
 const TELEFONO = 'http://localhost:5190'
 const FUNCION = 'http://127.0.0.1:54321/functions/v1/confirmar-celular'
 const CLAVE = 'La vaca overa'
@@ -55,13 +56,14 @@ const titulo = (p: Page, t: string) => p.getByRole('heading', { name: t }).filte
 // El tope por conexión (10 por hora) es de verdad: cada test arranca sin pedidos.
 test.beforeEach(() => void sql('delete from interno.confirmacion_celular'))
 
-test('cuenta nueva desde la compu: «Sí» en el WhatsApp, la contraseña en el celular, y la compu nunca entra sola', async ({ page, browser }) => {
+test('cuenta nueva desde la compu: el botón del WhatsApp, la contraseña en el celular, y la compu nunca entra sola', async ({ page, browser }) => {
   const n = nuevo()
   await registrarse(page, n)
-  await expect(titulo(page, 'Tocá «Sí, soy yo»')).toBeVisible()
+  await expect(titulo(page, 'Tocá «Activar mi cuenta»')).toBeVisible()
   expect(cuentas(n)).toBe(0)
+  expect((await llega(n, 'Activar mi cuenta')).texto).toMatch(/👤 Paula Prueba\n📅 \d\d\/\d\d a las \d\d:\d\d/)
 
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Activar mi cuenta')
   await expect(titulo(page, 'Ahora, tu contraseña')).toBeVisible()
 
   const celu = await enElCelular(browser, await link(n))
@@ -85,7 +87,10 @@ test('cuenta nueva desde la compu: «Sí» en el WhatsApp, la contraseña en el 
 test('«No fui yo»: no se crea nada y ese número no recibe otro por una hora', async ({ page }) => {
   const n = nuevo()
   await registrarse(page, n)
-  await tocar(n, 'No fui yo')
+  // Las plantillas de hoy tienen un solo botón: el «No» se manda firmado, como lo haría Meta si hubiera dos.
+  const id = sql(`select id from interno.confirmacion_celular where celular = '549${n}'`)
+  const cuerpo = JSON.stringify({ entry: [{ changes: [{ value: { messages: [{ id: `wamid.no.${n}`, from: `549${n}`, type: 'button', button: { payload: `confcel|no|${id}`, text: 'No fui yo' } }] } }] }] })
+  expect((await fetch('http://127.0.0.1:54321/functions/v1/wa-webhook', { method: 'POST', headers: { 'x-hub-signature-256': `sha256=${createHmac('sha256', 'local').update(cuerpo).digest('hex')}` }, body: cuerpo })).status).toBe(200)
   await expect(titulo(page, 'Tocaste «No fui yo»')).toBeVisible()
   expect(cuentas(n)).toBe(0)
   expect((await pedir({ accion: 'pedir', motivo: 'alta', celular: `549${n}`, nombre: 'Ana' })).estado).toBe('limite')
@@ -94,7 +99,7 @@ test('«No fui yo»: no se crea nada y ese número no recibe otro por una hora',
 test('me olvidé la contraseña: la nueva entra, la vieja no, y lo que estaba abierto se cierra', async ({ page, browser }) => {
   const n = nuevo()
   await registrarse(page, n)
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Activar mi cuenta')
   const celu = await enElCelular(browser, await link(n))
   await elegir(celu)
   await expect(celu).toHaveURL(/\/onboarding/)
@@ -104,7 +109,7 @@ test('me olvidé la contraseña: la nueva entra, la vieja no, y lo que estaba ab
   await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(n)
   await page.getByRole('button', { name: 'Confirmar por WhatsApp' }).click()
   await page.waitForURL('**/login/whatsapp')
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Volver a entrar')
   await expect(titulo(page, 'Ahora, tu contraseña')).toBeVisible()
   const otro = await enElCelular(browser, await link(n))
   await expect(titulo(otro, 'Elegí una contraseña nueva')).toBeVisible()
@@ -124,7 +129,7 @@ test('invitación: la primera vez confirma y elige; la próxima entra con celula
   await page.goto(`/invitacion/${token}`)
   await page.getByRole('button', { name: 'Entrar con mi celular' }).click()
   await page.waitForURL('**/login/whatsapp')
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Activar mi cuenta')
   const celu = await enElCelular(browser, await link(n))
   await elegir(celu)
   await celu.waitForURL((u) => u.pathname === '/' || u.pathname.startsWith('/campo'))
@@ -141,7 +146,7 @@ test('invitación: la primera vez confirma y elige; la próxima entra con celula
 test('invitación a quien ya tiene contraseña: entra con ella y queda sumado, sin otro WhatsApp', async ({ page, browser }) => {
   const n = nuevo()
   await registrarse(page, n)
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Activar mi cuenta')
   const celu = await enElCelular(browser, await link(n))
   await elegir(celu)
   await expect(celu).toHaveURL(/\/onboarding/)
@@ -160,7 +165,7 @@ test('invitación a quien ya tiene contraseña: entra con ella y queda sumado, s
 test('invitación con la sesión abierta: se suma de un toque', async ({ page }) => {
   const n = nuevo()
   await registrarse(page, n)
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Activar mi cuenta')
   await page.goto(await link(n))
   await elegir(page)
   await expect(page).toHaveURL(/\/onboarding/)
@@ -183,14 +188,14 @@ test('abusos: link repetido o vencido, toque desde otro número, aviso sin firma
   expect((await pedir({ accion: 'pedir', motivo: 'alta', celular: `549${n}`, nombre: 'Ana' })).estado).toBe('esperar')
 
   // Sin la firma de Meta no confirma nada.
-  const falso = { entry: [{ changes: [{ value: { messages: [{ id: 'wamid.falso', from: `549${n}`, type: 'button', button: { payload: `confcel|si|${p.id}`, text: 'Sí, soy yo' } }] } }] }] }
+  const falso = { entry: [{ changes: [{ value: { messages: [{ id: 'wamid.falso', from: `549${n}`, type: 'button', button: { payload: `confcel|si|${p.id}`, text: 'Activar mi cuenta' } }] } }] }] }
   expect((await fetch('http://127.0.0.1:54321/functions/v1/wa-webhook', { method: 'POST', headers: { 'x-hub-signature-256': 'sha256=00' }, body: JSON.stringify(falso) })).status).toBe(401)
   // El mismo botón, firmado pero desde otro número: tampoco.
-  await tocar(n, 'Sí, soy yo', ajeno)
+  await tocar(n, 'Activar mi cuenta', ajeno)
   await expect.poll(async () => (await chat(ajeno)).at(-1)?.texto ?? '').toContain('ya venció')
   expect((await pedir({ accion: 'estado', id: p.id })).estado).toBe('esperando')
 
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Activar mi cuenta')
   const token = (await link(n)).split('/').at(-1)!
   expect((await pedir({ accion: 'elegir', token, contrasena: '12345678' })).estado).toBe('floja')
   const dos = await Promise.all([1, 2].map(() => pedir({ accion: 'elegir', token, contrasena: CLAVE })))
@@ -206,7 +211,7 @@ test('abusos: link repetido o vencido, toque desde otro número, aviso sin firma
   // Un link viejo.
   sql('delete from interno.confirmacion_celular')
   await pedir({ accion: 'pedir', motivo: 'recuperar', celular: `549${n}` })
-  await tocar(n, 'Sí, soy yo')
+  await tocar(n, 'Volver a entrar')
   await expect.poll(async () => (await link(n)).endsWith(token)).toBe(false)
   const viejo = (await link(n)).split('/').at(-1)!
   sql(`update interno.confirmacion_celular set clave_vence_at = now() - interval '1 second'`)

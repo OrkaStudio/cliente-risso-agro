@@ -3,7 +3,7 @@
 // Confirma que un celular es de quien lo escribió, con el botón de WhatsApp, y guarda la contraseña que eligió.
 // La llama la app sin sesión (Crear cuenta, Te invitaron, Me olvidé la contraseña). Tres acciones:
 //
-//   pedir   → manda la plantilla con «Sí, soy yo» y «No fui yo». Devuelve el id del pedido, que sólo sirve para mirar.
+//   pedir   → manda la plantilla con el botón que confirma. Devuelve el id del pedido, que sólo sirve para mirar.
 //   estado  → en qué anda ese pedido (la pantalla que espera).
 //   ver     → si el link para elegir la contraseña todavía vale.
 //   elegir  → con el link que el bot mandó a ESE WhatsApp, crea la cuenta (o la confirma) y guarda la contraseña.
@@ -11,7 +11,9 @@
 // Público y sin JWT: quien llega acá todavía no tiene sesión. Barreras: topes por número, por conexión y por día; el
 // nombre viaja limpio; el link sale sólo hacia el WhatsApp que tocó y se usa una vez.
 //
-// Secrets: WA_TOKEN, WA_PHONE_NUMBER_ID y WA_BUSINESS_ACCOUNT_ID (los del bot), WA_PLANTILLA_CONFIRMAR.
+// Secrets: WA_TOKEN, WA_PHONE_NUMBER_ID y WA_BUSINESS_ACCOUNT_ID (los del bot), y las dos plantillas:
+//   WA_PLANTILLA_ALTA      quien todavía no tiene cuenta (cuenta nueva o invitado): util_alta_cuenta_v1.
+//   WA_PLANTILLA_CONFIRMAR quien ya la tiene (se olvidó la contraseña, o lo invitan y nunca tuvo): dice «volver a entrar».
 import { esToken, esUuid, estadoPedido, formaDe, type FormaConfirmar, freno, type Motivo, nombreSeguro, payloadConfirmar, sha256 } from '../_shared/acceso/confirmar.ts'
 import { faltaEnContrasena } from '../_shared/acceso/contrasena.ts'
 import { sql } from '../wa-webhook/db.ts'
@@ -27,42 +29,55 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const corto = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 
 // La forma aprobada se consulta a Meta cada 10 minutos por instancia.
-let forma: { hasta: number; f: FormaConfirmar } | null = null
+const formas = new Map<string, { hasta: number; f: FormaConfirmar }>()
 async function formaAprobada(nombre: string): Promise<FormaConfirmar | null> {
-  if (forma && forma.hasta > Date.now()) return forma.f
+  const g = formas.get(nombre)
+  if (g && g.hasta > Date.now()) return g.f
   const f = formaDe(await plantillasDe(nombre), nombre)
-  if (f) forma = { hasta: Date.now() + 600_000, f }
+  if (f) formas.set(nombre, { hasta: Date.now() + 600_000, f })
   return f
 }
 
 type Pedido = { celular: string; motivo: Motivo; nombre: string | null; apellido: string | null; mail: string | null; legales: string | null; invitacion: string | null }
+/** `cuenta`: ya tiene una confirmada; `quien`: el nombre que va en el mensaje. */
+type Destino = Pedido & { cuenta: boolean; quien: string }
+
+async function cuentaDe(celular: string): Promise<{ quien: string } | null> {
+  const [u] = await sql<{ nombre: string | null; apellido: string | null }[]>`
+    select raw_user_meta_data->>'nombre' as nombre, raw_user_meta_data->>'apellido' as apellido
+    from auth.users where phone = ${celular} and phone_confirmed_at is not null and deleted_at is null`
+  return u ? { quien: nombreSeguro(`${u.nombre ?? ''} ${u.apellido ?? ''}`) } : null
+}
 
 /** A quién y por qué. Una invitación manda el número que cargó el dueño, nunca el que diga la app. */
-async function leerPedido(d: Record<string, unknown>): Promise<Pedido | { estado: string }> {
+async function leerPedido(d: Record<string, unknown>): Promise<Destino | { estado: string }> {
   const base = { nombre: nombreSeguro(d.nombre) || null, apellido: nombreSeguro(d.apellido) || null, mail: corto(d.mail, 200), legales: corto(d.legales, 20) }
+  const nuevo = nombreSeguro(`${base.nombre ?? ''} ${base.apellido ?? ''}`)
   if (d.motivo === 'invitacion') {
     const token = corto(d.invitacion, 64)
     if (!token) return { estado: 'invitacion-no-sirve' }
     const [i] = await sql<{ celular: string }[]>`select celular from public.invitacion
       where token = ${token} and acceso <> 'whatsapp' and aceptada_at is null and rechazada_at is null and vence_at > now()`
-    return i ? { ...base, celular: i.celular, motivo: 'invitacion', invitacion: token } : { estado: 'invitacion-no-sirve' }
+    if (!i) return { estado: 'invitacion-no-sirve' }
+    const u = await cuentaDe(i.celular)
+    return { ...base, celular: i.celular, motivo: 'invitacion', invitacion: token, cuenta: !!u, quien: u?.quien || nuevo }
   }
   const celular = String(d.celular ?? '').replace(/\D/g, '')
   if (!/^549\d{10}$/.test(celular) || (d.motivo !== 'alta' && d.motivo !== 'recuperar')) return { estado: 'mal-pedido' }
-  const [u] = await sql`select 1 from auth.users where phone = ${celular} and phone_confirmed_at is not null and deleted_at is null`
+  const u = await cuentaDe(celular)
   if (d.motivo === 'alta' && u) return { estado: 'ya-tiene-cuenta' }
   if (d.motivo === 'recuperar' && !u) return { estado: 'sin-cuenta' }
   if (d.motivo === 'alta' && !base.nombre) return { estado: 'mal-pedido' }
-  return { ...base, celular, motivo: d.motivo, invitacion: null }
+  return { ...base, celular, motivo: d.motivo, invitacion: null, cuenta: !!u, quien: u?.quien || nuevo }
 }
 
 async function pedir(d: Record<string, unknown>, ip: string): Promise<Response> {
   const p = await leerPedido(d)
   if ('estado' in p) return json(p, p.estado === 'mal-pedido' ? 400 : 200)
-  const plantilla = Deno.env.get('WA_PLANTILLA_CONFIRMAR')?.trim()
+  const plantilla = Deno.env.get(p.cuenta ? 'WA_PLANTILLA_CONFIRMAR' : 'WA_PLANTILLA_ALTA')?.trim()
   const f = plantilla ? await formaAprobada(plantilla).catch((e) => (console.error('[confirmar-celular] plantilla', e instanceof Error ? e.message : e), null)) : null
   if (!plantilla || !f) {
-    console.error('[confirmar-celular] falta la plantilla aprobada', JSON.stringify({ plantilla: plantilla ?? null }))
+    console.error('[confirmar-celular] falta la plantilla aprobada', JSON.stringify({ cuenta: p.cuenta, plantilla: plantilla ?? null }))
     return json({ estado: 'sin-canal' })
   }
   // La conexión se guarda como huella con sal del servidor: sirve para contar, no para saber quién fue.
@@ -90,13 +105,13 @@ async function pedir(d: Record<string, unknown>, ip: string): Promise<Response> 
     return json(r)
   }
   try {
-    const { wamid } = await enviarCuerpo(payloadConfirmar(p.celular, plantilla, f, r.id, p.nombre ?? ''))
+    const { wamid } = await enviarCuerpo(payloadConfirmar(p.celular, plantilla, f, r.id, { nombre: p.quien, cuando: new Date() }))
     await sql`update interno.confirmacion_celular set enviada_at = now() where id = ${r.id}`
     // El mismo registro que los demás mensajes del bot: así se ve si llegó.
     await sql`insert into public.wa_mensaje (wamid, direccion, telefono, tipo, cuerpo, estado, estado_at)
       values (${wamid}, 'saliente', ${p.celular}, 'template', ${sql.json({ type: 'template', template: { name: plantilla } })}, 'sent', now())
       on conflict (wamid) do nothing`.catch((e) => console.error('[confirmar-celular] registro', e instanceof Error ? e.message : e))
-    return json({ estado: 'enviado', id: r.id, celular: p.celular })
+    return json({ estado: 'enviado', id: r.id, celular: p.celular, boton: f.boton })
   } catch (e) {
     console.error('[confirmar-celular] Meta', e instanceof Error ? e.message : e)
     // No salió nada: que pueda probar de nuevo enseguida.

@@ -36,6 +36,8 @@ export type Envio = {
   soloWhatsapp?: boolean
   /** Canal «boton»: el pedido que se mira mientras espera el toque, y sus datos por si hay que mandarlo de nuevo. */
   pedido?: string
+  /** Lo que dice el botón que tiene que tocar. */
+  boton?: string
   datos?: DatosPedido
 }
 
@@ -149,7 +151,7 @@ export async function empezarConfirmacion(p: DatosPedido): Promise<{ ok: true } 
   if (CANAL === 'boton') {
     const r = await pedirConfirmacion(p)
     if (r.ok) {
-      guardarEnvio({ celular: p.celular, enviadoMs: Date.now(), fallidos: 0, ...marcas, pedido: r.id, datos: p })
+      guardarEnvio({ celular: p.celular, enviadoMs: Date.now(), fallidos: 0, ...marcas, pedido: r.id, boton: r.boton, datos: p })
       return { ok: true }
     }
     if (r.error.tipo !== 'esperar') return r
