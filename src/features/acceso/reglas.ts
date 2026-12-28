@@ -101,6 +101,23 @@ export function errorAlPedir(error: {
 // Qué contraseña sirve: lo mismo que controla el servidor (función confirmar-celular).
 export { AYUDA_CONTRASENA, contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA }
 
+/** Lo que tiene que cumplir, para tildarlo mientras escribe. `falta`: qué le falta, con la cuenta hecha. */
+export function requisitosContrasena(contrasena: string): { id: 'largo' | 'mayuscula'; texto: string; falta: string; cumple: boolean }[] {
+  const quedan = MINIMO_CONTRASENA - contrasena.length
+  return [
+    {
+      id: 'largo',
+      texto: `Al menos ${MINIMO_CONTRASENA} letras o números`,
+      falta: contrasena === '' ? `Al menos ${MINIMO_CONTRASENA} letras o números` : quedan === 1 ? 'Te falta 1 letra o número' : `Te faltan ${quedan} letras o números`,
+      cumple: quedan <= 0 && contrasena.trim() !== '',
+    },
+    { id: 'mayuscula', texto: 'Una mayúscula', falta: 'Te falta una mayúscula', cumple: /\p{Lu}/u.test(contrasena) },
+  ]
+}
+
+/** ¿Lo que lleva escrito al repetirla viene igual? Mientras viene bien, no se le avisa nada. */
+export const vaIgual = (contrasena: string, repetida: string) => contrasena.startsWith(repetida)
+
 /**
  * Dónde queda anotado que eligió su contraseña (user_metadata). Las cuentas creadas con
  * código traen una contraseña al azar que nadie conoce: auth.users no sirve para saberlo.

@@ -11,6 +11,8 @@ export const CampoContrasena = forwardRef<
     etiqueta: React.ReactNode
     valor: string
     onCambio: (v: string) => void
+    /** Salió del campo: terminó de escribir. */
+    onSalir?: () => void
     /** current-password al entrar; new-password al elegirla. */
     autoComplete: 'current-password' | 'new-password'
     ayuda?: React.ReactNode
@@ -19,7 +21,7 @@ export const CampoContrasena = forwardRef<
     id?: string
     deshabilitado?: boolean
   }
->(function CampoContrasena({ etiqueta, valor, onCambio, autoComplete, ayuda, error, autoFocus, id, deshabilitado }, ref) {
+>(function CampoContrasena({ etiqueta, valor, onCambio, onSalir, autoComplete, ayuda, error, autoFocus, id, deshabilitado }, ref) {
   const auto = useId()
   const campoId = id ?? auto
   const ayudaId = `${campoId}-ayuda`
@@ -47,6 +49,7 @@ export const CampoContrasena = forwardRef<
           spellCheck={false}
           value={valor}
           onChange={(e) => onCambio(e.target.value)}
+          onBlur={onSalir}
           disabled={deshabilitado}
           autoFocus={autoFocus}
           aria-invalid={error ? true : undefined}
@@ -65,7 +68,7 @@ export const CampoContrasena = forwardRef<
         </button>
       </div>
       {mensaje && (
-        <p id={ayudaId} className={cn('text-[12.5px]', error ? 'text-estado-problema-texto' : 'text-texto-suave')}>
+        <p id={ayudaId} aria-live="polite" className={cn('text-[12.5px]', error ? 'text-estado-problema-texto' : 'text-texto-suave')}>
           {mensaje}
         </p>
       )}

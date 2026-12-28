@@ -8,7 +8,6 @@ export type Motivo = 'alta' | 'invitacion' | 'recuperar'
 export type DatosPedido = { motivo: Motivo; celular: string; nombre?: string; apellido?: string; mail?: string; invitacion?: string }
 
 async function llamar(cuerpo: Record<string, unknown>): Promise<Record<string, unknown> | 'sin-senal' | null> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'sin-senal'
   const { data, error } = await supabase.functions.invoke('confirmar-celular', { body: cuerpo })
   if (error) return error.name === 'FunctionsFetchError' ? 'sin-senal' : null
   return data as Record<string, unknown>

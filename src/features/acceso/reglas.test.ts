@@ -17,6 +17,8 @@ import {
   errorAlGuardarContrasena,
   faltaEnContrasena,
   MINIMO_CONTRASENA,
+  requisitosContrasena,
+  vaIgual,
 } from './reglas'
 
 const T0 = 1_000_000
@@ -184,5 +186,19 @@ describe('la contraseña es obligatoria', () => {
     expect(debePedirContrasena({ ...base, metadata: { [CONTRASENA_ELEGIDA]: '2026-12-22T10:00:00Z' } })).toBe(false)
     expect(debePedirContrasena({ ...base, soloWhatsapp: true })).toBe(false)
     expect(debePedirContrasena({ ...base, celular: '' })).toBe(false)
+  })
+})
+
+describe('requisitosContrasena', () => {
+  const de = (c: string) => Object.fromEntries(requisitosContrasena(c).map((r) => [r.id, r.cumple ? 'cumple' : r.falta]))
+  it('dice cuánto falta y tilda lo que se cumple', () => {
+    expect(de('')).toEqual({ largo: 'Al menos 8 letras o números', mayuscula: 'Te falta una mayúscula' })
+    expect(de('Campo')).toEqual({ largo: 'Te faltan 3 letras o números', mayuscula: 'cumple' })
+    expect(de('tranque')).toEqual({ largo: 'Te falta 1 letra o número', mayuscula: 'Te falta una mayúscula' })
+    expect(de('Tranquera azul')).toEqual({ largo: 'cumple', mayuscula: 'cumple' })
+  })
+  it('no avisa que es distinta mientras viene igual', () => {
+    expect(vaIgual('Tranquera azul', 'Tranq')).toBe(true)
+    expect(vaIgual('Tranquera azul', 'Tranw')).toBe(false)
   })
 })

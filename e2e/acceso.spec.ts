@@ -85,12 +85,12 @@ test('A3 → A6: la cuenta nueva confirma el celular, elige la contraseña y ent
   await page.getByLabel('Tu contraseña').fill('123')
   await page.getByLabel('Repetila').fill('123')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
-  await expect(page.getByText('al menos 8')).toBeVisible()
+  await expect(page.getByText('Te faltan 5 letras o números')).toBeVisible()
   await page.getByLabel('Tu contraseña').fill('Mi-campo-2026')
   // Repetida con un error de tipeo: no se guarda.
   await page.getByLabel('Repetila').fill('Mi-campo-2062')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
-  await expect(page.getByText('No es igual a la de arriba.')).toBeVisible()
+  await expect(page.getByText('No es igual a la de arriba')).toBeVisible()
   await page.getByLabel('Repetila').fill('Mi-campo-2026')
   await page.getByRole('button', { name: 'Guardar y entrar' }).click()
   await page.waitForURL('**/onboarding**')
@@ -204,6 +204,12 @@ test('A5 adentro: el número no se cambia solo; el link viejo lleva a Tu cuenta'
   await expect(page.getByRole('button', { name: 'Cambiar mi número' })).toHaveCount(0)
 })
 
+test('con señal, aunque el navegador diga que no hay: entra igual', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }))
+  await entrar(page)
+  await expect(page).not.toHaveURL(/\/login/)
+})
+
 test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde estaba; sin señal no queda afuera', async ({ page, context }) => {
   // La sesión de prueba sin la marca de «ya la eligió»: así se ven las cuentas que entraban con código.
   const sesion = (await sesionDePrueba()) as { user: { user_metadata: Record<string, unknown> } }
@@ -222,6 +228,8 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
     return r.fulfill({ json: guardada ? { ...usuario, user_metadata: { ...usuario.user_metadata, contrasena_elegida_at: 'x' } } : usuario })
   })
   await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k!)) localStorage.setItem(k!, v!) }, [AUTH_KEY_LOCAL, JSON.stringify(sesion)])
+  // El navegador a veces dice que no hay señal aunque haya: se guarda igual (Lau, 28/12).
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }))
 
   // Sin respuesta del servidor: la app abre igual.
   await page.goto('/campos')
@@ -233,7 +241,7 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
   caida = false
   await page.reload()
   await page.waitForURL('**/login/contrasena')
-  await expect(page.getByRole('heading', { name: 'Entrá sin esperar códigos' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Creá tu contraseña' })).toBeVisible()
   await expect(page.getByText('Entrás con tu celular')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver cómo funciona' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Ahora no|Seguir sin señal/ })).toHaveCount(0)
@@ -242,7 +250,7 @@ test('una cuenta de antes, sin contraseña: la crea sí o sí y sigue donde esta
   await page.getByLabel('Tu contraseña').fill('tranquera azul')
   await page.getByLabel('Repetila').fill('tranquera azul')
   await page.getByRole('button', { name: 'Guardar y seguir' }).click()
-  await expect(page.getByText(/falta una mayúscula/)).toBeVisible()
+  await expect(page.getByText('Te falta una mayúscula')).toBeVisible()
 
   // Se corta justo al guardar: puede seguir trabajando.
   await page.getByLabel('Tu contraseña').fill('Tranquera azul')

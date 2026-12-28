@@ -188,13 +188,14 @@ export async function verificarCodigo(
   }
 }
 
+// Acá no se mira `navigator.onLine`: a veces dice que no hay señal aunque haya, y no dejaba entrar ni guardar
+// (Lau, 28/12). Se manda siempre; si de verdad no hay, el pedido falla solo y se avisa.
+
 /** Entrar con celular y contraseña. */
 export async function entrarConContrasena(
   celular: string,
   contrasena: string,
 ): Promise<{ ok: true } | { ok: false; error: ErrorAlEntrar }> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false)
-    return { ok: false, error: { tipo: 'sin-senal' } }
   try {
     const { data, error } = await supabase.auth.signInWithPassword({ phone: celular, password: contrasena })
     if (error || !data.session) return { ok: false, error: errorAlEntrar(error ?? {}) }
@@ -209,7 +210,6 @@ export async function entrarConContrasena(
  * sesión abierta no se toca. Es para que nadie la cambie con un celular ajeno abierto.
  */
 export async function esMiContrasena(celular: string, contrasena: string): Promise<{ ok: true } | { ok: false; error: ErrorAlEntrar }> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, error: { tipo: 'sin-senal' } }
   try {
     const aparte = createClient(env.supabaseUrl, env.supabasePublishableKey, {
       auth: { storageKey: 'troppero-comprobar', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -232,8 +232,6 @@ export async function tengoContrasena(): Promise<boolean | null> {
 
 /** Guarda la contraseña de la cuenta con la que entró (la primera vez o una nueva). */
 export async function guardarContrasena(contrasena: string): Promise<{ ok: true } | { ok: false; mensaje: string }> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false)
-    return { ok: false, mensaje: 'Sin señal. Probá de nuevo cuando tengas conexión.' }
   try {
     const { error } = await supabase.auth.updateUser({
       password: contrasena,

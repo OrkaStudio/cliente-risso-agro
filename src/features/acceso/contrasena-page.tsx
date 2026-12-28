@@ -8,7 +8,8 @@ import { formatearCelularAR } from '@/lib/telefono'
 import { AccesoLayout, Preguntas, TarjetaWhatsApp } from './acceso-layout'
 import { CampoContrasena } from './campo-contrasena'
 import { borrarEnvio, esMiContrasena, guardarContrasena, tengoContrasena } from './envio'
-import { AYUDA_CONTRASENA, faltaEnContrasena } from './reglas'
+import { NuevaContrasena } from './nueva-contrasena'
+import { faltaEnContrasena } from './reglas'
 
 /**
  * Por qué llega acá: recién confirmó el celular (alta, invitación o una cuenta de antes que
@@ -29,8 +30,8 @@ const TEXTOS: Record<MotivoContrasena, { titulo: string; bajada: string; boton: 
     boton: 'Guardar y entrar',
   },
   crear: {
-    titulo: 'Entrá sin esperar códigos',
-    bajada: 'Elegí tu contraseña y entrás al toque, desde tu celular o la compu.',
+    titulo: 'Creá tu contraseña',
+    bajada: 'Entrás a Troppero cuando quieras, sin esperar un código.',
     boton: 'Guardar y seguir',
   },
   cambiar: {
@@ -136,30 +137,26 @@ export function ContrasenaPage() {
             </BotonChico>
           </div>
         )}
-        <CampoContrasena
+        <NuevaContrasena
           etiqueta={motivo === 'primera' || motivo === 'crear' ? 'Tu contraseña' : 'La contraseña nueva'}
-          autoComplete="new-password"
+          celular={session?.user.phone}
           valor={contrasena}
           onCambio={(v) => {
             setContrasena(v)
+            setIntento(false)
             setFallo(null)
           }}
-          ayuda={AYUDA_CONTRASENA}
-          error={intento && falta ? falta : undefined}
+          repetida={repetida}
+          onRepetida={(v) => {
+            setRepetida(v)
+            setIntento(false)
+            setFallo(null)
+          }}
+          intento={intento}
           autoFocus={motivo !== 'cambiar' && motivo !== 'crear'}
         />
-        <CampoContrasena
-          etiqueta="Repetila"
-          autoComplete="new-password"
-          valor={repetida}
-          onCambio={(v) => {
-            setRepetida(v)
-            setFallo(null)
-          }}
-          error={intento && !falta && distinta ? 'No es igual a la de arriba.' : undefined}
-        />
         {fallo && <TarjetaWhatsApp tipo="error" titulo="No se guardó" pie={fallo} />}
-        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || !contrasena || !repetida || (motivo === 'cambiar' && !actual)}>
+        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || (motivo === 'cambiar' && !actual)}>
           {guardando ? 'Guardando…' : textos.boton}
         </BotonPrincipal>
         {volver && fallo && sinSenal && (

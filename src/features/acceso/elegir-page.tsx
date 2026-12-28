@@ -5,10 +5,10 @@ import { BotonPrincipal } from '@/components/tropero/boton'
 import { recordarQueAcepto } from '@/features/legales/aceptacion'
 import { formatearCelularAR } from '@/lib/telefono'
 import { AccesoLayout, TarjetaWhatsApp } from './acceso-layout'
-import { CampoContrasena } from './campo-contrasena'
 import { elegirConLink, verLink, type Link } from './confirmar'
 import { aceptarInvitacion, borrarEnvio, entrarConContrasena } from './envio'
-import { AYUDA_CONTRASENA, faltaEnContrasena } from './reglas'
+import { NuevaContrasena } from './nueva-contrasena'
+import { faltaEnContrasena } from './reglas'
 
 /** El link que el bot manda al WhatsApp que tocó el botón: elige la contraseña y entra. */
 export function ElegirPage() {
@@ -114,30 +114,26 @@ export function ElegirPage() {
       >
         {/* Para que el celular la guarde junto al número (gestores de contraseñas). */}
         <input type="text" name="username" autoComplete="username" value={celular} readOnly hidden />
-        <CampoContrasena
+        <NuevaContrasena
           etiqueta={nueva ? 'La contraseña nueva' : 'Tu contraseña'}
-          autoComplete="new-password"
+          celular={celular}
           valor={contrasena}
           onCambio={(v) => {
             setContrasena(v)
+            setIntento(false)
             setFallo(null)
           }}
-          ayuda={AYUDA_CONTRASENA}
-          error={intento && falta ? falta : undefined}
+          repetida={repetida}
+          onRepetida={(v) => {
+            setRepetida(v)
+            setIntento(false)
+            setFallo(null)
+          }}
+          intento={intento}
           autoFocus
         />
-        <CampoContrasena
-          etiqueta="Repetila"
-          autoComplete="new-password"
-          valor={repetida}
-          onCambio={(v) => {
-            setRepetida(v)
-            setFallo(null)
-          }}
-          error={intento && !falta && distinta ? 'No es igual a la de arriba.' : undefined}
-        />
         {fallo && <TarjetaWhatsApp tipo="error" titulo="No se guardó" pie={fallo} />}
-        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando || !contrasena || !repetida}>
+        <BotonPrincipal type="submit" icono="Candado" cargando={guardando} disabled={guardando}>
           {guardando ? 'Guardando…' : 'Guardar y entrar'}
         </BotonPrincipal>
       </form>
