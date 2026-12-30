@@ -1,6 +1,6 @@
 // Aviso al equipo cuando el bot falla (TASK-077; 03/12: «nadie se entera si el bot se cae»).
 // Siempre queda en los logs (`ALERTA wa-webhook`); si WA_ALERTA_TELEFONOS tiene números, también por WhatsApp, y si
-// WA_SLACK_AVISOS tiene el link de un canal, también en Slack (30/12).
+// está el link del canal (Vault `slack_alertas_webhook`, o el secreto WA_SLACK_AVISOS), también en Slack (30/12).
 // Nunca lleva el contenido del mensaje del productor: sólo el motivo, quién es y cómo escribirle. En los logs, ni eso.
 // Ojo: WhatsApp entrega un texto libre sólo si ese número le escribió al bot en las últimas 24 h (si no, hace falta
 // una plantilla aprobada por Meta).
@@ -23,8 +23,13 @@ export function motivoLegible(motivo: string): string {
 /** Slack no puede demorar la respuesta al productor: si no contesta en 4 s, sigue sin él. */
 async function avisarSlack(texto: string): Promise<void> {
   const url = Deno.env.get('WA_SLACK_AVISOS')?.trim()
-  if (!url?.startsWith('https://hooks.slack.com/')) return
   try {
+    // El link vive en un solo lugar, el Vault: lo manda la base, igual que el resto de la vigilancia. El secreto queda por
+    // si hace falta avisar aunque la base no conteste.
+    if (!url?.startsWith('https://hooks.slack.com/')) {
+      await Promise.race([db.sql`select interno.avisar_slack(${texto})`, new Promise((_, no) => setTimeout(() => no(new Error('tardó')), 4_000))])
+      return
+    }
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: texto }), signal: AbortSignal.timeout(4_000) })
     if (!r.ok) console.error('aviso Slack', r.status)
   } catch (e) { console.error('aviso Slack', e instanceof Error ? e.name : 'error') } // sin el link: es una clave

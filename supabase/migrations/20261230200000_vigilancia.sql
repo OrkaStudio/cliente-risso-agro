@@ -274,6 +274,10 @@ end;
 $$;
 
 -- ── 4 · Mensajes trabados ────────────────────────────────────────────
+-- La clave nace acá y nadie la ve: el bot la compara contra el Vault.
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'wa_queue_job_token', 'Con la que vigilar() despierta la cola del bot')
+where not exists (select 1 from vault.secrets where name = 'wa_queue_job_token');
+
 create function interno.despertar_cola()
 returns void
 language plpgsql

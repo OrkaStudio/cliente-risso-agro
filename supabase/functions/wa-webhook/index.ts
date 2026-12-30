@@ -37,7 +37,7 @@ import {
 import { confirmarConVerificacion, type EstadoCarga } from '../_shared/wa/confirmacion.ts'
 import { niegaRecorrida, nombraHacienda, periodoRepreguntaLluvia, preguntaLluvia } from '../_shared/wa/consulta-lluvia.ts'
 import { EntradaIncompleta, limpiarInterpretacion, pistaTranscripcion } from '../_shared/wa/interpretar.ts'
-import { Turnos,secretoValido } from '../_shared/wa/servicios.ts'
+import { Turnos } from '../_shared/wa/servicios.ts'
 import * as R from '../_shared/wa/respuestas.ts'
 import { campoPorId, potreroEnPunto, potreroPorId, resolverParaMostrar } from '../_shared/wa/resolver.ts'
 import { esFecha, finDeMes, hoyAR, inicioSemana, sumarDias, norm, plural } from '../_shared/wa/texto.ts'
@@ -61,7 +61,7 @@ import { iniciarReloj, marcar, cerrarReloj } from './reloj.ts'
 import { asistenteHabilitado,atenderAsistente,botonAsistente } from './asistente.ts'
 import { conContextoRecorrida } from '../_shared/wa/recorrida-turno.ts'
 import { poligonoMapa } from '../_shared/wa/mapa-svg.ts'
-import { colaHabilitada, tomarTrabajo, terminarTrabajo, canalesConTrabajo, reclamarCaidos, cerrarTurnoCaido } from './cola.ts'
+import { claveDeColaValida, colaHabilitada, tomarTrabajo, terminarTrabajo, canalesConTrabajo, reclamarCaidos, cerrarTurnoCaido } from './cola.ts'
 import { atenderPiloto } from './piloto.ts'
 import { atenderInfra, cargarEnUbicacion, ofrecerCarga, type IOInfra } from './infra.ts'
 import { potreroCercano } from '../_shared/wa/infraestructura.ts'
@@ -98,7 +98,7 @@ type MensajeMeta = {
 Deno.serve(async (req) => {
   const url = new URL(req.url)
   if (url.searchParams.get('job')==='queue') {
-    if(req.method!=='POST' || !colaHabilitada() || !secretoValido(Deno.env.get('WA_QUEUE_JOB_TOKEN'),req.headers.get('x-wa-queue-token'))) return new Response('forbidden',{status:403})
+    if(req.method!=='POST' || !colaHabilitada() || !(await claveDeColaValida(req.headers.get('x-wa-queue-token')))) return new Response('forbidden',{status:403})
     const body=await req.text()
     if(body!==''&&body.trim()!=='{}')return new Response('invalid body',{status:400})
     const trabajos=await canalesConTrabajo()
