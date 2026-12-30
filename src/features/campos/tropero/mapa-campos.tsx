@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { ponerSatelite, precargarVista, quitarMapa } from '@/features/mapa/satelite'
 import { VIAJE, recordarGeneral, vistaDeCampo } from './vista-mapa'
+import { TODOS, dejarFoto, fotoDelAnterior, ponerFoto, pintado, redibujarEnViaje, sinViajes } from './foto-mapa'
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -24,25 +25,24 @@ function limites(c: CampoMapa): L.LatLngBounds | null {
  * - al volver de un campo (`desde`), arranca encuadrado en él y se aleja hasta
  *   ver todos: el mismo viaje, al revés.
  */
-export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, pedido = null }: { campos: CampoEnMapa[]; onElegir: (id: string) => void; margenDerecho?: number; desde?: string | null; /** Un campo tocado afuera del mapa (la lista): viaja hasta él igual. */ pedido?: string | null }) {
+export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null }: { campos: CampoEnMapa[]; onElegir: (id: string) => void; margenDerecho?: number; desde?: string | null }) {
   const host = useRef<HTMLDivElement>(null)
   const elegir = useRef(onElegir)
-  const irA = useRef<(id: string) => void>(() => {})
   useEffect(() => {
     elegir.current = onElegir
   }, [onElegir])
 
   const clave = campos.map((c) => c.campo.id).join(',')
-  useEffect(() => {
+  // Antes de que la pantalla se pinte (layout): si no, entre un mapa y el otro queda un cuadro vacío.
+  useLayoutEffect(() => {
     if (!host.current) return
     const map = L.map(host.current, { fadeAnimation: false, zoomControl: false, attributionControl: true, scrollWheelZoom: true, zoomSnap: 0.25 })
     let vivo = true
     const quitar = ponerSatelite(map)
-    // Los bordes van en su propia capa: durante el viaje de la cámara se desvanecen (estirados se
-    // veían como una mancha borrosa, Lau 09/11) y vuelven al llegar.
+    // Los bordes van en su propia capa: en el viaje van pegados al terreno, redibujados en cada cuadro
+    // (estirados se veían como una mancha borrosa, Lau 09/11).
     const capaFormas = map.createPane('formas')
     capaFormas.style.transition = 'opacity 260ms ease'
-    const verFormas = (si: boolean) => (capaFormas.style.opacity = si ? '1' : '0')
     const formas = L.layerGroup().addTo(map)
     const etiquetas = L.layerGroup().addTo(map)
     // La tarjeta flota sobre el mapa desde el ancho «lg» (1024 px): ahí los campos se encuadran a su izquierda.
@@ -62,10 +62,6 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
       elegir.current(c.id)
     }
 
-    irA.current = (id: string) => {
-      const c = campos.find((x) => x.campo.id === id)
-      if (c) entrar(c.campo)
-    }
     const todos = campos.map((x) => ({ ...x, b: limites(x.campo) })).filter((x): x is CampoEnMapa & { b: L.LatLngBounds } => !!x.b)
     for (const { campo, color, b } of todos) {
       for (const p of campo.potreros) if (p.poligono) L.polygon(p.poligono, { pane: 'formas', color: '#fbfaf6', weight: 1, opacity: 0.7, fill: false, interactive: false }).addTo(formas)
@@ -131,24 +127,29 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
     const todo = todos.length ? todos.reduce((acc, t) => acc.extend(t.b), L.latLngBounds(todos[0]!.b.getSouthWest(), todos[0]!.b.getNorthEast())) : null
     const encuadrar = () => todo && map.fitBounds(todo, opciones())
     // Volviendo de un campo: arranca en él y se aleja hasta ver todos (el zoom al revés).
-    const de = desde ? todos.find((t) => t.campo.id === desde) : null
+    const de = desde && !sinViajes() ? todos.find((t) => t.campo.id === desde) : null
     if (de && todo) {
       // Arranca cerca del campo, pero no tan cerca: con un salto más corto el satélite llega a cargar
       // mientras se aleja (de muy cerca quedaban cuadros grises).
       // En viaje desde antes de mover la cámara: las etiquetas recién aparecen al llegar.
       viajando = true
-      verFormas(false)
-      const v = vistaDeCampo(de.campo.id)
+      capaFormas.style.opacity = '0'
+      requestAnimationFrame(() => (capaFormas.style.opacity = '1'))
+      const foto = fotoDelAnterior(TODOS)
+      const v = foto?.vista ?? vistaDeCampo(de.campo.id)
       if (v) map.setView([v.lat, v.lng], v.zoom, { animate: false })
       else map.fitBounds(de.b, { ...opciones(), maxZoom: 16 })
+      if (foto) ponerFoto(map, foto)
+      const dejarDeRedibujar = redibujarEnViaje(map)
       map.once('moveend', () => {
         viajando = false
-        verFormas(true)
+        dejarDeRedibujar()
         ponerEtiquetas()
       })
       // Antes de alejarse, pide las imágenes de donde va a llegar: así no aparecen huecos oscuros.
       const z = map.getBoundsZoom(todo, false, L.point(140 + margen(), 140))
-      void precargarVista(map, todo.pad(0.8), z).then(() => {
+      const imagenes = precargarVista(map, todo.pad(0.8), z)
+      void Promise.all([imagenes, pintado()]).then(() => {
         if (vivo) map.flyToBounds(todo, { ...opciones(), duration: VIAJE, easeLinearity: 0.1 })
       })
     } else encuadrar()
@@ -166,6 +167,7 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
     ro.observe(host.current)
     return () => {
       vivo = false
+      dejarFoto(map, TODOS)
       timers.forEach(clearTimeout)
       ro.disconnect()
       map.off()
@@ -174,10 +176,6 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null, 
       quitarMapa(map)
     }
   }, [clave]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (pedido) irA.current(pedido)
-  }, [pedido])
 
   return <div ref={host} className="size-full bg-tinta" role="group" aria-label="Mapa de todos tus campos" />
 }
