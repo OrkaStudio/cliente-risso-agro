@@ -196,19 +196,36 @@ export function paraCortar(dibujo: LatLng[], anillos: LatLng[][], afuera = 0.6):
   })
 }
 
+/** Metros de contorno de un polígono. */
+const perimetro = (pol: LatLng[]) => lados(pol).reduce((t, [p, q]) => t + metros(p, q), 0)
+/** Metros de ancho medio: el de una tira larga es su ancho de verdad. */
+const anchoMedio = (pol: LatLng[]) => (2 * hectareasDe(pol) * 10_000) / (perimetro(pol) || 1)
+
+/**
+ * Un hilo: una tira de pocos metros de ancho, que sale de dibujar dos veces el mismo alambrado. Nadie tiene un
+ * potrero así (30/12: a una clienta le quedaron cuatro, de 0 a 0,4 ha y hasta 1.150 m de largo).
+ */
+export const esHilo = (pol: LatLng[], ancho = 8): boolean => anchoMedio(pol) < ancho
+
 export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero[]): CambioDePotrero {
   const libres = restar(viejo, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.05)
   const tomados = otros.flatMap((o): CambioDePotrero['tomados'] => {
-    const resto = restar(o.poligono, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.01)
-    const ha = hectareasDe(o.poligono) - resto.reduce((a, x) => a + hectareasDe(x), 0)
+    const todo = restar(o.poligono, [nuevo]).map(limpiar).filter((x) => x.length >= 3 && hectareasDe(x) >= 0.01)
+    const suma = (xs: LatLng[][]) => xs.reduce((a, x) => a + hectareasDe(x), 0)
+    const entero = hectareasDe(o.poligono)
+    const ha = entero - suma(todo)
     // Lo que de verdad se pisan: si el dibujo cae entero adentro, el resto tiene un agujero que no se puede
     // guardar (sólo queda el anillo de afuera y parecería que no le saca nada). Eso es partirlo: no va.
     const pisa = compartidas(nuevo, o.poligono)
     if (pisa - ha > 0.05) return [{ id: o.id, nombre: o.nombre, ha: pisa, queda: null }]
     if (ha < 0.05) return []
+    // Los hilos que sobran contra el alambrado no son pedazos de potrero: no se preguntan ni se guardan. Quedan
+    // libres un momento y `cerrarRendijas` los suma al de al lado. Si todo lo que sobra son hilos, lo tapa entero.
+    const resto = todo.filter((x) => !esHilo(x))
+    if (!resto.length) return [{ id: o.id, nombre: o.nombre, ha: entero, queda: null }]
     // Partido en pedazos: no hay un «cómo queda», pero se dicen los pedazos (el más grande primero).
     const partes = resto.length > 1 ? [...resto].sort((a, b) => hectareasDe(b) - hectareasDe(a)) : undefined
-    return [{ id: o.id, nombre: o.nombre, ha, queda: resto.length === 1 ? resto[0]! : null, partes }]
+    return [{ id: o.id, nombre: o.nombre, ha: entero - suma(resto), queda: resto.length === 1 ? resto[0]! : null, partes }]
   })
   // Los que reciben: los vecinos tal como quedan después de lo que se les saca.
   const vecinos = otros.map((o) => ({ ...o, poligono: tomados.find((t) => t.id === o.id)?.queda ?? o.poligono }))
@@ -222,9 +239,6 @@ export function cambioDePotrero(nuevo: LatLng[], viejo: LatLng[], otros: Potrero
   return { libres, devueltos, tomados }
 }
 
-/** Metros de contorno de un polígono. */
-const perimetro = (pol: LatLng[]) => lados(pol).reduce((t, [p, q]) => t + metros(p, q), 0)
-
 /**
  * Las rendijas sin potrero: tiras finitas (menos de `ancho` metros de ancho medio) o pedacitos que quedan entre
  * potreros, o entre un potrero y el borde, porque los dibujos no coinciden justo. No son tierra sin potrero: son
@@ -235,7 +249,7 @@ export function rendijas(partes: LatLng[][], potreros: Potrero[], ancho = 8): La
   return libres.filter((r) => {
     const m2 = hectareasDe(r) * 10_000
     if (m2 < 100) return false // invisibles: ni se ven ni suman
-    return m2 < 500 || (2 * m2) / perimetro(r) < ancho
+    return m2 < 500 || esHilo(r, ancho)
   })
 }
 

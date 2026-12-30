@@ -1994,6 +1994,7 @@ export type Database = {
       }
       empresa_propia: { Args: never; Returns: string | null }
       eliminar_campo: { Args: { p_campo_id: string; p_potrero_destino?: string; p_borrar_animales?: boolean; p_pagado?: string; p_pendiente?: string }; Returns: Json }
+      eliminar_potrero_vacio: { Args: { p_potrero_id: string }; Returns: string }
       rechazar_invitacion: { Args: { p_token: string }; Returns: undefined }
       cambiar_niveles: { Args: { p_niveles: Json; p_user: string }; Returns: undefined }
       quitar_persona: { Args: { p_invitacion: string | null; p_user: string | null }; Returns: undefined }
