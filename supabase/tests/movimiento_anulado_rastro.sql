@@ -64,6 +64,7 @@ begin
     'el rastro del anulado no se borra al editarlo';
 end $$;
 reset role;
+set local request.jwt.claims = '';
 
 -- 4. Sin usuario (corrección a mano, rol de servicio): queda cuándo, quién en null.
 update movimiento_financiero set estado = 'anulado' where id = 'f5000000-0000-0000-0000-000000000002';

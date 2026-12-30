@@ -24,8 +24,12 @@ describe('avisos del plan por WhatsApp', () => {
     expect(texto('prueba_7', { oferta: true, fundador: null })).toContain('USD 15 por mes en vez de USD 20')
     expect(texto('prueba_7', { usd: 20, fundador: null })).not.toContain('en vez de')
   })
+  it('en pausa, la última chance del precio de fundador sólo si todavía la tiene', () => {
+    expect(texto('en_pausa', { oferta: true, fundador: null, tope: '2026-12-27T09:00:00-03:00' })).toContain('hasta el *1 de enero* para volver con 25% menos')
+    expect(texto('en_pausa', { oferta: false, fundador: null })).not.toContain('menos')
+  })
   it('no dice que pierde el lugar al que no es fundador', () => {
-    for (const t of ['gracia_ultimo', 'anual_7', 'anual_hoy'] as const) {
+    for (const t of ['cobro_rechazado', 'gracia_ultimo', 'anual_7', 'anual_hoy'] as const) {
       expect(texto(t), t).toContain('fundador')
       expect(texto(t, { fundador: null }), t).not.toContain('fundador')
     }

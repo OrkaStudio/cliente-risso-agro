@@ -2,7 +2,9 @@
 do $$
 declare u uuid := '9a905000-0000-4000-8000-000000000009'; e uuid := '9a905000-0000-4000-8000-0000000000e9'; c uuid := '9a905000-0000-4000-8000-0000000000c9'; v uuid;
 begin
-  if exists (select 1 from public.empresa where id = e) then return; end if;
+  if exists (select 1 from public.miembro_empresa m join auth.users x on x.id = m.user_id where m.empresa_id = e and x.phone = '5492240000009') then return; end if;
+  -- Las pruebas de navegador borran a la persona y dejan la cuenta sin dueño: se arma de nuevo.
+  delete from public.empresa where id = e;
   -- El número puede existir de otra prueba: se le suma la empresa y nada más.
   select id into v from auth.users where phone = '5492240000009';
   if v is not null then u := v; else

@@ -150,13 +150,17 @@ $$;
 
 -- Llegó el día, o recién puso la tarjeta para volver, y Mercado Pago todavía no cobró ni rechazó:
 -- puede tardar unas horas. No es una deuda, y si no se dijera, pagaría dos veces.
+-- Los días gratis van enteros y cuentan desde que pone la tarjeta: si usó el link un día después,
+-- el primer cobro sale un día (y hasta otro más) después.
 create or replace function interno.por_cobrarse(s public.suscripcion)
 returns boolean language sql stable security definer set search_path = ''
 as $$
   select s.mp_estado is not distinct from 'authorized' and not interno.suscripcion_sobra(s)
     and not exists (select 1 from public.pago g where g.empresa_id = s.empresa_id and g.aprobado_at is null and g.mp_preapproval_id = s.mp_preapproval_id
                     and g.actualizado_at > interno.proximo_cobro(s) - interval '1 day' and g.estado in ('rejected', 'cancelled', 'recycling'))
-    and now() < interval '36 hours' + greatest(interno.proximo_cobro(s),
+    and now() < interval '36 hours' + greatest(
+      interno.proximo_cobro(s) + case when exists (select 1 from public.pago g where g.mp_preapproval_id = s.mp_preapproval_id) then interval '0' else coalesce(
+        (select p.usado_at - p.creado_at + interval '1 day' from interno.mp_plan p where p.empresa_id = s.empresa_id and p.usado_at is not null order by p.usado_at desc limit 1), interval '0') end,
       case when not exists (select 1 from public.pago g where g.mp_preapproval_id = s.mp_preapproval_id) then s.mp_preapproval_at end)
 $$;
 

@@ -38,10 +38,10 @@ begin
   assert not interno.registrar_cobro('pre1', 'c1', 'p1', 'approved', true, 25350, now()), 'repetido no suma';
   assert (pg_temp.sus(1)).fundador_numero = 1 and interno.lugares_libres() = 99 and pg_temp.est(1) = 'al_dia', 'pagó: fundador 1';
 
-  -- Falla la renovación: 7 días conserva el lugar, después lo pierde.
-  update suscripcion set pagado_hasta = now() - interval '6 days' where empresa_id = pg_temp.e(1);
+  -- Falla la renovación: 5 días conserva el lugar, después lo pierde.
+  update suscripcion set pagado_hasta = now() - interval '4 days' where empresa_id = pg_temp.e(1);
   assert pg_temp.est(1) = 'pago_pendiente' and interno.conserva_lugar(pg_temp.sus(1)), 'en la gracia conserva';
-  update suscripcion set pagado_hasta = now() - interval '8 days' where empresa_id = pg_temp.e(1);
+  update suscripcion set pagado_hasta = now() - interval '6 days' where empresa_id = pg_temp.e(1);
   assert pg_temp.est(1) = 'pausada' and not interno.conserva_lugar(pg_temp.sus(1)) and interno.lugares_libres() = 100, 'vencida la gracia se libera';
 
   -- El que canceló anda hasta el final de lo pago, sin gracia.
@@ -49,6 +49,20 @@ begin
   assert pg_temp.est(1) = 'al_dia' and interno.conserva_lugar(pg_temp.sus(1)), 'canceló: anda y conserva hasta el final';
   update suscripcion set pagado_hasta = now() - interval '1 hour' where empresa_id = pg_temp.e(1);
   assert pg_temp.est(1) = 'pausada' and not interno.conserva_lugar(pg_temp.sus(1)), 'canceló: sin gracia';
+  -- En pausa tiene cinco días para volver con el precio de fundador; después paga la lista, aunque queden lugares.
+  assert interno.lugares_libres() > 0 and interno.tipo_de_precio(pg_temp.e(1)) = 'fundador', 'recién pausada: última chance';
+  update suscripcion set pagado_hasta = now() - interval '5 days 1 hour' where empresa_id = pg_temp.e(1);
+  assert interno.tipo_de_precio(pg_temp.e(1)) = 'lista', 'pasaron los cinco días: precio normal';
+  update suscripcion set pagado_hasta = now() - interval '1 hour' where empresa_id = pg_temp.e(1);
+
+  -- Paga el año con la prueba por delante: el año arranca cuando termina, no pierde días.
+  begin
+    update suscripcion set prueba_hasta = now() + interval '24 days' where empresa_id = pg_temp.e(103);
+    insert into orden_pago (empresa_id, medio, tipo, usd, cotizacion, monto) values (pg_temp.e(103), 'mp_unico', 'fundador', 150, 1690, 253500) returning * into o;
+    perform interno.resolver_orden(o.id, true, 'mercado_pago', null, 'mp-antes');
+    assert (pg_temp.sus(103)).pagado_hasta = (pg_temp.sus(103)).prueba_hasta + interval '1 year' and pg_temp.est(103) = 'al_dia', 'el año empieza al terminar la prueba';
+    raise exception 'deshacer';
+  exception when raise_exception then if sqlerrm <> 'deshacer' then raise; end if; end;
 
   -- Transferencia: sin CBU cargado no aparece.
   perform pg_temp.entra(2);
@@ -98,13 +112,13 @@ begin
   assert interno.resolver_orden(o.id, true, 'mercado_pago', null, 'mp-1'), 'pago único';
   assert (pg_temp.sus(2)).pagado_hasta = v_hasta + interval '1 year' and (pg_temp.sus(2)).fundador_numero = 1, 'renueva desde el vencimiento';
   -- El anual vencido también tiene gracia, y pagar ahí cuenta desde el vencimiento.
-  update suscripcion set pagado_hasta = now() - interval '5 days' where empresa_id = pg_temp.e(2);
+  update suscripcion set pagado_hasta = now() - interval '3 days' where empresa_id = pg_temp.e(2);
   v_hasta := (pg_temp.sus(2)).pagado_hasta;
   assert pg_temp.est(2) = 'pago_pendiente', 'anual con gracia';
   -- Manda el comprobante en la gracia y lo revisamos tarde: no pierde el lugar.
   select * into r from pagar_por_transferencia();
   perform mandar_comprobante(r.orden_id, pg_temp.e(2) || '/z.jpg');
-  update suscripcion set pagado_hasta = now() - interval '9 days' where empresa_id = pg_temp.e(2);
+  update suscripcion set pagado_hasta = now() - interval '7 days' where empresa_id = pg_temp.e(2);
   update orden_pago set enviada_at = now() - interval '3 days' where id = r.orden_id;
   assert interno.conserva_lugar(pg_temp.sus(2)), 'lo mandó a tiempo';
   perform interno.resolver_orden(r.orden_id, true, 'Lau');

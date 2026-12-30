@@ -101,7 +101,7 @@ export function armarAviso(d: DatosAviso): Aviso {
     case 'cobro_rechazado':
       return {
         plantilla: 'cobro_rechazado', variables: [quien, d.empresa, fechaAviso(d.tope)], enlace: boton('Usar otra tarjeta'),
-        texto: `${hola}No pudimos cobrar tu plan de Troppero. Puede ser la tarjeta o el saldo.\n\nTenés hasta el *${fechaAviso(d.tope)}*. Hasta ese día tu cuenta sigue activa.`,
+        texto: `${hola}No pudimos cobrar tu plan de Troppero. Puede ser la tarjeta o el saldo.\n\nTenés hasta el *${fechaAviso(d.tope)}*. Hasta ese día tu cuenta sigue activa${d.fundador === null ? '' : ' y conservás tu lugar de fundador'}.`,
       }
     case 'gracia_ultimo':
       return {
@@ -126,7 +126,7 @@ export function armarAviso(d: DatosAviso): Aviso {
     case 'en_pausa':
       return {
         plantilla: 'en_pausa', variables: [quien, d.empresa], enlace: boton('Volver a Troppero'),
-        texto: `${hola}*${d.empresa} quedó en pausa.*\n\nNo se borró nada. Pagás y seguís donde la dejaste.`,
+        texto: `${hola}*${d.empresa} quedó en pausa.*\n\n${d.oferta ? `Tenés hasta el *${fechaAviso(new Date(new Date(d.tope).getTime() + 5 * 86_400_000))}* para volver con ${Math.round((1 - d.usd / d.usdLista) * 100)}% menos. Después pagás el precio normal.\n\n` : ''}No se borró nada. Pagás y seguís donde la dejaste.`,
       }
   }
 }

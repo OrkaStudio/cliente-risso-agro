@@ -102,6 +102,17 @@ ver('el aviso repetido no suma otro mes', (await cta()).pagado_hasta.getTime() =
 await job('wa-avisos-cobro')
 ver('«Entró tu pago»', dicho(DUENO).includes('Entró tu pago') && dicho(DUENO).includes(fijo.toLocaleString('es-AR')), dicho(DUENO))
 
+// ── Usó el link dos días después: el primer cobro se corre, no es una deuda ──
+const foto = await cta()
+await sql`update interno.mp_plan set creado_at = usado_at - interval '47 hours' where empresa_id=${E}`
+await sql`update pago set mp_preapproval_id = 'otra' where empresa_id=${E}`
+await sql`update suscripcion set pagado_hasta = now() - interval '60 hours', mp_preapproval_at = now() - interval '9 days' where empresa_id=${E}`
+ver('con el link usado tarde no dice que falló el cobro', (await cta()).estado === 'al_dia', (await cta()).estado)
+await sql`update suscripcion set pagado_hasta = now() - interval '5 days' where empresa_id=${E}`
+ver('pero no espera para siempre', (await cta()).estado === 'pago_pendiente', (await cta()).estado)
+await sql`update pago set mp_preapproval_id = ${s2.suscripcion} where empresa_id=${E}`
+await sql`update suscripcion set pagado_hasta = ${foto.pagado_hasta}, mp_preapproval_at = ${foto.mp_preapproval_at} where empresa_id=${E}`
+
 // ── Se cae Mercado Pago ──
 const s3 = mp.suscripciones.get(s2.suscripcion)
 s3.status = 'paused'; mp.caido = true

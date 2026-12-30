@@ -62,7 +62,7 @@ begin
   select * into a from aviso;
   assert a.tipo = 'cobro_rechazado', format('vencido hace 2 días: cobro_rechazado, fue %s', a.tipo);
   perform interno.marcar_aviso_de_cobro(a.empresa_id, a.tipo, a.clave, a.vinculo_id, 'enviado');
-  update suscripcion set pagado_hasta = now() - interval '6 days 2 hours' where empresa_id = 'e9b00000-0000-0000-0000-000000000001';
+  update suscripcion set pagado_hasta = now() - interval '4 days 2 hours' where empresa_id = 'e9b00000-0000-0000-0000-000000000001';
   assert (select tipo from aviso) = 'gracia_ultimo', 'el último día de gracia: gracia_ultimo';
   raise notice 'ok, cobro rechazado y último día de gracia';
 

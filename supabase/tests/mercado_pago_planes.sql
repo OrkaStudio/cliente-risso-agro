@@ -60,9 +60,9 @@ begin
   assert pg_temp.est() = 'prueba', 'todavía cobrando';
   perform interno.registrar_cobro('preB', 'c1', 'p1', 'rejected', false, 27000, now());
   assert pg_temp.est() = 'pago_pendiente' and pg_temp.toca() = 'cobro_rechazado', 'rechazado';
-  -- Mercado Pago la pausa: conserva los 7 días.
+  -- Mercado Pago la pausa: conserva los 5 días.
   perform interno.registrar_suscripcion('preB', 'plan2', 'paused');
-  assert pg_temp.est() = 'pago_pendiente', 'pausada por Mercado Pago, dentro de los 7 días';
+  assert pg_temp.est() = 'pago_pendiente', 'pausada por Mercado Pago, dentro de los 5 días';
   perform interno.registrar_suscripcion('preB', 'plan2', 'authorized');
   assert interno.registrar_cobro('preB', 'c1', 'p1', 'approved', true, 27000, now()), 'al final entró';
   assert pg_temp.est() = 'al_dia' and (pg_temp.s()).fundador_numero is not null, 'al día y fundador';
@@ -96,9 +96,9 @@ begin
   assert pg_temp.marca() = 'anual_2' and pg_temp.toca() is null, 'a 2, y saltea el de 7';
   update suscripcion set pagado_hasta = now() - interval '1 day' where empresa_id = e;
   assert pg_temp.marca() = 'anual_hoy' and pg_temp.toca() is null, 'venció de madrugada: avisa igual, una vez';
-  update suscripcion set pagado_hasta = now() - interval '6 days 2 hours' where empresa_id = e;
+  update suscripcion set pagado_hasta = now() - interval '4 days 2 hours' where empresa_id = e;
   assert pg_temp.marca() = 'gracia_ultimo' and pg_temp.toca() is null, 'último día';
-  update suscripcion set pagado_hasta = now() - interval '7 days 2 hours' where empresa_id = e;
+  update suscripcion set pagado_hasta = now() - interval '5 days 2 hours' where empresa_id = e;
   assert pg_temp.est() = 'pausada' and pg_temp.marca() = 'en_pausa' and pg_temp.toca() is null, 'quedó en pausa, una vez';
   update suscripcion set pagado_hasta = now() - interval '60 days' where empresa_id = e;
   assert pg_temp.toca() is null, 'pausada hace mucho: no se le escribe';
