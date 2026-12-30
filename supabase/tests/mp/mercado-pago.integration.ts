@@ -108,8 +108,11 @@ await sql`update interno.mp_plan set creado_at = usado_at - interval '47 hours' 
 await sql`update pago set mp_preapproval_id = 'otra' where empresa_id=${E}`
 await sql`update suscripcion set pagado_hasta = now() - interval '60 hours', mp_preapproval_at = now() - interval '9 days' where empresa_id=${E}`
 ver('con el link usado tarde no dice que falló el cobro', (await cta()).estado === 'al_dia', (await cta()).estado)
-await sql`update suscripcion set pagado_hasta = now() - interval '5 days' where empresa_id=${E}`
-ver('pero no espera para siempre', (await cta()).estado === 'pago_pendiente', (await cta()).estado)
+// Se corrió 47 horas: la gracia también. Avisa que no salió y se pausa a los 5 días de ese cobro, no antes.
+for (const [horas, estado, que] of [[108, 'pago_pendiente', 'pero no espera para siempre'], [160, 'pago_pendiente', 'y tiene los cinco días desde ese cobro'], [168, 'pausada', 'después se pausa']] as const) {
+  await sql`update suscripcion set pagado_hasta = now() - make_interval(hours => ${horas}) where empresa_id=${E}`
+  ver(que, (await cta()).estado === estado, (await cta()).estado)
+}
 await sql`update pago set mp_preapproval_id = ${s2.suscripcion} where empresa_id=${E}`
 await sql`update suscripcion set pagado_hasta = ${foto.pagado_hasta}, mp_preapproval_at = ${foto.mp_preapproval_at} where empresa_id=${E}`
 

@@ -6,7 +6,7 @@
  *   pnpm pagos:local                                                       (este servidor)
  *   VITE_SUPABASE_URL=http://127.0.0.1:54399 pnpm vite --mode localdb --port 5199   (la app)
  *
- * Entrar con el celular 2240 00-0009 y el código 123456.
+ * Entrar con el celular 2240 00-0009 y la contraseña de cuenta-de-prueba.sql (sólo existe en local).
  *
  * http://127.0.0.1:54399/mp  → el panel: cobrar el mes, rechazarlo y adelantar los días.
  */

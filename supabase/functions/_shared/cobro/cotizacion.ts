@@ -11,7 +11,9 @@ export function leerBlue(cuerpo: unknown): number | null {
   return typeof venta === 'number' && Number.isFinite(venta) && venta > 0 ? venta : null
 }
 
-type Sql = (t: TemplateStringsArray, ...v: unknown[]) => PromiseLike<Record<string, unknown>[]>
+// La de postgres.js; los parámetros van sueltos para que la prueba pase una de mentira.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Sql = (t: TemplateStringsArray, ...v: any[]) => PromiseLike<any>
 
 /**
  * Deja guardada una cotización de la última hora. Si dolarapi no contesta, sigue
