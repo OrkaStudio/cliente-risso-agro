@@ -8,7 +8,7 @@
 
 -- Los tokens van en '' y no en null: Supabase Auth los lee como texto.
 insert into auth.users (
-  instance_id, id, aud, role, phone, phone_confirmed_at,
+  instance_id, id, aud, role, phone, phone_confirmed_at, encrypted_password,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
   confirmation_token, recovery_token, email_change_token_new, email_change,
   email_change_token_current, phone_change, phone_change_token, reauthentication_token
@@ -17,8 +17,10 @@ insert into auth.users (
   'e2e00000-0000-4000-8000-000000000001',
   'authenticated', 'authenticated',
   '5492240000001', now(),
+  -- Desde el 22/12 se entra con contraseña (e2e/helpers.ts: CONTRASENA_E2E).
+  extensions.crypt('campo-e2e', extensions.gen_salt('bf')),
   '{"provider":"phone","providers":["phone"]}',
-  '{"nombre":"Prueba","apellido":"E2E","celular":"+5492240000001"}',
+  '{"nombre":"Prueba","apellido":"E2E","celular":"+5492240000001","contrasena_elegida_at":"2026-12-22T00:00:00Z"}',
   now(), now(),
   '', '', '', '', '', '', '', ''
 );

@@ -1204,6 +1204,9 @@ export type Database = {
           animal_id: string | null
           anulado_at: string | null
           anulado_por: string | null
+          liquidado_at: string | null
+          liquidado_canal: string | null
+          liquidado_por: string | null
           audio_url: string | null
           campo_id: string | null
           campo_eliminado: string | null
@@ -1246,6 +1249,9 @@ export type Database = {
           animal_id?: string | null
           anulado_at?: string | null
           anulado_por?: string | null
+          liquidado_at?: string | null
+          liquidado_canal?: string | null
+          liquidado_por?: string | null
           audio_url?: string | null
           campo_id?: string | null
           campo_eliminado?: string | null
@@ -1286,6 +1292,9 @@ export type Database = {
           animal_id?: string | null
           anulado_at?: string | null
           anulado_por?: string | null
+          liquidado_at?: string | null
+          liquidado_canal?: string | null
+          liquidado_por?: string | null
           audio_url?: string | null
           campo_id?: string | null
           campo_eliminado?: string | null
@@ -1435,6 +1444,8 @@ export type Database = {
           agua: Database["public"]["Enums"]["agua_estado"] | null
           audio_url: string | null
           conteo: number | null
+          conteo_categoria: Database["public"]["Enums"]["categoria_animal"] | null
+          conteo_de: number | null
           created_at: string
           cultivo: Database["public"]["Enums"]["cultivo_obs_estado"] | null
           electrico: Database["public"]["Enums"]["electrico_estado"] | null
@@ -1452,6 +1463,8 @@ export type Database = {
           agua?: Database["public"]["Enums"]["agua_estado"] | null
           audio_url?: string | null
           conteo?: number | null
+          conteo_categoria?: Database["public"]["Enums"]["categoria_animal"] | null
+          conteo_de?: number | null
           created_at?: string
           cultivo?: Database["public"]["Enums"]["cultivo_obs_estado"] | null
           electrico?: Database["public"]["Enums"]["electrico_estado"] | null
@@ -1469,6 +1482,8 @@ export type Database = {
           agua?: Database["public"]["Enums"]["agua_estado"] | null
           audio_url?: string | null
           conteo?: number | null
+          conteo_categoria?: Database["public"]["Enums"]["categoria_animal"] | null
+          conteo_de?: number | null
           created_at?: string
           cultivo?: Database["public"]["Enums"]["cultivo_obs_estado"] | null
           electrico?: Database["public"]["Enums"]["electrico_estado"] | null
@@ -2116,6 +2131,7 @@ export type Database = {
       }
       empresa_propia: { Args: never; Returns: string | null }
       eliminar_campo: { Args: { p_campo_id: string; p_potrero_destino?: string; p_borrar_animales?: boolean; p_pagado?: string; p_pendiente?: string }; Returns: Json }
+      eliminar_potrero_vacio: { Args: { p_potrero_id: string }; Returns: string }
       rechazar_invitacion: { Args: { p_token: string }; Returns: undefined }
       cambiar_niveles: { Args: { p_niveles: Json; p_user: string }; Returns: undefined }
       quitar_persona: { Args: { p_invitacion: string | null; p_user: string | null }; Returns: undefined }

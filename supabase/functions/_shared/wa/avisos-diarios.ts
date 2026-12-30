@@ -5,7 +5,7 @@
 // Voz de asistente (decisión 1): «te recuerdo», nunca «tenés que». Cada botón tiene respuesta del bot (decisión 2).
 
 import { nivelDe, nivelesDe, type Niveles } from './permisos.ts'
-import { ddmm, diaSemana, hoyAR, montoTexto, sumarDias, totalTexto } from './texto.ts'
+import { ddmm, diaSemana, esFecha, hoyAR, montoTexto, sumarDias, totalTexto } from './texto.ts'
 import type { Mensaje } from './tipos.ts'
 
 export type TipoPreferencia = 'pagos' | 'cobros' | 'tareas' | 'urgente' | 'repite' | 'resumen'
@@ -163,11 +163,20 @@ export function leerBotonVencimiento(payload: string): BotonVencimiento | null {
   if (accion === 'ya' || accion === 'manana' || accion === 'ver') return { accion, ref: id, grupo }
   return null
 }
-/** `watarea|hecha|<id>`, `watarea|manana|g:<envio>`. */
-export function leerBotonTarea(payload: string): { accion: 'hecha' | 'manana'; ref: string; grupo: boolean } | null {
-  const [pre, accion, ref = ''] = payload.split('|')
-  if (pre !== 'watarea' || (accion !== 'hecha' && accion !== 'manana')) return null
+export type BotonTarea = { accion: 'hecha' | 'manana' | 'ver' | 'dia'; ref: string; grupo: boolean }
+  | { accion: 'al'; ref: string; grupo: false; fecha: string } | { accion: 'volver'; ref: string; grupo: false; fecha: string; desde: string }
+/**
+ * `watarea|hecha|<id>`, `watarea|manana|g:<envio>`; de una sola: `ver` (cómo está), `dia` (elegir otro día), `al|<id>|<fecha>`
+ * (pasarla a ese día) y `volver|<id>|<la de antes>|<la que le puso el bot>` (Deshacer).
+ */
+export function leerBotonTarea(payload: string): BotonTarea | null {
+  const [pre, accion, ref = '', fecha = '', desde = ''] = payload.split('|')
+  if (pre !== 'watarea') return null
   const grupo = esGrupo(ref), id = grupo ? ref.slice(GRUPO.length) : ref
+  if (accion === 'al') return !grupo && UUID.test(id) && esFecha(fecha) ? { accion, ref: id, grupo: false, fecha } : null
+  if (accion === 'volver') return !grupo && UUID.test(id) && esFecha(fecha) && esFecha(desde) ? { accion, ref: id, grupo: false, fecha, desde } : null
+  if (accion === 'ver' || accion === 'dia') return !grupo && UUID.test(id) ? { accion, ref: id, grupo: false } : null
+  if (accion !== 'hecha' && accion !== 'manana') return null
   return UUID.test(id) ? { accion, ref: id, grupo } : null
 }
 

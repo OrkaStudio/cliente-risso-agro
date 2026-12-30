@@ -162,14 +162,16 @@ export async function atenderVencimiento(v: Vinculo, payload: string, hoy: strin
 }
 
 // ── Tareas ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-type Tarea = { id: string; descripcion: string; estado: string; vence: string }
+type Tarea = { id: string; descripcion: string; estado: string; vence: string; campo: string | null; potrero: string | null; varios: boolean }
 async function tareasDel(v: Vinculo, ref: string, grupo: boolean): Promise<{ yo: Vinculo; tareas: Tarea[] } | null> {
   const aviso = grupo ? await delAviso(v, ref) : null
   const empresa = grupo ? aviso?.empresa_id : await cuentaDe(v, 'campo_tarea', ref)
   if (!empresa) return null
   const yo = enCuenta(v, empresa)
-  const tareas = await comoUsuario(yo, (tx) => tx<Tarea[]>`select id, descripcion, estado, vence::text from campo_tarea
-    where id = any(${grupo ? aviso!.objetos : [ref]}::uuid[]) and empresa_id = ${yo.empresa_id} order by vence, created_at`)
+  const tareas = await comoUsuario(yo, (tx) => tx<Tarea[]>`select t.id, t.descripcion, t.estado, t.vence::text, c.nombre as campo, p.nombre as potrero,
+      (select count(*) from campo x where x.empresa_id = t.empresa_id) > 1 as varios
+    from campo_tarea t left join campo c on c.id = t.campo_id left join potrero p on p.id = t.potrero_id
+    where t.id = any(${grupo ? aviso!.objetos : [ref]}::uuid[]) and t.empresa_id = ${yo.empresa_id} order by t.vence, t.created_at`)
   return { yo, tareas }
 }
 
@@ -193,7 +195,60 @@ export async function posponerTarea(v: Vinculo, ref: string, grupo: boolean, hoy
     return { texto: despues.length ? `Ya ${una ? 'la' : 'las'} había pasado para el ${fechaLarga(despues[0].vence)} 👍` : 'Con tu acceso no la puedo correr de fecha. Se la puede pasar quien la creó o quien anota en Campos.' }
   }
   const que = abiertas.filter((t) => corridas.some((c) => c.id === t.id)).map((t) => `• ${t.descripcion}`).join('\n')
-  return { texto: `Dale, ${corridas.length === 1 ? 'la paso' : 'las paso'} para mañana, ${fechaLarga(manana)}, y te ${corridas.length === 1 ? 'la' : 'las'} recuerdo a la mañana 👍\n\n${que}` }
+  return { texto: `Dale, ${corridas.length === 1 ? 'la paso' : 'las paso'} para mañana, ${fechaLarga(manana)}, y te ${corridas.length === 1 ? 'la' : 'las'} recuerdo a la mañana 👍\n\n${que}`,
+    ...(una ? { botones: [botonVolver(abiertas[0].id, abiertas[0].vence, manana)] } : {}) }
+}
+
+// ── «Pasarla de día» (ronda 9, B6: «Más adelante» no tenía cómo cambiar la fecha) ──────────────────────────────────
+const SIN_TAREA: Mensaje = { texto: 'Esa tarea ya no la encuentro en tus cuentas. Si hace falta, contame qué pasó.' }
+const SIN_PASARLA: Mensaje = { texto: 'Con tu acceso no la puedo pasar de día. Lo puede hacer quien la pidió, quien la tiene a cargo o quien anota en Campos.' }
+const abierta = (t: Tarea) => t.estado === 'pendiente' || t.estado === 'aceptada'
+const botonVolver = (id: string, antes: string, ahora: string) => ({ id: `watarea|volver|${id}|${antes}|${ahora}`, titulo: 'Deshacer' })
+/** «el 7B de Toimil», «Toimil»: con un solo campo no se nombra. */
+const dondeTarea = (t: Tarea) => t.potrero ? `el ${t.potrero}${t.varios && t.campo ? ` de ${t.campo}` : ''}` : t.varios && t.campo ? t.campo : ''
+const nombreTarea = (t: Tarea) => { const d = t.descripcion.trim().replace(/\.$/, ''); return d.charAt(0).toUpperCase() + d.slice(1) }
+async function unaTarea(v: Vinculo, id: string): Promise<{ yo: Vinculo; t: Tarea } | null> {
+  const x = await tareasDel(v, id, false)
+  return x?.tareas[0] ? { yo: x.yo, t: x.tareas[0] } : null
+}
+
+/** «Ver la tarea»: qué es, dónde y para cuándo era, con las dos salidas. */
+export async function verTarea(v: Vinculo, id: string, hoy: string): Promise<Mensaje> {
+  const x = await unaTarea(v, id)
+  if (!x) return SIN_TAREA
+  const { t } = x, donde = dondeTarea(t)
+  if (!abierta(t)) return { texto: t.estado === 'anulada' ? 'Esa tarea se anuló.' : `✅ *${corto(nombreTarea(t), 200)}*\nYa está hecha.` }
+  const cuando = `${t.vence < hoy ? 'venció el' : t.vence === hoy ? 'es para hoy,' : 'es para el'} ${fechaLarga(t.vence)}.`
+  return { texto: `📌 *${corto(nombreTarea(t), 300)}*\n${donde ? `Es en ${donde} y ${cuando}` : cuando.charAt(0).toUpperCase() + cuando.slice(1)}`,
+    botones: [{ id: `watarea|hecha|${t.id}`, titulo: 'Ya está hecha' }, { id: `watarea|dia|${t.id}`, titulo: 'Pasarla de día' }] }
+}
+
+/** Los días para elegir: los próximos ocho, en dos semanas y en un mes (la lista de WhatsApp llega a diez). */
+export async function elegirDiaTarea(v: Vinculo, id: string, hoy: string): Promise<Mensaje> {
+  const x = await unaTarea(v, id)
+  if (!x) return SIN_TAREA
+  if (!abierta(x.t)) return { texto: 'Esa tarea ya está cerrada ✅' }
+  const dias = [1, 2, 3, 4, 5, 6, 7, 8, 14, 30].map((n) => ({ n, f: sumarDias(hoy, n) })).filter((d) => d.f !== x.t.vence)
+  const dia = (f: string) => { const x = fechaLarga(f); return x.charAt(0).toUpperCase() + x.slice(1) }
+  const titulo = (n: number, f: string) => n === 1 ? 'Mañana' : n === 2 ? 'Pasado mañana' : n === 14 ? 'En dos semanas' : n === 30 ? 'En un mes' : corto(dia(f), 24)
+  return { texto: `📅 *¿Para qué día la paso?*\n${corto(nombreTarea(x.t), 300)}`,
+    lista: { boton: 'Elegir día', filas: dias.map(({ n, f }) => ({ id: `watarea|al|${x.t.id}|${f}`, titulo: titulo(n, f), ...(n < 3 || n > 8 ? { detalle: fechaLarga(f) } : {}) })) } }
+}
+
+/** Mueve la fecha de una tarea abierta, como la persona. `desde`: sólo si sigue en esa fecha (Deshacer no pisa otro cambio). */
+export async function pasarTarea(v: Vinculo, id: string, fecha: string, hoy: string, desde?: string): Promise<Mensaje> {
+  const x = await unaTarea(v, id)
+  if (!x) return SIN_TAREA
+  const { t } = x
+  if (!abierta(t)) return { texto: 'Esa tarea ya está cerrada ✅' }
+  if (t.vence === fecha) return { texto: `Ya está para el ${fechaLarga(fecha)} 👍` }
+  if (desde ? t.vence !== desde : fecha <= hoy) return desde ? { texto: `Después se pasó para el ${fechaLarga(t.vence)}, así que la dejo como está.` } : elegirDiaTarea(v, id, hoy)
+  const f = await comoUsuario(x.yo, (tx) => tx<{ id: string }[]>`update campo_tarea set vence = ${fecha}, version = version + 1
+    where id = ${t.id} and empresa_id = ${x.yo.empresa_id} and estado in ('pendiente', 'aceptada') and vence = ${t.vence} returning id`)
+    .catch((e) => { console.error('pasar tarea', e instanceof Error ? e.message : e); return [] })
+  if (!f.length) return SIN_PASARLA
+  if (desde) return { texto: `↩️ La volví a dejar para el ${fechaLarga(fecha)}.` }
+  return { texto: `✅ *Pasada para el ${fechaLarga(fecha)}*\n${corto(nombreTarea(t), 300)}`, botones: [botonVolver(t.id, t.vence, fecha)] }
 }
 
 /** «Listo» de un recordatorio con varias tareas: cada una con su botón (el toque la cierra con Guardar y Deshacer). */

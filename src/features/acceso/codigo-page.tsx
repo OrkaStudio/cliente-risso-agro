@@ -5,7 +5,7 @@ import { formatearCelularAR } from '@/lib/telefono'
 import { cn } from '@/lib/utils'
 import { AccesoLayout } from './acceso-layout'
 import { CampoCodigo } from './campo-codigo'
-import { aceptarInvitacion, borrarEnvio, guardarEnvio, leerEnvio, marcarEnviado, pedirCodigo, verificarCodigo, type Envio } from './envio'
+import { aceptarInvitacion, borrarEnvio, guardarEnvio, leerEnvio, marcarEnviado, pedirCodigo, tengoContrasena, verificarCodigo, type Envio } from './envio'
 import {
   codigoDeLoPegado,
   estadoDelCodigo,
@@ -61,7 +61,15 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
           return
         }
       }
+      // El celular quedó confirmado. La contraseña se elige recién ahora, no en el alta:
+      // así la pone quien probó que el número es suyo. Si se olvidó, elige una nueva; si
+      // nunca tuvo (cuentas de antes, que entraban con código), la elige por primera vez.
+      const tiene = envio.soloWhatsapp && !envio.recuperar ? true : await tengoContrasena()
       borrarEnvio()
+      if (envio.recuperar || tiene === false) {
+        navigate('/login/contrasena', { replace: true, state: { motivo: tiene === true ? 'nueva' : 'primera' } })
+        return
+      }
       // La regla de destino la aplican los guardas: sin empresa → onboarding.
       navigate('/', { replace: true })
       return
@@ -112,6 +120,8 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
           alta: envio.alta,
           // Sin esto entraba igual, pero quedaba afuera de la cuenta que lo invitó (21/12).
           invitacion: envio.invitacion,
+          recuperar: envio.recuperar,
+          soloWhatsapp: envio.soloWhatsapp,
           esperaSegundos: r.ok ? undefined : r.error.tipo === 'esperar' ? r.error.segundos : undefined,
         }),
       )
@@ -204,7 +214,7 @@ function Codigo({ envio, onEnvio }: { envio: Envio; onEnvio: (e: Envio) => void 
           </BotonPrincipal>
         ) : (
           <BotonPrincipal type="submit" icono="Siguiente" cargando={entrando} disabled={codigo.length !== 6 || entrando}>
-            {entrando ? 'Entrando…' : 'Entrar'}
+            {entrando ? 'Confirmando…' : 'Seguir'}
           </BotonPrincipal>
         )}
       </form>

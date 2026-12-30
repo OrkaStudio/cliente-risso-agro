@@ -64,7 +64,7 @@ export function armarRespuesta(texto: string): string {
   return bloques.join('\n\n')
 }
 
-export type Correccion = 'plata' | 'monto_faltante' | 'empieza_por_lo_que_falta' | 'pendientes_mezclados' | 'emojis' | 'separadores'
+export type Correccion = 'plata' | 'monto_faltante' | 'empieza_por_lo_que_falta' | 'pendientes_mezclados' | 'emojis' | 'separadores' | 'codigos' | 'saltos'
 
 const EMOJI = /\p{Extended_Pictographic}️?/gu
 const FALTA = /^(?:\p{Extended_Pictographic}️?\s*)?\*?(?:no hay|no ten[eé]s|no tengo|no figura|no encontr[eé]|todav[ií]a no hay|sin (?:datos|registros|novedades))\b/iu
@@ -72,6 +72,7 @@ const PENDIENTES = /\b(?:sin terminar|quedan? \d+ cargas?|te quedan? \*?\d+|prop
 
 /**
  * Capa 2. Corrige lo que rompe el diseño y dice qué corrigió:
+ * - «<br>» y las referencias internas («pago:19») nunca se muestran;
  * - la plata como en la app («$ 20.000» → «$20.000») y nunca «$ ?»;
  * - no se empieza por lo que falta si hay algo más para decir (ese bloque pasa al final);
  * - las cargas sin terminar no van pegadas a una consulta (el servidor las ofrece aparte, una vez por día);
@@ -85,6 +86,11 @@ export function controlDiseno(texto: string): { texto: string; correcciones: Cor
   if (plata !== t) { c.add('plata'); t = plata }
   const sinMonto = t.replace(/\$\s?\?/g, 'sin monto')
   if (sinMonto !== t) { c.add('monto_faltante'); t = sinMonto }
+  // «<br>» se ve escrito en WhatsApp, y «pago:19» es una referencia interna (ronda 9, B2, B7 y B8).
+  const saltos = t.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(?:b|i|p|strong|em|ul|li)>/gi, '')
+  if (saltos !== t) { c.add('saltos'); t = saltos }
+  const codigos = t.replace(/\s*[([]\s*(?:pago|archivo|tarea|propuesta|animal):\d+(?:\s*(?:,|y)\s*(?:pago|archivo|tarea|propuesta|animal):\d+)*\s*[)\]](?!\])/g, '').replace(/\b(?:pago|archivo|tarea|propuesta|animal):\d+\b[:,]?[ \t]*/g, '')
+  if (codigos !== t) { c.add('codigos'); t = codigos }
   const sep = t.replace(/ · /g, ', ')
   if (sep !== t) { c.add('separadores'); t = sep }
   let bloques = t.split(/\n{2,}/)

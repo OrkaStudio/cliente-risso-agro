@@ -12,8 +12,8 @@ export default defineConfig({
   globalSetup: './e2e/global-setup.ts',
   testDir: './e2e',
   // offline y manga corren contra el build de prod (playwright.offline.config.ts):
-  // el service worker no existe en dev.
-  testIgnore: /(offline|manga)\.spec\.ts/,
+  // el service worker no existe en dev. boton va con su canal (playwright.boton.config.ts).
+  testIgnore: /(offline|manga|boton)\.spec\.ts/,
   timeout: 45_000,
   expect: { timeout: 10_000 },
   use: {

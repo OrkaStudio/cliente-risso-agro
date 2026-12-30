@@ -67,14 +67,15 @@ export async function getEventos(animalId: string): Promise<EventoConAudio[]> {
  * de TODOS los animales de la empresa (la RLS acota). Livianito: 4 columnas.
  */
 export async function listEventosSenales() {
-  const { data, error } = await supabase
-    .from('evento')
-    .select('animal_id, tipo, fecha, datos')
-    .in('tipo', ['tacto', 'sanidad', 'pesaje', 'parto'])
-    .order('fecha', { ascending: false })
-    .limit(5000)
-  if (error) throw error
-  return data ?? []
+  return todasLasFilas((desde, hasta) =>
+    supabase
+      .from('evento')
+      .select('animal_id, tipo, fecha, datos')
+      .in('tipo', ['tacto', 'sanidad', 'pesaje', 'parto'])
+      .order('fecha', { ascending: false })
+      .order('id')
+      .range(desde, hasta),
+  )
 }
 
 /** Nombre de la tropa (lote) de un animal, para la ficha. */
@@ -577,11 +578,10 @@ export type Baja = { animalId: string; fecha: string; estado: string; motivo: st
 
 /** La última baja de cada animal que salió (para la pestaña «Salieron» de Hacienda). */
 export async function listBajas(): Promise<Baja[]> {
-  const { data, error } = await supabase.from('evento').select('animal_id, fecha, datos, created_at').eq('tipo', 'baja').order('created_at', { ascending: false }).limit(5000)
-  if (error) throw errorDeBase(error)
+  const data = await todasLasFilas((desde, hasta) => supabase.from('evento').select('animal_id, fecha, datos, created_at').eq('tipo', 'baja').order('created_at', { ascending: false }).order('id').range(desde, hasta))
   const vistos = new Set<string>()
   const out: Baja[] = []
-  for (const e of data ?? []) {
+  for (const e of data) {
     if (vistos.has(e.animal_id)) continue
     vistos.add(e.animal_id)
     const d = (e.datos ?? {}) as Record<string, unknown>

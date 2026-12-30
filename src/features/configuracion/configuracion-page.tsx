@@ -22,6 +22,7 @@ import { celularLindo, useCambiarNombre, useMiAlta, usePersonas, whatsappInvitac
 import { fechaLarga } from './fecha-alta'
 import { nombrePropio } from '@/lib/texto'
 import { whatsappCambioDeNumero } from '@/features/acceso/cambio-de-numero'
+import { eligioContrasena } from '@/features/acceso/reglas'
 import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
 import { ListaAccesos } from './accesos'
 import { PESTANAS, type Pestana } from './pestanas'
@@ -213,6 +214,7 @@ export function Personas({ empresa }: { empresa: string }) {
  * `antesDeSalir`: lo que el celular suma antes de salir (cambiar de cuenta).
  */
 export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSalir }: { empresa: string; rol: string; celular?: boolean; antesDeSalir?: React.ReactNode }) {
+  const irA = useNavigate()
   const { user, signOut } = useAuth()
   const cambiar = useCambiarNombre()
   const actual = nombreDe(user?.user_metadata) ?? ''
@@ -220,6 +222,8 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
   const [guardado, setGuardado] = useState(actual)
   const celular = user?.phone ? celularLindo(user.phone) : null
   const cambioDeNumero = whatsappCambioDeNumero({ nombre: guardado || null, empresa, actual: celular })
+  // Las cuentas de antes entraban sólo con código: todavía no eligieron contraseña.
+  const tieneContrasena = eligioContrasena(user?.user_metadata)
 
   async function guardar() {
     if (!nombre.trim()) return 'falta'
@@ -256,8 +260,8 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             <p className="text-[12.5px] font-bold tracking-[0.04em] text-texto-suave uppercase">Entrás con</p>
             <p className="t-cifra mt-0.5 text-[20px] text-texto">{celular}</p>
             <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-texto-suave">
-              <LogoWhatsapp className="size-3.5 text-[#1fae55]" />
-              Un código por WhatsApp, sin contraseña
+              <Icono nombre="Candado" tamano={16} />
+              {tieneContrasena ? 'Y tu contraseña' : 'Todavía sin contraseña'}
             </p>
           </div>
         )}
@@ -281,6 +285,16 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             </a>
           )}
         </Ajuste>
+        <Ajuste
+          icono="Candado"
+          titulo="Tu contraseña"
+          bajada={tieneContrasena ? 'Con tu celular y la contraseña entrás desde cualquier lado.' : 'Todavía no tenés. Creala y, cuando salgas, entrás con tu celular y la contraseña.'}
+        >
+          <button type="button" onClick={() => irA('/login/contrasena', { state: { motivo: tieneContrasena ? 'cambiar' : 'crear' } })} className={BOTON_CHICO}>
+            <Icono nombre={tieneContrasena ? 'Editar' : 'Candado'} tamano={16} />
+            {tieneContrasena ? 'Cambiarla' : 'Crearla'}
+          </button>
+        </Ajuste>
         {antesDeSalir}
         {dueno && (
           <Ajuste icono="Descargar" titulo="Pedinos tu copia en Excel" bajada="Todo lo que cargaste, en una planilla.">
@@ -290,7 +304,7 @@ export function TuCuenta({ empresa, rol, celular: enCelular = false, antesDeSali
             <ResultadoCopia tramite={copia.tramite} motivo={copia.motivo} className="w-full sm:pl-16" />
           </Ajuste>
         )}
-        <Ajuste icono="Salir" titulo={enCelular ? 'Salir en este celular' : 'Salir en esta compu'} bajada="Para volver a entrar te pedimos un código nuevo.">
+        <Ajuste icono="Salir" titulo={enCelular ? 'Salir en este celular' : 'Salir en esta compu'} bajada="Para volver a entrar, usá tu celular y tu contraseña.">
           <button type="button" onClick={() => void signOut()} className={BOTON_CHICO}>
             <Icono nombre="Salir" tamano={16} />
             Salir de Troppero

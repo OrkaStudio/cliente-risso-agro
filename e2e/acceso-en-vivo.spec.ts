@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { codigoDelLog, despejarGuia, entrar, invitarComoDueno } from './helpers'
+import { codigoDelLog, despejarGuia, entrar, invitarComoDueno, elegirContrasena } from './helpers'
 
 // Un solo ingreso (Lau, 25/11): el dueño decide todo en la tabla de Personas y
 // cómo entra cada uno sale de sus niveles. Dos navegadores a la vez: el dueño
@@ -20,6 +20,7 @@ test('cada cambio del dueño le llega en vivo a la persona: mira, pierde una sec
   await yo.waitForURL('**/login/codigo')
   await yo.waitForTimeout(800)
   await yo.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(yo)
   await yo.waitForURL((u) => !u.pathname.startsWith('/login'))
   await yo.goto('/hacienda')
   await expect(yo.getByRole('note').filter({ hasText: 'Acá mirás.' })).toBeVisible()
@@ -126,6 +127,7 @@ test('un invitado mira en la app y carga sólo por WhatsApp: aunque mande todo, 
   await yo.waitForURL('**/login/codigo')
   await yo.waitForTimeout(800)
   await yo.locator('#codigo').fill(codigoDelLog(`549${numero}`))
+  await elegirContrasena(yo)
   await yo.waitForURL((u) => !u.pathname.startsWith('/login'))
   const aviso = yo.getByRole('note').filter({ hasText: 'Acá mirás.' })
 

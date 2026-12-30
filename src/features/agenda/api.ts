@@ -39,6 +39,10 @@ export type Vencimiento = {
   /** Cuándo se cargó (ronda 7, B3: «en el calendario no dice quién lo cargó ni de dónde»). */
   createdAt: string | null
   nuevo: boolean
+  /** Quién lo marcó pagado o cobrado, cuándo y por dónde (ronda 9, B3). Null si nació pagado o se marcó antes del 24/12. */
+  liquidadoPor?: string | null
+  liquidadoCanal?: string | null
+  liquidadoAt?: string | null
 }
 
 const MEDIO_LABEL: Record<MedioPago, string> = {
@@ -54,13 +58,13 @@ export function medioLabel(m: MedioPago | null, esEcheq = false): string {
 }
 
 const SELECT_VENCIMIENTO =
-  'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, campo_eliminado, comprobante_url, created_by, canal, created_at, revisado_at, categoria:categoria_movimiento(nombre), campo(nombre)'
+  'id, tipo, estado, monto, fecha_vencimiento, fecha_cobro_pago, medio_pago, es_echeq, cheque_numero, cheque_banco, contraparte, descripcion, serie_id, campo_id, campo_eliminado, comprobante_url, created_by, canal, created_at, revisado_at, liquidado_at, liquidado_por, liquidado_canal, categoria:categoria_movimiento(nombre), campo(nombre)'
 
 type FilaVencimiento = {
   id: string; tipo: TipoMov; estado: EstadoMov; monto: number | string; fecha_vencimiento: string | null; fecha_cobro_pago: string | null
   medio_pago: MedioPago | null; es_echeq: boolean; cheque_numero: string | null; cheque_banco: string | null; contraparte: string | null
   descripcion: string | null; serie_id: string | null; campo_id: string | null; campo_eliminado: string | null; comprobante_url: string | null; created_by: string | null
-  canal: string; created_at: string | null; revisado_at: string | null; categoria: unknown; campo: unknown
+  canal: string; created_at: string | null; revisado_at: string | null; liquidado_at: string | null; liquidado_por: string | null; liquidado_canal: string | null; categoria: unknown; campo: unknown
 }
 
 function aVencimiento(m: FilaVencimiento): Vencimiento {
@@ -86,6 +90,9 @@ function aVencimiento(m: FilaVencimiento): Vencimiento {
     canal: m.canal,
     createdAt: m.created_at,
     nuevo: !m.revisado_at,
+    liquidadoPor: m.liquidado_por,
+    liquidadoCanal: m.liquidado_canal,
+    liquidadoAt: m.liquidado_at,
   }
 }
 

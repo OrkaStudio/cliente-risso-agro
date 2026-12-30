@@ -3,7 +3,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
-import { CELULAR_E2E, CODIGO_E2E, despejarGuia, entrar, filaEnPaginas, textoDePaginas } from './helpers'
+import { despejarGuia, entrar, filaEnPaginas, textoDePaginas, llenarEntrar } from './helpers'
 
 /**
  * Contrato de punta a punta del bot (TASK-080, Fase 1). Lau, ronda 8: «el bot está haciendo las cosas a medias en la
@@ -165,11 +165,7 @@ test('5b · Hoy en el celular: «Lo nuevo» al lado de «Para atender»', async 
   const page = await ctx.newPage()
   // En el celular no hay «Salir» en la barra: se entra igual y se espera el Hoy.
   await despejarGuia(page)
-  await page.goto('/login')
-  await page.getByLabel('Tu celular, el que tiene WhatsApp').fill(CELULAR_E2E)
-  await page.getByRole('button', { name: 'Recibir el código' }).click()
-  await page.waitForURL('**/login/codigo')
-  await page.locator('#codigo').fill(CODIGO_E2E)
+  await llenarEntrar(page)
   await page.getByRole('tab', { name: /Lo nuevo/ }).click()
   const t = await textoDePaginas(page.locator('section[aria-label="Para hacer hoy y lo nuevo"]'))
   expect.soft(t, 'la venta').toMatch(/Se vendieron 2 vacas/)

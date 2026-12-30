@@ -4,15 +4,20 @@
 
 import type { Mensaje } from '../_shared/wa/tipos.ts'
 import { coincideForma, type FormaPlantilla } from '../_shared/wa/avisos-diarios.ts'
+import type { PlantillaMeta } from '../_shared/acceso/confirmar.ts'
 
-const GRAPH = 'https://graph.facebook.com/v23.0'
+// WA_GRAPH_URL sólo se carga en las pruebas locales (el WhatsApp de mentira de e2e/telefono.mjs).
+const graphUrl = () => Deno.env.get('WA_GRAPH_URL')?.trim() || 'https://graph.facebook.com/v23.0'
 
 const token = () => Deno.env.get('WA_TOKEN') ?? ''
 const phoneId = () => Deno.env.get('WA_PHONE_NUMBER_ID') ?? ''
 
 /** Preserva el texto completo; la confirmación siempre llega después del detalle. */
-export function prepararMensajes(m: Mensaje): Mensaje[] {
+export function prepararMensajes(original: Mensaje): Mensaje[] {
+  let m = original
   const interactivo = Boolean(m.botones?.length || m.lista?.filas.length || m.pedirUbicacion || m.enlace)
+  // WhatsApp sólo dibuja la cita en un mensaje de texto: con botones o lista, el «>» se ve escrito (ronda 9, C2).
+  if (interactivo && /^> ?/m.test(m.texto)) m = { ...m, texto: m.texto.replace(/^> ?/gm, '') }
   if (m.texto.length <= (interactivo ? 1024 : 4096)) return [m]
   const partes: Mensaje[] = []
   let resto = m.texto
@@ -22,12 +27,12 @@ export function prepararMensajes(m: Mensaje): Mensaje[] {
     partes.push({ texto: resto.slice(0, corte) })
     resto = resto.slice(corte)
   }
-  if (interactivo) partes.push({ ...m, texto: m.pedirUbicacion ? 'Revisá el detalle anterior y enviá la ubicación.' : m.lista ? 'Revisá el detalle anterior y elegí una opción.' : 'Revisá el detalle completo en los mensajes anteriores. ¿Lo guardo?' })
+  if (interactivo) partes.push({ ...m, texto: m.pedirUbicacion ? 'Revisá el detalle anterior y enviá la ubicación.' : m.lista ? 'Revisá el detalle anterior y elegí una opción.' : m.botones?.some((b) => /^wac\||^waop\|/.test(b.id)) ? '¿Cómo seguimos?' : 'Revisá el detalle completo en los mensajes anteriores. ¿Lo guardo?' })
   return partes
 }
 
 async function graph(path: string, body: unknown): Promise<Record<string, unknown>> {
-  const res = await fetch(`${GRAPH}/${path}`, {
+  const res = await fetch(`${graphUrl()}/${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -54,7 +59,9 @@ export function payload(to: string, m: Mensaje): Record<string, unknown> {
       type: 'interactive',
       interactive: {
         type: 'cta_url',
+        ...(m.imagen ? { header: { type: 'image', image: { link: m.imagen } } } : {}),
         body: { text: m.texto.slice(0, 1024) },
+        ...(m.pie ? { footer: { text: m.pie.slice(0, 60) } } : {}),
         action: { name: 'cta_url', parameters: { display_text: m.enlace.titulo.slice(0, 20), url: m.enlace.url } },
       },
     }
@@ -135,6 +142,14 @@ export async function enviarPlantilla(to: string, nombre: string, variables: str
   return { wamid, cuerpo }
 }
 
+/** Manda un cuerpo ya armado. */
+export async function enviarCuerpo(cuerpo: Record<string, unknown>): Promise<{ wamid: string }> {
+  const r = await graph(`${phoneId()}/messages`, cuerpo)
+  const wamid = (r.messages as { id: string }[] | undefined)?.[0]?.id
+  if (!wamid) throw new Error(`Meta no devolvió id: ${JSON.stringify(r)}`)
+  return { wamid }
+}
+
 export function payloadImagen(to: string, mediaId: string, caption: string): Record<string, unknown> {
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image', image: { id: mediaId, caption: [...caption].slice(0, 1024).join('') } }
 }
@@ -147,7 +162,7 @@ export async function subirImagen(bytes: Uint8Array, filename: string): Promise<
   const form = new FormData()
   form.set('messaging_product', 'whatsapp'); form.set('type', mime)
   form.set('file', new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }), filename)
-  const res = await fetch(`${GRAPH}/${phoneId()}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token()}` }, body: form, signal: AbortSignal.timeout(30_000) })
+  const res = await fetch(`${graphUrl()}/${phoneId()}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token()}` }, body: form, signal: AbortSignal.timeout(30_000) })
   const json = await res.json() as { id?: string; error?: { code?: number } }
   if (!res.ok || !json.id) throw new Error(`Meta imagen ${res.status} / ${json.error?.code ?? 'sin id'}`)
   return json.id
@@ -168,7 +183,7 @@ export async function subirDocumento(bytes: Uint8Array, filename: string, mime =
   form.set('messaging_product', 'whatsapp')
   form.set('type', tipo)
   form.set('file', new Blob([bytes as Uint8Array<ArrayBuffer>], { type: tipo }), filename)
-  const res = await fetch(`${GRAPH}/${phoneId()}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token()}` }, body: form, signal: AbortSignal.timeout(30_000) })
+  const res = await fetch(`${graphUrl()}/${phoneId()}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token()}` }, body: form, signal: AbortSignal.timeout(30_000) })
   const json = await res.json() as { id?: string; error?: { code?: number } }
   if (!res.ok || !json.id) throw new Error(`Meta documento ${res.status} / ${json.error?.code ?? 'sin id'}`)
   return json.id
@@ -214,14 +229,17 @@ export async function enviarDocumento(to: string, mediaId: string, filename: str
  * resumen semanal: cantidad de variables del encabezado y del cuerpo, formato del encabezado y cantidad de botones.
  * Sin WA_BUSINESS_ACCOUNT_ID, false (no se manda nada que Meta podría rechazar o cobrar mal).
  */
-export async function plantillaAprobada(name: string, forma: FormaPlantilla): Promise<boolean> {
+/** Las plantillas con ese nombre, como están hoy en Meta (una por idioma). */
+export async function plantillasDe(name: string): Promise<PlantillaMeta[]> {
   const waba = Deno.env.get('WA_BUSINESS_ACCOUNT_ID')
-  if (!waba) return false
-  const url = `${GRAPH}/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,language,components&limit=100`
+  if (!waba) return []
+  const url = `${graphUrl()}/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,language,category,components&limit=100`
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(15_000) })
   if (!res.ok) throw new Error(`Meta plantilla ${res.status}`)
-  const result = await res.json() as { data?: { name: string; status: string; language: string; components?: { type: string; format?: string; text?: string; buttons?: unknown[] }[] }[] }
-  return Boolean(result.data?.some(t => t.name === name && coincideForma(t, forma)))
+  return ((await res.json()) as { data?: PlantillaMeta[] }).data ?? []
+}
+export async function plantillaAprobada(name: string, forma: FormaPlantilla): Promise<boolean> {
+  return (await plantillasDe(name)).some((t) => t.name === name && coincideForma(t, forma))
 }
 
 export const plantillaSemanalAprobada = (name: string) => plantillaAprobada(name, { formatoEncabezado: 'DOCUMENT' })
@@ -282,7 +300,7 @@ async function descargarUnaVez(mediaId: string, maxBytes?: number): Promise<{ by
   const fallo = (que: string, status: number) =>
     status >= 500 || status === 429 ? new Pasajero(`${que} ${status}`) : new Error(`${que} ${status}`)
 
-  const meta = await pedir(`${GRAPH}/${mediaId}`, 15_000)
+  const meta = await pedir(`${graphUrl()}/${mediaId}`, 15_000)
   const info = (await meta.json().catch(() => ({}))) as { url?: string; mime_type?: string }
   if (!meta.ok || !info.url) throw fallo('Meta media', meta.status)
   const res = await pedir(info.url, 30_000)

@@ -44,6 +44,21 @@ alter table interno.wa_resumen_config add primary key (vinculo_id, empresa_id);'
     v2=(root/'supabase/migrations/20260729182135_operacion_campo_idempotencia_y_alta_con_fecha.sql').read_text()
     sql(re.search(r'create table if not exists public\.operacion_campo[\s\S]*?\);',v2).group(0))
     sql(re.search(r'create function public\.crear_animales_masivo\([\s\S]*?\$function\$;',v2).group(0))
+    # Ronda 9: marcas de los avisos, rastro de lo anulado, series de pagos y lo sembrado, como en producción.
+    sql((root/'supabase/migrations/20260819150000_marca_de_senal_del_potrero.sql').read_text()+'''
+alter table marca_senal add column canal text not null default 'app';
+grant select,insert,update,delete on marca_senal to authenticated;
+grant update on potrero to authenticated;
+alter table movimiento_financiero add column if not exists serie_id uuid;
+alter table potrero add column if not exists cultivo text, add column if not exists hectareas numeric, add column if not exists variedad text, add column if not exists fecha_siembra date;
+alter table observacion_potrero add column if not exists cultivo text;''')
+    sql((root/'supabase/migrations/20261211180000_movimiento_anulado_rastro.sql').read_text())
+    # Ronda 9: quién marcó un pago y poder volver una tarea a su fecha.
+    sql((root/'supabase/migrations/20261224110000_quien_marco_y_pasar_tarea.sql').read_text())
+    # Con qué se pagó (28/12, el costo de una tarea).
+    sql("create type medio_pago as enum ('efectivo','transferencia','cheque','mercadopago','otro'); alter table movimiento_financiero add column medio_pago medio_pago;")
+    # 30/12: un conteo guarda qué se contó y cuántos había.
+    sql((root/'supabase/migrations/20261230140000_conteo_de_cuantos.sql').read_text())
     env=dict(os.environ,SUPABASE_DB_URL='postgres://postgres:qa_asistente_only@127.0.0.1:'+port+'/postgres',
         SUPABASE_URL='https://qa.invalid',SUPABASE_SERVICE_ROLE_KEY='qa_service_only',WA_QA_ASISTENTE='1',
         WA_QA_MODELO_REAL='1' if a.modelo_real else '0',WA_QA_REPETICIONES=str(a.repeticiones),WA_QA_CASO=a.caso,WA_QA_ETIQUETA=a.etiqueta,WA_QA_JUEZ='1' if a.juez else '0')

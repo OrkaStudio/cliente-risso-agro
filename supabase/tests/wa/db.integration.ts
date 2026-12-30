@@ -198,7 +198,7 @@ await prueba('gastos: total por campo/categoría, excluye anulados e ingresos y 
   await admin`insert into categoria_movimiento values (${cat}, null, 'Combustible')`
   for (const [n, campo, tipo, estado, fecha, monto] of [[1,LP,'gasto','liquidado',HOY,45000],[2,LP,'gasto','anulado',HOY,99999],[3,LP,'ingreso','liquidado',HOY,90000],[4,TO,'gasto','liquidado',HOY,1000],[5,LP,'gasto','liquidado','2026-09-01',10000]] as const)
     await admin`insert into movimiento_financiero values (${id('f1',n)},${E1},${campo},${cat},${tipo},${monto},${fecha},${estado})`
-  igual(await db.resumenGastos(v1, '2026-10-01', HOY, LP, cat), [{ campo: 'La Porteña', categoria: 'Combustible', cantidad: 1, total: 45000 }], 'total solicitado')
+  igual(await db.resumenGastos(v1, '2026-10-01', HOY, LP, cat), [{ campo: 'La Porteña', categoria: 'Combustible', cantidad: 1, total: 45000, pendiente: 0 }], 'total solicitado')
   igual(await db.resumenGastos(v2, '2026-10-01', HOY, LP, cat), [], 'sin acceso cruzado')
 })
 

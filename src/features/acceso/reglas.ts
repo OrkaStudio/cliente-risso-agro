@@ -1,5 +1,6 @@
 // Reglas de Acceso (spec «Troppero para código», sección 1). Sin React ni red:
 // se prueban solas en reglas.test.ts.
+import { AYUDA_CONTRASENA, contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA } from '../../../supabase/functions/_shared/acceso/contrasena'
 
 /** El código vence a los 10 minutos de mandado. */
 export const VENCE_MS = 10 * 60 * 1000
@@ -64,6 +65,8 @@ export function mostrarCodigo(codigo: string): string {
 
 export type ErrorAlPedir =
   | { tipo: 'sin-cuenta' }
+  /** Sólo con el botón de WhatsApp: el servidor lo dice al pedir. */
+  | { tipo: 'ya-tiene-cuenta' }
   | { tipo: 'sin-senal' }
   | { tipo: 'esperar'; segundos: number }
   | { tipo: 'otro'; mensaje: string }
@@ -93,6 +96,85 @@ export function errorAlPedir(error: {
     tipo: 'otro',
     mensaje: 'No pudimos mandar el código. Probá de nuevo en un rato.',
   }
+}
+
+// Qué contraseña sirve: lo mismo que controla el servidor (función confirmar-celular).
+export { AYUDA_CONTRASENA, contrasenaFacil, faltaEnContrasena, MINIMO_CONTRASENA }
+
+/** Lo que tiene que cumplir, para tildarlo mientras escribe. `falta`: qué le falta, con la cuenta hecha. */
+export function requisitosContrasena(contrasena: string): { id: 'largo' | 'mayuscula'; texto: string; falta: string; cumple: boolean }[] {
+  const quedan = MINIMO_CONTRASENA - contrasena.length
+  return [
+    {
+      id: 'largo',
+      texto: `Al menos ${MINIMO_CONTRASENA} letras o números`,
+      falta: contrasena === '' ? `Al menos ${MINIMO_CONTRASENA} letras o números` : quedan === 1 ? 'Te falta 1 letra o número' : `Te faltan ${quedan} letras o números`,
+      cumple: quedan <= 0 && contrasena.trim() !== '',
+    },
+    { id: 'mayuscula', texto: 'Una mayúscula', falta: 'Te falta una mayúscula', cumple: /\p{Lu}/u.test(contrasena) },
+  ]
+}
+
+/** ¿Lo que lleva escrito al repetirla viene igual? Mientras viene bien, no se le avisa nada. */
+export const vaIgual = (contrasena: string, repetida: string) => contrasena.startsWith(repetida)
+
+/**
+ * Dónde queda anotado que eligió su contraseña (user_metadata). Las cuentas creadas con
+ * código traen una contraseña al azar que nadie conoce: auth.users no sirve para saberlo.
+ */
+export const CONTRASENA_ELEGIDA = 'contrasena_elegida_at'
+
+/** ¿Ya eligió su contraseña? Se lee de los datos de la sesión, sin ir a la red. */
+export function eligioContrasena(metadata: Record<string, unknown> | null | undefined): boolean {
+  return !!metadata?.[CONTRASENA_ELEGIDA]
+}
+
+/**
+ * ¿Hay que pedirle que cree la contraseña? A toda cuenta que entra con su celular y no la
+ * eligió. No va para quien sólo usa WhatsApp, ni sin celular (no le serviría para entrar).
+ */
+export function debePedirContrasena(p: { celular: string | null | undefined; metadata: Record<string, unknown> | null | undefined; soloWhatsapp: boolean }): boolean {
+  return !!p.celular && !p.soloWhatsapp && !eligioContrasena(p.metadata)
+}
+
+export type ErrorAlEntrar =
+  | { tipo: 'no-coincide' }
+  | { tipo: 'sin-confirmar' }
+  | { tipo: 'sin-senal' }
+  | { tipo: 'esperar'; segundos: number }
+  | { tipo: 'otro' }
+
+/**
+ * Traduce el error de Supabase Auth al entrar con contraseña. Un número sin cuenta,
+ * una cuenta que todavía no tiene contraseña y una contraseña equivocada dan el mismo
+ * «invalid_credentials»: la pantalla no dice cuál es (no se averigua quién tiene cuenta).
+ */
+export function errorAlEntrar(error: { code?: string; status?: number; message?: string; name?: string }): ErrorAlEntrar {
+  const msg = (error.message ?? '').toLowerCase()
+  if (error.code === 'invalid_credentials' || msg.includes('invalid login credentials')) return { tipo: 'no-coincide' }
+  if (error.code === 'phone_not_confirmed' || msg.includes('phone not confirmed')) return { tipo: 'sin-confirmar' }
+  if (error.status === 429 || error.code === 'over_request_rate_limit') {
+    const seg = Number(/after (\d+) seconds/.exec(error.message ?? '')?.[1] ?? 60)
+    return { tipo: 'esperar', segundos: seg }
+  }
+  if (error.name === 'AuthRetryableFetchError' || error.status === 0 || msg.includes('failed to fetch') || msg.includes('network'))
+    return { tipo: 'sin-senal' }
+  return { tipo: 'otro' }
+}
+
+/** Traduce el error de Supabase Auth al guardar la contraseña. */
+export function errorAlGuardarContrasena(error: { code?: string; status?: number; message?: string; name?: string }): string {
+  const msg = (error.message ?? '').toLowerCase()
+  // Primero la repetida: su mensaje («New password should be different…») también dice «password should».
+  if (error.code === 'same_password' || msg.includes('different from the old'))
+    return 'Es la misma que tenías. Elegí otra.'
+  if (error.code === 'weak_password' || msg.includes('should be at least'))
+    return msg.includes('should be at least') ? `Tiene que tener al menos ${MINIMO_CONTRASENA} letras o números.` : 'Esa es muy fácil de adivinar. Elegí otra.'
+  if (error.code === 'reauthentication_needed' || msg.includes('reauthentication'))
+    return 'Para cambiarla hace falta confirmar tu celular de nuevo. Salí y tocá «Me olvidé la contraseña».'
+  if (error.name === 'AuthRetryableFetchError' || error.status === 0 || msg.includes('failed to fetch') || msg.includes('network'))
+    return 'Sin señal. Probá de nuevo cuando tengas conexión.'
+  return 'No pudimos guardar la contraseña. Probá de nuevo en un rato.'
 }
 
 /** Un mail opcional: vacío vale; si se escribe, tiene que parecer un mail. */

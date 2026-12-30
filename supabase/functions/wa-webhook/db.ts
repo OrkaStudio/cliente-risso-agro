@@ -19,7 +19,8 @@ import { climaSemana, puntoCampo } from '../_shared/wa/clima-semana.ts'
 import type { ElementoMapa, MapaCampo } from '../_shared/wa/mapa.ts'
 
 // Pooler en modo transacción: sin prepared statements.
-export const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 4, idle_timeout: 20 })
+// DB_URL_LOCAL sólo se carga en las pruebas locales: Deno no resuelve «supabase_db_…», el nombre que pone la CLI.
+export const sql = postgres(Deno.env.get('DB_URL_LOCAL') || Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 4, idle_timeout: 20 })
 type Tx = postgres.TransactionSql
 
 export type Vinculo = {
@@ -428,6 +429,8 @@ async function comoEl(tx: Tx, quien: string | Pick<Vinculo, 'user_id' | 'empresa
   await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: 'authenticated' })}, true)`
   if (typeof quien !== 'string')
     await tx`select set_config('request.headers', ${JSON.stringify({ 'x-troppero-cuenta': quien.empresa_id })}, true)`
+  // Lo que se escribe desde acá entra por WhatsApp: la base lo anota (quién marcó un pago y por dónde, 24/12).
+  await tx`select set_config('troppero.canal', 'whatsapp', true)`
   await tx.unsafe('set local role authenticated')
 }
 
@@ -483,20 +486,21 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
       where ev.empresa_id=${v.empresa_id} and ev.tipo in ('alta','baja','movimiento') and ev.fecha between ${desde}::date and ${hasta}::date
       group by 1,2,3,4,5,6 order by 6,1` : []
 
-    const cobrosVenta = ve.plata ? await tx<SemanaCampo['cobrosVenta']>`select m.fecha_devengo::text fecha, coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') campo
+    const cobrosVenta = ve.plata ? await tx<SemanaCampo['cobrosVenta']>`select m.fecha_devengo::text fecha, coalesce(ca.nombre,m.campo_eliminado||' (eliminado)') campo, m.estado='liquidado' cobrado
       from movimiento_financiero m join categoria_movimiento c on c.id=m.categoria_id left join campo ca on ca.id=m.campo_id
       where m.empresa_id=${v.empresa_id} and m.tipo='ingreso' and m.estado<>'anulado' and c.nombre='Venta de hacienda'
       and m.fecha_devengo between ${desde}::date - 3 and ${hasta}::date + 7` : []
 
+    // Sólo lo que se pagó o se cobró, el día en que se movió la plata: lo pendiente sumado acá decía «gastaste» de más (ronda 9, B5).
     const plata = ve.plata ? await tx<SemanaCampo['plata']>`select m.tipo::text tipo, m.monto::float8 monto, m.descripcion, m.contraparte,
-        c.nombre categoria, m.fecha_devengo::text fecha
+        c.nombre categoria, coalesce(m.fecha_cobro_pago,m.fecha_devengo)::text fecha
       from movimiento_financiero m left join categoria_movimiento c on c.id=m.categoria_id
-      where m.empresa_id=${v.empresa_id} and m.estado<>'anulado' and m.fecha_devengo between ${desde}::date and ${hasta}::date
+      where m.empresa_id=${v.empresa_id} and m.estado='liquidado' and coalesce(m.fecha_cobro_pago,m.fecha_devengo) between ${desde}::date and ${hasta}::date
       order by m.monto desc` : []
     const [plataAntes] = ve.plata ? await tx<SemanaCampo['plataAntes'][]>`select
         coalesce(sum(monto) filter (where tipo='ingreso'),0)::float8 ingresos, coalesce(sum(monto) filter (where tipo='gasto'),0)::float8 gastos
-      from movimiento_financiero where empresa_id=${v.empresa_id} and estado<>'anulado'
-      and fecha_devengo between ${desde}::date - 7 and ${hasta}::date - 7` /* los mismos días de la semana anterior */ : [{ ingresos: 0, gastos: 0 }]
+      from movimiento_financiero where empresa_id=${v.empresa_id} and estado='liquidado'
+      and coalesce(fecha_cobro_pago,fecha_devengo) between ${desde}::date - 7 and ${hasta}::date - 7` /* los mismos días de la semana anterior */ : [{ ingresos: 0, gastos: 0 }]
     // Lo pendiente que ya venció y lo que vence en los próximos 30 días.
     const pendientes = ve.plata ? await tx<SemanaCampo['pendientes']>`select m.id::text, m.tipo::text tipo, m.monto::float8 monto, m.descripcion,
         m.contraparte, c.nombre categoria, m.fecha_devengo::text fecha, coalesce(m.fecha_vencimiento, m.fecha_devengo)::text vence
@@ -504,7 +508,7 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
       where m.empresa_id=${v.empresa_id} and m.estado='pendiente' and coalesce(m.fecha_vencimiento, m.fecha_devengo) <= ${corte}::date + 30
       order by 8, m.id` : []
 
-    const tareas = ve.campos ? await tx<SemanaCampo['tareas']>`select t.descripcion, ca.nombre campo, t.vence::text vence
+    const tareas = ve.campos ? await tx<SemanaCampo['tareas']>`select t.id::text, t.descripcion, ca.nombre campo, t.vence::text vence
       from campo_tarea t left join campo ca on ca.id=t.campo_id
       where t.empresa_id=${v.empresa_id} and t.estado='pendiente' and t.vence < ${corte}::date order by t.vence` : []
     const lluviaManual = ve.campos ? await tx<SemanaCampo['lluviaManual']>`select c.nombre as campo,count(*)::int as mediciones,sum(l.mm)::float8 as mm
@@ -535,22 +539,29 @@ export async function datosSemana(v: Vinculo, periodo: PeriodoSemana, fetcher: t
     return { nombre: p?.nombre ?? 'Alguien del equipo', rol: p?.rol ? ROL_TEXTO[p.rol] ?? p.rol : null, canal: c.canal as 'whatsapp' | 'app', n: c.n }
   })
 
-  // La lluvia de la zona, en el campo con más hacienda (o el primero ubicado).
-  let clima: SemanaCampo['clima'] = null
+  // La lluvia de la zona: los días son los del campo con más hacienda (o el primero ubicado); el total, de todos.
+  let clima: SemanaCampo['clima'] = null, climaCampo: string | null = null
+  const lluviaCampos: NonNullable<SemanaCampo['lluviaCampos']> = []
   if (base.ve.campos) {
     const cab = new Map<string, number>()
     for (const h of base.hacienda) if (h.campo) cab.set(h.campo, (cab.get(h.campo) ?? 0) + h.cabezas)
-    const punto = [...base.campos].sort((a, b) => (cab.get(b.nombre) ?? 0) - (cab.get(a.nombre) ?? 0)).map(puntoCampo).find(Boolean)
-    if (punto) {
-      const hoy = periodo.hoy ?? corte
-      const hora = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
-      clima = await climaSemana(punto, corte, fetcher, periodo.modo ? { desde, hasta, hoy, hora } : undefined)
+    const ubicados = [...base.campos].sort((a, b) => (cab.get(b.nombre) ?? 0) - (cab.get(a.nombre) ?? 0)).map((c) => ({ campo: c.nombre, punto: puntoCampo(c) }))
+      .filter((c): c is { campo: string; punto: NonNullable<typeof c.punto> } => !!c.punto)
+    const hoy = periodo.hoy ?? corte
+    const hora = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
+    // De a 10 a la vez, como «¿cuánto llovió?»: con muchos campos no se satura el servicio del clima.
+    for (let i = 0; i < ubicados.length; i += 10) {
+      const xs = await Promise.all(ubicados.slice(i, i + 10).map(async (c) => ({ campo: c.campo, k: await climaSemana(c.punto, corte, fetcher, periodo.modo ? { desde, hasta, hoy, hora } : undefined) })))
+      for (const { campo, k } of xs) if (k) {
+        if (!clima) { clima = k; climaCampo = campo }
+        lluviaCampos.push({ campo, mm: k.semana.reduce((a, x) => a + x, 0) })
+      }
     }
   }
   return {
     empresa: base.empresa, periodo, ve: base.ve, campos: base.campos.map((c) => c.nombre), hacienda: base.hacienda, eventos: base.eventos,
     cobrosVenta: base.cobrosVenta, plata: base.plata, plataAntes: base.plataAntes, pendientes: base.pendientes, tareas: base.tareas,
-    cargas, lluviaManual: base.lluviaManual, clima,
+    cargas, lluviaManual: base.lluviaManual, clima, climaCampo, lluviaCampos,
   }
 }
 
@@ -761,9 +772,9 @@ export async function gastoMes(v: Vinculo, categoriaId: string, fecha: string) {
 export function hacienda(v: Vinculo, b: Borrador): Promise<FilaHacienda[]> {
   return comoUsuario(v, (tx) =>
     tx<FilaHacienda[]>`
-      select c.nombre as campo, p.nombre as potrero, a.categoria::text as categoria, count(*)::int as cabezas
-      from animal a join potrero p on p.id = a.potrero_id join campo c on c.id = p.campo_id
-      where a.empresa_id = ${v.empresa_id} and a.estado = 'activo'
+      select c.nombre as campo, p.nombre as potrero, a.categoria::text as categoria, sum(a.cabezas)::int as cabezas
+      from v_composicion_potrero a join potrero p on p.id = a.potrero_id join campo c on c.id = p.campo_id
+      where a.empresa_id = ${v.empresa_id}
         and (${b.campoId ?? null}::uuid is null or c.id = ${b.campoId ?? null})
         and (${b.potreroId ?? null}::uuid is null or p.id = ${b.potreroId ?? null})
       group by c.nombre, p.nombre, a.categoria`,
@@ -779,8 +790,7 @@ export async function vencimientos(v: Vinculo, hoy: string, dias: number): Promi
       from movimiento_financiero m left join categoria_movimiento cat on cat.id = m.categoria_id
       where m.empresa_id = ${v.empresa_id} and m.estado = 'pendiente'
         and m.fecha_vencimiento is not null and m.fecha_vencimiento <= ${hasta}
-      order by m.fecha_vencimiento
-      limit 15`,
+      order by m.fecha_vencimiento, m.id`,
   )
   return { hasta, filas }
 }
@@ -860,6 +870,7 @@ export function escribirRecorrida(v: Vinculo, hoy: string, obs: ObsEscrita[]): P
             pasto = coalesce(${o.pasto}::pasto_estado, pasto),
             electrico = coalesce(${o.electrico}::electrico_estado, electrico),
             conteo = coalesce(${o.conteo}::int, conteo),
+            conteo_categoria = case when ${o.conteo}::int is null then conteo_categoria end,
             novedad = ${novedad}
           where id = ${prev.id}`
         ids.push(prev.id)
@@ -911,8 +922,9 @@ export function novedades(v: Vinculo, desde: string, hasta: string, campoId: str
 
 // left join: la plata guardada de un campo eliminado sigue contando, con su nombre (23/12).
 export function resumenGastos(v: Vinculo, desde: string, hasta: string, campoId: string | null, categoriaId: string | null) {
-  return comoUsuario(v, (tx) => tx<{ campo: string; categoria: string; cantidad: number; total: number }[]>`
-    select coalesce(c.nombre,m.campo_eliminado||' (eliminado)') as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total
+  return comoUsuario(v, (tx) => tx<{ campo: string; categoria: string; cantidad: number; total: number; pendiente: number }[]>`
+    select coalesce(c.nombre,m.campo_eliminado||' (eliminado)') as campo,coalesce(cat.nombre,'Sin categoría') as categoria,count(*)::int as cantidad,sum(m.monto)::float8 as total,
+      coalesce(sum(m.monto) filter (where m.estado::text='pendiente'),0)::float8 as pendiente
     from movimiento_financiero m left join campo c on c.id=m.campo_id left join categoria_movimiento cat on cat.id=m.categoria_id
     where m.empresa_id=${v.empresa_id} and m.tipo='gasto' and m.estado<>'anulado' and m.monto>0
       and m.fecha_devengo between ${desde} and ${hasta}
@@ -1062,11 +1074,15 @@ export async function veniaACargar(v: Vinculo, mensajeId: string): Promise<boole
   return /\b(cargar algo|quiero cargar)\b/i.test(r?.t ?? '')
 }
 
-/** Si en las últimas 24 h ya se le ofreció a esta persona terminar sus pendientes (o pidió dejarlo para mañana). */
-export async function pendientesOfrecidosHoy(v: Vinculo): Promise<boolean> {
-  const filas = await sql`select 1 from wa_mensaje where vinculo_id=${v.id} and empresa_id=${v.empresa_id}
-    and created_at >= now() - interval '24 hours' and cuerpo::text like '%wapend|%' limit 1`
-  return filas.length > 0
+/** Lo último que dijo el bot (hasta 2 h antes) y el botón que se había tocado, si lo anterior fue un botón. */
+export async function ultimoIntercambio(v: Vinculo, mensajeId: string): Promise<{ dicho: string; boton: string | null } | null> {
+  const [r] = await sql<{ dicho: string | null; boton: string | null }[]>`select coalesce(s.cuerpo #>> '{interactive,body,text}', s.cuerpo #>> '{text,body}') as dicho,
+      (select coalesce(e.cuerpo #>> '{interactive,button_reply,id}', e.cuerpo #>> '{interactive,list_reply,id}', e.cuerpo #>> '{button,payload}') from wa_mensaje e
+        where e.vinculo_id = ${v.id} and e.empresa_id = ${v.empresa_id} and e.direccion = 'entrante' and e.id <> actual.id and e.created_at <= s.created_at order by e.created_at desc limit 1) as boton
+    from wa_mensaje s join wa_mensaje actual on actual.id = ${mensajeId}
+    where s.vinculo_id = ${v.id} and s.empresa_id = ${v.empresa_id} and s.direccion = 'saliente'
+      and s.created_at <= actual.created_at and s.created_at >= actual.created_at - interval '2 hours' order by s.created_at desc limit 1`
+  return r?.dicho ? { dicho: r.dicho, boton: r.boton } : null
 }
 
 /** El archivo de WhatsApp de un mapa idéntico mandado en esta cuenta hace menos de 29 días (Meta lo guarda 30). */

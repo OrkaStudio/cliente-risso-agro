@@ -1,4 +1,5 @@
 import { FaltanGastos } from '@/features/analitica/tropero/faltan-gastos'
+import { AlquilerPorEnlace } from '@/features/analitica/tropero/alquiler-por-enlace'
 import { FaltaAlquiler } from '@/features/analitica/tropero/falta-alquiler'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -219,6 +220,7 @@ export function PlataPage() {
 
       <FaltanGastos campoId={campoId} />
       {empresaId && <FaltaAlquiler empresaId={empresaId} campoId={campoId} />}
+      <AlquilerPorEnlace empresaId={empresaId} />
 
       {/* Para mejorar: lo que conviene mirar, cada cosa con adónde ir a hacer algo. */}
       {!vacio && avisos.length > 0 && (

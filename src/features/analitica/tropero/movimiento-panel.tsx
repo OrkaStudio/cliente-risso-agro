@@ -87,6 +87,7 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
   const titulo = descripcionAlDia(m.descripcion ?? '', m.monto) || m.categoria?.nombre || (ingreso ? 'Ingreso' : 'Gasto')
   // Quién lo cargó, siempre: también lo que cargó uno mismo desde la compu (PLA-09).
   const quien = autor(m.created_by, m.canal, m.created_at)
+  const marco = m.estado === 'liquidado' ? autor(m.liquidado_por, m.liquidado_canal, m.liquidado_at) : null
   const anulado = m.estado === 'anulado'
   const rastro = anulado ? rastroDeAnulado(m, nombreDe) : null
   const nuevo = carga && !m.revisado_at && !anulado
@@ -248,6 +249,12 @@ function Detalle({ m, abierto, onCerrar, editar }: { m: MovimientoConDetalle; ab
             <div className="flex items-center gap-2.5 px-1 text-[13.5px] text-texto-suave">
               <Autor {...quien} />
               <span>{m.canal === 'whatsapp' ? '· lo mandó por WhatsApp' : '· lo cargó en la app'}</span>
+            </div>
+          )}
+          {marco && (
+            <div className="flex items-center gap-2.5 px-1 text-[13.5px] text-texto-suave">
+              <Autor {...marco} />
+              <span>· lo marcó {ingreso ? 'cobrado' : 'pagado'} {marco.whatsapp ? 'por WhatsApp' : 'en la app'}</span>
             </div>
           )}
           {foto && (

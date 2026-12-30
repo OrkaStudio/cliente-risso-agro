@@ -7,6 +7,7 @@ import { textoDelMotivo } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono } from '@/components/tropero/icono'
 import { Segmentos } from '@/components/tropero/segmentos'
+import { escribirNumero } from '@/features/campos/numero-potrero'
 import { useAuth } from '@/features/auth/auth-context'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { buscarParcelaRural, parcelaEnPunto } from '@/features/lotes/catastro'
@@ -838,7 +839,7 @@ function Nuevo({
         inputMode="numeric"
         value={numero}
         unidad={letra}
-        onChange={(e) => setNumero(e.target.value.replace(/\D/g, '').slice(0, 3))}
+        onChange={(e) => setNumero(escribirNumero(e.target.value))}
         error={repetido ? `Ya hay un ${numero}${letra}. Elegí otro número.` : undefined}
       />
       <Segmentos

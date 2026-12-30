@@ -20,8 +20,9 @@ type AuthState = {
   signOut: () => Promise<void>
 }
 
-// Se entra sólo con el celular y un código por WhatsApp: pedir y validar el
-// código vive en features/acceso (envio.ts). Este contexto sólo sigue la sesión.
+// Se entra con el celular y la contraseña; el código sólo confirma el celular (alta,
+// invitación, olvido). Todo eso vive en features/acceso (envio.ts). Este contexto sólo
+// sigue la sesión.
 
 const AuthContext = createContext<AuthState | undefined>(undefined)
 

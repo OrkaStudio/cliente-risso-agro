@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { TEXTOS_CANAL } from './canal'
 import { ConTrazo } from './escena-acceso'
 
 // Marco de cada pantalla de Acceso (Lau, 30/11): el título con el trazo de la landing,
@@ -44,12 +45,13 @@ export function AccesoLayout({
   }, [])
     const t = encabezado ? encabezado.titulo : tituloCelu
     return (
-      <div ref={raiz} className="card-acceso flex w-full max-w-[420px] flex-col gap-4 md:max-w-[520px] md:gap-5 md:rounded-[32px] md:bg-[#fffaf3]/90 md:px-12 md:py-10 md:shadow-[0_40px_100px_-40px_rgb(120_60_10/.45),inset_0_0_0_1px_rgb(255_255_255/.9)] md:backdrop-blur-md [@media(max-height:860px)]:gap-3.5 [@media(max-height:860px)]:md:py-8 [@media(max-height:860px)_label]:text-[13.5px] [@media(max-height:860px)_input]:h-12">
+      // Acá todo va centrado, también el texto del botón (Lau, 28/12): a la izquierda le queda el mismo aire que ocupa el círculo.
+      <div ref={raiz} className="card-acceso flex w-full max-w-[420px] flex-col gap-4 md:max-w-[520px] md:gap-5 md:rounded-[32px] md:bg-[#fffaf3]/90 md:px-12 md:py-10 md:shadow-[0_40px_100px_-40px_rgb(120_60_10/.45),inset_0_0_0_1px_rgb(255_255_255/.9)] md:backdrop-blur-md [@media(max-height:860px)]:gap-3.5 [@media(max-height:860px)]:md:py-8 [@media(max-height:860px)_label]:text-[13.5px] [@media(max-height:860px)_input]:h-12 [&_[data-principal]]:pl-14 [&_[data-principal]>span:first-child]:text-center">
         <div className="flex flex-col items-center gap-2.5 text-center">
           <h1 className="text-[clamp(30px,8vw,36px)] leading-[1.06] font-semibold tracking-[-0.035em] text-balance text-[#33261a] md:text-[clamp(36px,3.4vw,50px)] [@media(max-height:860px)]:text-[34px]">
             <ConTrazo texto={t} />
           </h1>
-          {encabezado?.bajada && <p className="text-[16.5px] leading-[1.45] text-[#6b5d50] md:text-[17.5px]">{encabezado.bajada}</p>}
+          {encabezado?.bajada && <p className="text-[16.5px] leading-[1.45] text-balance text-[#6b5d50] md:text-[17.5px]">{encabezado.bajada}</p>}
         </div>
         {children}
         {pie}
@@ -79,7 +81,7 @@ export function TarjetaWhatsApp({
 }: {
   tipo?: 'asi-llega' | 'sin-cuenta' | 'sin-senal' | 'error'
   pie?: React.ReactNode
-  /** El título del error, cuando no es «No salió el código» (A10). */
+  /** El título del error, cuando no es que no salió el mensaje (A10). */
   titulo?: string
 }) {
   if (tipo !== 'asi-llega') {
@@ -94,7 +96,7 @@ export function TarjetaWhatsApp({
         cuerpo:
           'Para entrar la primera vez en este celular hace falta señal. Si ya entraste antes, la app abre igual con lo último que tenías.',
       },
-      error: { titulo: titulo ?? 'No salió el código', cuerpo: pie },
+      error: { titulo: titulo ?? TEXTOS_CANAL.tituloNoSalio, cuerpo: pie },
     }[tipo]
     return (
       <div role="alert" className="flex flex-col gap-2 rounded-[18px] bg-estado-problema-suave px-[18px] py-4">
@@ -104,7 +106,7 @@ export function TarjetaWhatsApp({
     )
   }
   // Una sola línea, en celu y en compu (Lau 12/11: el ejemplo del mensaje era mucho texto).
-  return <p className="text-[14px] text-texto-suave">Te llega un código por WhatsApp.</p>
+  return <p className="text-[14px] text-texto-suave">{TEXTOS_CANAL.asiLlega}</p>
 }
 
 /** Términos y privacidad en letra chica (QA 10/11, A6). En registro e invitación, con «Al seguir aceptás…». */

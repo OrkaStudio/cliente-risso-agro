@@ -106,7 +106,9 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
     const cat=typeof d.categoriaId==='string'?d.categoriaId:null
     if (!cat||(await tx`select 1 from categoria_movimiento where id=${cat} and (empresa_id is null or empresa_id=${v.empresa_id})`).length!==1)
       throw Error('Revisá la categoría')
-    if (typeof d.monto!=='number'||!Number.isFinite(d.monto)||d.monto<=0||d.monto>1e12) throw Error('Revisá el monto')
+    // Sin precio (lo que costó una tarea y todavía no se sabe): en 0 y a pagar, como el alquiler en kilos.
+    const sinPrecio=d.sinPrecio===true&&d.monto===0&&d.pago==='a_pagar'
+    if (typeof d.monto!=='number'||!Number.isFinite(d.monto)||(d.monto<=0&&!sinPrecio)||d.monto>1e12) throw Error('Revisá el monto')
     if (!['campo','yo','a_pagar'].includes(String(d.pago))) throw Error('Falta aclarar si se pagó')
     // Lau, 01/12: «no hay reintegros, hay gastos o ganancia; si algo se pagó va a gastos, de última se carga quién lo pagó;
     // si todavía no se le pagó, hay una deuda con el veterinario». Pagado (por el campo o por quien escribe) = liquidado;
@@ -117,10 +119,12 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
     const contraparte=typeof d.contraparte==='string'?d.contraparte:null
     const pagadoPor=d.pago==='yo'&&typeof d.pagadoPor==='string'&&d.pagadoPor.trim()?` · Pagó ${d.pagadoPor.trim()}`:''
     const potrero=typeof d.potreroId==='string'?(await potreroValido(tx,v,d.potreroId,d.campoId)).id:null
+    // Corregir lo que costó una tarea cambia ese gasto: el de antes se anula acá mismo, no quedan los dos.
+    if (typeof d.reemplaza==='string') await tx`update movimiento_financiero set estado='anulado' where id=${d.reemplaza} and empresa_id=${v.empresa_id} and estado<>'anulado'`
     await tx`insert into movimiento_financiero(id,empresa_id,tipo,campo_id,potrero_id,categoria_id,monto,fecha_devengo,fecha_cobro_pago,estado,
-      descripcion,contraparte,canal,fecha_vencimiento)
+      descripcion,contraparte,canal,fecha_vencimiento,medio_pago)
       values(${p.id},${v.empresa_id},'gasto',${campo},${potrero},${cat},${d.monto},${fecha},${pendiente?null:fecha},${pendiente?'pendiente':'liquidado'},
-        ${descripcion+pagadoPor},${contraparte},'whatsapp',${vencimiento})`
+        ${descripcion+pagadoPor},${contraparte},'whatsapp',${vencimiento},${typeof d.medioPago==='string'?d.medioPago:null}::medio_pago)`
     return {tabla:'movimiento_financiero',id:p.id,detalle:p.resumen,reversas:[{tipo:'anular_mov',id:p.id}] as Reversa[]}
   }
   // Lo que entra (ronda 7, A5: «el bot debería preguntar si quiere avisar una fecha de cobro o anotar la plata»):
@@ -147,18 +151,19 @@ export async function ejecutarOperacion(tx:Tx,v:Vinculo,p:PropuestaAsistente) {
       and fecha=${fecha} order by created_at limit 1`
     if (!r) [r]=await tx<{id:string}[]>`insert into recorrida(empresa_id,campo_id,fecha,canal)
       values(${v.empresa_id},${potrero.campo_id},${fecha},'whatsapp') returning id`
-    const [previa]=await tx<{id:string;novedad:string|null;agua:string|null;pasto:string|null;electrico:string|null;conteo:number|null}[]>`select id,novedad,agua::text,pasto::text,electrico::text,conteo from observacion_potrero
+    const [previa]=await tx<{id:string;novedad:string|null;agua:string|null;pasto:string|null;electrico:string|null;conteo:number|null;conteo_categoria:string|null;conteo_de:number|null}[]>`select id,novedad,agua::text,pasto::text,electrico::text,conteo,conteo_categoria::text,conteo_de from observacion_potrero
       where empresa_id=${v.empresa_id} and recorrida_id=${r.id} and potrero_id=${potrero.id} order by created_at limit 1 for update`
     if (previa) {
       const novedad=!previa.novedad||previa.novedad===descripcion?descripcion:previa.novedad.includes(descripcion)?previa.novedad:previa.novedad+' · '+descripcion
       await tx`update observacion_potrero set agua=coalesce(${d.agua as string??null}::agua_estado,agua),
         pasto=coalesce(${d.pasto as string??null}::pasto_estado,pasto),electrico=coalesce(${d.electrico as string??null}::electrico_estado,electrico),
-        conteo=coalesce(${d.conteo as number??null}::integer,conteo),novedad=${novedad} where id=${previa.id}`
-      return {tabla:'observacion_potrero',id:previa.id,detalle:p.resumen,reversas:[{tipo:'observacion_previa',id:previa.id,antes:{agua:previa.agua,pasto:previa.pasto,electrico:previa.electrico,conteo:previa.conteo,novedad:previa.novedad}}] as Reversa[]}
+        conteo=coalesce(${d.conteo as number??null}::integer,conteo),
+        conteo_categoria=case when ${d.conteo as number??null}::integer is null then conteo_categoria else ${d.conteoCategoria as string??null}::categoria_animal end,novedad=${novedad} where id=${previa.id}`
+      return {tabla:'observacion_potrero',id:previa.id,detalle:p.resumen,reversas:[{tipo:'observacion_previa',id:previa.id,antes:{agua:previa.agua,pasto:previa.pasto,electrico:previa.electrico,conteo:previa.conteo,conteo_categoria:previa.conteo_categoria,conteo_de:previa.conteo_de,novedad:previa.novedad}}] as Reversa[]}
     }
-    await tx`insert into observacion_potrero(id,empresa_id,recorrida_id,potrero_id,agua,pasto,electrico,conteo,novedad,canal)
+    await tx`insert into observacion_potrero(id,empresa_id,recorrida_id,potrero_id,agua,pasto,electrico,conteo,conteo_categoria,novedad,canal)
       values(${p.id},${v.empresa_id},${r.id},${potrero.id},${d.agua as string??null}::agua_estado,${d.pasto as string??null}::pasto_estado,
-        ${d.electrico as string??null}::electrico_estado,${d.conteo as number??null}::integer,${descripcion},'whatsapp')`
+        ${d.electrico as string??null}::electrico_estado,${d.conteo as number??null}::integer,${d.conteoCategoria as string??null}::categoria_animal,${descripcion},'whatsapp')`
     return {tabla:'observacion_potrero',id:p.id,detalle:p.resumen,reversas:[{tipo:'borrar',tabla:'observacion_potrero',id:p.id}] as Reversa[]}
   }
   if (tipo==='alta') {
@@ -289,9 +294,11 @@ export async function aplicarReversas(tx:Tx,v:Vinculo,reversas:Reversa[]) {
       if (f.length!==1) throw Error('El pago ya cambió')
     }
     else if (r.tipo==='observacion_previa') {
-      const a=r.antes as {agua:string|null;pasto:string|null;electrico:string|null;conteo:number|null;novedad:string|null}
+      const a=r.antes as {agua:string|null;pasto:string|null;electrico:string|null;conteo:number|null;conteo_categoria?:string|null;conteo_de?:number|null;novedad:string|null}
       await tx`update observacion_potrero set agua=${a.agua}::agua_estado,pasto=${a.pasto}::pasto_estado,electrico=${a.electrico}::electrico_estado,
-        conteo=${a.conteo}::integer,novedad=${a.novedad} where id=${String(r.id)} and empresa_id=${v.empresa_id}`
+        conteo=${a.conteo}::integer,conteo_categoria=${a.conteo_categoria??null}::categoria_animal,novedad=${a.novedad} where id=${String(r.id)} and empresa_id=${v.empresa_id}`
+      // Aparte: al cambiar el conteo la base vuelve a contar, y acá vale lo que había aquella vez.
+      await tx`update observacion_potrero set conteo_de=${a.conteo_de??null}::integer where id=${String(r.id)} and empresa_id=${v.empresa_id}`
     }
     else if (r.tipo==='deshacer_caravanas') await tx`select deshacer_caravanas(p_lote:=${String(r.lote)}::uuid)`
     else if (r.tipo==='alta') {

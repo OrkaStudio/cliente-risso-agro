@@ -96,7 +96,7 @@ const pactadoEntero = (d?: string | null) => PACTADO.exec((d ?? '').split(' · '
  * («70 kg de novillo»). Nunca un monto calculado por nosotros (Lau, 21/12).
  */
 export function montoTexto(m: { monto: number; descripcion?: string | null }, formato: (n: number) => string = pesos): string {
-  return Number(m.monto) > 0 ? formato(Number(m.monto)) : pactadoEntero(m.descripcion) ?? 'a definir'
+  return Number(m.monto) > 0 ? formato(Number(m.monto)) : pactadoEntero(m.descripcion) ?? 'sin precio'
 }
 /** Un total con lo que no está en pesos al lado: «$120.000 y 140 kg de novillo». */
 export function totalTexto(ms: { monto: number; descripcion?: string | null }[], formato: (n: number) => string = pesos): string {

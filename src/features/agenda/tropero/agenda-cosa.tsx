@@ -19,7 +19,7 @@ export function Detalle({ v, className }: { v: Vencimiento; className?: string }
       {filas.map(([k, val]) => (
         <div key={k} className="contents">
           <dt className="text-texto-suave">{k}</dt>
-          <dd className="truncate text-right font-semibold text-texto">{val}</dd>
+          <dd className="min-w-0 text-right font-semibold [overflow-wrap:anywhere] text-texto">{val}</dd>
         </div>
       ))}
     </dl>
