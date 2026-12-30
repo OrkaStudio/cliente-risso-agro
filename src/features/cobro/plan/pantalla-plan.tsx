@@ -110,7 +110,7 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
         : null
   // Volvió de Mercado Pago y todavía no confirmó: sin botón de pagar a la vista no paga dos veces.
   if (vuelta.confirmando || vuelta.tarda)
-    return <Confirmando tarda={vuelta.tarda} onCerrar={vuelta.cerrar} />
+    return <Confirmando tarda={vuelta.tarda} tarjeta={vuelta.soloTarjeta} onCerrar={vuelta.cerrar} />
 
   const rechazada = ultimo?.estado === 'rejected' || ultimo?.estado === 'recycling'
   const corto: Partial<Record<Momento, string>> = {
@@ -149,13 +149,13 @@ function Foco({ etiqueta, children }: { etiqueta: string; children: React.ReactN
 }
 
 /** Volvió de Mercado Pago: que espere tranquilo y no pague dos veces. Al confirmarse pasa sola al «Listo». */
-function Confirmando({ tarda, onCerrar }: { tarda: boolean; onCerrar: () => void }) {
+function Confirmando({ tarda, tarjeta, onCerrar }: { tarda: boolean; /** Sólo la dejó: hoy no pagó. */ tarjeta: boolean; onCerrar: () => void }) {
   return (
     <Foco etiqueta="Estado de tu cuenta">
       <EsperaPago />
-      <h2 className="titulo-display mt-7 text-[30px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:text-[36px]">{tarda ? 'Mercado Pago está tardando' : 'Estamos confirmando tu pago'}</h2>
-      <p className="mt-3 max-w-[340px] text-[16.5px] leading-snug font-medium text-balance">{tarda ? 'Si ya pagaste, no pagues de nuevo: tu plan se activa solo.' : 'Puede tardar unos minutos. No pagues de nuevo.'}</p>
-      <BotonBlanco className="mt-7 w-auto px-7" onClick={onCerrar}>{tarda ? 'No pagué, probar otra vez' : 'No llegué a pagar'}</BotonBlanco>
+      <h2 className="titulo-display mt-7 text-[30px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:text-[36px]">{tarda ? 'Mercado Pago está tardando' : tarjeta ? 'Estamos confirmando tu tarjeta' : 'Estamos confirmando tu pago'}</h2>
+      <p className="mt-3 max-w-[340px] text-[16.5px] leading-snug font-medium text-balance">{tarjeta ? (tarda ? 'Si ya la pusiste, no hagas nada: se confirma sola.' : 'Puede tardar unos minutos. No la pongas de nuevo.') : tarda ? 'Si ya pagaste, no pagues de nuevo: tu plan se activa solo.' : 'Puede tardar unos minutos. No pagues de nuevo.'}</p>
+      <BotonBlanco className="mt-7 w-auto px-7" onClick={onCerrar}>{tarjeta ? (tarda ? 'No la puse, probar otra vez' : 'No llegué a ponerla') : tarda ? 'No pagué, probar otra vez' : 'No llegué a pagar'}</BotonBlanco>
     </Foco>
   )
 }

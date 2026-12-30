@@ -16,7 +16,9 @@ export function usePago(plan: MiPlan, { alAnio, alMes, inicial = 'mes', grande =
     async () => {
       const r = periodo === 'anio' ? await pagarElAnio() : await suscribirme()
       if ('error' in r) throw new Motivo(r.error)
-      recordarAntesDePagar(plan)
+      // Con días a favor deja la tarjeta y hoy no paga nada.
+      const fin = plan.pagado_hasta ?? plan.prueba_hasta
+      recordarAntesDePagar(plan, periodo !== 'anio' && !!fin && new Date(fin).getTime() > Date.now())
       window.location.assign(r.url)
     },
     { sinListo: true },

@@ -146,3 +146,21 @@ AS $function$
   order by u.empresa_id
   limit 100
 $function$;
+
+CREATE OR REPLACE FUNCTION interno.tipo_de_precio(p_empresa uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare s public.suscripcion;
+begin
+  select * into s from public.suscripcion where empresa_id = p_empresa;
+  if interno.conserva_lugar(s) then return 'fundador'; end if;
+  -- Dejó la tarjeta con el precio fundador y todavía no se le cobró.
+  if s.fundador_at is null and s.mp_estado = 'authorized' and s.precio_aceptado = 'fundador' then return 'fundador'; end if;
+  -- Mientras la cuenta sigue activa por la gracia, también conserva el precio.
+  if greatest(coalesce(s.pagado_hasta, s.prueba_hasta) + make_interval(days => public.dias_de_gracia()), interno.tope_para_pagar(s)) <= now() then return 'lista'; end if;
+  return case when interno.lugares_libres() > 0 then 'fundador' else 'lista' end;
+end;
+$function$;

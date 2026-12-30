@@ -77,22 +77,38 @@ function CambiarTarjeta({ plan }: { plan: MiPlan }) {
     async () => {
       const r = await suscribirme(true)
       if ('error' in r) throw new Motivo(r.error)
-      recordarAntesDePagar(plan)
+      recordarAntesDePagar(plan, !hoy)
       window.location.assign(r.url)
     },
     { sinListo: true },
   )
   return (
-    <div className="flex flex-col gap-4 px-4 py-5 md:px-6 min-[1180px]:flex-row min-[1180px]:items-center min-[1180px]:gap-8">
-      <p className="shrink-0 text-[15px] leading-snug text-texto-suave">
-        <b className="titulo-display block text-[22px] !leading-tight text-texto">{hoy ? 'Se cobra hoy' : 'Hoy no pagás nada'}</b>
-        {montoDelMes(plan)}{!hoy && ` el ${fecha.diaMes(cuando)}`}, con la nueva
-      </p>
-      <div className="flex min-w-0 flex-1 items-center gap-4 max-[375px]:flex-col max-[375px]:items-start max-[375px]:gap-2.5">
-        <img src={mercadoPago} alt="Mercado Pago" className="h-[32px] shrink-0" />
-        <p className="text-[15px] leading-snug text-texto-suave">La ponés en Mercado Pago. Hasta que confirmes la nueva, sigue la de ahora.</p>
+    <div className="flex flex-col gap-5 px-4 py-5 md:px-6 min-[1180px]:flex-row min-[1180px]:items-center min-[1180px]:gap-8">
+      <div className="flex min-w-0 flex-1 items-center gap-5 max-[375px]:flex-col max-[375px]:items-start max-[375px]:gap-4">
+        <DeUnaAOtra />
+        <div className="min-w-0">
+          <b className="titulo-display block text-[22px] !leading-tight text-texto">Poné la tarjeta nueva</b>
+          <p className="mt-1.5 text-[15px] leading-snug text-texto-suave">
+            {hoy ? <>Hoy se cobran <b className="text-texto">{montoDelMes(plan)}</b> con esa.</> : <>Hoy no pagás nada. El {fecha.diaMes(cuando)} se cobran <b className="text-texto">{montoDelMes(plan)}</b> con esa.</>}
+          </p>
+          <p className="mt-1 text-[15px] leading-snug text-texto-suave">Hasta que la confirmes, sigue la de ahora.</p>
+        </div>
       </div>
       <div className="min-[1180px]:w-[270px] min-[1180px]:shrink-0"><BotonPrincipal icono="Siguiente" accion={ir}>Ir a Mercado Pago</BotonPrincipal></div>
+    </div>
+  )
+}
+
+/** La de ahora queda atrás y la nueva adelante. */
+function DeUnaAOtra() {
+  return (
+    <div aria-hidden className="relative h-[74px] w-[104px] shrink-0">
+      <span className="absolute left-0 top-0 h-[50px] w-[78px] -rotate-6 rounded-[9px] border border-borde bg-fondo">
+        <span className="absolute inset-x-0 top-[10px] h-[8px] bg-texto/15" />
+      </span>
+      <span className="absolute bottom-0 right-0 grid h-[54px] w-[84px] place-items-center rounded-[10px] border border-borde bg-superficie shadow-[0_8px_18px_-8px_rgb(0_0_0/0.35)]">
+        <img src={mercadoPago} alt="" className="w-[64px]" />
+      </span>
     </div>
   )
 }

@@ -8,12 +8,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { MiPlan } from './momento'
 
 const CLAVE = 'troppero.antes-de-pagar'
-type Antes = Pick<MiPlan, 'empresa_id' | 'pagado_hasta' | 'mp_estado' | 'tarjeta_desde' | 'fundador_numero'>
+type Antes = Pick<MiPlan, 'empresa_id' | 'pagado_hasta' | 'mp_estado' | 'tarjeta_desde' | 'fundador_numero'> & { /** Fue sólo a dejar la tarjeta: hoy no paga nada. */ solo_tarjeta?: boolean }
 
-export function recordarAntesDePagar(p: Antes) {
+export function recordarAntesDePagar(p: Antes, solo_tarjeta = false) {
   olvidarRevision()
   // En el teléfono y no en la pestaña: Mercado Pago puede volver en otra.
-  localStorage.setItem(CLAVE, JSON.stringify({ empresa_id: p.empresa_id, pagado_hasta: p.pagado_hasta, mp_estado: p.mp_estado, tarjeta_desde: p.tarjeta_desde, fundador_numero: p.fundador_numero }))
+  localStorage.setItem(CLAVE, JSON.stringify({ empresa_id: p.empresa_id, pagado_hasta: p.pagado_hasta, mp_estado: p.mp_estado, tarjeta_desde: p.tarjeta_desde, fundador_numero: p.fundador_numero, solo_tarjeta }))
 }
 
 export type Vuelta = 'nada' | 'pago' | 'tarjeta'
@@ -38,7 +38,7 @@ function leer(): Antes | null {
 const TOPE_MS = 120_000
 
 /** Mientras Mercado Pago avisa se pregunta cada 5 s; después de dos minutos, cada 30. */
-export function useVolverDePagar(plan: MiPlan | null | undefined): { confirmando: boolean; /** Pasaron los dos minutos y no llegó nada: puede no haber pagado. */ tarda: boolean; pago: boolean; tarjeta: boolean; /** Puso la primera, o volvió después de cancelar: no la cambió. */ tarjetaNueva: boolean; /** Ya lo era: el pago no se lo da. */ eraFundador: boolean; cerrar: () => void } {
+export function useVolverDePagar(plan: MiPlan | null | undefined): { confirmando: boolean; soloTarjeta: boolean; /** Pasaron los dos minutos y no llegó nada: puede no haber pagado. */ tarda: boolean; pago: boolean; tarjeta: boolean; /** Puso la primera, o volvió después de cancelar: no la cambió. */ tarjetaNueva: boolean; /** Ya lo era: el pago no se lo da. */ eraFundador: boolean; cerrar: () => void } {
   const [params, setParams] = useSearchParams()
   const qc = useQueryClient()
   const volvio = params.get('volvio') === '1'
@@ -81,7 +81,7 @@ export function useVolverDePagar(plan: MiPlan | null | undefined): { confirmando
     if (visto) return () => localStorage.removeItem(CLAVE)
   }, [visto])
 
-  return { confirmando: sinNoticias && !vencido, tarda: sinNoticias && vencido, pago: cambio === 'pago', tarjeta: cambio === 'tarjeta', tarjetaNueva: cambio === 'tarjeta' && antes?.mp_estado !== 'authorized', eraFundador: antes?.fundador_numero != null, cerrar }
+  return { confirmando: sinNoticias && !vencido, soloTarjeta: !!antes?.solo_tarjeta, tarda: sinNoticias && vencido, pago: cambio === 'pago', tarjeta: cambio === 'tarjeta', tarjetaNueva: cambio === 'tarjeta' && antes?.mp_estado !== 'authorized', eraFundador: antes?.fundador_numero != null, cerrar }
 }
 
 /**
