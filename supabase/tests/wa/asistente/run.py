@@ -57,6 +57,8 @@ alter table observacion_potrero add column if not exists cultivo text;''')
     sql((root/'supabase/migrations/20261224110000_quien_marco_y_pasar_tarea.sql').read_text())
     # Con qué se pagó (28/12, el costo de una tarea).
     sql("create type medio_pago as enum ('efectivo','transferencia','cheque','mercadopago','otro'); alter table movimiento_financiero add column medio_pago medio_pago;")
+    # 30/12: un conteo guarda qué se contó y cuántos había.
+    sql((root/'supabase/migrations/20261230140000_conteo_de_cuantos.sql').read_text())
     env=dict(os.environ,SUPABASE_DB_URL='postgres://postgres:qa_asistente_only@127.0.0.1:'+port+'/postgres',
         SUPABASE_URL='https://qa.invalid',SUPABASE_SERVICE_ROLE_KEY='qa_service_only',WA_QA_ASISTENTE='1',
         WA_QA_MODELO_REAL='1' if a.modelo_real else '0',WA_QA_REPETICIONES=str(a.repeticiones),WA_QA_CASO=a.caso,WA_QA_ETIQUETA=a.etiqueta,WA_QA_JUEZ='1' if a.juez else '0')

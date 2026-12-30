@@ -63,7 +63,7 @@ export const leerObservaciones = (v: Vinculo, veHacienda: boolean, potreroId: st
   with u as (select distinct on (o.potrero_id) o.* from observacion_potrero o where o.empresa_id = ${v.empresa_id} and (${potreroId}::uuid is null or o.potrero_id = ${potreroId}::uuid)
     order by o.potrero_id, o.created_at desc)
   select u.id, u.potrero_id, p.nombre as potrero, p.campo_id, c.nombre as campo, r.fecha::text as fecha, u.agua::text as agua, u.pasto::text as pasto, u.electrico::text as electrico,
-    u.cultivo::text as cultivo, coalesce(u.en_tratamiento, false) as en_tratamiento, u.conteo, nullif(btrim(u.novedad), '') as novedad,
+    u.cultivo::text as cultivo, coalesce(u.en_tratamiento, false) as en_tratamiento, u.conteo, u.conteo_de, u.conteo_categoria::text as conteo_categoria, nullif(btrim(u.novedad), '') as novedad,
     case when ${veHacienda}::boolean then coalesce((select s.cabezas from v_stock_potrero s where s.potrero_id = u.potrero_id and s.empresa_id = u.empresa_id), 0)::int end as cabezas,
     coalesce((select jsonb_agg(jsonb_build_object('tipo', m.tipo_senal, 'estado', m.estado, 'fecha', to_char(m.created_at at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD'),
       'quien', case when m.created_by = ${v.user_id} then 'Vos' else (select split_part(n.nombre, ' ', 1) from nombres_de_empresa() n where n.user_id = m.created_by limit 1) end) order by m.created_at)

@@ -10,6 +10,7 @@ import { potrerosDibujados, type Vinculo } from './db.ts'
 import * as store from './asistente-store.ts'
 import { canalOriginal } from './asistente-medios.ts'
 import { lluviaDeLaZona } from './resumen-campo.ts'
+import { categoriaContada } from '../_shared/wa/senales.ts'
 import { camposDeLaObservacion } from '../_shared/wa/observacion.ts'
 import { facturaDe, textoCobrar, textoGasto, textoPagar } from '../_shared/wa/consulta-plata.ts'
 import { datosPlata } from './consultas.ts'
@@ -611,6 +612,8 @@ export function herramientasAsistente(v: Vinculo, ctx: Contexto, mensajeId: stri
           const conteo=numero(datos,'cabezas_vivas')
           if (conteo!=null&&(!Number.isSafeInteger(conteo)||conteo<0||conteo>100000)) return invalida()
           op.conteo=conteo??null
+          // Qué contó: «150 vacas» no es el total del potrero (30/12, «Faltan 158» sin que faltara ninguno).
+          op.conteoCategoria=conteo==null?null:categoriaContada(categoriaReportada,descripcion)
           op.reporte=numero(datos,'cantidad')!=null?{cantidad:numero(datos,'cantidad'),categoria:categoriaReportada??null}:null
         }
         if (['muerte','movimiento','vacunacion'].includes(tipo!)) {
