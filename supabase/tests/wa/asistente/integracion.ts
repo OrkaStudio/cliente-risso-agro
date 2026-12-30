@@ -1633,6 +1633,18 @@ await test('Avisos diarios: «Ya está» marca el pago como la persona con Desha
     assert(/Ya la había pasado/.test(textoSalida(await pulsar(v1,'watarea|manana|'+tarea.id))))
   })
 })
+// 30/12: con un campo recién creado, todavía sin potreros, el bot no contestaba nada y el mensaje quedaba en revisión.
+await test('Un campo sin potreros no deja al productor sin respuesta',async()=>{
+  const vacio=id(29)
+  await admin`insert into campo(id,empresa_id,nombre) values(${vacio},${E1},'El Descanso')`
+  try{
+    const ctx=await db.contexto(v1,hoyAR())
+    assert(ctx.campos.find(c=>c.id===vacio)?.potreros.length===0,JSON.stringify(ctx.campos))
+    assert(ctx.campos.find(c=>c.id===C1)?.potreros.map(p=>p.nombre).join()==='8B,9B',JSON.stringify(ctx.campos))
+    const r=textoSalida(await enviarTexto(v1,'cuántas vacas tengo?'))
+    assert(/\b3\b/.test(r),'Respuesta: '+r)
+  }finally{await admin`delete from campo where id=${vacio}`}
+})
 // ── Ronda 9 (22/12): consultas del servidor y sus botones ────────────────────────────────────────────────────────
 await pruebasRonda9({admin,test,assert,enviarTexto,firmado,textoSalida,botonesSalida,peticiones,hoy:hoyAR(),dias:enDias,
   audio:t=>{transcripcion=t;mediaEntrante.set('qa-audio-r9',{bytes:new Uint8Array([1,2,3]),mime:'audio/ogg'})},modelo:t=>{responderModelo=()=>finalizar(t)}})
