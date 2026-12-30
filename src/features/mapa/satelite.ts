@@ -80,29 +80,80 @@ export function ponerSatelite(map: L.Map): () => void {
   }
 }
 
+/** Las imágenes ya pedidas: mientras estén acá, el navegador las muestra sin volver a buscarlas. */
+const pedidas = new Map<string, HTMLImageElement>()
+const PEDIDAS_MAX = 600
+
+/** El encuadre al que va `flyToBounds`, para pedir sus imágenes y viajar exactamente ahí. */
+export const encuadreDe = (map: L.Map, limites: L.LatLngBounds, opciones: L.FitBoundsOptions) =>
+  (map as unknown as { _getBoundsCenterZoom: (b: L.LatLngBounds, o: L.FitBoundsOptions) => { center: L.LatLng; zoom: number } })._getBoundsCenterZoom(limites, opciones)
+
 /**
- * Pide de antemano las imágenes de una vista (la nítida y la de fondo), para que el viaje de la
- * cámara llegue con todo cargado. Termina cuando cargaron o a los `espera` ms, lo que pase antes.
+ * Por dónde pasa la cámara en un `flyTo`: se aleja, cruza y se acerca (la misma curva de Leaflet). Sirve
+ * para saber qué imágenes se van a ver en el camino, no sólo al llegar.
  */
-export function precargarVista(map: L.Map, limites: L.LatLngBounds, zoom: number, espera = 450): Promise<void> {
-  const urls: string[] = []
-  const cuadros = (z: number) => {
-    const a = map.project(limites.getNorthWest(), z).divideBy(256).floor()
-    const b = map.project(limites.getSouthEast(), z).divideBy(256).floor()
-    for (let x = a.x - 1; x <= b.x + 1; x++) for (let y = a.y - 1; y <= b.y + 1; y++) urls.push(ESRI.replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x)))
+export function camino(desde: { center: L.LatLng; zoom: number }, hasta: { center: L.LatLng; zoom: number }, tamano: L.Point, pasos = 14): { center: L.LatLng; zoom: number }[] {
+  const crs = L.CRS.EPSG3857
+  const a = crs.latLngToPoint(desde.center, desde.zoom)
+  const b = crs.latLngToPoint(hasta.center, desde.zoom)
+  const w0 = Math.max(tamano.x, tamano.y)
+  const w1 = w0 * crs.scale(desde.zoom) / crs.scale(hasta.zoom)
+  const u1 = b.distanceTo(a) || 1
+  const rho = 1.42
+  const r = (i: 0 | 1) => {
+    const b0 = (w1 * w1 - w0 * w0 + (i ? -1 : 1) * rho ** 4 * u1 * u1) / (2 * (i ? w1 : w0) * rho * rho * u1)
+    const sq = Math.sqrt(b0 * b0 + 1) - b0
+    return sq < 1e-9 ? -18 : Math.log(sq)
   }
-  cuadros(Math.min(17, Math.round(zoom)))
-  // A mitad del viaje la cámara se aleja un poco más que el destino: también ese nivel.
-  cuadros(Math.max(3, Math.min(17, Math.round(zoom) - 1)))
-  cuadros(Math.min(9, Math.round(zoom)))
-  cuadros(Math.min(6, Math.round(zoom)))
-  const cargas = urls.slice(0, 140).map(
-    (u) =>
-      new Promise<void>((ok) => {
-        const i = new Image()
-        i.onload = i.onerror = () => ok()
-        i.src = u
-      }),
-  )
+  const r0 = r(0)
+  const largo = (r(1) - r0) / rho
+  return Array.from({ length: pasos + 1 }, (_, n) => {
+    if (n === pasos) return hasta
+    const s = (n / pasos) * largo
+    const u = (w0 * (Math.cosh(r0) * Math.tanh(r0 + rho * s) - Math.sinh(r0))) / (rho * rho)
+    const w = w0 * (Math.cosh(r0) / Math.cosh(r0 + rho * s))
+    return { center: crs.pointToLatLng(a.add(b.subtract(a).multiplyBy(u / u1)), desde.zoom), zoom: desde.zoom + Math.log2(w0 / w) }
+  })
+}
+
+/** Los cuadros nítidos que se ven en esas vistas, sin repetir. */
+export function cuadrosDe(vistas: { center: L.LatLng; zoom: number }[], tamano: L.Point): { z: number; x: number; y: number }[] {
+  const vistos = new Map<string, { z: number; x: number; y: number }>()
+  for (const v of vistas) {
+    const z = Math.max(0, Math.min(17, Math.round(v.zoom)))
+    const medio = tamano.multiplyBy(2 ** (z - v.zoom) / 2)
+    const c = L.CRS.EPSG3857.latLngToPoint(v.center, z)
+    const desde = c.subtract(medio).divideBy(256).floor()
+    const hasta = c.add(medio).divideBy(256).floor()
+    for (let x = desde.x; x <= hasta.x; x++) for (let y = desde.y; y <= hasta.y; y++) vistos.set(`${z}/${x}/${y}`, { z, x, y })
+  }
+  return [...vistos.values()]
+}
+
+/**
+ * Pide de antemano las imágenes de todo un viaje: las del camino y las de la llegada. Antes se pedían sólo
+ * las de la llegada, y al alejarse los costados del mapa se veían borrosos hasta que cargaban (Fran, 30/12).
+ * Termina cuando cargaron o a los `espera` ms, lo que pase antes; las que falten siguen viniendo.
+ */
+export function precargarViaje(map: L.Map, desde: { center: L.LatLng; zoom: number }, hasta: { center: L.LatLng; zoom: number }, espera = 900): Promise<void> {
+  const tamano = map.getSize()
+  const cargas = cuadrosDe(camino(desde, hasta, tamano), tamano).map(({ z, x, y }) => {
+    const url = tileEsri(z, y, x)
+    const ya = pedidas.get(url)
+    if (ya?.complete) return undefined
+    const i = ya ?? new Image()
+    if (!ya) {
+      pedidas.set(url, i)
+      i.src = url
+    }
+    return new Promise<void>((ok) => {
+      i.addEventListener('load', () => ok(), { once: true })
+      i.addEventListener('error', () => (pedidas.delete(url), ok()), { once: true })
+    })
+  })
+  for (const url of pedidas.keys()) {
+    if (pedidas.size <= PEDIDAS_MAX) break
+    pedidas.delete(url)
+  }
   return Promise.race([Promise.all(cargas).then(() => undefined), new Promise<void>((ok) => setTimeout(ok, espera))])
 }
