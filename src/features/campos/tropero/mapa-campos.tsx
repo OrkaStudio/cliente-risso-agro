@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
-import { encuadreDe, ponerSatelite, precargarViaje, quitarMapa } from '@/features/mapa/satelite'
+import { encuadreDe, ponerSatelite, quitarMapa } from '@/features/mapa/satelite'
 import { VIAJE, recordarGeneral, vistaDeCampo } from './vista-mapa'
-import { TODOS, dejarFoto, fotoDelAnterior, ponerFoto, pintado, redibujarEnViaje, sinViajes } from './foto-mapa'
+import { TODOS, dejarFoto, fotoDelAnterior, ponerCamino, ponerFoto, pintado, redibujarEnViaje, sinViajes } from './foto-mapa'
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -146,9 +146,9 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null }
         dejarDeRedibujar()
         ponerEtiquetas()
       })
-      // Antes de alejarse, pide las imágenes de todo el camino: así los costados no se ven borrosos.
+      // Las imágenes de todo el camino, puestas antes de alejarse: así los costados no se ven borrosos.
       const llegada = encuadreDe(map, todo, opciones())
-      const imagenes = precargarViaje(map, { center: map.getCenter(), zoom: map.getZoom() }, llegada)
+      const imagenes = ponerCamino(map, { center: map.getCenter(), zoom: map.getZoom() }, llegada)
       void Promise.all([imagenes, pintado()]).then(() => {
         if (vivo) map.flyTo(llegada.center, llegada.zoom, { duration: VIAJE, easeLinearity: 0.1 })
       })
