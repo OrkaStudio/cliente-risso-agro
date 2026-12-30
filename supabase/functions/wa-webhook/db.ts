@@ -567,8 +567,8 @@ export async function contexto(v: Vinculo, hoy: string): Promise<Contexto & { ca
     const campos: Campo[] = []
     for (const f of filas) {
       let c = campos.find((x) => x.id === f.campo_id)
-      if (!c) campos.push((c = { id: f.campo_id, nombre: f.campo, potreros: [] }))
-      if (f.potrero_id) c.potreros.push({ id: f.potrero_id, nombre: f.potrero! })
+      if (!c) campos.push((c = { id: f.campo_id, nombre: f.campo } as Campo))
+      if (f.potrero_id) (c.potreros ??= []).push({ id: f.potrero_id, nombre: f.potrero! })
     }
     for (const c of campos) c.potreros.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
     const eliminados = await tx<CampoEliminado[]>`
