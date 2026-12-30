@@ -1138,7 +1138,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     // el productor recibe la disculpa, pero el problema es de todos los mensajes (03/12).
     // Cada falla avisa, una vez cada 30 min por persona: el equipo le escribe sin esperar que se queje (Lau, 30/12).
     const motivo=e instanceof FalloAsistente?(e.codigo==='proveedor'?`el modelo no responde (${e.detalle??'sin detalle'})`:`la respuesta falló (${e.codigo})`):`la respuesta falló (${e instanceof Error?e.message.slice(0,120):'sin detalle'})`
-    await alertarEquipo(motivo,v,`asistente:${v.id}`).catch(()=>{})
+    await alertarEquipo(motivo,v,`asistente:${v.id}`,mensajeId).catch(()=>{})
     const pendientes=await store.propuestas(v).catch(()=>[])
     const propias=pendientes.filter(p=>herramientas?.propuestasMostradas.has(p.id))
     const pregunta=texto

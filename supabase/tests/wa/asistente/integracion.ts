@@ -272,6 +272,8 @@ let ultimaRespuestaSimulada:RespuestaModelo|undefined
 /** Simula al proveedor del modelo caído o sin crédito: devuelve este error en lugar de responder. */
 let errorModelo:{status:number;mensaje:string}|null=null
 let demoraModelo=0
+const avisosSlack:string[]=[]
+let slackCaido=false
 let responderModelo:(p:Record<string,unknown>)=>RespuestaModelo=()=>({stop_reason:'end_turn',content:[{type:'text',text:'¿Qué necesitás revisar del campo?'}]})
 const pedirHerramientas=(...h:{nombre:string;entrada:unknown}[]):RespuestaModelo=>({stop_reason:'tool_use',content:h.map((x,i)=>({type:'tool_use',id:'qa_tool_'+(++seq)+'_'+i,name:x.nombre,input:x.entrada}))})
 const finalizar=(texto:string):RespuestaModelo=>({stop_reason:'end_turn',content:[{type:'text',text:texto}]})
@@ -324,6 +326,7 @@ globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   // El clima, con las fechas de hoy: 7 días de 1 mm y 2 mm en lo que va de hoy.
   if(url.includes('api.open-meteo.com')){const t=[...Array(8)].map((_,i)=>new Date(Date.parse(hoyAR()+'T12:00:00Z')-(7-i)*86_400_000).toISOString().slice(0,10));return Response.json({daily:{time:t,precipitation_sum:t.map((_,i)=>i===7?2:1)}})}
   if(url.includes('arcgisonline.com')||url.includes('arcgis.com')){peticionesSatelite++;return new Response('',{status:503})}
+  if(url.startsWith('https://hooks.slack.com/')){if(slackCaido)throw Error('Slack caído simulado');avisosSlack.push(JSON.parse(String(init?.body)).text);return new Response('ok')}
   throw Error('Red externa bloqueada en QA: '+url)
 }) as typeof fetch
 await import('../../../functions/wa-webhook/index.ts')
@@ -891,6 +894,25 @@ await test('03/12: si el modelo no responde (sin crédito), el productor recibe 
     const vars=pl!.template.components[0].parameters.map(x=>x.text)
     assert(vars.length===2&&/^\d\d:\d\d$/.test(vars[0])&&/^Sin crédito en la API/.test(vars[1]),JSON.stringify(vars))
   }finally{errorModelo=null;Deno.env.delete('WA_SOPORTE_NUMERO');Deno.env.delete('WA_ALERTA_TELEFONOS');Deno.env.delete('WA_PLANTILLA_ALERTA_EQUIPO')}
+})
+await test('30/12: la falla avisa en Slack con el número del mensaje, sin lo que escribió ni quién es, y si Slack se cae el productor recibe igual su respuesta',async()=>{
+  await limpiarCargas()
+  const alertas=await import('../../../functions/wa-webhook/alertas.ts')
+  const responderAntes=responderModelo
+  alertas.olvidarAvisos();avisosSlack.length=0
+  Deno.env.set('WA_SLACK_AVISOS','https://hooks.slack.com/services/qa');Deno.env.set('WA_ALERTA_TELEFONOS','5491100000099')
+  responderModelo=()=>{throw Error('no entendí «vendí 20 vacas a Juan»')}
+  try{
+    await enviarTexto(v1,'vendí 20 vacas a Juan')
+    const [m]=await admin`select id from wa_mensaje where direccion='entrante' and telefono=${v1.telefono} order by created_at desc limit 1`
+    assert(avisosSlack.length===1&&avisosSlack[0].includes(m.id),JSON.stringify(avisosSlack))
+    assert(!/vendí|Juan|Productor A|Empresa A|54911/.test(avisosSlack[0]),avisosSlack[0])
+    await enviarTexto(v1,'otra vez')
+    assert(avisosSlack.length===1,'Avisó dos veces la misma falla')
+    alertas.olvidarAvisos();slackCaido=true
+    const b=await enviarTexto(v1,'y ahora?')
+    assert(b.some(x=>x.to===v1.telefono&&/No pude contestarte/.test(textoSalida([x])))&&b.some(x=>x.to==='5491100000099'),JSON.stringify(b))
+  }finally{slackCaido=false;responderModelo=responderAntes;Deno.env.delete('WA_SLACK_AVISOS');Deno.env.delete('WA_ALERTA_TELEFONOS')}
 })
 await test('30/12: si tarda, le ofrece una persona y la respuesta llega igual; si contesta a tiempo, nada',async()=>{
   Deno.env.set('WA_SOPORTE_NUMERO','5491100000077');Deno.env.set('WA_DEMORA_MS','300')

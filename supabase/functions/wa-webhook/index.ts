@@ -206,7 +206,7 @@ async function drenarCola(vinculo:db.Vinculo):Promise<void>{
         const origen=(job.cuerpo as MensajeMeta).troppero_origen
         if(origen&&(origen.actor_id!==actual!.user_id||origen.vinculo_id!==actual!.id))throw new Error('El titular del mensaje cambió; requiere revisión')
         iniciarReloj(job.mensajeId)
-        const demora = avisarDemora(job.cuerpo as MensajeMeta, actual)
+        const demora = avisarDemora(job.cuerpo as MensajeMeta, actual, job.mensajeId)
         try { await procesar(job.cuerpo as MensajeMeta, job.mensajeId, actual) } finally { demora(); cerrarReloj(job.mensajeId, { tipo: (job.cuerpo as MensajeMeta).type }) }
         await terminarTrabajo(job.mensajeId, job.token)
       } catch (e) {
@@ -220,12 +220,12 @@ async function drenarCola(vinculo:db.Vinculo):Promise<void>{
 /** El último envío a cada número, para no avisar una demora si algo ya le llegó. */
 const ultimoEnvio = new Map<string, number>()
 /** Si en DEMORA_MS no le llegó nada, ofrece una persona; la respuesta sigue en camino. Devuelve cómo apagarlo. */
-function avisarDemora(m: MensajeMeta, v: db.Vinculo): () => void {
+function avisarDemora(m: MensajeMeta, v: db.Vinculo, mensajeId: string): () => void {
   const desde = Date.now()
   const reloj = setTimeout(() => {
     if ((ultimoEnvio.get(v.telefono) ?? 0) >= desde) return
     void responder(v, v.telefono, soporte(TEXTOS_SOPORTE.demora, m.text?.body)).catch((e) => console.error('aviso de demora', e))
-    void alertarEquipo('una respuesta está tardando más de 25 segundos', v, `demora:${v.id}`).catch(() => {})
+    void alertarEquipo('una respuesta está tardando más de 25 segundos', v, `demora:${v.id}`, mensajeId).catch(() => {})
   }, Number(Deno.env.get('WA_DEMORA_MS')) || DEMORA_MS)
   return () => clearTimeout(reloj)
 }
@@ -868,7 +868,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
       : m.type === 'image' ? 'No pude leer esa foto. Escribinos y lo resolvemos con vos.' : TEXTOS_SOPORTE.falla
     const conserva = crudo && crudo.tipo !== 'ubicado' ? ' Tu borrador sigue pendiente.' : ''
     await responder(v, m.from, soporte(que + conserva, m.text?.body)).catch(() => {})
-    await alertarEquipo(`no se pudo procesar un mensaje (${detalle.slice(0, 120)})`, v, `procesar:${v.id}`).catch(() => {})
+    await alertarEquipo(`no se pudo procesar un mensaje (${detalle.slice(0, 120)})`, v, `procesar:${v.id}`, mensajeId).catch(() => {})
   }
 }
 
