@@ -3,7 +3,7 @@ import L from 'leaflet'
 import { puntoAdentro } from '@/features/mapa/punto-adentro'
 import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
-import { ponerSatelite, precargarVista, quitarMapa } from '@/features/mapa/satelite'
+import { encuadreDe, ponerSatelite, precargarViaje, quitarMapa } from '@/features/mapa/satelite'
 import { VIAJE, recordarCampo, vistaGeneral } from './vista-mapa'
 import { dejarFoto, fotoDelAnterior, ponerFoto, pintado, redibujarEnViaje, sinViajes } from './foto-mapa'
 import { ICONOS_SVG } from '@/components/tropero/iconos-svg'
@@ -52,6 +52,7 @@ export function MapaCampo({
   const host = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
   const capa = useRef<L.LayerGroup | null>(null)
+  const sombra = useRef<L.Renderer | undefined>(undefined)
   const elegir = useRef(onElegir)
   // El zoom con el campo entero a la vista: los botones de potreros chicos, de ahí para adentro.
   const encuadreRef = useRef({ zoom: 0 })
@@ -71,6 +72,9 @@ export function MapaCampo({
     const quitar = ponerSatelite(map)
     // Lo de afuera del campo, apagado: en su capa, porque durante el viaje se apaga de a poco.
     const capaSombra = map.createPane('sombra')
+    // Se dibuja más grande que la pantalla: al alejarse (o al correr el mapa), si no, se veía su borde: un
+    // recuadro oscuro con los costados claros (Fran, 30/12).
+    sombra.current = L.svg({ pane: 'sombra', padding: 1 })
     // Los potreros en su capa: en el viaje van pegados al terreno; los nombres recién al llegar.
     const capaPotreros = map.createPane('potreros')
     capaPotreros.style.transition = 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)'
@@ -130,14 +134,12 @@ export function MapaCampo({
       requestAnimationFrame(() => (capaPotreros.style.opacity = '1'))
       const destino = L.latLngBounds(puntos)
       const r = relleno()
-      const [izq, arriba] = r.paddingTopLeft as [number, number]
-      const [der, abajo] = r.paddingBottomRight as [number, number]
-      const z = map.getBoundsZoom(destino, false, L.point(izq + der, arriba + abajo))
+      const llegada = encuadreDe(map, destino, r)
       // Hasta llegar, ningún potrero chico saca su línea al costado.
       encuadreRef.current.zoom = Infinity
-      // Pide las imágenes de donde va a llegar (sin huecos oscuros en el camino). Mientras tanto se
-      // ve la foto del mapa anterior; sin esperarlas, llegaba borroso.
-      const imagenes = precargarVista(map, destino.pad(0.6), z)
+      // Pide las imágenes de todo el camino, no sólo las de la llegada: si no, al pasar los costados se ven
+      // borrosos. Mientras tanto se ve la foto del mapa anterior.
+      const imagenes = precargarViaje(map, { center: map.getCenter(), zoom: map.getZoom() }, llegada)
       void Promise.all([imagenes, pintado()]).then(() => {
         if (!vivo) return
         map.once('moveend', () => {
@@ -148,13 +150,20 @@ export function MapaCampo({
         })
         capaSombra.style.transition = `opacity ${VIAJE}s ease-in`
         capaSombra.style.opacity = '1'
-        map.flyToBounds(destino, { ...r, duration: VIAJE, easeLinearity: 0.1 })
+        map.flyTo(llegada.center, llegada.zoom, { duration: VIAJE, easeLinearity: 0.1 })
       })
     } else encuadrar()
     // Dónde quedó: la vuelta a «Todos tus campos» arranca acá.
+    let vuelta: ReturnType<typeof setTimeout> | undefined
     map.on('moveend', () => {
       const m = map.getCenter()
       recordarCampo(campo.id, { lat: m.lat, lng: m.lng, zoom: map.getZoom() })
+      // Quieto acá, se deja lista la vuelta a «Todos tus campos».
+      clearTimeout(vuelta)
+      vuelta = setTimeout(() => {
+        const g = vistaGeneral()
+        if (g && vivo) void precargarViaje(map, { center: map.getCenter(), zoom: map.getZoom() }, { center: L.latLng(g.lat, g.lng), zoom: g.zoom })
+      }, 700)
     })
     let ancho = host.current.clientWidth
     const ro = new ResizeObserver(() => {
@@ -167,6 +176,7 @@ export function MapaCampo({
     ro.observe(host.current)
     return () => {
       vivo = false
+      clearTimeout(vuelta)
       dejarFoto(map, campo.id)
       ro.disconnect()
       map.off()
@@ -191,7 +201,7 @@ export function MapaCampo({
         [89, -179],
       ]
       const partes = partesDe(campo)
-      L.polygon([mundo, ...partes], { pane: 'sombra', stroke: false, fillColor: '#131b16', fillOpacity: 0.5, interactive: false }).addTo(g)
+      L.polygon([mundo, ...partes], { pane: 'sombra', renderer: sombra.current, stroke: false, fillColor: '#131b16', fillOpacity: 0.5, interactive: false }).addTo(g)
       for (const parte of partes) L.polygon(parte, { pane: 'potreros', color: '#fbfaf6', weight: 2.5, opacity: 0.9, fill: false, interactive: false }).addTo(g)
     }
     // Los nombres de potreros chicos se pisan: el que no entra en su potrero o choca con

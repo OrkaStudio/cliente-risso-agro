@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
-import { ponerSatelite, precargarVista, quitarMapa } from '@/features/mapa/satelite'
+import { encuadreDe, ponerSatelite, precargarViaje, quitarMapa } from '@/features/mapa/satelite'
 import { VIAJE, recordarGeneral, vistaDeCampo } from './vista-mapa'
 import { TODOS, dejarFoto, fotoDelAnterior, ponerFoto, pintado, redibujarEnViaje, sinViajes } from './foto-mapa'
 
@@ -146,11 +146,11 @@ export function MapaCampos({ campos, onElegir, margenDerecho = 0, desde = null }
         dejarDeRedibujar()
         ponerEtiquetas()
       })
-      // Antes de alejarse, pide las imágenes de donde va a llegar: así no aparecen huecos oscuros.
-      const z = map.getBoundsZoom(todo, false, L.point(140 + margen(), 140))
-      const imagenes = precargarVista(map, todo.pad(0.8), z)
+      // Antes de alejarse, pide las imágenes de todo el camino: así los costados no se ven borrosos.
+      const llegada = encuadreDe(map, todo, opciones())
+      const imagenes = precargarViaje(map, { center: map.getCenter(), zoom: map.getZoom() }, llegada)
       void Promise.all([imagenes, pintado()]).then(() => {
-        if (vivo) map.flyToBounds(todo, { ...opciones(), duration: VIAJE, easeLinearity: 0.1 })
+        if (vivo) map.flyTo(llegada.center, llegada.zoom, { duration: VIAJE, easeLinearity: 0.1 })
       })
     } else encuadrar()
     ponerEtiquetas()
