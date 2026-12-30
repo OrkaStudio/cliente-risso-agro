@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { BotonPrincipal, BotonChico, SUAVE } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
@@ -133,8 +133,11 @@ export function CamposPage() {
       .catch(() => undefined)
   }, [mapa, quien.dueno, dibujar, qc])
   const [ultimoVisto, setUltimoVisto] = useState<string | null>(null)
-  // El campo al que se entró desde «Todos tus campos»: su mapa hace el viaje de la cámara.
-  const [entrando, setEntrando] = useState<string | null>(null)
+  // De un mapa a otro (todos ↔ un campo, o de campo en campo, se elija donde se elija) la cámara viaja, y la
+  // tarjeta nueva espera a que casi llegue.
+  const vista = todos ? 'todos' : campoId
+  const [viaje, setViaje] = useState({ vista, viene: false })
+  if (viaje.vista !== vista) setViaje({ vista, viene: viaje.vista !== '' })
   const pendiente = pendienteMapa
   // Llegó desde una sección que todavía no se abrió: se dice por qué, hasta el primer paso.
   const bloqueada = (useLocation().state as { bloqueada?: string } | null)?.bloqueada
@@ -187,7 +190,24 @@ export function CamposPage() {
           </div>
           <SumarCampo empresaId={empresaId} clase="inline-flex h-10 items-center gap-2 rounded-full border-[1.5px] border-principal bg-superficie px-4 text-[14.5px] font-bold text-principal hover:bg-principal-suave" onCreado={(id) => (qc.invalidateQueries({ queryKey: ['mapa'] }), identidad.elegir(id))} />
         </div>
-        <VistaGeneral campos={mapaQ.data ?? []} identidad={identidad.campos} onElegir={(id) => (setEntrando(id), identidad.elegir(id))} desde={volviendo} />
+        <MarcoMapa
+          clave="todos"
+          viene={viaje.viene}
+          mapa={
+            <MapErrorBoundary>
+              <MapaCampos
+                campos={(mapaQ.data ?? []).map((c) => {
+                  const m = identidad.campos.find((x) => x.id === c.id)
+                  return { campo: c, letra: m?.letra ?? '', color: m?.color ?? '#a9552c' }
+                })}
+                onElegir={identidad.elegir}
+                margenDerecho={420}
+                desde={volviendo}
+              />
+            </MapErrorBoundary>
+          }
+          tarjeta={<TarjetaTodos campos={mapaQ.data ?? []} identidad={identidad.campos} onElegir={identidad.elegir} />}
+        />
       </div>
     )
   if (!campo || !mapa)
@@ -256,18 +276,13 @@ export function CamposPage() {
       </div>
 
       {/* El mapa, con una sola tarjeta: el campo, o el potrero tocado */}
-      <section data-guia="campos-mapa" className={cn('relative isolate min-h-[560px] flex-1 overflow-hidden rounded-[24px] border border-borde bg-tinta', editando && 'max-lg:h-[calc(100dvh-190px)]')}>
-        {/* Volver a la vista de todos: el mapa se aleja desde este campo (el zoom al revés). */}
-        {campos.length > 1 && !pendienteMapa && !editando && (
-          <button type="button" onClick={() => (setEntrando(null), identidad.elegir(null))} className={cn('absolute top-4 left-4 z-[600] inline-flex h-11 items-center gap-2 rounded-full bg-superficie py-1 pr-5 pl-1.5 text-[15px] font-bold text-texto shadow-[0_8px_24px_-6px_rgba(19,27,22,0.4)] hover:text-principal', SUAVE)}>
-            <span className="grid size-8 place-items-center rounded-full bg-principal text-principal-texto">
-              <Icono nombre="Atrás" tamano={16} />
-            </span>
-            {quien.todosLosCampos}
-          </button>
-        )}
-        <div className="absolute inset-0">
-          {editando ? (
+      <MarcoMapa
+        clave={campo.id}
+        viene={viaje.viene}
+        guia="campos-mapa"
+        clase={editando ? 'max-lg:h-[calc(100dvh-190px)]' : undefined}
+        mapa={
+          editando ? (
             <MapErrorBoundary>
               <Suspense fallback={<div className="size-full animate-pulse bg-tinta" aria-busy />}>
                 <EditorCampo
@@ -287,31 +302,12 @@ export function CamposPage() {
               </Suspense>
             </MapErrorBoundary>
           ) : (
-            <MapaCampo campo={mapa} elegido={potreroId} onElegir={tocar} onFondo={() => setPotreroId(null)} color={(p) => COLOR[usoDe(p.id)]} dato={() => null} marcas={marcas} margenDerecho={420} entrando={entrando === mapa.id} />
-          )}
-        </div>
-
-        {!editando && listo && (
-          <div className="absolute bottom-3 left-3 z-[500] flex flex-wrap gap-3 rounded-full bg-superficie/95 px-3.5 py-1.5 text-[13px] font-semibold text-texto shadow-sm">
-            {(['ganadero', 'agricola', 'vacio'] as Uso[]).map((u) => (
-              <span key={u} className="inline-flex items-center gap-1.5">
-                <span className="size-3 rounded-[4px]" style={{ background: COLOR[u] }} />
-                {USO_TEXTO[u]}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {!editando && (
-          // La tarjeta entra deslizándose y con fundido; si se viene de «Todos», espera a que la cámara casi llegue (Lau, 12/11).
-          <motion.aside
-            key={campo.id}
-            className="relative z-[500] m-3 flex flex-col gap-4 rounded-[22px] bg-superficie p-5 shadow-[0_12px_40px_rgba(19,27,22,0.22)] lg:absolute lg:top-3 lg:right-3 lg:m-0 lg:max-h-[calc(100%-24px)] lg:w-[380px] lg:overflow-y-auto"
-            initial={{ opacity: 0, x: 28, scale: 0.98 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 220, damping: 30, delay: entrando === campo.id ? 1.05 : 0.15, opacity: { duration: 0.35, delay: entrando === campo.id ? 1.05 : 0.15 } }}
-          >
-            {/* Campo ↔ potrero: el contenido se cruza, no cambia de golpe. */}
+            <MapaCampo campo={mapa} elegido={potreroId} onElegir={tocar} onFondo={() => setPotreroId(null)} color={(p) => COLOR[usoDe(p.id)]} dato={() => null} marcas={marcas} margenDerecho={420} />
+          )
+        }
+        tarjeta={
+          editando ? null : (
+            // Campo ↔ potrero: el contenido se cruza, no cambia de golpe.
             <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={potrero ? potrero.id : 'campo'}
@@ -349,9 +345,29 @@ export function CamposPage() {
             )}
             </motion.div>
             </AnimatePresence>
-          </motion.aside>
+          )
+        }
+      >
+        {/* Volver a la vista de todos: el mapa se aleja desde este campo (el zoom al revés). */}
+        {campos.length > 1 && !pendienteMapa && !editando && (
+          <button type="button" onClick={() => identidad.elegir(null)} className={cn('absolute top-4 left-4 z-[600] inline-flex h-11 items-center gap-2 rounded-full bg-superficie py-1 pr-5 pl-1.5 text-[15px] font-bold text-texto shadow-[0_8px_24px_-6px_rgba(19,27,22,0.4)] hover:text-principal', SUAVE)}>
+            <span className="grid size-8 place-items-center rounded-full bg-principal text-principal-texto">
+              <Icono nombre="Atrás" tamano={16} />
+            </span>
+            {quien.todosLosCampos}
+          </button>
         )}
-      </section>
+        {!editando && listo && (
+          <div className="absolute bottom-3 left-3 z-[500] flex flex-wrap gap-3 rounded-full bg-superficie/95 px-3.5 py-1.5 text-[13px] font-semibold text-texto shadow-sm">
+            {(['ganadero', 'agricola', 'vacio'] as Uso[]).map((u) => (
+              <span key={u} className="inline-flex items-center gap-1.5">
+                <span className="size-3 rounded-[4px]" style={{ background: COLOR[u] }} />
+                {USO_TEXTO[u]}
+              </span>
+            ))}
+          </div>
+        )}
+      </MarcoMapa>
 
       <CorregirCampo
         campo={campo}
@@ -1105,10 +1121,40 @@ function CorregirPotrero({
 }
 
 /**
+ * El mapa con su tarjeta. Es el mismo marco para «Todos tus campos» y para un campo: al pasar de uno a otro la
+ * tarjeta que estaba se va deslizándose, en vez de desaparecer de golpe, y la nueva entra con fundido cuando
+ * la cámara casi llegó (Lau, 12/11).
+ */
+function MarcoMapa({ clave, viene, mapa, tarjeta, guia, clase, children }: { clave: string; /** Se llega desde otro mapa, con viaje de cámara. */ viene: boolean; mapa: ReactNode; tarjeta: ReactNode; guia?: string; clase?: string; children?: ReactNode }) {
+  const reducir = useReducedMotion()
+  const demora = viene && !reducir ? 0.85 : 0.12
+  return (
+    <section data-guia={guia} className={cn('relative isolate min-h-[560px] flex-1 overflow-hidden rounded-[24px] border border-borde bg-tinta', clase)}>
+      <div className="absolute inset-0">{mapa}</div>
+      {children}
+      <AnimatePresence mode="popLayout">
+        {tarjeta && (
+          <motion.aside
+            key={clave}
+            className="relative z-[500] m-3 flex flex-col gap-4 rounded-[22px] bg-superficie p-5 shadow-[0_12px_40px_rgba(19,27,22,0.22)] lg:absolute lg:top-3 lg:right-3 lg:m-0 lg:max-h-[calc(100%-24px)] lg:w-[380px] lg:overflow-y-auto"
+            initial={{ opacity: 0, x: 28, scale: 0.98 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 28, pointerEvents: 'none', transition: { duration: 0.24, ease: 'easeOut' } }}
+            transition={{ type: 'spring', stiffness: 220, damping: 30, delay: demora, opacity: { duration: 0.35, delay: demora } }}
+          >
+            {tarjeta}
+          </motion.aside>
+        )}
+      </AnimatePresence>
+    </section>
+  )
+}
+
+/**
  * «Todos tus campos» (Lau, 29/10): todos juntos sobre el satélite y, al lado,
  * lo que suman y cada campo con lo suyo. Tocar uno lo elige, como en la barra.
  */
-function VistaGeneral({ campos, identidad, onElegir, desde }: { campos: CampoMapa[]; identidad: CampoElegible[]; onElegir: (id: string) => void; desde: string | null }) {
+function TarjetaTodos({ campos, identidad, onElegir }: { campos: CampoMapa[]; identidad: CampoElegible[]; onElegir: (id: string) => void }) {
   const hacienda = usePermiso('hacienda')
   const quien = useQuienMira()
   const marca = (id: string) => identidad.find((c) => c.id === id)
@@ -1116,65 +1162,45 @@ function VistaGeneral({ campos, identidad, onElegir, desde }: { campos: CampoMap
   const hectareas = (c: CampoMapa) => c.hectareas ?? c.potreros.reduce((n, p) => n + (p.hectareas ?? 0), 0)
   const totalHa = campos.reduce((n, c) => n + hectareas(c), 0)
   const totalCab = campos.reduce((n, c) => n + cabezas(c), 0)
-  // Tocar uno en la lista también viaja hasta él en el mapa antes de abrirlo.
-  const [pedido, setPedido] = useState<string | null>(null)
   return (
-    <section className="relative isolate min-h-[560px] flex-1 overflow-hidden rounded-[24px] border border-borde bg-tinta">
-      <div className="absolute inset-0">
-        <MapErrorBoundary>
-          <MapaCampos
-            campos={campos.map((c) => ({ campo: c, letra: marca(c.id)?.letra ?? '', color: marca(c.id)?.color ?? '#a9552c' }))}
-            onElegir={onElegir}
-            margenDerecho={420}
-            desde={desde}
-            pedido={pedido}
-          />
-        </MapErrorBoundary>
-      </div>
-      <motion.aside
-        className="relative z-[500] m-3 flex flex-col gap-4 rounded-[22px] bg-superficie p-5 shadow-[0_12px_40px_rgba(19,27,22,0.22)] lg:absolute lg:top-3 lg:right-3 lg:m-0 lg:max-h-[calc(100%-24px)] lg:w-[380px] lg:overflow-y-auto"
-        initial={{ opacity: 0, x: 28, scale: 0.98 }}
-        animate={{ opacity: 1, x: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 220, damping: 30, delay: desde ? 1.0 : 0.1, opacity: { duration: 0.35, delay: desde ? 1.0 : 0.1 } }}
-      >
-        <h2 className="t-seccion text-texto">{quien.dueno ? 'Tus' : 'Los'} {campos.length} campos</h2>
-        <div className="flex gap-7">
+    <>
+      <h2 className="t-seccion text-texto">{quien.dueno ? 'Tus' : 'Los'} {campos.length} campos</h2>
+      <div className="flex gap-7">
+        <p className="flex flex-col">
+          <span className="t-numero">{ha(totalHa)}</span>
+          <span className="mt-1 text-[13.5px] text-texto-suave">hectáreas</span>
+        </p>
+        {hacienda.ve && (
           <p className="flex flex-col">
-            <span className="t-numero">{ha(totalHa)}</span>
-            <span className="mt-1 text-[13.5px] text-texto-suave">hectáreas</span>
+            <span className="t-numero">{totalCab.toLocaleString('es-AR')}</span>
+            <span className="mt-1 text-[13.5px] text-texto-suave">cabezas</span>
           </p>
-          {hacienda.ve && (
-            <p className="flex flex-col">
-              <span className="t-numero">{totalCab.toLocaleString('es-AR')}</span>
-              <span className="mt-1 text-[13.5px] text-texto-suave">cabezas</span>
-            </p>
-          )}
-        </div>
-        <ul className="flex flex-col overflow-hidden rounded-[16px] border border-borde">
-          {campos.map((c) => {
-            const m = marca(c.id)
-            const listo = estadoDe(c).tipo === 'listo'
-            return (
-              <li key={c.id} className="border-b border-borde/70 last:border-b-0">
-                <button type="button" onClick={() => setPedido(c.id)} className={cn('group flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-fondo', SUAVE)}>
-                  <span className="grid size-[24px] shrink-0 place-items-center rounded-[7px] text-[11.5px] font-extrabold text-white" style={{ background: m?.color }}>
-                    {m?.letra}
+        )}
+      </div>
+      <ul className="flex flex-col overflow-hidden rounded-[16px] border border-borde">
+        {campos.map((c) => {
+          const m = marca(c.id)
+          const listo = estadoDe(c).tipo === 'listo'
+          return (
+            <li key={c.id} className="border-b border-borde/70 last:border-b-0">
+              <button type="button" onClick={() => onElegir(c.id)} className={cn('group flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-fondo', SUAVE)}>
+                <span className="grid size-[24px] shrink-0 place-items-center rounded-[7px] text-[11.5px] font-extrabold text-white" style={{ background: m?.color }}>
+                  {m?.letra}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-bold text-texto">{c.nombre}</span>
+                  <span className="t-cifra-mini block text-texto-suave">
+                    {ha(hectareas(c))} ha{hacienda.ve && ` · ${cabezas(c)} cab`}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-bold text-texto">{c.nombre}</span>
-                    <span className="t-cifra-mini block text-texto-suave">
-                      {ha(hectareas(c))} ha{hacienda.ve && ` · ${cabezas(c)} cab`}
-                    </span>
-                  </span>
-                  {!listo && <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold', quien.dueno ? 'bg-principal-suave text-principal' : 'bg-superficie-hundida text-texto-suave')}>{quien.dueno ? 'Falta el mapa' : 'Sin mapa todavía'}</span>}
-                  <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-texto-suave transition-transform group-hover:translate-x-0.5" />
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        <p className="text-[13.5px] text-texto-suave">Tocá un campo, acá o en el mapa, para ver sus potreros.</p>
-      </motion.aside>
-    </section>
+                </span>
+                {!listo && <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold', quien.dueno ? 'bg-principal-suave text-principal' : 'bg-superficie-hundida text-texto-suave')}>{quien.dueno ? 'Falta el mapa' : 'Sin mapa todavía'}</span>}
+                <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-texto-suave transition-transform group-hover:translate-x-0.5" />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-[13.5px] text-texto-suave">Tocá un campo, acá o en el mapa, para ver sus potreros.</p>
+    </>
   )
 }
