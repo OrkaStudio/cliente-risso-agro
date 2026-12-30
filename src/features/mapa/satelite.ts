@@ -92,7 +92,7 @@ export const encuadreDe = (map: L.Map, limites: L.LatLngBounds, opciones: L.FitB
  * Por dónde pasa la cámara en un `flyTo`: se aleja, cruza y se acerca (la misma curva de Leaflet). Sirve
  * para saber qué imágenes se van a ver en el camino, no sólo al llegar.
  */
-export function camino(desde: { center: L.LatLng; zoom: number }, hasta: { center: L.LatLng; zoom: number }, tamano: L.Point, pasos = 24): { center: L.LatLng; zoom: number }[] {
+export function camino(desde: { center: L.LatLng; zoom: number }, hasta: { center: L.LatLng; zoom: number }, tamano: L.Point, pasos = 14): { center: L.LatLng; zoom: number }[] {
   const crs = L.CRS.EPSG3857
   const a = crs.latLngToPoint(desde.center, desde.zoom)
   const b = crs.latLngToPoint(hasta.center, desde.zoom)
@@ -121,8 +121,7 @@ export function cuadrosDe(vistas: { center: L.LatLng; zoom: number }[], tamano: 
   const vistos = new Map<string, { z: number; x: number; y: number }>()
   for (const v of vistas) {
     const z = Math.max(0, Math.min(17, Math.round(v.zoom)))
-    // Un poco más que la pantalla: entre una vista y la siguiente la cámara pasa por lugares intermedios.
-    const medio = tamano.multiplyBy((2 ** (z - v.zoom) / 2) * 1.08)
+    const medio = tamano.multiplyBy(2 ** (z - v.zoom) / 2)
     const c = L.CRS.EPSG3857.latLngToPoint(v.center, z)
     const desde = c.subtract(medio).divideBy(256).floor()
     const hasta = c.add(medio).divideBy(256).floor()

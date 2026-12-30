@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import { partesDe, type CampoMapa } from '@/features/mapa/reglas'
 import { encuadreDe, ponerSatelite, precargarViaje, quitarMapa } from '@/features/mapa/satelite'
 import { VIAJE, recordarCampo, vistaGeneral } from './vista-mapa'
-import { dejarFoto, fotoDelAnterior, ponerCamino, ponerFoto, pintado, redibujarEnViaje, sinViajes } from './foto-mapa'
+import { dejarFoto, fotoDelAnterior, ponerFoto, pintado, redibujarEnViaje, sinViajes } from './foto-mapa'
 import { ICONOS_SVG } from '@/components/tropero/iconos-svg'
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
@@ -137,8 +137,9 @@ export function MapaCampo({
       const llegada = encuadreDe(map, destino, r)
       // Hasta llegar, ningún potrero chico saca su línea al costado.
       encuadreRef.current.zoom = Infinity
-      // Las imágenes de todo el camino, puestas antes de moverse. Mientras tanto se ve la foto del mapa anterior.
-      const imagenes = ponerCamino(map, { center: map.getCenter(), zoom: map.getZoom() }, llegada)
+      // Pide las imágenes de todo el camino, no sólo las de la llegada: si no, al pasar los costados se ven
+      // borrosos. Mientras tanto se ve la foto del mapa anterior.
+      const imagenes = precargarViaje(map, { center: map.getCenter(), zoom: map.getZoom() }, llegada)
       void Promise.all([imagenes, pintado()]).then(() => {
         if (!vivo) return
         map.once('moveend', () => {

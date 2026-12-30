@@ -1,5 +1,4 @@
 import L from 'leaflet'
-import { camino, cuadrosDe, tileEsri } from '@/features/mapa/satelite'
 import type { Vista } from './vista-mapa'
 
 /**
@@ -137,87 +136,6 @@ export function redibujarEnViaje(map: L.Map) {
     })
   map.on('zoom', redibujar)
   return () => void map.off('zoom', redibujar)
-}
-
-type Encuadre = { center: L.LatLng; zoom: number }
-
-/**
- * El satélite de todo el viaje, ya cargado y puesto antes de que la cámara se mueva. Leaflet cambia de nivel de
- * detalle tres o cuatro veces en un segundo y cada vez las imágenes van apareciendo de a una: en el medio
- * quedaba la foto nítida del campo y, a los costados, una mancha (Fran, 30/12). Acá cada nivel cubre la pantalla
- * entera y se cruza con el siguiente todo junto, así el centro y los costados se ven siempre igual.
- *
- * Termina cuando está listo el primer tramo (los dos primeros niveles) o a los `espera` ms: el resto se sigue
- * preparando, en el orden en que se va a ver. Se quita sola al llegar, cuando el mapa ya cargó lo suyo.
- */
-export function ponerCamino(map: L.Map, desde: Encuadre, hasta: Encuadre, espera = 900): Promise<void> {
-  const tamano = map.getSize()
-  const caja = document.createElement('div')
-  // Con la clase de la foto: si el viaje se corta, el mapa que sigue se la lleva como estaba.
-  caja.className = 'foto-satelite'
-  caja.setAttribute('aria-hidden', 'true')
-  caja.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:4;transition:opacity 220ms ease-out'
-  const niveles = new Map<number, { nodo: HTMLElement; esquina: L.LatLng }>()
-  const cargas: Promise<void>[] = []
-  const cuadros = cuadrosDe(camino(desde, hasta, tamano), tamano)
-  for (const [orden, z] of [...new Set(cuadros.map((c) => c.z))].entries()) {
-    const suyos = cuadros.filter((c) => c.z === z)
-    const x0 = Math.min(...suyos.map((c) => c.x))
-    const y0 = Math.min(...suyos.map((c) => c.y))
-    const nodo = document.createElement('div')
-    nodo.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;will-change:transform,opacity;transition:opacity 140ms linear'
-    for (const c of suyos) {
-      const i = new Image(256, 256)
-      i.alt = ''
-      i.className = 'leaflet-tile leaflet-tile-loaded'
-      i.style.cssText = `position:absolute;left:${(c.x - x0) * 256}px;top:${(c.y - y0) * 256}px;width:256px;height:256px;visibility:hidden`
-      i.src = tileEsri(z, c.y, c.x)
-      // Recién cuando está lista para pintar; la que falla deja ver lo que hay debajo.
-      const lista = i.decode().then(() => void (i.style.visibility = 'inherit'), () => i.remove())
-      if (orden < 2) cargas.push(lista)
-      nodo.append(i)
-    }
-    niveles.set(z, { nodo, esquina: map.unproject([x0 * 256, y0 * 256], z) })
-    caja.append(nodo)
-  }
-  let actual: number | null = null
-  const ubicar = () => {
-    // Si mientras cargaba se cambió de mapa, ya no es de éste.
-    if (!map.getPane('tilePane')?.contains(caja)) return
-    const zoom = map.getZoom()
-    const z = Math.max(0, Math.min(17, Math.round(zoom)))
-    if (z !== actual && niveles.has(z)) {
-      // El que entra, arriba y con fundido; el que estaba queda entero debajo hasta que lo tapa.
-      for (const [n, { nodo }] of niveles) {
-        nodo.style.zIndex = n === z ? '2' : n === actual ? '1' : '0'
-        nodo.style.opacity = n === z || n === actual ? '1' : '0'
-      }
-      actual = z
-    }
-    for (const [n, { nodo, esquina }] of niveles) if (nodo.style.opacity === '1') L.DomUtil.setTransform(nodo, map.latLngToLayerPoint(esquina), map.getZoomScale(zoom, n))
-  }
-  const quitar = () => {
-    map.off('zoom', ubicar)
-    map.off('zoomanim', quitar)
-    if (map.getPane('tilePane')?.contains(caja)) caja.remove()
-  }
-  const alLlegar = () => {
-    let cargando = false
-    map.eachLayer((l) => {
-      if (l instanceof L.GridLayer && l.isLoading()) cargando = true
-    })
-    if (cargando) return void setTimeout(alLlegar, 120)
-    // Las del mapa entran con fundido: recién con ellas enteras se va ésta, también de a poco.
-    setTimeout(() => {
-      caja.style.opacity = '0'
-      setTimeout(quitar, 240)
-    }, 240)
-  }
-  map.getPane('tilePane')!.append(caja)
-  map.on('zoom', ubicar)
-  map.on('zoomanim', quitar)
-  map.once('moveend', alLlegar)
-  return Promise.race([Promise.all(cargas).then(() => undefined), new Promise<void>((ok) => setTimeout(ok, espera))]).then(ubicar)
 }
 
 /**
