@@ -41,6 +41,11 @@ describe('urgencia de una novedad escrita', () => {
     expect(u('150 vacas en el potrero')).toMatchObject({ urgencia: 9 })
     expect(u('Todo bien')).toMatchObject({ urgencia: 9 })
   })
+  it('una cosa caída o muerta no es un animal', () => {
+    for (const t of ['Alambrado caído', 'La tranquera está caída', 'Árbol caído', 'Hay un poste medio caído', 'El alambrado del fondo caído']) expect(u(t), t).toMatchObject({ urgencia: 5, deAnimales: false })
+    expect(u('Pasto muerto')).toMatchObject({ urgencia: 9, deAnimales: false })
+    for (const t of ['Alambrado caído y una vaca muerta', 'Vaca caída al lado del molino', 'Hay un ternero muerto en el alambrado', 'Caballo lastimado con el alambre']) expect(u(t), t).toMatchObject({ urgencia: 2, deAnimales: true })
+  })
   it('decir que no hubo no es un problema', () => {
     for (const t of ['Sin animales enfermos', 'No hay abortos', 'No vi ninguna vaca caída']) expect(u(t), t).toMatchObject({ urgencia: 9 })
   })
