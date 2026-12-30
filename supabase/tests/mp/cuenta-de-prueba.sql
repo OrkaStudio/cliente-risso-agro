@@ -1,7 +1,10 @@
--- La cuenta local para probar pagos: celular 2240 00-0009, código 123456. Sólo la base local.
+-- La cuenta local para probar pagos: celular 2240 00-0009, contraseña Campo-2026. Sólo la base local.
 do $$
 declare u uuid := '9a905000-0000-4000-8000-000000000009'; e uuid := '9a905000-0000-4000-8000-0000000000e9'; c uuid := '9a905000-0000-4000-8000-0000000000c9'; v uuid;
 begin
+  -- Otra prueba puede haber dejado el número sin contraseña: siempre se entra con ésta.
+  update auth.users set encrypted_password = extensions.crypt('Campo-2026', extensions.gen_salt('bf')),
+    raw_user_meta_data = coalesce(raw_user_meta_data, '{}') || '{"contrasena_elegida_at":"2026-12-22T00:00:00Z"}' where phone = '5492240000009';
   if exists (select 1 from public.miembro_empresa m join auth.users x on x.id = m.user_id where m.empresa_id = e and x.phone = '5492240000009') then return; end if;
   -- Las pruebas de navegador borran a la persona y dejan la cuenta sin dueño: se arma de nuevo.
   delete from public.empresa where id = e;
