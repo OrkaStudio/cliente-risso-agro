@@ -1,3 +1,5 @@
+import { LogoWhatsapp } from '@/components/tropero/audio-whatsapp'
+import { linkSoporte } from '@/features/guia/whatsapp'
 import { useEffect, useRef } from 'react'
 import { TEXTOS_CANAL } from './canal'
 import { ConTrazo } from './escena-acceso'
@@ -98,10 +100,23 @@ export function TarjetaWhatsApp({
       },
       error: { titulo: titulo ?? TEXTOS_CANAL.tituloNoSalio, cuerpo: pie },
     }[tipo]
+    const soporte = tipo === 'sin-senal' ? null : linkSoporte(`Hola, no puedo entrar a Troppero. Me dice «${textos.titulo}».`)
     return (
       <div role="alert" className="flex flex-col gap-2 rounded-[18px] bg-estado-problema-suave px-[18px] py-4">
         <p className="text-[13px] font-bold text-estado-problema-texto">{textos.titulo}</p>
         <p className="text-[13px] text-estado-problema-texto">{textos.cuerpo}</p>
+        {/* Nadie queda trabado en la puerta: una persona a un toque (Lau, 30/12). Sin señal no serviría. */}
+        {soporte && (
+          <a
+            href={soporte}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-4 text-[14.5px] font-bold text-principal shadow-[inset_0_0_0_1.5px_var(--principal)] transition-colors hover:bg-principal-suave"
+          >
+            <LogoWhatsapp className="size-[18px]" />
+            Hablar con soporte
+          </a>
+        )}
       </div>
     )
   }

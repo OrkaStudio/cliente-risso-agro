@@ -1,6 +1,6 @@
 // Aviso al equipo cuando el bot falla (TASK-077; 03/12: «nadie se entera si el bot se cae»).
 // Siempre queda en los logs (`ALERTA wa-webhook`); si WA_ALERTA_TELEFONOS tiene números, también por WhatsApp.
-// Nunca lleva el contenido del mensaje del productor: sólo el motivo, la cuenta y el final del número.
+// Nunca lleva el contenido del mensaje del productor: sólo el motivo, quién es y cómo escribirle. En los logs, ni eso.
 // Ojo: WhatsApp entrega un texto libre sólo si ese número le escribió al bot en las últimas 24 h (si no, hace falta
 // una plantilla aprobada por Meta).
 import * as meta from './meta.ts'
@@ -31,7 +31,9 @@ export async function alertarEquipo(motivo: string, v: { empresa_id: string; tel
     ultimos.set(clave, Date.now())
   }
   const hora = horaAR()
-  const porQue = `${motivoLegible(motivo)}${v ? ` (cuenta ${v.empresa_id}, número terminado en ${v.telefono.slice(-4)})` : ''}`
+  // Quién es y el link para escribirle (Lau, 30/12): el equipo lo contacta en el momento. Lo que escribió sigue sin viajar.
+  const de = v ? await db.quienEs(v).catch(() => null) : null
+  const porQue = `${motivoLegible(motivo)}${v ? ` (${de ?? `cuenta ${v.empresa_id}`}). Escribile: https://wa.me/${v.telefono.replace(/\D/g, '')}` : ''}`
   const texto = `*Bot sin responder*\n\nEl bot no responde desde las *${hora}*.\n\n⚠️ ${porQue}\n\n¿Lo revisás en Supabase?`
   const plantilla = Deno.env.get('WA_PLANTILLA_ALERTA_EQUIPO')?.trim()
   for (const tel of (Deno.env.get('WA_ALERTA_TELEFONOS') ?? '').split(',').map((t) => t.trim()).filter(Boolean)) {

@@ -106,7 +106,7 @@ export function EntrarPage() {
         ) : estado === 'esperar' ? (
           <TarjetaWhatsApp tipo="error" titulo="Muchos intentos seguidos" pie="Esperá un minuto y probá de nuevo." />
         ) : estado === 'error' ? (
-          <TarjetaWhatsApp tipo="error" titulo="No pudimos entrar" pie="Probá de nuevo en un rato." />
+          <TarjetaWhatsApp tipo="error" titulo="No pudimos entrar" pie="El problema es nuestro, no tuyo. Escribinos y lo resolvemos con vos." />
         ) : null}
         <BotonPrincipal
           type="submit"

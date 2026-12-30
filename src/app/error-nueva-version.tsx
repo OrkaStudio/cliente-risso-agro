@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useRouteError } from 'react-router-dom'
-import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
+import { avisoSoporte } from '@/features/guia/whatsapp'
 import { PantallaAviso } from './pantalla-aviso'
 
 const RECARGA_KEY = 'risso.recarga-por-version'
@@ -48,15 +48,15 @@ export function ErrorNuevaVersion() {
     <PantallaAviso
       pantallaEntera
       titulo={deVersion ? 'Hay una versión nueva' : 'Algo no cargó'}
-      texto={deVersion ? 'Troppero se actualizó mientras lo tenías abierto. Con recargar alcanza; no perdés nada.' : 'Tus datos están bien guardados. Probá de nuevo; si sigue pasando, avisanos y lo miramos.'}
+      texto={deVersion ? 'Troppero se actualizó mientras lo tenías abierto. Con recargar alcanza; no perdés nada.' : 'Tus datos están bien guardados. Probá de nuevo; si sigue pasando, escribinos y lo resolvemos con vos.'}
       etiqueta={deVersion ? { texto: 'Troppero se actualizó', tono: 'trigo' } : { texto: 'Se trabó esta pantalla', tono: 'rojo' }}
       animo={deVersion ? 'festeja' : 'piensa'}
       subrayar={deVersion ? 'nueva' : 'cargó'}
       accion={deVersion ? 'Recargar' : 'Volver a intentar'}
       icono="Reintentar"
       onAccion={recargar}
-      // El texto dice «avisanos»: el botón lo hace, con el mensaje ya escrito y la pantalla donde pasó.
-      whatsapp={deVersion ? undefined : { texto: 'Avisarnos por WhatsApp', href: `https://wa.me/${WHATSAPP_TROPERO}?text=${encodeURIComponent(`Hola, se me trabó una pantalla de Troppero (${window.location.pathname}).`)}` }}
+      // El texto dice «escribinos»: el botón lo hace, con el mensaje ya escrito y la pantalla donde pasó.
+      whatsapp={deVersion ? undefined : avisoSoporte(`Hola, se me trabó una pantalla de Troppero (${window.location.pathname}).`)}
       secundaria={deVersion ? undefined : { texto: 'Ir al Inicio', onClick: () => window.location.assign('/') }}
     />
   )

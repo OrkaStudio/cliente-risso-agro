@@ -1,3 +1,4 @@
+import {mensajeSoporte,pideSoporte,TEXTOS_SOPORTE} from '../_shared/wa/soporte.ts'
 import { ejecutarAsistente,FalloAsistente,type PasoAsistente,type PedidoModelo,type RespuestaModelo } from '../_shared/wa/asistente.ts'
 import { empresaEnPiloto,leerServicio } from '../_shared/wa/servicios.ts'
 import { pistaTranscripcion } from '../_shared/wa/interpretar.ts'
@@ -996,6 +997,7 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
       // Por audio, el resumen de una semana sale igual que escrito: sin el modelo.
       const listo=async()=>{await trabajando;await meta.reaccionar(v.telefono,m.id,'')}
       if(await io.semanal?.(texto)){await store.finalizarTurno(v,mensajeId,{mensaje:{texto:'Le mandé el resumen semanal que pidió.'},secciones:[]});await listo();return}
+      if(pideSoporte(texto)){const s=mensajeSoporte(Deno.env.get('WA_SOPORTE_NUMERO'),TEXTOS_SOPORTE.pidio);await store.finalizarTurno(v,mensajeId,{mensaje:s,secciones:[]} as unknown as Record<string,unknown>);await io.responder(s);await listo();return}
       const c=pasoEscrito(texto)?await costoAbierto(v,mensajeId):null,paso=c?.espera?pasoEscrito(texto):null
       const directa=c&&paso?await pasoAbierto(v,ctx,mensajeId,c,paso):await atajo(v,ctx,mensajeId,texto)
       if(directa){
@@ -1134,13 +1136,16 @@ export async function atenderAsistente(m:EntradaAsistente,mensajeId:string,v:Vin
     if(e instanceof store.AccesoAsistente)throw e
     // Si el que falla es el proveedor del modelo (sin crédito, caído, sobrecargado), se avisa al equipo con el motivo:
     // el productor recibe la disculpa, pero el problema es de todos los mensajes (03/12).
-    if(e instanceof FalloAsistente&&e.codigo==='proveedor')await alertarEquipo(`el modelo no responde (${e.detalle??'sin detalle'})`,v,'proveedor').catch(()=>{})
+    // Cada falla avisa, una vez cada 30 min por persona: el equipo le escribe sin esperar que se queje (Lau, 30/12).
+    const motivo=e instanceof FalloAsistente?(e.codigo==='proveedor'?`el modelo no responde (${e.detalle??'sin detalle'})`:`la respuesta falló (${e.codigo})`):`la respuesta falló (${e instanceof Error?e.message.slice(0,120):'sin detalle'})`
+    await alertarEquipo(motivo,v,`asistente:${v.id}`).catch(()=>{})
     const pendientes=await store.propuestas(v).catch(()=>[])
     const propias=pendientes.filter(p=>herramientas?.propuestasMostradas.has(p.id))
+    const pregunta=texto
     const asunto=porAudio?(texto.trim()?'La transcripción del audio quedó recibida.':'Recibí el audio, pero no pude obtener una transcripción legible.'):'No pude terminar esta respuesta.'
     const original=porAudio?(originalArchivado?' El original está archivado.':' El original todavía está pendiente de archivar.'):''
     const detalle=propias.length?' Las propuestas que alcancé a preparar siguen disponibles para revisar.':''
-    respuesta={mensaje:(()=>{const texto=`${asunto}${original}${porAudio?' No pude terminar de revisar este turno.':''}${detalle} No hice cambios en los datos del campo.`;if(!propias.length)return {texto};const t=tarjeta(propias);return {...t,texto:juntar(texto,t.texto)}})(),secciones:[]}
+    respuesta={mensaje:(()=>{const texto=`${asunto}${original}${porAudio?' No pude terminar de revisar este turno.':''}${detalle} No hice cambios en los datos del campo.`;if(!propias.length)return mensajeSoporte(Deno.env.get('WA_SOPORTE_NUMERO'),porAudio?`${texto} Escribinos y lo resolvemos con vos.`:`${TEXTOS_SOPORTE.falla} No se guardó nada.`,pregunta);const t=tarjeta(propias);return {...t,texto:juntar(texto,t.texto)}})(),secciones:[]}
     await store.finalizarTurno(v,mensajeId,{...respuesta,error:e instanceof FalloAsistente?e.codigo:'interno'} as unknown as Record<string,unknown>,true)
   }
   // Si se revocó un permiso mientras razonaba, no enviar resultados viejos.

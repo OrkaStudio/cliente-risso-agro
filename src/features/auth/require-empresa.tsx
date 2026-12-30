@@ -11,7 +11,7 @@ import { fijarCuentaDelPedido } from '@/features/empresa/cuenta-activa'
 import { CargasDeOtraCuenta, ElegirCuentaPage } from '@/features/empresa/elegir-cuenta'
 import { useAccesoEnVivo } from '@/features/empresa/cambio-de-acceso'
 import { leerMembresiaPersistida, useCuentas, type Membresia } from '@/features/empresa/use-empresa'
-import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
+import { avisoSoporte } from '@/features/guia/whatsapp'
 import { haySenal } from '@/lib/senal'
 
 /**
@@ -156,14 +156,14 @@ function FalloAlCargar({ onReintentar }: { onReintentar: () => void }) {
       pantallaEntera
       conImagen={false}
       titulo="Algo no cargó"
-      texto="Tus datos están bien guardados. Probá de nuevo; si sigue pasando, avisanos y lo miramos."
+      texto="Tus datos están bien guardados. Probá de nuevo; si sigue pasando, escribinos y lo resolvemos con vos."
       etiqueta={{ texto: 'No pudimos traer tu cuenta', tono: 'rojo' }}
       animo="piensa"
       subrayar="cargó"
       accion="Volver a intentar"
       icono="Reintentar"
       onAccion={onReintentar}
-      whatsapp={{ texto: 'Avisarnos por WhatsApp', href: `https://wa.me/${WHATSAPP_TROPERO}?text=${encodeURIComponent('Hola, Troppero no me carga la cuenta.')}` }}
+      whatsapp={avisoSoporte('Hola, Troppero no me carga la cuenta.')}
     />
   )
 }
