@@ -860,6 +860,7 @@ export function escribirRecorrida(v: Vinculo, hoy: string, obs: ObsEscrita[]): P
             pasto = coalesce(${o.pasto}::pasto_estado, pasto),
             electrico = coalesce(${o.electrico}::electrico_estado, electrico),
             conteo = coalesce(${o.conteo}::int, conteo),
+            conteo_categoria = case when ${o.conteo}::int is null then conteo_categoria end,
             novedad = ${novedad}
           where id = ${prev.id}`
         ids.push(prev.id)

@@ -10,13 +10,14 @@ import { textoDelMotivo } from '@/components/tropero/use-accion'
 import { CampoTexto } from '@/components/tropero/campo-texto'
 import { Icono } from '@/components/tropero/icono'
 import { Segmentos } from '@/components/tropero/segmentos'
+import { escribirNumero } from '@/features/campos/numero-potrero'
 import { crearPotrero, eliminarPotrero, type CampoConPotreros } from '@/features/campos/api'
 import { elegirCampo } from '@/features/campos/campo-elegido'
 import { colorDeCampo } from '@/features/campos/use-campo-mapa'
 import { parcelaEnPunto, parcelaPorPartida, type ParcelaCatastro } from '@/features/lotes/catastro'
 import { enBuenosAires, unirPartidas, type Partida as PartidaCatastro } from '@/features/mapa/partidas'
 import { asignarDibujo, campoDeUnSoloPotrero, parteDeUnSoloPotrero, corregirHectareasCampo, corregirHectareasPotrero, guardarBorde, terminarMapa } from '@/features/mapa/api'
-import { cambioDePotrero, paraCortar, pegarAlAlambrado, estirarHastaElBorde } from '@/features/mapa/estirar'
+import { cambioDePotrero, esHilo, paraCortar, pegarAlAlambrado, estirarHastaElBorde } from '@/features/mapa/estirar'
 import { MapaTutorial, type Guia, type MapaTutorialApi, type ModoMapa } from '@/features/mapa/mapa-tutorial'
 import { Buscador, Comparacion, ComoSeDibuja, Partida, Totales } from '@/features/mapa/piezas'
 import { abrirSoporte } from '@/features/mapa/soporte'
@@ -63,6 +64,8 @@ import { adentro, dividir, numeroSiguiente } from './dividir'
 // acompaña cada paso (acompanante.tsx).
 
 type PotreroM = CampoMapa['potreros'][number]
+/** Metros de ancho medio que tiene que tener lo que se dibuja o se divide a propósito: un corral chico pasa, un hilo no. */
+const ANCHO_MINIMO = 4
 type Uso = 'hacienda' | 'sembrado' | 'vacio'
 
 /**
@@ -464,10 +467,12 @@ export default function EditorCampo({
       const anillos = [...partesDe(mapa), ...otros.map((o) => o.poligono)]
       const q = pegarAlAlambrado(p, anillos)
       const corte = paraCortar(q, anillos)
+      if (esHilo(q, ANCHO_MINIMO)) return rechazar('Quedó muy finito para ser un potrero. Marcá las esquinas de nuevo, más separadas.')
       const { tomados } = cambioDePotrero(corte, corte, otros)
       const tapa = tomados.find((t) => !t.queda && !t.partes)
       if (tapa) {
-        const entero = hectareasDe(q) >= hectareasDe(de(tapa.id)?.poligono ?? []) - 0.05
+        const antes = hectareasDe(de(tapa.id)?.poligono ?? [])
+        const entero = tapa.ha >= antes - 0.05 || hectareasDe(q) >= antes - 0.05
         return rechazar(
           entero
             ? `Así tapa entero al ${tapa.nombre}. Si es ese potrero, corregí su borde.`
@@ -492,6 +497,10 @@ export default function EditorCampo({
     if (!pol) return
     if (linea.length < 2) return setPaso({ ...paso, puntos: linea.length, aviso: undefined })
     const r = dividir(pol, linea)
+    if (r.ok && r.piezas.some((x) => esHilo(x, ANCHO_MINIMO))) {
+      api.current?.reiniciar()
+      return setPaso({ ...paso, puntos: 0, aviso: 'Esa línea va pegada al alambrado y deja un hilo, no un potrero. Marcala más adentro.' })
+    }
     if (r.ok) return ir({ e: 'revisar', id: paso.id, piezas: r.piezas, queda: hectareasDe(r.piezas[0]) >= hectareasDe(r.piezas[1]) ? 0 : 1 })
     if (r.motivo === 'cruza-de-mas') {
       api.current?.reiniciar()
@@ -1922,7 +1931,7 @@ function Numero({ letra, valor, usados, onCambio }: { letra: string; valor: stri
       inputMode="numeric"
       value={valor}
       unidad={letra}
-      onChange={(e) => onCambio(e.target.value.replace(/\D/g, '').slice(0, 3))}
+      onChange={(e) => onCambio(escribirNumero(e.target.value))}
       error={repetido ? `Ya hay un ${valor}${letra}. Elegí otro número.` : undefined}
     />
   )

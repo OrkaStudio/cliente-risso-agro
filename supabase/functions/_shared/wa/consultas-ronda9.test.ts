@@ -142,7 +142,7 @@ describe('pagos cargados dos veces', () => {
   })
 })
 
-const obs = (campo: string, potrero: string, fecha: string, cabezas: number | null, x: Partial<Observacion> = {}): Observacion => ({ id: uid(), potrero_id: uid(), potrero, campo_id: campo, campo, fecha, agua: null, pasto: null, electrico: null, cultivo: null, en_tratamiento: false, conteo: null, novedad: null, cabezas, marcas: [], ...x })
+const obs = (campo: string, potrero: string, fecha: string, cabezas: number | null, x: Partial<Observacion> = {}): Observacion => ({ id: uid(), potrero_id: uid(), potrero, campo_id: campo, campo, fecha, agua: null, pasto: null, electrico: null, cultivo: null, en_tratamiento: false, conteo: null, conteo_de: null, conteo_categoria: null, novedad: null, cabezas, marcas: [], ...x })
 describe('avisos del campo', () => {
   const o = { hoy, variosCampos: true, puedeCargar: true, puedeTarea: true }
   const b7 = obs(LP, '7B', '2026-12-04', 15, { agua: 'baja', novedad: 'Bebedero bajo' }), d3 = obs(PAM, '3D', '2026-12-01', 14, { electrico: 'cortado' }), b9 = obs(LP, '9B', '2026-12-04', 9, { novedad: 'El molino hacía ruido' })
@@ -175,9 +175,17 @@ describe('avisos del campo', () => {
     expect(valido(textoNovedades([], o, { campo: LP, fecha: '2026-12-18' })).texto).toBe('✅ *No quedó ningún aviso abierto*\nLa última recorrida fue en La Porteña, el viernes.')
     expect(textoNovedades(avisosAbiertos([b7], hoy), { ...o, variosCampos: false }, null).texto).not.toContain(LP)
   })
+  it('lo que se cargó después de contar no falta (30/12)', () => {
+    expect(avisosAbiertos([obs(LP, '2C', hoy, 308, { conteo: 150, conteo_de: 150, conteo_categoria: 'vaca' })], hoy)).toEqual([])
+    expect(avisosAbiertos([obs(LP, '2C', hoy, 308, { conteo: 147, conteo_de: 150, conteo_categoria: 'vaca' })], hoy)[0].senales[0].texto).toBe('faltan 3, se contaron 147 de 150 vacas')
+  })
+  it('«vacas abortadas» va primero, aunque el potrero figure vacío (30/12)', () => {
+    const as = avisosAbiertos([b7, obs(LP, '7B', hoy, 0, { novedad: 'Vacas abortadas' })], hoy)
+    expect(as[0].senales[0].texto).toBe('vacas abortadas')
+  })
   it('el conteo cuenta tres días y no los demás', () => {
-    expect(avisosAbiertos([obs(LP, '4B', '2026-12-20', 20, { conteo: 18 })], hoy)[0].senales[0].texto).toBe('faltan 2, se contaron 18 de 20')
-    expect(avisosAbiertos([obs(LP, '4B', '2026-12-10', 20, { conteo: 18 })], hoy)).toEqual([])
+    expect(avisosAbiertos([obs(LP, '4B', '2026-12-20', 20, { conteo: 18, conteo_de: 20 })], hoy)[0].senales[0].texto).toBe('faltan 2, se contaron 18 de 20')
+    expect(avisosAbiertos([obs(LP, '4B', '2026-12-10', 20, { conteo: 18, conteo_de: 20 })], hoy)).toEqual([])
   })
 })
 

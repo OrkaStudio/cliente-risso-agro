@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cambioDePotrero, cerrarRendijas, estirarHastaElBorde, paraCortar, pegarAlAlambrado, rendijas } from './estirar'
+import { cambioDePotrero, cerrarRendijas, esHilo, estirarHastaElBorde, paraCortar, pegarAlAlambrado, rendijas } from './estirar'
 import { franjasNuevas, hectareasDe, type LatLng } from './reglas'
 
 const caja = (o: number, e: number, n: number, s: number): LatLng[] => [[n, o], [n, e], [s, e], [s, o]]
@@ -135,5 +135,44 @@ describe('rendijas entre potreros', () => {
     expect(rendijas([borde], despues)).toHaveLength(0)
     const total = despues.reduce((t, p) => t + hectareasDe(p.poligono), 0)
     expect(total).toBeCloseTo(hectareasDe(borde), 1)
+  })
+})
+
+describe('un hilo sobre el alambrado no es un potrero (30/12)', () => {
+  // Un campo de ~1.100 × 1.100 m. El dibujo toma la mitad de arriba, pero su lado de la izquierda quedó unos metros
+  // adentro del alambrado: del potrero viejo sobra un hilo largo y finito, que se guardaba como un potrero de 0,1 ha.
+  const grande: LatLng[] = [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01]]
+  const otros = [{ id: 'g', nombre: '1', poligono: grande }]
+  /** La mitad de arriba, con el lado izquierdo a `m` metros del alambrado y pisando un poco afuera por los otros. */
+  const mitad = (m: number): LatLng[] => [[0.004, 0.0101], [0.0101, 0.0101], [0.0101, m / 111_320], [0.006, m / 111_320], [0.004, -0.0001]]
+  it('el hilo no queda como pedazo aparte: el potrero sigue entero', () => {
+    const t = cambioDePotrero(mitad(3), mitad(3), otros).tomados[0]!
+    expect(t.partes).toBeUndefined()
+    expect(t.queda).not.toBeNull()
+    expect(esHilo(t.queda!)).toBe(false)
+    // Lo que se dice en pantalla cierra: lo que le saca más lo que queda es lo que había.
+    expect(t.ha + hectareasDe(t.queda!)).toBeCloseTo(hectareasDe(grande), 5)
+  })
+  it('y al guardar, la rendija va sola al potrero nuevo', () => {
+    const nuevo = pegarAlAlambrado(mitad(3), [])
+    const t = cambioDePotrero(nuevo, nuevo, otros).tomados[0]!
+    const adentro: LatLng[] = [[0.004, 0.01], [0.01, 0.01], [0.01, 3 / 111_320], [0.006, 3 / 111_320], [0.004, 0]]
+    const cambian = cerrarRendijas([grande], [{ id: 'g', nombre: '1', poligono: t.queda! }, { id: 'n', nombre: '2', poligono: adentro }])
+    expect([...cambian.keys()].length).toBeGreaterThan(0)
+  })
+  it('un pedazo de verdad se sigue preguntando', () => {
+    const t = cambioDePotrero(mitad(60), mitad(60), otros).tomados[0]!
+    expect(t.partes).toHaveLength(2)
+  })
+  it('si del viejo sólo queda un hilo, es que lo tapa entero', () => {
+    const casiTodo: LatLng[] = [[-0.0001, 3 / 111_320], [-0.0001, 0.0101], [0.0101, 0.0101], [0.0101, 3 / 111_320]]
+    const t = cambioDePotrero(casiTodo, casiTodo, otros).tomados[0]!
+    expect(t.queda).toBeNull()
+    expect(t.partes).toBeUndefined()
+    expect(t.ha).toBeCloseTo(hectareasDe(grande), 5)
+  })
+  it('un corral chico no es un hilo', () => {
+    const lado = 20 / 111_320
+    expect(esHilo([[0, 0], [lado, 0], [lado, lado], [0, lado]], 4)).toBe(false)
   })
 })

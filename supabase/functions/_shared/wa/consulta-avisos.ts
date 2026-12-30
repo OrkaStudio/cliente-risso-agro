@@ -3,12 +3,16 @@
 // que tiene más de 30 días no cuenta. Si pasaron días no se afirma que siga: se pregunta. Módulo puro.
 import { diasEntre } from './texto.ts'
 import { cuandoEs, listaY, recorte } from './consulta-plata.ts'
+import { pluralAnimal } from './consulta-hacienda.ts'
+import { faltantesDelConteo, urgenciaDeNovedad } from './senales.ts'
 import type { Boton, Mensaje } from './tipos.ts'
 
 export type TipoSenal = 'agua' | 'pasto' | 'electrico' | 'cultivo' | 'conteo' | 'tratamiento' | 'novedad'
 export type Observacion = {
   id: string; potrero_id: string; potrero: string; campo_id: string; campo: string; fecha: string
   agua: string | null; pasto: string | null; electrico: string | null; cultivo: string | null; en_tratamiento: boolean; conteo: number | null; novedad: string | null
+  /** Cuántos había al contar y de qué categoría (null: todos). */
+  conteo_de: number | null; conteo_categoria: string | null
   /** null: la persona no ve Hacienda. */
   cabezas: number | null
   marcas: { tipo: TipoSenal; estado: 'resuelto' | 'sigue'; fecha: string; quien: string | null }[]
@@ -17,9 +21,7 @@ export type Senal = { tipos: TipoSenal[]; texto: string; urgencia: number; sigue
 export type AvisoPotrero = { obs: Observacion; senales: Senal[]; urgencia: number; hace: number }
 export type OpcionesAvisos = { hoy: string; variosCampos: boolean; puedeCargar: boolean; puedeTarea: boolean }
 
-const VIGENTE = 30, CONTEO = 3, SIN_ANIMALES = 10
-const URGENTE = /\bmuri|\bmuert|ca[ií]d[ao]|herid|lastimad|sin agua|falta(?:n)? (?:el )?agua|empantan/i
-const ATENCION = /\brot[oa]|cortad|alambr|tranquer|bebedero|molino|tanque|aguada|bomba|\breng|coje/i
+const VIGENTE = 30, SIN_ANIMALES = 10
 const DE_AGUA = /agua|bebedero|tanque|bomba/i, DE_ELECTRICO = /el[eé]ctric|boyero/i
 const minus = (s: string) => /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s
 const mayus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -44,14 +46,15 @@ export function senalesDe(o: Observacion, hoy: string): Senal[] {
   if (o.en_tratamiento) sumar('tratamiento', 'animales en tratamiento', 5, true)
   if (o.cultivo === 'mal') sumar('cultivo', 'cultivo en problemas', 6, false)
   else if (o.cultivo === 'regular') sumar('cultivo', 'cultivo regular', 7, false)
-  if (o.conteo != null && o.conteo > 0 && o.cabezas != null && o.conteo < o.cabezas && hace <= CONTEO) sumar('conteo', `faltan ${o.cabezas - o.conteo}, se contaron ${o.conteo} de ${o.cabezas}`, 2, true)
+  const falta = faltantesDelConteo({ ...o, hace })
+  if (falta) sumar('conteo', `faltan ${falta.faltan}, se contaron ${o.conteo} de ${falta.de}${o.conteo_categoria ? ` ${pluralAnimal(o.conteo_categoria, falta.de)}` : ''}`, 2, true)
   // La nota que sólo repite el agua o el eléctrico es el mismo aviso: se cierra junto.
-  const yaDicho = (x: string) => (!!o.agua && ['seca', 'baja'].includes(o.agua) && DE_AGUA.test(x)) || (o.electrico === 'cortado' && DE_ELECTRICO.test(x))
-  const nota = marca('novedad'), propias = partes.filter((x) => !yaDicho(x))
+  const nota = marca('novedad'), n = urgenciaDeNovedad(partes.join(' · '), o)
   if (partes.length && nota?.estado !== 'resuelto') {
-    if (propias.length) {
-      const t = propias.map(minus).join('; '), u = URGENTE.test(t) ? 2 : ATENCION.test(t) ? 5 : 9
-      xs.push({ tipos: ['novedad'], texto: recorte(minus(t), 90), urgencia: u + (vacio && u < 9 ? SIN_ANIMALES : 0), sigue: nota?.estado === 'sigue' ? nota.fecha : null })
+    if (n.texto) {
+      const t = n.texto.split(' · ').map(minus).join('; ')
+      // Un animal caído o que abortó no espera porque el potrero figure vacío: alguien lo vio ahí (30/12).
+      xs.push({ tipos: ['novedad'], texto: recorte(minus(t), 90), urgencia: n.urgencia + (vacio && n.urgencia < 9 && !n.deAnimales ? SIN_ANIMALES : 0), sigue: nota?.estado === 'sigue' ? nota.fecha : null })
     } else xs.filter((s) => s.tipos[0] === 'agua' || s.tipos[0] === 'electrico').forEach((s) => s.tipos.push('novedad'))
   }
   return xs.sort((a, b) => a.urgencia - b.urgencia)
