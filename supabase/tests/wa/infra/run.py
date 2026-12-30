@@ -24,7 +24,7 @@ try:
         time.sleep(1)
     else:raise RuntimeError('Postgres local no arrancó')
     time.sleep(1)
-    for file in [here.parent/'esquema.sql',here.parent/'piloto'/'esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql']:
+    for file in [here.parent/'esquema.sql',here.parent/'piloto'/'esquema-extra.sql',root/'supabase/migrations/20261015120000_whatsapp_piloto_productores.sql',root/'supabase/migrations/20261015200000_infraestructura_carga_whatsapp.sql',root/'supabase/migrations/20261230140000_conteo_de_cuantos.sql']:
         subprocess.run(['docker','exec','-i',name,'psql','-U','postgres','-v','ON_ERROR_STOP=1'],input=file.read_text(),text=True,check=True,stdout=subprocess.DEVNULL)
     env=dict(os.environ,SUPABASE_DB_URL='postgres://postgres:qa_local_only@127.0.0.1:'+port+'/postgres',WA_QA_LOCAL_DB='1',
              WA_QA_MODELO_REAL='1' if args.modelo_real else '0')

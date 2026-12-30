@@ -1354,6 +1354,8 @@ export type Database = {
           agua: Database["public"]["Enums"]["agua_estado"] | null
           audio_url: string | null
           conteo: number | null
+          conteo_categoria: Database["public"]["Enums"]["categoria_animal"] | null
+          conteo_de: number | null
           created_at: string
           cultivo: Database["public"]["Enums"]["cultivo_obs_estado"] | null
           electrico: Database["public"]["Enums"]["electrico_estado"] | null
@@ -1371,6 +1373,8 @@ export type Database = {
           agua?: Database["public"]["Enums"]["agua_estado"] | null
           audio_url?: string | null
           conteo?: number | null
+          conteo_categoria?: Database["public"]["Enums"]["categoria_animal"] | null
+          conteo_de?: number | null
           created_at?: string
           cultivo?: Database["public"]["Enums"]["cultivo_obs_estado"] | null
           electrico?: Database["public"]["Enums"]["electrico_estado"] | null
@@ -1388,6 +1392,8 @@ export type Database = {
           agua?: Database["public"]["Enums"]["agua_estado"] | null
           audio_url?: string | null
           conteo?: number | null
+          conteo_categoria?: Database["public"]["Enums"]["categoria_animal"] | null
+          conteo_de?: number | null
           created_at?: string
           cultivo?: Database["public"]["Enums"]["cultivo_obs_estado"] | null
           electrico?: Database["public"]["Enums"]["electrico_estado"] | null

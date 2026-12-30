@@ -1,56 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { Droplets, HeartPulse, ListChecks, Sprout, StickyNote, Wheat, Zap } from 'lucide-react'
 import { categoriaNombre } from '@/features/hacienda/labels'
 import { supabase } from '@/lib/supabase/client'
-import type { Database } from '@/lib/supabase/types'
+import { avisosDeObservacion, HASTA_ATENDER, type Aviso, type Nivel } from './avisos-de-observacion'
+
+export { nivelDe, type Aviso, type Nivel, type TipoSenal } from './avisos-de-observacion'
 
 /* Umbrales de la sección (ajustables): una observación más vieja que esto ya
  * no es "estado actual" (el aviso pasa a ser "hace N días sin recorrer");
  * las novedades son notas de diario y caducan antes. */
 const OBS_VIGENTE_DIAS = 30
-const NOVEDAD_VIGENTE_DIAS = 14
 const RECORRER_CADA_DIAS = 7
-/* El conteo se compara contra el stock de HOY: solo vale muy fresco (si pasaron
- * días pudo haber movimientos de hacienda y la comparación miente). */
-const CONTEO_VIGENTE_DIAS = 3
 /* Nacimientos anotados en la recorrida: el aviso vive hasta que se caravanean
  * en la manga, pero no para siempre. Dos semanas es lo que tarda una marcada. */
 const NACIMIENTO_VIGENTE_DIAS = 14
-
-/* Urgencia EXPLÍCITA por señal: el número ORDENA, el nivel PINTA. Más chico se
- * atiende antes. Es una tabla de criterios de campo —editable como los umbrales
- * de arriba—, no un puntaje calculado: el productor tiene que poder leer por qué
- * una fila está arriba de otra. La escala son horas → días → semanas.
- *
- * 1-2  se resuelve HOY (los animales están en riesgo ahora)
- * 3-5  esta semana
- * 6-9  seguimiento */
-const URGENCIA = {
-  sinAgua: 1, // animales sin agua: horas, no días
-  electrico: 1, // se salen del potrero (ruta, campo del vecino)
-  faltan: 2, // el conteo no cierra: pueden faltar animales
-  sinPasto: 3, // sin comida: hay que mover o suplementar
-  aguaBaja: 4,
-  pastoJusto: 5,
-  tratamiento: 5,
-  cultivoMal: 6, // el cultivo se juega en semanas, no en horas
-  cultivoRegular: 7,
-  novedad: 9, // nota de diario, no pendiente
-} as const
-
-/* Un potrero sin animales no genera urgencias de hacienda: una aguada seca ahí
- * hay que arreglarla ANTES de mandar animales, pero no es "andá ahora". Las
- * señales que dependen del rodeo se corren detrás de todo lo que sí lo tiene. */
-const PENALIDAD_SIN_ANIMALES = 10
-
-/* El NIVEL (el color y la etiqueta del chip) se DERIVA de la urgencia, no se
- * asigna a mano: si se asignan por separado se contradicen —una fila "Atender"
- * termina debajo de una "Prevenir" y el panel deja de leerse. Una sola fuente
- * de verdad: la tabla de arriba. */
-const HASTA_ATENDER = 3 // 1-3: hoy o mañana
-const HASTA_PREVENIR = 7 // 4-7: esta semana
-export const nivelDe = (u: number): Nivel =>
-  u <= HASTA_ATENDER ? 'atender' : u <= HASTA_PREVENIR ? 'prevenir' : 'nota'
 
 const MS_DIA = 86400000
 /**
@@ -69,28 +31,6 @@ const fechaLocal = (iso: string): string => {
 }
 export const haceLabel = (d: number): string =>
   d === 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`
-
-export type Nivel = 'atender' | 'prevenir' | 'nota'
-
-/** Una señal suelta de la última recorrida de un potrero. */
-export type TipoSenal = Database['public']['Enums']['tipo_senal']
-
-export type Aviso = {
-  key: string
-  /** Cuál de las siete señales es. Es lo que se marca como resuelta. */
-  tipo: TipoSenal
-  nivel: Nivel
-  urgencia: number
-  icon: typeof Droplets
-  /** Qué pasa, en consecuencia y no en etiqueta: "Sin agua", no "Aguada: seca". */
-  titulo: string
-  /** Texto de apoyo (la novedad anotada, el detalle del conteo). */
-  detalle?: string
-  /** Depende de que haya animales en el potrero. */
-  deRodeo?: boolean
-  /** Días desde que el productor la marcó "sigue igual" (fue, miró, continúa). */
-  revisadoHace?: number
-}
 
 /**
  * Un POTRERO que pide atención, con todas sus señales adentro.
@@ -167,7 +107,7 @@ async function getParaAtender(): Promise<ParaAtenderData> {
     supabase
       .from('observacion_potrero')
       .select(
-        'id, potrero_id, pasto, agua, electrico, conteo, en_tratamiento, novedad, cultivo, created_at, recorrida:recorrida_id(fecha)',
+        'id, potrero_id, pasto, agua, electrico, conteo, conteo_de, conteo_categoria, en_tratamiento, novedad, cultivo, created_at, recorrida:recorrida_id(fecha)',
       )
       .order('created_at', { ascending: false })
       .limit(1000),
@@ -235,80 +175,9 @@ async function getParaAtender(): Promise<ParaAtenderData> {
     if (hace > OBS_VIGENTE_DIAS) continue // ya no es estado actual
 
     const cabezas = stock.get(o.potrero_id) ?? 0
-    const avisos: Aviso[] = []
-    const add = (a: Omit<Aviso, 'key' | 'nivel' | 'revisadoHace'> & { k: string }) => {
-      const marca = marcas.get(`${o.id}-${a.tipo}`)
-      // Resuelta contra ESTA observación: el aviso no existe más (hasta que una
-      // recorrida nueva lo vuelva a ver).
-      if (marca?.estado === 'resuelto') return
-      avisos.push({
-        ...a,
-        key: `${o.potrero_id}-${a.k}`,
-        nivel: nivelDe(a.urgencia),
-        revisadoHace: marca?.estado === 'sigue' ? marca.hace : undefined,
-      })
-    }
-
-    if (o.agua === 'seca')
-      add({ k: 'agua', tipo: 'agua', urgencia: URGENCIA.sinAgua, icon: Droplets, titulo: 'Sin agua', deRodeo: true })
-    else if (o.agua === 'baja')
-      add({ k: 'agua', tipo: 'agua', urgencia: URGENCIA.aguaBaja, icon: Droplets, titulo: 'Aguada bajando', deRodeo: true })
-
-    if (o.pasto === 'pelado')
-      add({ k: 'pasto', tipo: 'pasto', urgencia: URGENCIA.sinPasto, icon: Sprout, titulo: 'Sin pasto', deRodeo: true })
-    else if (o.pasto === 'escaso')
-      add({ k: 'pasto', tipo: 'pasto', urgencia: URGENCIA.pastoJusto, icon: Sprout, titulo: 'Pasto justo', deRodeo: true })
-
-    if (o.electrico === 'cortado')
-      add({ k: 'elec', tipo: 'electrico', urgencia: URGENCIA.electrico, icon: Zap, titulo: 'Eléctrico cortado' })
-
-    if (o.cultivo === 'mal')
-      add({ k: 'cult', tipo: 'cultivo', urgencia: URGENCIA.cultivoMal, icon: Wheat, titulo: 'Cultivo en problemas' })
-    else if (o.cultivo === 'regular')
-      add({ k: 'cult', tipo: 'cultivo', urgencia: URGENCIA.cultivoRegular, icon: Wheat, titulo: 'Cultivo regular' })
-
-    if (o.en_tratamiento)
-      add({ k: 'trat', tipo: 'tratamiento', urgencia: URGENCIA.tratamiento, icon: HeartPulse, titulo: 'Animales en tratamiento', deRodeo: true })
-
-    if (
-      o.conteo != null &&
-      o.conteo > 0 &&
-      cabezas > 0 &&
-      o.conteo < cabezas &&
-      hace <= CONTEO_VIGENTE_DIAS
-    )
-      add({
-        k: 'conteo',
-        tipo: 'conteo',
-        urgencia: URGENCIA.faltan,
-        icon: ListChecks,
-        // El productor no necesita hacer la resta: le importa cuántos no aparecieron.
-        titulo: `Faltan ${cabezas - o.conteo}`,
-        detalle: `contó ${o.conteo} de ${cabezas}`,
-        deRodeo: true,
-      })
-
-    if (o.novedad?.trim() && hace <= NOVEDAD_VIGENTE_DIAS)
-      add({
-        k: 'nov',
-        tipo: 'novedad',
-        urgencia: URGENCIA.novedad,
-        icon: StickyNote,
-        titulo: 'Novedad',
-        detalle: o.novedad.trim(),
-      })
-
+    const avisos = avisosDeObservacion(o, { cabezas, hace, clave: o.potrero_id, marca: (tipo) => marcas.get(`${o.id}-${tipo}`) })
     if (avisos.length === 0) continue
 
-    // Sin animales, lo que depende del rodeo deja de ser "andá ahora".
-    if (cabezas === 0)
-      for (const a of avisos)
-        if (a.deRodeo) {
-          a.urgencia += PENALIDAD_SIN_ANIMALES
-          if (a.nivel === 'atender') a.nivel = 'prevenir'
-        }
-
-    avisos.sort((a, b) => a.urgencia - b.urgencia)
     enAtencion.push({
       key: o.potrero_id,
       observacionId: o.id,

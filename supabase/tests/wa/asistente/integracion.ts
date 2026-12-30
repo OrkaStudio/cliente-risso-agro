@@ -932,6 +932,25 @@ await test('Tanda 1 (B1): ver un animal donde no hay de esa categoría ofrece su
   assert(!obs2.length,'La observación quedó')
   await admin`update potrero set estado_ciclo='ganadero',descanso_desde=null where id=${P8}`
 })
+await test('30/12: «tengo 150 vacas» y después los terneros: el conteo es de vacas y contra lo que había; no falta nada; Deshacer devuelve el conteo de antes',async()=>{
+  await limpiarCargas()
+  await admin`delete from observacion_potrero where potrero_id=${P8}`
+  const conteo=async()=>(await admin`select conteo,conteo_categoria::text cat,conteo_de from observacion_potrero where potrero_id=${P8} and conteo is not null`)[0]
+  const {salida}=await cargarPorModelo(v1,'en el 8B tengo 5 vaquillonas',[{tipo:'observacion',potrero:'8B',categoria_animal:'vaquillona',cabezas_vivas:5,descripcion:'5 vaquillonas en el potrero'}])
+  await pulsar(v1,botonesSalida(salida).find(b=>b.startsWith('waas|sumar|'))!)
+  assert(JSON.stringify(await conteo())===JSON.stringify({conteo:5,cat:'vaquillona',conteo_de:5}),'Conteo mal guardado: '+JSON.stringify(await conteo()))
+  // Sigue cargando el mismo potrero: lo contado no cambia.
+  const mas=await admin`insert into animal(empresa_id,potrero_id,categoria,estado) select ${E1},${P8},'ternero','activo' from generate_series(1,3) returning id`
+  assert((await conteo()).conteo_de===5,'Lo que entró después cambió el conteo')
+  // Cuenta de nuevo y falta una: queda, y al deshacer vuelve lo de antes con su número.
+  const {salida:s2}=await cargarPorModelo(v1,'conté 4 vaquillonas en el 8B',[{tipo:'observacion',potrero:'8B',categoria_animal:'vaquillona',cabezas_vivas:4,descripcion:'Conté 4 vaquillonas'}])
+  const g=await pulsar(v1,botonesSalida(s2).find(b=>b.startsWith('waas|si|'))!)
+  assert(JSON.stringify(await conteo())===JSON.stringify({conteo:4,cat:'vaquillona',conteo_de:5}),'Falta una y no se ve: '+JSON.stringify(await conteo()))
+  await pulsar(v1,botonesSalida(g).find(b=>b.startsWith('waas|deshacer|'))!)
+  assert(JSON.stringify(await conteo())===JSON.stringify({conteo:5,cat:'vaquillona',conteo_de:5}),'Deshacer no devolvió el conteo: '+JSON.stringify(await conteo()))
+  await admin`delete from observacion_potrero where potrero_id=${P8}`
+  await admin`update animal set estado='baja' where id in ${admin(mas.map(x=>x.id))} or (potrero_id=${P8} and categoria='vaquillona')`
+})
 await test('Tanda 1: un alta en un potrero en descanso avisa «Esto va a pasar» y al guardar lo saca del descanso',async()=>{
   await limpiarCargas()
   await admin`update potrero set estado_ciclo='descanso' where id=${P8}`
