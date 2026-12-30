@@ -280,3 +280,19 @@ describe('ronda 9: por potrero, dicho de varias formas', () => {
   })
   it.each(['pasé 10 terneros por el potrero', 'cuánto gasté por potrero', 'por potrero no sé'])('no: %s', (t) => { expect(leerConsulta(t, campos)).toBeNull() })
 })
+
+// 30/12: un paréntesis sin cerrar en el nombre de un campo hacía fallar cualquier consulta de esa cuenta, aunque no lo nombrara.
+describe('nombres con símbolos: se leen como texto, nunca rompen la consulta', () => {
+  const simbolos = ['(', ')', '[', ']', '{', '}', '*', '+', '?', '.', '^', '$', '|', '\\', '-', '/']
+  const con = (campo: string, potrero = '9B'): CampoRef[] => [{ id: 'x', nombre: campo, potreros: [{ id: 'px', nombre: potrero }] }, { id: 't', nombre: TOI, potreros: [{ id: '1c', nombre: '1C' }] }]
+  it.each(simbolos)('un campo o un potrero con «%s»', (c) => {
+    for (const nombre of [`La Porteña ${c}chico`, `${c}La Porteña`, `La Porteña${c}`]) {
+      for (const campos of [con(nombre), con(LP, nombre)]) {
+        expect(leerConsulta('cuánto llovió esta semana?', campos), nombre).toEqual({ k: 'lluvia', que: 'paso' })
+        expect(leerConsulta('¿Llovió en Toimil?', campos), nombre).toEqual({ k: 'lluvia', que: 'paso', campoId: 't' })
+        expect(leerConsulta('qué hay en el 1c de toimil?', campos), nombre).toEqual({ k: 'potrero', potreroId: '1c', campoId: 't' })
+      }
+    }
+  })
+  it('un símbolo no hace de comodín: «San.a» no es «Santa»', () => expect(leerConsulta('cuánto llovió en Santa', con('San.a'))).toBeNull())
+})
