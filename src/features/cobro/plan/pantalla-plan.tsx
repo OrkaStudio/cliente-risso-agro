@@ -3,51 +3,83 @@
  * un propósito (ver momento.ts). Vive en Configuración → Plan; sólo la ve el dueño. En el celular
  * va todo en una columna y el botón de pagar toma el lugar de la barra; en la compu, en dos.
  */
-import { createContext, use, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import grano from '@/assets/tropero/grano.png'
-import { ConTrazo, OrbeConAura } from '@/components/tropero/aviso-partes'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ConTrazo } from '@/components/tropero/aviso-partes'
 import { BotonPrincipal } from '@/components/tropero/boton'
-import { Icono } from '@/components/tropero/icono'
-import { Logo } from '@/components/tropero/logo'
-import { Motivo, useAccion } from '@/components/tropero/use-accion'
 import { BajaPedida } from '@/features/configuracion/baja'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { cn } from '@/lib/utils'
-import { linkDelComprobante, suscribirme, useMiPlan, usePagos, useUltimaTransferencia } from '../api'
-import { DIAS_DE_GRACIA, diasQueQuedan, pesos } from '../reglas'
-import { HojaDejarDePagar, HojaPagos } from './hojas'
-import { bajadaFundador, cuantoFalta, diasHasta, dolares, fecha, momentoDelPlan, numeros, PARA_PAGAR, type MiPlan, type Momento } from './momento'
+import { useMiPlan, useSinSubir, usePagos, useUltimaTransferencia } from '../api'
+import { pesos, textoSinSubirPausada } from '../reglas'
+import { OfertaDelAnio, PlanActivo, RenovarElAnio } from './activo-celu'
+import { Confeti } from './confeti'
+import { ComprobanteEnRevision } from './dibujo-estado'
+import { EsperaPago } from './espera-viva'
+import { Estaciones, Tilde, type Estacion } from './estaciones'
+import { Gestion } from './gestion'
+import { IncluyeCelu, IncluyeCompu } from './incluye-celu'
+import { recorrido } from './recorrido'
+import { ahorroAlPasarAlAnio, bajadaFundador, cuantoFalta, diasHasta, dolares, fecha, momentoDelPlan, numeros, PARA_PAGAR, primerCobro, type EstadoDeCuenta, type MiPlan, type Momento } from './momento'
 import {
-  AhorroFundador, AvisoPorWhatsapp, BotonBlanco, CAJA, CajaPago, Confianza, Etiqueta, FilaPlan, Filas, 
-  PagoSeguro, PasateAlAnio, Pasos, Proximo, Renglon, SeCobraSolo, SUAVE, TarjetaFundador, TerminaLaPrueba, Tramos, TuLugar,
-} from './piezas'
+  Aurora, BotonBlanco, CAJA, CajaPago, Confianza, FilaPlan,
+  SUAVE, TarjetaFundador, TerminaLaPrueba, TuLugar, PANEL, RELIEVE } from './piezas'
+import { AlVolver } from './al-volver'
+import { BannerEstado } from './estado-cuenta'
 import { Cruce, Cuenta } from './cambio'
 import { LoQueTenes } from './lo-que-tenes'
+import { QuePaso, type Caso } from './que-paso'
 import { Rechazo } from './hoja-rechazo'
 import { useEscribinos } from './use-escribinos'
 import { usePago } from './use-pago'
-import { recordarAntesDePagar, useVolverDePagar } from './volver-de-pagar'
+import { useAlVencer, useRevision, useVolverDePagar } from './volver-de-pagar'
 
-const DIAS_DE_PRUEBA = 30
-
-/** Dos columnas en la compu; en el celular, una abajo de la otra. */
-function Dos({ izq, der }: { izq: React.ReactNode; der: React.ReactNode }) {
+/**
+ * El que está al día (Lau, 29/12): su plan, el ahorro del año y lo que incluye, con lo suyo. En la compu,
+ * el plan a la izquierda y lo que incluye al lado; el ahorro completa la columna más corta.
+ */
+function AlDia({ compu, pago, oferta, abajo }: { compu: boolean; pago: { tarjeta: React.ReactNode; fundador: boolean }; /** Lo que se le ofrece: pasarse al año o renovarlo. */ oferta?: React.ReactNode; abajo: React.ReactNode }) {
+  if (!compu)
+    return (
+      <>
+        {pago.tarjeta}
+        {oferta}
+        <div className={cn(CAJA, 'divide-y divide-borde/70 overflow-hidden rounded-[24px]')}>
+          <IncluyeCelu />
+          {abajo}
+        </div>
+      </>
+    )
   return (
-    <div className="flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,440px)_minmax(0,1fr)] md:items-start md:gap-5">
-      <div className="flex min-w-0 flex-col gap-3 md:gap-4">{izq}</div>
-      <div className="flex min-w-0 flex-col gap-3 md:gap-4">{der}</div>
-    </div>
+    <>
+      <div className="grid items-stretch gap-5 min-[1260px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="min-w-0">{pago.tarjeta}</div>
+        <div className="flex min-w-0 flex-col gap-5">
+          <IncluyeCompu className="flex-1" />
+          {pago.fundador && oferta}
+        </div>
+      </div>
+      {/* Sin los cien fundadores la tarjeta es más baja: la oferta va abajo, o el mapa se estiraba (Lau, 29/12). */}
+      {!pago.fundador && oferta}
+      {abajo}
+    </>
   )
 }
-const Hoy = createContext('/campo')
+
+/** La fecha está en la tarjeta, con la barra o con el reloj: el cartel no la repite. */
+const CORTO: Partial<Record<Momento, string>> = { suscripto: 'Prueba gratis', al_dia_mes: 'Plan mensual', al_dia_anio: 'Plan anual', ultimos_dias: 'Elegí un plan y seguís igual' }
 
 export function PantallaPlan({ compu = false }: { compu?: boolean }) {
   const { data: membresia } = useEmpresa()
   const { data: plan, isLoading, error, refetch } = useMiPlan()
   const [params, setParams] = useSearchParams()
   const vuelta = useVolverDePagar(plan)
+  const revision = useRevision(plan)
+  useAlVencer(plan)
+  const sinSubir = textoSinSubirPausada(useSinSubir())
+  // Tocó una sección con candado: el banner dice qué abre al pagar.
+  const llega = useLocation().state as { cerrada?: string; cancelado?: boolean } | null
+  const navigate = useNavigate()
+  const ultimo = usePagos(!!plan).data?.[0]
   const empresa = membresia?.empresa?.nombre ?? 'Tu campo'
 
   if (isLoading) return <p className={cn(CAJA, SUAVE, 'p-4')}>Buscando tu plan…</p>
@@ -60,154 +92,166 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
     )
 
   const momento = momentoDelPlan(plan)
-  if (vuelta.pago) return <ListoPagado plan={plan} empresa={empresa} eraFundador={vuelta.eraFundador} onCerrar={vuelta.cerrar} hoy={compu ? '/' : '/campo'} />
+  if (vuelta.pago || revision.aprobada) return <ListoPagado compu={compu} plan={plan} eraFundador={vuelta.pago ? vuelta.eraFundador : revision.eraFundador} onCerrar={() => (revision.cerrar(), vuelta.pago && vuelta.cerrar())} hoy={compu ? '/' : '/campo'} />
 
-  const quierePagar = params.get('pagar') === '1' && (momento === 'prueba' || momento === 'al_dia_mes')
+  // Dejó la tarjeta en la prueba. Si el cobro sale hoy mismo, lo dice el cartel y se espera el pago.
+  if (vuelta.tarjeta && vuelta.tarjetaNueva && momento === 'suscripto' && diasHasta(plan.prueba_hasta!) > 0) return <ListoPagado reserva compu={compu} plan={plan} onCerrar={vuelta.cerrar} hoy={compu ? '/' : '/campo'} />
+
+  const quierePagar = params.get('pagar') === '1' && (momento === 'al_dia_mes' || momento === 'por_vencer')
   // Con `push`: «Volver» del encabezado y el gesto del teléfono lo traen de nuevo a esta pantalla.
   const irAPagar = () => setParams({ tab: 'plan', pagar: '1' })
+  const cancelado = () => navigate('?tab=plan', { replace: true, state: { cancelado: true } })
+  const termina = plan.pagado_hasta ?? plan.prueba_hasta
+  // Lo que acaba de pasar va en el mismo cartel del estado: dos seguidos se leían raro (Lau, 28/12).
+  const aviso: EstadoDeCuenta | null = vuelta.tarjeta
+      ? { tono: 'bien', dibujo: 'anda', titulo: !vuelta.tarjetaNueva ? 'Tarjeta actualizada' : plan.pagado_hasta ? 'Plan reactivado' : 'Ya tenés tu plan', texto: diasHasta(termina!) === 0 ? 'Mercado Pago te cobra en un rato' : `El próximo pago es el ${fecha.diaMes(termina!)}` }
+      : llega?.cancelado && plan.mp_estado !== 'authorized'
+        ? { tono: 'bien', dibujo: 'anda', titulo: 'Plan cancelado', texto: momento === 'pausada' ? 'No se te cobra más. Tu cuenta quedó en pausa' : `No se te cobra más. Seguís hasta el ${fecha.diaMes(termina!)}` }
+        : null
+  // Volvió de Mercado Pago y todavía no confirmó: sin botón de pagar a la vista no paga dos veces.
+  if (vuelta.confirmando || vuelta.tarda)
+    return <Confirmando tarda={vuelta.tarda} onCerrar={vuelta.cerrar} />
+
+  const rechazada = ultimo?.estado === 'rejected' || ultimo?.estado === 'recycling'
+  const corto: Partial<Record<Momento, string>> = {
+    ...CORTO,
+    no_salio: 'Pagá y no se corta',
+    vencido: 'Pagá y no se corta',
+    en_revision: 'Seguís usando todo',
+    dejo_de_pagar: plan.pagado_hasta ? `Hasta el ${fecha.diaMes(plan.pagado_hasta)}` : undefined,
+    por_vencer: plan.pagado_hasta ? `Renová antes del ${fecha.diaMes(plan.pagado_hasta)}` : 'Plan anual',
+  }
   return (
-    <Hoy value={compu ? '/' : '/campo'}>
     <div className="flex flex-col gap-3 md:gap-5">
-      {vuelta.confirmando && (
-        <p role="status" className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">
-          <b>Estamos confirmando con Mercado Pago.</b> Puede tardar unos minutos.
-        </p>
-      )}
-      {vuelta.tarjeta && (
-        <p role="status" className="rounded-[18px] bg-estado-bien-suave px-4 py-3 text-[14.5px] leading-snug text-texto">
-          <b>Listo, tu tarjeta quedó guardada.</b> {diasHasta((plan.pagado_hasta ?? plan.prueba_hasta)!) === 0 ? 'Mercado Pago te cobra en un rato.' : `El próximo pago es el ${fecha.diaMes((plan.pagado_hasta ?? plan.prueba_hasta)!)}.`}
-        </p>
-      )}
+      <BannerEstado corto={corto[momento]} titulo={EN_RIESGO.includes(momento) ? 'Tu cuenta sigue activa' : undefined} plan={plan} cerrada={llega?.cerrada} aviso={aviso} />
+      {momento === 'pausada' && sinSubir && <p className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">{sinSubir}</p>}
       <Rechazo plan={plan} />
-      {PARA_PAGAR.includes(momento) || quierePagar ? (
-        <Pagar key={momento} plan={plan} momento={momento} empresa={empresa} compu={compu} />
+      {(PARA_PAGAR.includes(momento) && momento !== 'por_vencer') || quierePagar ? (
+        <Pagar key={momento} onCancelado={cancelado} plan={plan} momento={momento} empresa={empresa} compu={compu} rechazada={rechazada} />
       ) : (
-        <Estado plan={plan} momento={momento} empresa={empresa} irAPagar={irAPagar} compu={compu} />
+        <Estado plan={plan} momento={momento} irAPagar={irAPagar} onCancelado={cancelado} compu={compu} />
       )}
     </div>
-    </Hoy>
+  )
+}
+
+/** Si no paga, se pausa. */
+const EN_RIESGO: Momento[] = ['no_salio', 'vencido', 'dejo_de_pagar']
+
+/** Una sola cosa en la pantalla, al medio: la espera de un pago (Lau, 30/12: «muy enfocada en solo eso»). */
+function Foco({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  return (
+    <section role="status" aria-label={etiqueta} className="relative isolate mx-auto flex w-full max-w-[640px] flex-col items-center overflow-hidden rounded-[24px] bg-[#f3d9c2] px-4 py-8 text-center text-[#2a140a] md:px-10 md:py-10">
+      <Aurora />
+      {children}
+    </section>
+  )
+}
+
+/** Volvió de Mercado Pago: que espere tranquilo y no pague dos veces. Al confirmarse pasa sola al «Listo». */
+function Confirmando({ tarda, onCerrar }: { tarda: boolean; onCerrar: () => void }) {
+  return (
+    <Foco etiqueta="Estado de tu cuenta">
+      <EsperaPago />
+      <h2 className="titulo-display mt-7 text-[30px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:text-[36px]">{tarda ? 'Mercado Pago está tardando' : 'Estamos confirmando tu pago'}</h2>
+      <p className="mt-3 max-w-[340px] text-[16.5px] leading-snug font-medium text-balance">{tarda ? 'Si ya pagaste, no pagues de nuevo: tu plan se activa solo.' : 'Puede tardar unos minutos. No pagues de nuevo.'}</p>
+      <BotonBlanco className="mt-7 w-auto px-7" onClick={onCerrar}>{tarda ? 'No pagué, probar otra vez' : 'No llegué a pagar'}</BotonBlanco>
+    </Foco>
+  )
+}
+
+/** Mandó la transferencia y la mira una persona: cuánto, en qué está y cuánto tarda. Nada más. */
+function EnRevision({ monto, enviada }: { monto: number | null; enviada: string | null }) {
+  return (
+    <Foco etiqueta="Tu pago en revisión">
+      <h2 className="titulo-display text-[30px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:text-[36px]">Estamos revisando tu pago</h2>
+      <p className="mt-2 mb-6 text-[16.5px] leading-snug font-medium text-balance">Tardamos hasta 3 días hábiles</p>
+      <ComprobanteEnRevision monto={monto} enviada={enviada} />
+      <Estaciones
+        etiqueta="En qué está tu transferencia"
+        className={cn(PANEL, 'mt-6 w-full rounded-[20px] px-2 py-5')}
+        pasos={[{ tipo: 'hecho', titulo: 'Recibido' }, { tipo: 'revisando', titulo: 'En revisión' }, { tipo: 'marca', titulo: 'Plan activo' }]}
+      />
+    </Foco>
+  )
+}
+
+/** Su plan, con la fecha y lo que sigue: en Plan y apenas entra el pago. */
+function PlanAlDia({ plan }: { plan: MiPlan }) {
+  const momento = momentoDelPlan(plan)
+  if (momento === 'al_dia_anio' || momento === 'por_vencer') {
+    const hasta = plan.pagado_hasta!
+    const camino = recorrido(hasta, 'anio')
+    return (
+      <PlanActivo
+        plan={plan}
+        periodo="anual"
+        rotulo="Tu plan vence el"
+        grande={fecha.larga(hasta)}
+        camino={{ parte: camino.parte, desde: camino.empezo ? fecha.mesAnio(camino.inicio.toISOString()) : undefined, hasta: fecha.mesAnio(hasta) }}
+        faltan={cuantoFalta(hasta)}
+        // Por vencer ya se lo estamos diciendo acá.
+        cobro={momento === 'por_vencer' ? { rotulo: 'No se renueva solo' } : { rotulo: 'No se renueva solo. Te avisamos antes por WhatsApp', con: 'whatsapp' }}
+      />
+    )
+  }
+  const primero = momento === 'suscripto'
+  const cuando = (primero ? plan.prueba_hasta : plan.pagado_hasta)!
+  // Desde 3 días antes el monto ya está fijado: es el mismo del aviso y del cobro.
+  const monto = plan.proximo_monto ?? plan.mensual
+  const camino = recorrido(cuando, primero ? 'prueba' : 'mes')
+  return (
+    <PlanActivo
+      plan={plan}
+      periodo="mensual"
+      rotulo={`${primero ? 'Tu prueba termina' : 'Tu plan vence'} el ${fecha.diaSemana(cuando)}`}
+      grande={fecha.diaMes(cuando)}
+      camino={{ parte: camino.parte, desde: camino.empezo ? fecha.corto(camino.inicio.toISOString()) : undefined, hasta: fecha.corto(cuando) }}
+      faltan={cuantoFalta(cuando)}
+      cobro={{ rotulo: primero ? 'Ahí arranca tu plan' : 'Se renueva solo', monto: monto !== null ? pesos(monto) : `USD ${dolares(plan.mensual_usd)}`, con: 'mp' }}
+    />
   )
 }
 
 /** Los momentos en que no hay nada que decidir: qué pasa y qué sigue. */
-function Estado({ plan, momento, empresa, irAPagar, compu }: { plan: MiPlan; momento: Momento; empresa: string; irAPagar: () => void; compu: boolean }) {
-  const navigate = useNavigate()
-  const hoy = use(Hoy)
-  const [hoja, setHoja] = useState<'pagos' | 'dejar' | null>(null)
+function Estado({ plan, momento, irAPagar, onCancelado, compu }: { onCancelado: () => void; plan: MiPlan; momento: Momento; irAPagar: () => void; compu: boolean }) {
   const escribinos = useEscribinos()
   const { data: transferencia } = useUltimaTransferencia()
-  const pagos = usePagos(momento === 'al_dia_anio').data
-  const invita = plan.tipo_precio === 'fundador' && plan.lugares_libres > 0
-  const mes = numeros(plan, 'mes')
-  const hojas = (
-    <>
-      <HojaPagos abierto={hoja === 'pagos'} onCerrar={() => setHoja(null)} />
-      <HojaDejarDePagar abierto={hoja === 'dejar'} onCerrar={() => setHoja(null)} plan={plan} />
-    </>
+  const filas = (conCancelar: boolean) => (
+    <Gestion adentro={!compu} plan={plan} conTarjeta={conCancelar} conCancelar={conCancelar} onCancelado={onCancelado}>
+      {!conCancelar && escribinos && <FilaPlan whatsapp detalle="Te contestamos por WhatsApp." onClick={escribinos}>¿Tenés dudas? Escribinos</FilaPlan>}
+    </Gestion>
   )
-  const filas = (conDejar: boolean) => (
-    <Filas>
-      {(momento === 'suscripto' || momento === 'al_dia_mes') && <CambiarTarjeta plan={plan} />}
-      <FilaPlan icono="Comprobante" detalle="Lo que pagaste y cuándo." onClick={() => setHoja('pagos')}>Mis pagos</FilaPlan>
-      {conDejar && <FilaPlan icono="Cerrar" detalle="Cuando quieras, sin costo." onClick={() => setHoja('dejar')}>Dejar de pagar</FilaPlan>}
-    </Filas>
-  )
-  const fundador = (ahorro: number | null) =>
-    plan.fundador_numero !== null && <TarjetaFundador plan={plan} empresa={empresa} titulo="Sos fundador" tuyo pie={<AhorroFundador ahorro={ahorro} />} />
+  const fundador = plan.fundador_numero !== null || plan.tipo_precio === 'fundador'
 
   switch (momento) {
     case 'baja':
       return <BajaPedida />
-    case 'prueba': {
-      const dias = diasQueQuedan(plan.prueba_hasta) ?? 0
-      const cuanto = (
-        <section aria-label="Tu plan" className={cn(CAJA, 'p-4 md:rounded-[24px] md:p-6')}>
-          <p className={SUAVE}>Estás probando Troppero</p>
-          <p className="titulo-display mt-1 text-[31px] !leading-[1.1] text-texto max-[375px]:text-[27px] md:text-[40px]">Te quedan {dias} días</p>
-          <Tramos total={DIAS_DE_PRUEBA} pasados={Math.max(0, DIAS_DE_PRUEBA - dias)} className="mt-3.5 mb-2 md:mt-5 md:mb-3" />
-          <p className={SUAVE}>Troppero completo, gratis. No hace falta que pagues ahora.</p>
-        </section>
+    case 'en_revision': {
+      const gestion = (
+        <Gestion adentro={!compu} plan={plan} enRevision={transferencia} conCancelar={plan.mp_estado === 'authorized'} onCancelado={onCancelado}>
+          {escribinos && <FilaPlan whatsapp detalle="Si querés avisarnos algo." onClick={escribinos}>Escribinos</FilaPlan>}
+        </Gestion>
       )
-      const tarjeta = invita && <TarjetaFundador plan={plan} empresa={empresa} titulo="Sé fundador" bajada={bajadaFundador(plan)} beneficio="mes" />
-      const botones = (
+      return (
         <>
-          <BotonPrincipal icono="Siguiente" onClick={() => navigate(hoy)}>Volver a mi campo</BotonPrincipal>
-          <BotonBlanco onClick={irAPagar}>Ver el plan</BotonBlanco>
+          <EnRevision monto={transferencia?.monto ?? null} enviada={transferencia?.enviada_at ?? null} />
+          <div className="mx-auto w-full max-w-[640px]">{compu ? gestion : <div className={cn(CAJA, 'overflow-hidden rounded-[24px]')}>{gestion}</div>}</div>
         </>
       )
-      if (!compu) return <>{cuanto}{tarjeta}{botones}</>
-      return tarjeta ? <Dos izq={tarjeta} der={<>{cuanto}{botones}</>} /> : <Dos izq={cuanto} der={botones} />
     }
-    case 'en_revision':
-      return (
-        <Dos
-          izq={<section aria-label="Tu plan" className={cn(CAJA, 'p-4 md:rounded-[24px] md:p-6')}>
-            <Etiqueta tono="atencion">En revisión</Etiqueta>
-            <h2 className="mt-3 font-heading text-[19px] leading-tight font-extrabold tracking-[-0.015em] text-texto">Recibimos tu comprobante</h2>
-            <p className={cn(SUAVE, 'mt-0.5 mb-[18px]')}>Tu cuenta sigue activa mientras lo revisamos.</p>
-            <Pasos
-              pasos={[
-                { titulo: 'Comprobante enviado', texto: transferencia ? `${pesos(transferencia.monto)} por transferencia` : 'Por transferencia', hecho: true },
-                { titulo: 'Lo revisamos', texto: 'Hasta 3 días hábiles' },
-                { titulo: 'Te avisamos por WhatsApp', texto: plan.tipo_precio !== 'fundador' ? 'Y tu año queda pago' : plan.fundador_numero !== null ? 'Y seguís siendo fundador' : 'Y ya sos fundador' },
-              ]}
-            />
-          </section>}
-          der={<Filas>
-            {transferencia?.comprobante && <VerComprobante ruta={transferencia.comprobante} />}
-            {escribinos && <FilaPlan whatsapp onClick={escribinos}>Escribinos por WhatsApp</FilaPlan>}
-          </Filas>}
-        />
-      )
     case 'suscripto':
     case 'al_dia_mes': {
       const primero = momento === 'suscripto'
-      const cuando = (primero ? plan.prueba_hasta : plan.pagado_hasta)!
-      // Desde 3 días antes el monto ya está fijado: es el mismo del aviso y del cobro.
-      const monto = plan.proximo_monto ?? plan.mensual
-      const proximo = (
-        <Proximo iso={cuando} arriba={primero ? 'Tu primer pago' : 'Tu próximo pago'} grande={monto !== null ? pesos(monto) : `USD ${dolares(plan.mensual_usd)}`} abajo={<><b>{cuantoFalta(cuando)}</b>{monto !== null && ` · USD ${dolares(plan.mensual_usd)}`}</>}>
-          <AvisoPorWhatsapp dias="Te avisamos 3 días antes de cada pago" />
-          <SeCobraSolo />
-        </Proximo>
-      )
-      const alAnio = !primero && <PasateAlAnio plan={plan} onClick={irAPagar} />
-      const tarjeta =
-        primero && plan.fundador_numero === null
-          ? plan.tipo_precio === 'fundador' && (
-              <TarjetaFundador plan={plan} empresa={empresa} titulo="Ya estás suscripto" pie={<><p className="text-[14px] font-medium text-[#4a2411] md:text-[15px]">Con tu primer pago sos fundador</p><AhorroFundador ahorro={mes.ahorroAnio} /></>} />
-            )
-          : fundador(mes.ahorroAnio)
-      if (!compu) return <>{proximo}{alAnio}{tarjeta}{filas(true)}{hojas}</>
-      return (
-        <>
-          {tarjeta ? <Dos izq={tarjeta} der={<>{proximo}{alAnio}{filas(true)}</>} /> : <Dos izq={proximo} der={<>{alAnio}{filas(true)}</>} />}
-          {hojas}
-        </>
-      )
+      const tarjeta = <PlanAlDia plan={plan} />
+      return <AlDia compu={compu} pago={{ tarjeta, fundador }} oferta={!primero && <OfertaDelAnio plan={plan} onClick={irAPagar} ancha={compu} />} abajo={filas(true)} />
     }
+    case 'por_vencer':
+      return <PorVencer plan={plan} compu={compu} irAPagar={irAPagar} abajo={filas(false)} />
     case 'al_dia_anio': {
-      const ultimo = pagos?.find((p) => p.estado === 'approved')?.monto
-      const proximo = (
-          <Proximo iso={plan.pagado_hasta!} arriba="Tu año está pago" grande={ultimo ? pesos(ultimo) : 'Estás al día'} abajo={<>Hasta el <b>{fecha.larga(plan.pagado_hasta!)}</b></>}>
-            <AvisoPorWhatsapp dias="Te avisamos 15 días antes de que venza" />
-            <Renglon>
-              <Icono nombre="Agenda" tamano={16} className="mx-0.5 shrink-0 text-texto-suave" />
-              No se renueva solo: vos decidís
-            </Renglon>
-          </Proximo>
-      )
-      const tarjeta = fundador(numeros(plan, 'anio').ahorroAnio)
-      if (!compu) return <>{proximo}{tarjeta}{filas(false)}{hojas}</>
-      return (
-        <>
-          {tarjeta ? <Dos izq={tarjeta} der={<>{proximo}{filas(false)}</>} /> : <Dos izq={proximo} der={filas(false)} />}
-          {hojas}
-        </>
-      )
+      const tarjeta = <PlanAlDia plan={plan} />
+      return <AlDia compu={compu} pago={{ tarjeta, fundador }} abajo={filas(false)} />
     }
-    case 'no_salio':
-      return <NoSalio plan={plan} filas={filas(true)} hojas={hojas} />
     default:
       return (
         <section aria-label="Tu plan" className={cn(CAJA, 'p-4')}>
@@ -219,201 +263,198 @@ function Estado({ plan, momento, empresa, irAPagar, compu }: { plan: MiPlan; mom
   }
 }
 
-/** Va a Mercado Pago a poner otra. La de ahora sigue hasta que la nueva queda guardada. */
-function CambiarTarjeta({ plan }: { plan: MiPlan }) {
-  const cambiar = useAccion(
-    async () => {
-      const r = await suscribirme(true)
-      if ('error' in r) throw new Motivo(r.error)
-      recordarAntesDePagar(plan)
-      window.location.assign(r.url)
-    },
-    { sinListo: true },
+/** Se le termina el año: su plan de un lado y renovar del otro. En el celular, renovar primero (Lau, 30/12). */
+function PorVencer({ plan, compu, irAPagar, abajo }: { plan: MiPlan; compu: boolean; irAPagar: () => void; abajo: React.ReactNode }) {
+  const pago = usePago(plan, { alAnio: 'Renovar plan anual', alMes: '', inicial: 'anio', grande: compu })
+  const hasta = plan.pagado_hasta!
+  const camino = recorrido(hasta, 'anio')
+  const { total } = numeros(plan, 'anio')
+  const numero = plan.fundador_numero
+  const suPlan = (
+    <PlanActivo
+      plan={plan}
+      periodo="anual"
+      titulo="Se termina tu año"
+      bajada={numero !== null ? 'Renovalo y seguís siendo fundador' : 'Renovalo y seguís usando todo'}
+      rotulo="Tu plan vence el"
+      grande={fecha.larga(hasta)}
+      camino={{ parte: camino.parte, desde: camino.empezo ? fecha.mesAnio(camino.inicio.toISOString()) : undefined, hasta: fecha.mesAnio(hasta) }}
+      faltan={cuantoFalta(hasta)}
+      cobro={{ rotulo: 'No se renueva solo' }}
+      lugar={numero !== null && compu ? { titulo: `El lugar ${numero} es tuyo`, texto: 'Renová y sigue siendo tuyo' } : null}
+    />
   )
-  const texto = cambiar.estado === 'cargando' ? 'Abriendo Mercado Pago…' : cambiar.estado === 'motivo' ? cambiar.motivo : cambiar.estado === 'fallo' ? 'No salió. Probá de nuevo' : 'Cambiar la tarjeta'
-  return <FilaPlan icono="Editar" detalle="La ponés en Mercado Pago." onClick={() => void cambiar.correr()}>{texto}</FilaPlan>
-}
-
-function VerComprobante({ ruta }: { ruta: string }) {
-  const abrir = async () => {
-    // La ventana se abre con el toque: si espera a la base, el navegador la bloquea.
-    const ventana = window.open('', '_blank')
-    const link = await linkDelComprobante(ruta).catch(() => null)
-    if (link && ventana) ventana.location.href = link
-    else ventana?.close()
-  }
-  return <FilaPlan icono="Comprobante" onClick={() => void abrir()}>Ver el comprobante</FilaPlan>
-}
-
-/** El cobro del mes no entró: hasta cuándo tiene y cómo lo resuelve. */
-function NoSalio({ plan, filas, hojas }: { plan: MiPlan; filas: React.ReactNode; hojas: React.ReactNode }) {
-  const pago = usePago(plan, { alAnio: 'Pagar el año', alMes: 'Pagar con otra tarjeta', inicial: 'mes' })
+  const renovar = <RenovarElAnio plan={plan} boton={compu && pago.boton} alMes={irAPagar} transferir={pago.irATransferencia} compu={compu} />
   return (
     <>
-    <Dos
-      izq={<section aria-label="Tu plan" className={cn(CAJA, 'p-4 md:rounded-[24px] md:p-6')}>
-        <Etiqueta tono="problema">Pago pendiente</Etiqueta>
-        <h2 className="mt-3 font-heading text-[19px] leading-tight font-extrabold tracking-[-0.015em] text-texto">No pudimos cobrarte{plan.mensual !== null && ` ${pesos(plan.mensual)}`}</h2>
-        <p className={cn(SUAVE, 'mt-0.5')}>Puede ser la tarjeta o el saldo.</p>
-        <Gracia plan={plan} />
-        {pago.boton}
-        <PagoSeguro />
-      </section>}
-      der={<><TuLugar numero={plan.fundador_numero} titulo="No pierdas tu lugar">
-        USD {dolares(plan.mensual_usd)} en vez de USD {dolares(plan.mensual_lista_usd)}
-      </TuLugar>
-      {filas}</>}
-    />
-      {hojas}
+      {compu ? (
+        <div className="grid items-stretch gap-5 min-[1180px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">{suPlan}{renovar}</div>
+      ) : (
+        // Primero qué pasa con su plan; el botón queda siempre a la vista, en el pie (Lau, 30/12).
+        <>{suPlan}{renovar}</>
+      )}
+      {compu ? abajo : <div className={cn(CAJA, 'divide-y divide-borde/70 overflow-hidden rounded-[24px]')}>{abajo}</div>}
+      {!compu && (
+        <PieDePago>
+          <p className="mb-2.5 flex items-center justify-between gap-3 px-1 text-[13.5px] leading-snug text-texto-suave">
+            <span><b className="block text-[15.5px] text-texto">Pagás hoy</b>Un solo pago por el año</span>
+            <b className="titulo-display text-[24px] !leading-none whitespace-nowrap text-texto">{total !== null ? pesos(total) : `USD ${dolares(plan.anual_usd)}`}</b>
+          </p>
+          {pago.boton}
+        </PieDePago>
+      )}
       {pago.hojas}
     </>
   )
 }
 
-function Gracia({ plan }: { plan: MiPlan }) {
-  if (!plan.tope_para_pagar) return null
-  const f = fecha.conDia(plan.tope_para_pagar)
-  return (
-    <>
-      <p className={cn(SUAVE, 'mt-4')}>Tenés tiempo hasta el</p>
-      <p className="titulo-display mt-1 text-[21px] !leading-[1.15] text-texto">{f.charAt(0).toUpperCase() + f.slice(1)}</p>
-      <Tramos total={DIAS_DE_GRACIA} pasados={Math.max(0, DIAS_DE_GRACIA - diasHasta(plan.tope_para_pagar))} className="mt-3.5 mb-3" />
-      <p className={cn(SUAVE, 'mb-4')}>Hasta ese día tu cuenta sigue activa. Después se pausa{plan.fundador_numero !== null ? ' y tu lugar queda libre' : ''}.</p>
-    </>
-  )
-}
-
 /** La pantalla de pago: una sola decisión, y el botón siempre a mano en lugar de la barra. */
-function Pagar({ plan, momento, empresa, compu }: { plan: MiPlan; momento: Momento; empresa: string; compu: boolean }) {
+function Pagar({ plan: suPlan, momento, empresa, onCancelado, compu, rechazada }: { rechazada: boolean; onCancelado: () => void; plan: MiPlan; momento: Momento; empresa: string; compu: boolean }) {
   const escribinos = useEscribinos()
+  // Si el cobro que no salió ya tenía el monto fijado, se cobra ése y no el del dólar de hoy (preparar_suscripcion).
+  const plan = momento === 'no_salio' && suPlan.proximo_monto !== null ? { ...suPlan, mensual: suPlan.proximo_monto } : suPlan
   const renueva = momento === 'por_vencer' || momento === 'vencido'
+  const noSalio = momento === 'no_salio'
   const soloAnio = momento === 'al_dia_mes'
   const invita = plan.tipo_precio === 'fundador' && plan.lugares_libres > 0 && plan.fundador_numero === null
   // El botón nombra el plan que se lleva y cambia con lo que elige; sirve haya o no lugares de fundador (Lau, 23/12).
-  const verbo = momento === 'pausada' || momento === 'dejo_de_pagar' ? 'Reactivar' : 'Obtener'
+  const volvio = momento === 'dejo_de_pagar' || (momento === 'pausada' && plan.pagado_hasta !== null)
+  // En pausa siempre se reactiva, aunque nunca haya pagado: lo que vuelve es su cuenta (Lau, 30/12).
+  const verbo = volvio || momento === 'pausada' ? 'Reactivar' : 'Obtener'
   // Arranca en el mes: el año se ofrece, no se empuja (Lau, 23/12). Al que ya paga el año, su año.
   const pago = usePago(plan, {
-    alAnio: soloAnio ? 'Pasar al plan anual' : renueva ? 'Renovar plan anual' : `${verbo} plan anual`,
-    alMes: renueva ? 'Pasar al plan mensual' : `${verbo} plan mensual`,
-    inicial: renueva || soloAnio ? 'anio' : 'mes',
+    alAnio: noSalio ? 'Pagar el año' : soloAnio ? 'Pasar al plan anual' : renueva ? 'Renovar plan anual' : momento === 'pausada' && !volvio ? 'Reactivar mi cuenta' : `${verbo} plan anual`,
+    alMes: noSalio ? 'Pagar con otra tarjeta' : renueva ? 'Pasar al plan mensual' : momento === 'pausada' && !volvio ? 'Reactivar mi cuenta' : `${verbo} plan mensual`,
+    inicial: soloAnio ? 'anio' : momento === 'vencido' ? 'anio' : 'mes',
     grande: compu,
   })
-  const dias = diasQueQuedan(plan.prueba_hasta) ?? 0
   const enPrueba = plan.estado === 'prueba'
   const aPagar = numeros(plan, pago.periodo)
-  const primerPago = enPrueba && plan.prueba_hasta && pago.periodo === 'mes' ? fecha.corta(plan.prueba_hasta) : undefined
+  const desde = primerCobro(plan, pago.periodo)
 
-  const arriba = (
-    <>
-      {renueva && plan.pagado_hasta && (
-        <Proximo
-          iso={plan.pagado_hasta}
-          arriba={momento === 'vencido' ? 'Tu año venció' : <>Tu año vence{diasHasta(plan.pagado_hasta) === 0 ? <b> hoy</b> : diasHasta(plan.pagado_hasta) === 1 ? <b> mañana</b> : <> en <b>{diasHasta(plan.pagado_hasta)} días</b></>}</>}
-          grande="Renová y seguí igual"
-          abajo={momento === 'vencido' && plan.tope_para_pagar ? <>Tenés tiempo hasta el <b>{fecha.corta(plan.tope_para_pagar)}</b></> : 'No perdés días: el nuevo arranca ese día'}
-        />
-      )}
-      {momento === 'dejo_de_pagar' && plan.pagado_hasta && <Proximo iso={plan.pagado_hasta} arriba="Dejaste de pagar" grande="Tu cuenta sigue activa" abajo={<>Hasta el <b>{fecha.diaMes(plan.pagado_hasta)}</b>. Después se pausa</>} />}
-      {momento === 'pausada' && (
-        <section aria-label="Tu plan" className={cn(CAJA, 'p-4')}>
-          <Etiqueta tono="atencion">Cuenta en pausa</Etiqueta>
-          <h2 className="mt-3 font-heading text-[19px] leading-tight font-extrabold tracking-[-0.015em] text-texto">Pagás y seguís donde la dejaste</h2>
-          <p className={cn(SUAVE, 'mt-0.5')}>Lo que cargaste está guardado.</p>
-        </section>
-      )}
-      {/* En la compu la cuenta atrás va adentro de la tarjeta de al lado. */}
-      {!compu && enPrueba && !invita && plan.prueba_hasta && dias <= 7 && <TerminaLaPrueba hasta={plan.prueba_hasta} suelta />}
-      {!compu && enPrueba && !invita && dias > 7 && (
-        <section aria-label="Tu plan" className={cn(CAJA, 'p-4 md:rounded-[24px] md:p-6')}>
-          <p className={SUAVE}>Tu prueba gratis</p>
-          <p className="titulo-display mt-1 text-[28px] !leading-[1.1] text-texto">Te quedan {dias} días</p>
-        </section>
-      )}
-    </>
-  )
+  // Hasta cuándo tiene y qué pasa después. En la compu va adentro de la tarjeta de al lado; en el celular, arriba de todo.
+  const plazo = (suelta: boolean) =>
+    enPrueba && plan.prueba_hasta ? (
+      <TerminaLaPrueba hasta={plan.prueba_hasta} suelta={suelta} />
+    ) : null
+  const titulo = noSalio
+    ? { titulo: 'Pagá con otra tarjeta', bajada: 'La ponés en Mercado Pago y listo.' }
+    : renueva
+      ? momento === 'vencido' ? { titulo: 'Renová tu plan', bajada: 'Pagás y seguís usando todo.' } : { titulo: 'Elegí cómo seguir', bajada: 'Arranca cuando termina el año que ya pagaste.' }
+      : momento === 'dejo_de_pagar'
+        ? { titulo: 'Reactivá tu plan', bajada: pago.periodo === 'mes' ? 'Hoy no pagás nada y seguís igual que antes.' : 'El año se suma a lo que ya pagaste.' }
+        : {}
   // En el celular el precio de fundador va adentro de la caja, pegado a lo que toca, y la pausa arriba de todo.
   const invitacion = enPrueba && invita && (
-    <TarjetaFundador plan={plan} empresa={empresa} titulo="Sé fundador" bajada={bajadaFundador(plan)} beneficio={compu ? pago.periodo : undefined} grande={compu} pie={compu && plan.prueba_hasta && <TerminaLaPrueba hasta={plan.prueba_hasta} />} />
+    <TarjetaFundador plan={plan} empresa={empresa} titulo="Sé fundador" bajada={bajadaFundador(plan)} beneficio={compu ? pago.periodo : undefined} grande={compu} pie={compu && plazo(false)} />
   )
-  // El que no es ni puede ser fundador ve qué tiene cargado y qué deja de poder hacer. En pausa ya lo sabe.
-  const valor = plan.fundador_numero === null && !invitacion && !soloAnio && momento !== 'pausada' && (
-    <LoQueTenes grande={compu} pie={compu && enPrueba && plan.prueba_hasta && <TerminaLaPrueba hasta={plan.prueba_hasta} />} />
+  // No pasó el pago, venció el año o canceló: la tarjeta de al lado cuenta qué pasó y qué sigue.
+  const tope = momento === 'dejo_de_pagar' ? plan.pagado_hasta : plan.tope_para_pagar
+  const riesgo = EN_RIESGO.includes(momento) && tope && <QuePaso plan={plan} caso={momento as Caso} rechazada={rechazada} hasta={tope} periodo={pago.periodo} compu={compu} />
+  // El que no es ni puede ser fundador ve qué tiene cargado y qué deja de poder hacer. En pausa, qué vuelve a tener.
+  const valor = riesgo ? riesgo : momento === 'pausada' ? (
+    <AlVolver plan={plan} periodo={pago.periodo} compu={compu} />
+  ) : soloAnio ? (
+    <AlAnio plan={plan} />
+  ) : plan.fundador_numero === null && !invitacion && (
+    <LoQueTenes grande={compu} apura={!enPrueba || diasHasta(plan.prueba_hasta!) < 7} pie={compu && plazo(false)} />
   )
   // En la compu, la tarjeta de fundador va al lado del pago: la invitación o la que ya es suya.
   const alLado =
     invitacion ||
-    (plan.fundador_numero !== null && (
-      <TarjetaFundador plan={plan} empresa={empresa} titulo="Sos fundador" tuyo beneficio={pago.periodo} grande pie={<p className="text-[15px] font-medium text-[#4a2411]">{soloAnio ? 'Seguís con el mismo número' : 'Pagando seguís siendo fundador'}</p>} />
+    riesgo ||
+    (plan.fundador_numero !== null && !soloAnio && (
+      <TarjetaFundador plan={plan} empresa={empresa} titulo="Sos fundador" tuyo beneficio={pago.periodo} grande pie={plazo(false)} />
     )) ||
     valor
   const caja = (
-    <CajaPago plan={plan} periodo={pago.periodo} onPeriodo={soloAnio ? undefined : pago.setPeriodo} primerPago={primerPago} ancha={compu && !alLado} compu={compu}>
+    <CajaPago plan={plan} periodo={pago.periodo} onPeriodo={soloAnio ? undefined : pago.setPeriodo} ancha={compu && !alLado} compu={compu} sinBeneficio={!!riesgo || momento === 'pausada'} {...titulo}>
       {compu && (
         <div className="mt-3 flex flex-col gap-2">
           {pago.boton}
-          <PagoSeguro />
-          <Confianza />
+          <Confianza compu primerPago={desde} yaPago={!enPrueba && (momento !== 'pausada' || volvio)} />
         </div>
       )}
     </CajaPago>
   )
   const lugar = (
     <>
-      {!enPrueba && plan.fundador_numero !== null && (
-        <TuLugar numero={plan.fundador_numero} titulo={soloAnio ? 'Seguís siendo fundador' : 'No pierdas tu lugar'}>
-          {soloAnio ? 'Con el mismo número' : 'Pagando seguís siendo fundador'}
-        </TuLugar>
+      {!enPrueba && !soloAnio && !riesgo && plan.fundador_numero !== null && (
+        <TuLugar numero={plan.fundador_numero} titulo={`El lugar ${plan.fundador_numero} es tuyo`}>Pagando seguís siendo fundador</TuLugar>
       )}
     </>
   )
+  const gestion = noSalio && <Gestion plan={plan} conCancelar onCancelado={onCancelado} />
+  const AYUDA = 'h-11 min-w-0 px-1 text-[14px] whitespace-nowrap max-[340px]:text-[13px] md:w-auto md:px-5 md:text-[15px]'
   const otras = (
-      <div className="flex gap-2">
-        {pago.abrirTransferencia && <BotonBlanco className="h-11 min-w-0 flex-[1.5] px-1 text-[14px] whitespace-nowrap max-[340px]:text-[13px]" onClick={pago.abrirTransferencia}>Pagar por transferencia</BotonBlanco>}
-        {escribinos && <BotonBlanco whatsapp className="h-11 min-w-0 flex-1 px-1 text-[14px] max-[340px]:text-[13px]" onClick={escribinos}>Escribinos</BotonBlanco>}
-      </div>
+    <section aria-label="Ayuda" className="flex items-center gap-2 md:justify-center md:gap-3">
+      <b className="mr-1 text-[16px] text-texto max-md:hidden">¿Tenés dudas?</b>
+      {pago.abrirTransferencia && <BotonBlanco className={cn(AYUDA, 'max-md:flex-[1.5] md:order-last')} onClick={pago.abrirTransferencia}>Pagar por transferencia</BotonBlanco>}
+      {escribinos && <BotonBlanco whatsapp className={cn(AYUDA, 'max-md:flex-1')} onClick={escribinos}>{compu || pago.abrirTransferencia ? 'Escribinos' : '¿Tenés dudas? Escribinos'}</BotonBlanco>}
+    </section>
   )
   if (compu)
     return (
       <>
-        {arriba}
-        {/* Las dos columnas arrancan y terminan a la misma altura; la ayuda, abajo, de punta a punta. */}
+        {/* En una ventana angosta, una abajo de la otra. Las dos columnas arrancan y terminan a la misma altura; la ayuda, abajo, de punta a punta. */}
         {alLado ? (
-          <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-stretch gap-5">
+          <div className="grid items-stretch gap-5 min-[1180px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
             {alLado}
             {caja}
           </div>
         ) : (
           caja
         )}
-        {/* A la izquierda: a la derecha abajo vive el asistente y taparía los botones. */}
-        <section aria-label="Ayuda" className="flex flex-wrap items-center gap-3 pl-1">
-          <b className="mr-1 text-[16px] text-texto">¿Tenés dudas?</b>
-          {escribinos && <BotonBlanco whatsapp className="h-11 w-auto px-5" onClick={escribinos}>Escribinos</BotonBlanco>}
-          {pago.abrirTransferencia && <BotonBlanco className="h-11 w-auto px-5" onClick={pago.abrirTransferencia}>Pagar por transferencia</BotonBlanco>}
-        </section>
+        {otras}
+        {gestion}
         {pago.hojas}
       </>
     )
   return (
     <>
-      {arriba}
-      {invitacion && plan.prueba_hasta && <TerminaLaPrueba hasta={plan.prueba_hasta} suelta />}
+      {plazo(true)}
       {invitacion}
       {valor}
-      {caja}
+      {/* Lo que pierde, antes de lo que paga (Lau, 29/12). */}
       {lugar}
-      <Confianza />
+      {caja}
+      <Confianza primerPago={desde} yaPago={!enPrueba && (momento !== 'pausada' || volvio)} />
       {otras}
+      {gestion}
       <PieDePago>
-        <p className="mb-2 flex items-baseline justify-between gap-3 px-1 text-[14.5px] font-medium text-texto-suave">
-          <Cruce k={pago.periodo}>{pago.periodo === 'anio' ? 'Un solo pago' : primerPago ? `Pagás el ${primerPago}` : 'Pagás por mes'}</Cruce>
+        <p className="mb-2.5 flex items-center justify-between gap-3 px-1 text-[13.5px] leading-snug text-texto-suave">
+          <Cruce k={pago.periodo}>
+            <b className="block text-[15.5px] text-texto">{desde ? 'Hoy no pagás nada' : 'Pagás hoy'}</b>
+            {desde ? `Pagás el ${fecha.cerca(desde)}` : pago.periodo === 'anio' ? 'Un solo pago por el año' : 'Y después, una vez por mes'}
+          </Cruce>
           <b className="titulo-display text-[24px] !leading-none whitespace-nowrap text-texto">{aPagar.total !== null ? <Cuenta valor={aPagar.total} formato={pesos} /> : `USD ${dolares(pago.periodo === 'anio' ? plan.anual_usd : plan.mensual_usd)}`}</b>
         </p>
         {pago.boton}
-        <PagoSeguro />
       </PieDePago>
       {pago.hojas}
     </>
+  )
+}
+
+/** Pasarse al año: la misma tarjeta de su plan, con lo que ahorra y hasta cuándo le dura (Lau, 29/12). */
+function AlAnio({ plan }: { plan: MiPlan }) {
+  const a = ahorroAlPasarAlAnio(plan)
+  // El año nuevo arranca cuando termina lo que ya pagó.
+  const fin = new Date(plan.pagado_hasta!)
+  fin.setFullYear(fin.getFullYear() + 1)
+  const hasta = fin.toISOString()
+  return (
+    <PlanActivo
+      plan={plan}
+      periodo="anual"
+      titulo={a ? `Ahorrás ${pesos(a.ahorro)}` : '2 meses gratis'}
+      bajada="Pagás 10 meses y usás 12"
+      rotulo="Te queda pago hasta el"
+      grande={fecha.larga(hasta)}
+      camino={{ parte: 0, desde: fecha.mesAnio(new Date().toISOString()), hasta: fecha.mesAnio(hasta) }}
+      faltan={`${diasHasta(hasta)} días`}
+      cobro={{ rotulo: 'El año se suma a lo que ya pagaste' }}
+    />
   )
 }
 
@@ -421,41 +462,65 @@ function Pagar({ plan, momento, empresa, compu }: { plan: MiPlan; momento: Momen
 function PieDePago({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <div aria-hidden className="h-[148px]" />
+      <div aria-hidden className="h-[136px]" />
       {/* Un panel lleno, no un degradé: lo de abajo no se trasluce (Lau, 23/12). */}
-      <div data-pie-de-pago className="absolute inset-x-0 bottom-0 z-40 rounded-t-[26px] bg-superficie px-4 pt-3.5 pb-[max(6px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--borde),0_-14px_34px_-12px_rgb(58_26_13/.28)]">
+      <div data-pie-de-pago className="absolute inset-x-0 bottom-0 z-40 rounded-t-[26px] bg-superficie px-4 pt-3.5 pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-1px_0_var(--borde),0_-14px_34px_-12px_rgb(58_26_13/.28)]">
         {children}
       </div>
     </>
   )
 }
 
-/** Pagó: que sienta que hizo bien. Tapa todo hasta que vuelve a su campo. */
-export function ListoPagado({ plan, empresa, eraFundador, onCerrar, hoy }: { plan: MiPlan; empresa: string; eraFundador: boolean; onCerrar: () => void; /** A dónde es «mi campo»: el Inicio de la compu o el del celular. */ hoy: string }) {
+/** Pagó: que sienta que hizo bien, sin sacarlo de su plan (Lau, 30/12). Al lado, su plan ya activo; «Ver mi plan» lo deja ahí mismo. */
+function ListoPagado({ plan, eraFundador = false, reserva = false, onCerrar, hoy, compu }: { /** Dejó la tarjeta en la prueba: todavía no pagó. */ reserva?: boolean; compu: boolean; plan: MiPlan; eraFundador?: boolean; onCerrar: () => void; /** A dónde es «mi campo»: el Inicio de la compu o el del celular. */ hoy: string }) {
   const navigate = useNavigate()
-  const pagos = usePagos(true).data
-  const monto = pagos?.find((p) => p.estado === 'approved')?.monto
-  const fundador = plan.fundador_numero !== null
-  return createPortal(
-    <div role="dialog" aria-modal aria-label="Listo, entró tu pago" className="fixed inset-0 z-50 isolate flex flex-col gap-3 overflow-y-auto bg-[#fff8ec] [&>*]:shrink-0 px-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,500px)] md:items-center md:gap-14 md:px-[max(48px,calc((100vw-1120px)/2))] pt-[max(24px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]">
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 opacity-90 [background-size:120px_120px]" style={{ backgroundImage: `url(${grano})` }} />
-      <span className="self-center md:hidden"><Logo alto={24} /></span>
-      <div className="my-auto flex flex-col items-center py-4 text-center">
-        <span className="mb-8 hidden md:block"><Logo alto={32} /></span>
-        <OrbeConAura animo="festeja" tam={82} />
-        <h1 className="titulo-display mt-2 text-[30px] !leading-[1.08] md:text-[42px] text-balance text-texto">
-          <ConTrazo texto={fundador && !eraFundador ? 'Listo, ya sos fundador' : 'Listo, entró tu pago'} subrayar={fundador && !eraFundador ? 'fundador' : 'pago'} />
-        </h1>
-        <p className="mt-2.5 max-w-[320px] text-[16px] leading-snug text-texto-suave md:max-w-[400px] md:text-[18px]">
-          {monto ? `Tu pago de ${pesos(monto)} entró. ` : ''}Usás Troppero hasta el <b className="text-texto">{fecha.larga(plan.pagado_hasta!)}</b>.
-        </p>
+  const ultimo = usePagos(true).data?.find((p) => p.estado === 'approved')
+  const estrena = plan.fundador_numero !== null && !eraFundador
+  const suya = plan.fundador_numero !== null || plan.tipo_precio === 'fundador'
+  const sigue = (reserva ? plan.prueba_hasta : plan.pagado_hasta)!
+  const solo = plan.mp_estado === 'authorized'
+  const primero = plan.proximo_monto ?? plan.mensual
+  const cuanto = primero !== null ? pesos(primero) : `USD ${dolares(plan.mensual_usd)}`
+  // Fundador es recién cuando paga; al dejar la tarjeta, el lugar queda reservado con su precio (Lau, 30/12).
+  const dice = reserva
+    ? suya
+      ? { titulo: 'Listo, reservaste tu lugar', trazo: 'tu lugar', bajada: 'Sos fundador con tu primer pago' }
+      : { titulo: 'Listo, ya tenés tu plan', trazo: 'tu plan', bajada: 'Hoy no pagás nada' }
+    : estrena
+      ? { titulo: 'Entró tu pago, ya sos fundador', trazo: 'fundador' }
+      : { titulo: 'Listo, entró tu pago', trazo: 'pago' }
+  const pasos: Estacion[] = reserva
+    ? [
+        { tipo: 'hecho', titulo: 'Hoy', texto: suya ? 'Tu lugar, reservado' : 'Tu tarjeta, lista' },
+        { tipo: 'dia', titulo: fecha.corto(sigue), texto: `Primer pago de ${cuanto}` },
+        suya ? { tipo: 'marca', titulo: 'Fundador', texto: 'Siempre 25% menos' } : { tipo: 'renueva', titulo: 'Cada mes', texto: 'Se renueva solo' },
+      ]
+    : [
+        { tipo: 'hecho', titulo: ultimo?.monto ? pesos(ultimo.monto) : 'Tu pago', texto: 'Ya entró' },
+        { tipo: 'hoy', titulo: 'Hoy', texto: 'Tu plan está activo' },
+        { tipo: 'dia', titulo: solo ? fecha.corto(sigue) : fecha.mesAnio(sigue), texto: solo ? 'Se renueva solo' : 'Vence tu plan' },
+      ]
+  const listo = (
+    <section role="status" aria-label={reserva ? dice.titulo : 'Listo, entró tu pago'} className={cn(CAJA, 'flex flex-col items-center rounded-[24px] px-4 pt-7 pb-4 text-center text-texto md:px-8 md:pt-8 md:pb-6', compu && 'h-full justify-center')}>
+      <span className="grid size-[76px] shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#639a5b,#426d3d)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_0_0_9px_#eaf2e6,0_22px_34px_-14px_rgb(66_109_61/.7)] md:size-[88px]"><Tilde className="size-10 md:size-12" espera={0.3} /></span>
+      <h2 className="titulo-display mt-6 max-w-[520px] text-[30px] !leading-[1.08] text-balance max-[375px]:text-[26px] md:text-[40px]">
+        <ConTrazo texto={dice.titulo} subrayar={dice.trazo} />
+      </h2>
+      {dice.bajada && <p className="mt-3 text-[16.5px] leading-snug font-medium text-balance md:text-[18px]">{dice.bajada}</p>}
+      <Estaciones etiqueta="Tu pago y lo que sigue" className="mt-7 w-full max-w-[520px] rounded-[20px] bg-[#fbf5ec] px-2 py-5 shadow-[inset_0_0_0_1px_#f1e6d8]" pasos={pasos} />
+      <div className="mt-6 flex w-full max-w-[520px] flex-col gap-2.5">
+        <BotonPrincipal icono="Siguiente" className={RELIEVE} onClick={() => (onCerrar(), navigate(hoy))}>Volver a mi campo</BotonPrincipal>
+        <BotonBlanco onClick={onCerrar}>Ver mi plan</BotonBlanco>
       </div>
-      <div className="flex flex-col gap-3">
-      {fundador && <TarjetaFundador plan={plan} empresa={empresa} tuyo />}
-      <BotonPrincipal icono="Siguiente" onClick={() => (onCerrar(), navigate(hoy))}>Volver a mi campo</BotonPrincipal>
-      <BotonBlanco onClick={onCerrar}>Ver mi plan</BotonBlanco>
-      </div>
-    </div>,
-    document.body,
+    </section>
+  )
+  const suPlan = ['al_dia_mes', 'al_dia_anio', 'suscripto'].includes(momentoDelPlan(plan)) && <PlanAlDia plan={plan} />
+  // El cartel del estado queda en su lugar: al cerrar, lo de abajo no salta.
+  return (
+    <div className="flex flex-col gap-3 md:gap-5">
+      <Confeti />
+      <BannerEstado plan={plan} corto={CORTO[momentoDelPlan(plan)]} />
+      {compu ? <div className="grid items-stretch gap-5 min-[1180px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"><div className="min-w-0 max-[1179px]:order-last">{suPlan}</div>{listo}</div> : <>{listo}{suPlan}</>}
+    </div>
   )
 }

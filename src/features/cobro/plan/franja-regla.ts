@@ -121,7 +121,7 @@ export function franjaDelPlan(p: MiPlan, ahora: Date = new Date(), transferencia
       }
     }
     case 'en_revision':
-      return { forma: 'revision', titulo: 'Recibimos tu comprobante', texto: 'Te avisamos por WhatsApp cuando esté confirmado.', boton: null, iso: null, cierra: 'del-todo' }
+      return { forma: 'revision', titulo: 'Recibimos tu comprobante', texto: 'Lo revisamos en hasta 3 días hábiles.', boton: null, iso: null, cierra: 'del-todo' }
     case 'no_salio':
     case 'vencido': {
       const hasta = p.tope_para_pagar

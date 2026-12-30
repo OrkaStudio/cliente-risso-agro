@@ -34,6 +34,7 @@ import { usePermiso } from '@/features/empresa/use-permiso'
 import { precargarPlata } from '@/features/analitica/precargar'
 import { BarraLateral } from './barra-lateral'
 import { useCuantasHoy } from '@/features/inicio/tropero/use-dia'
+import { useEnPausa } from '@/features/cobro/en-pausa'
 import { FranjaDelPlan } from '@/features/cobro/plan/franja'
 
 function fechaHoy(): string {
@@ -52,9 +53,11 @@ function Ticker() {
   const blue = useDolarBlue()
   const empresa = useEmpresa()
   const empresaId = empresa.data?.empresa_id ?? ''
+  // En pausa no se puede cargar: el gordo y ubicar el campo no se ofrecen.
+  const enPausa = useEnPausa()
 
   const slots: ReactNode[] = [
-    empresaId ? <GordoSlot key="gordo" empresaId={empresaId} /> : null,
+    empresaId && !enPausa ? <GordoSlot key="gordo" empresaId={empresaId} /> : null,
     blue.data ? (
       <div
         key="blue"
@@ -68,7 +71,7 @@ function Ticker() {
     ) : null,
     // El slot del clima decide solo si tiene algo que mostrar (campo elegido
     // con ubicación y respuesta de Open-Meteo) o si pide ubicar el campo.
-    <ClimaSlot key="clima" />,
+    enPausa ? null : <ClimaSlot key="clima" />,
   ].filter(Boolean)
 
   return <div className="ml-auto flex min-w-0 items-center gap-4 [&>*+*]:border-l [&>*+*]:border-borde [&>*+*]:pl-4">{slots}</div>

@@ -59,10 +59,12 @@ function anillo(p: LatLng[]): number[][] {
   return r
 }
 
+/** Hectáreas de un anillo cerrado de turf. Una línea que va y vuelve (A, B, A) no encierra nada: turf la rechaza con un error. */
+export const haDeAnillo = (r: number[][]) => (r.length < 4 ? 0 : area(turfPolygon([r])) / 10_000)
+
 /** Hectáreas de un dibujo. */
 export function hectareasDe(p: LatLng[]): number {
-  if (p.length < 3) return 0
-  return area(turfPolygon([anillo(p)])) / 10_000
+  return p.length < 3 ? 0 : haDeAnillo(anillo(p))
 }
 
 /** «unas 312 ha»: redondeado como lo diría alguien. */
@@ -133,6 +135,7 @@ function anillosDe(g: { type: string; coordinates: unknown } | null | undefined)
  * potrero con los potreros cubriendo todo el borde).
  */
 export function restar(a: LatLng[], bs: LatLng[][]): LatLng[][] {
+  if (!hectareasDe(a)) return []
   let queda: ReturnType<typeof difference> | ReturnType<typeof turfPolygon> = turfPolygon([anillo(a)])
   for (const b of bs) {
     if (!queda) break
@@ -284,7 +287,7 @@ export function recortarAlBorde(dibujo: LatLng[], partes: LatLng[][]): LatLng[] 
       if (!i) continue
       const anillos = i.geometry.type === 'Polygon' ? [i.geometry.coordinates[0]!] : i.geometry.coordinates.map((c) => c[0]!)
       for (const r of anillos) {
-        const ha = area(turfPolygon([r])) / 10_000
+        const ha = haDeAnillo(r)
         if (ha > mejorHa) [mejor, mejorHa] = [r, ha]
       }
     } catch {
@@ -387,7 +390,7 @@ export function bordeDesdePotreros(potreros: PotreroMapa[]): LatLng[] | null {
     const g = u.geometry
     // Si quedaron separados (potreros sueltos), el más grande; adentro, sólo el anillo de afuera.
     const anillos = g.type === 'Polygon' ? [g.coordinates[0]!] : g.coordinates.map((pol) => pol[0]!)
-    const mayor = anillos.reduce((a, b) => (area(turfPolygon([b])) > area(turfPolygon([a])) ? b : a))
+    const mayor = anillos.reduce((a, b) => (haDeAnillo(b) > haDeAnillo(a) ? b : a))
     return mayor.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng)
   } catch {
     return null

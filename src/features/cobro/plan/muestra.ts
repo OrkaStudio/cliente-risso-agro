@@ -3,6 +3,7 @@
  * `?muestra=al_dia_mes` lo prende (queda en la pestaña) y `?muestra=no` lo apaga.
  * Se importa detrás de `import.meta.env.DEV`: no viaja a producción.
  */
+import type { Pago } from '../api'
 import type { MiPlan, Momento } from './momento'
 
 const enDias = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
@@ -18,10 +19,12 @@ const BASE: MiPlan = {
   anual_usd: 150, anual: 253_500, anual_lista_usd: 200, anual_lista: 338_000,
   tope_para_pagar: null, transferencia: true, prueba_hasta: enDias(23.9), pagado_hasta: null, mp_estado: null, proximo_monto: null, tarjeta_desde: null,
 }
-const MES: MiPlan = { ...BASE, estado: 'al_dia', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized', fundador_numero: 38, prueba_hasta: enDias(-20), pagado_hasta: enMeses(1) }
+const MES: MiPlan = { ...BASE, estado: 'al_dia', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized', fundador_numero: 38, lugares_libres: 62, prueba_hasta: enDias(-20), pagado_hasta: enMeses(1) }
 const ANIO: MiPlan = { ...MES, plan: 'anual', metodo: 'manual', mp_estado: null, pagado_hasta: enMeses(12) }
 
-const MOMENTOS: Record<Momento | 'faltan_5' | 'por_cobrar' | 'por_pausarse' | 'sin_lugares' | 'sin_cotizacion', MiPlan> = {
+const DE_LISTA: Partial<MiPlan> = { tipo_precio: 'lista', fundador_numero: null, lugares_libres: 0, mensual_usd: 20, mensual: 33_800, anual_usd: 200, anual: 338_000 }
+
+const MOMENTOS: Record<Momento | 'faltan_5' | 'a_mitad' | 'a_mitad_lista' | 'anio_a_mitad' | 'por_cobrar' | 'por_pausarse' | 'sin_lugares' | 'sin_cotizacion' | 'al_dia_lista' | 'al_dia_anio_lista' | 'no_salio_lista' | 'pausada_era_fundador' | 'pausada_sin_lugares' | 'pausada_sin_cotizacion' | 'suscripto_lista' | 'por_vencer_lista' | 'vencido_lista' | 'dejo_de_pagar_lista' | 'en_revision_fundador' | 'prueba_lista' | 'ultimos_dias_lista' | 'en_revision_lista' | 'por_pausarse_lista' | 'por_cobrar_lista', MiPlan> = {
   sin_cargo: { ...BASE, estado: 'sin_fecha', prueba_hasta: null },
   prueba: BASE,
   ultimos_dias: { ...BASE, prueba_hasta: enDias(2.4) },
@@ -31,14 +34,33 @@ const MOMENTOS: Record<Momento | 'faltan_5' | 'por_cobrar' | 'por_pausarse' | 's
   al_dia_anio: ANIO,
   por_vencer: { ...ANIO, estado: 'por_vencer', pagado_hasta: enDias(12) },
   dejo_de_pagar: { ...MES, mp_estado: 'cancelled' },
-  no_salio: { ...MES, estado: 'pago_pendiente', pagado_hasta: enDias(-2), tope_para_pagar: enDias(5) },
-  vencido: { ...ANIO, estado: 'pago_pendiente', pagado_hasta: enDias(-2), tope_para_pagar: enDias(5) },
-  pausada: { ...BASE, estado: 'pausada', prueba_hasta: enDias(-3) },
+  no_salio: { ...MES, estado: 'pago_pendiente', pagado_hasta: enDias(-2), tope_para_pagar: enDias(3) },
+  vencido: { ...ANIO, estado: 'pago_pendiente', pagado_hasta: enDias(-2), tope_para_pagar: enDias(3) },
+  pausada: { ...BASE, estado: 'pausada', prueba_hasta: enDias(-1.6) },
   baja: { ...MES, estado: 'baja' },
+  suscripto_lista: { ...BASE, ...DE_LISTA, prueba_hasta: enDias(2), mp_estado: 'authorized' },
+  por_vencer_lista: { ...ANIO, ...DE_LISTA, estado: 'por_vencer', pagado_hasta: enDias(12) },
+  vencido_lista: { ...ANIO, ...DE_LISTA, estado: 'pago_pendiente', pagado_hasta: enDias(-2), tope_para_pagar: enDias(3) },
+  dejo_de_pagar_lista: { ...MES, ...DE_LISTA, mp_estado: 'cancelled' },
+  en_revision_fundador: { ...ANIO, estado: 'en_revision', pagado_hasta: enDias(5) },
+  prueba_lista: { ...BASE, ...DE_LISTA },
+  ultimos_dias_lista: { ...BASE, ...DE_LISTA, prueba_hasta: enDias(2.4) },
+  en_revision_lista: { ...BASE, ...DE_LISTA, estado: 'en_revision', prueba_hasta: enDias(2.4) },
+  por_pausarse_lista: { ...MES, ...DE_LISTA, mp_estado: 'cancelled', pagado_hasta: enDias(2.3) },
+  por_cobrar_lista: { ...MES, ...DE_LISTA, pagado_hasta: enDias(3) },
+  a_mitad: { ...MES, pagado_hasta: enDias(12) },
+  a_mitad_lista: { ...MES, ...DE_LISTA, pagado_hasta: enDias(12) },
+  anio_a_mitad: { ...ANIO, pagado_hasta: enDias(150) },
   faltan_5: { ...BASE, prueba_hasta: enDias(4.6) },
   por_cobrar: { ...MES, pagado_hasta: enDias(3) },
   por_pausarse: { ...MES, mp_estado: 'cancelled', pagado_hasta: enDias(2.3) },
   sin_lugares: { ...BASE, prueba_hasta: enDias(5), tipo_precio: 'lista', lugares_libres: 0, mensual_usd: 20, mensual: 33_800, anual_usd: 200, anual: 338_000 },
+  al_dia_anio_lista: { ...ANIO, ...DE_LISTA },
+  al_dia_lista: { ...MES, ...DE_LISTA },
+  no_salio_lista: { ...MES, ...DE_LISTA, estado: 'pago_pendiente', pagado_hasta: enDias(-2), tope_para_pagar: enDias(3) },
+  pausada_era_fundador: { ...BASE, estado: 'pausada', prueba_hasta: enDias(-60), pagado_hasta: enDias(-6), tipo_precio: 'lista', mensual_usd: 20, mensual: 33_800, anual_usd: 200, anual: 338_000 },
+  pausada_sin_lugares: { ...BASE, estado: 'pausada', prueba_hasta: enDias(-3), tipo_precio: 'lista', lugares_libres: 0, mensual_usd: 20, mensual: 33_800, anual_usd: 200, anual: 338_000 },
+  pausada_sin_cotizacion: { ...BASE, estado: 'pausada', prueba_hasta: enDias(-3), mensual: null, mensual_lista: null, anual: null, anual_lista: null },
   sin_cotizacion: { ...BASE, prueba_hasta: enDias(5), mensual: null, mensual_lista: null, anual: null, anual_lista: null },
 }
 
@@ -58,20 +80,24 @@ export function planDeMuestra(): MiPlan | null {
 }
 
 const TRANSFERENCIA = { orden_id: 'muestra', monto: 253_500, usd: 150, vence_at: enDias(2), cbu: '0000000000000000000000', alias: 'ALIAS.DE.EJEMPLO', titular: 'Titular de ejemplo', recibido: null as number | null }
-export const transferenciaDeMuestra = () => (cual() === 'rechazada_monto' ? { ...TRANSFERENCIA, monto: 50_000, recibido: 203_500 } : TRANSFERENCIA)
+export const transferenciaDeMuestra = () => (cual() === 'rechazada_monto' ? { ...TRANSFERENCIA, monto: 50_000, recibido: 203_500 } : { ...TRANSFERENCIA, monto: planDeMuestra()?.anual ?? TRANSFERENCIA.monto })
 
 export const ultimaTransferencia = () => {
   const m = cual()
-  const base = { id: 'muestra', monto: 253_500, comprobante: 'muestra', enviada_at: enDias(-1.5) }
-  if (m === 'en_revision') return { ...base, estado: 'en_revision' as const, motivo: null, monto_recibido: null, resuelta_at: null }
+  const base = { id: 'muestra', monto: planDeMuestra()?.anual ?? 253_500, comprobante: 'muestra', enviada_at: enDias(-1.5) }
+  if (m?.startsWith('en_revision')) return { ...base, estado: 'en_revision' as const, motivo: null, monto_recibido: null, resuelta_at: null }
   // rechazada = no se lee; rechazada_monto, rechazada_no_llego, rechazada_otra_cuenta
   if (m?.startsWith('rechazada')) return { ...base, estado: 'rechazada' as const, motivo: m === 'rechazada' ? 'no_se_lee' : m.slice(10), monto_recibido: m === 'rechazada_monto' ? 203_500 : null, resuelta_at: enDias(-0.5) }
   return null
 }
 
-export function pagosDeMuestra() {
+export function pagosDeMuestra(): Pago[] {
   const p = planDeMuestra()
   if (!p?.pagado_hasta) return []
-  const de = (id: number, n: number, monto: number, estado = 'approved') => ({ id, estado, monto, fecha: enDias(-n), created_at: enDias(-n) })
-  return p.plan === 'anual' ? [de(1, 0, 253_500)] : [...(p.estado === 'pago_pendiente' ? [de(3, 2, 25_350, 'rejected')] : []), de(2, 1, 25_350), de(1, 31, 24_900)]
+  const de = (id: number, n: number, monto: number, mas: Partial<Pago> = {}): Pago => ({ id, estado: 'approved', monto, fecha: enDias(-n), created_at: enDias(-n), origen: 'mp_suscripcion', plan: 'mensual', orden_pago: null, ...mas })
+  if (p.plan === 'anual') return [de(1, 0, p.anual ?? 253_500, { plan: 'anual', origen: 'transferencia', orden_pago: { comprobante: 'muestra' } })]
+  const mes = p.mensual ?? 25_350
+  return p.estado === 'pago_pendiente' ? [de(3, 2, mes, { estado: 'rejected' }), de(2, 33, mes), de(1, 63, mes - 450)] : [de(3, 0, mes), de(2, 30, mes - 200), de(1, 61, mes - 450)]
 }
+
+export const comprobanteDeMuestra = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" font-family="Arial" text-anchor="middle"><rect width="400" height="520" fill="#fff"/><circle cx="200" cy="80" r="34" fill="#4d7a43"/><path d="m184 81 11 11 22-24" fill="none" stroke="#fff" stroke-width="7"/><text x="200" y="160" font-size="22" fill="#333">Transferencia enviada</text><text x="200" y="215" font-size="42" font-weight="700" fill="#111">$253.500</text><g font-size="17" fill="#666"><text x="200" y="290">Para: Titular de ejemplo</text><text x="200" y="325">Alias: ALIAS.DE.EJEMPLO</text><text x="200" y="420">Comprobante de muestra</text></g></svg>')

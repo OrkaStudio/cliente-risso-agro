@@ -59,7 +59,7 @@ export function quePaso(motivo: string | null | undefined, monto: number, recibi
         pasos: [
           { titulo: `Transferí ${falta ?? 'la diferencia'}`, texto: 'Lo que ya llegó queda a cuenta de tu plan.' },
           { titulo: 'Mandanos el comprobante', texto: 'Lo subís ahí mismo, al terminar.' },
-          { titulo: 'Confirmamos tu plan', texto: 'Te avisamos por WhatsApp cuando llegue.' },
+          { titulo: 'Confirmamos tu plan', texto: 'Lo ves acá mismo, apenas llegue.' },
         ],
         hace: 'transferir',
         consulta: `${mia}${recibido ? `: llegaron ${pesos(recibido)}` : ' porque llegó menos'}.`,

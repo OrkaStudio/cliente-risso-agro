@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import { useMapaPendiente } from '@/features/mapa/bloqueo'
+import { PLAN_CELU, useEnPausa } from '@/features/cobro/en-pausa'
 import { Logo } from '@/components/tropero/logo'
 import { AvisoEstadoCampo } from '@/features/campo/estado-campo'
 import { VIDRIO } from '@/features/campo/configuracion-celu'
@@ -103,6 +104,7 @@ export function CampoShell() {
   // Configuración tiene su propio «Volver»: ahí no va el encabezado.
   const enConfig = useLocation().pathname.startsWith('/campo/configuracion')
   const mapaPendiente = useMapaPendiente()
+  const enPausa = useEnPausa()
   // Sólo lo que puede cargar (permisos, 13/11): Hoy lo tienen todos.
   // Mandar un audio: quien carga algo de los campos o la plata (lo demás no se carga por WhatsApp).
   const manda = (sec: 'campos' | 'plata') => ['carga', 'solo_manda'].includes(nivelDe(membresia, sec))
@@ -164,13 +166,14 @@ export function CampoShell() {
         {/* Vidrio como la barra de troppero.com; lo elegido, una pastilla terracota que viaja (Lau, 19/11). */}
         <div className={cn('flex items-center gap-0.5 rounded-full p-[5px]', VIDRIO)}>
           {navegables.map(({ to, label, icono, end }) => {
-            const cerrada = mapaPendiente && to !== '/campo'
+            const cerrada = enPausa || (mapaPendiente && to !== '/campo')
             return (
               <NavLink
                 key={to}
-                to={cerrada ? '/campo' : to}
+                to={enPausa ? PLAN_CELU : cerrada ? '/campo' : to}
+                state={enPausa ? { cerrada: label } : undefined}
                 end={end}
-                aria-disabled={cerrada || undefined}
+                aria-disabled={(cerrada && !enPausa) || undefined}
                 onPointerDown={() => {
                   const t = CHUNKS_CAMPO[to]
                   if (t) prefetch(t)
@@ -191,6 +194,7 @@ export function CampoShell() {
                       )}
                       <span className={cn('relative transition-colors duration-200', esta ? 'text-trigo-300' : cerrada ? 'text-[#5c4e40]/35' : 'text-[#5c4e40]')}>
                         <Icono nombre={icono} />
+                        {enPausa && <span aria-label="Se abre al pagar el plan" className="absolute -top-1 -right-3 scale-[.7]"><Icono nombre="Candado" tamano={16} /></span>}
                       </span>
                       <span className={cn('relative text-[11.5px] leading-none tracking-[-0.01em] transition-colors duration-200', esta ? 'font-bold text-white' : cerrada ? 'font-semibold text-[#5c4e40]/35' : 'font-semibold text-[#5c4e40]')}>
                         {label}

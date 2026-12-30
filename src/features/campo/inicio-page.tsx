@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { Icono } from '@/components/tropero/icono'
 import { useAuth } from '@/features/auth/auth-context'
@@ -8,6 +8,7 @@ import { useMapa } from '@/features/mapa/api'
 import { useMapaPendiente } from '@/features/mapa/bloqueo'
 import tranquera from '@/assets/tropero/tranquera.webp'
 import { HoyCelu } from './hoy-celu'
+import { useSinSenal } from '@/lib/senal'
 
 
 /**
@@ -20,31 +21,15 @@ export function CampoInicioPage() {
   return useMapaPendiente() ? <HoySinCampo /> : <Hoy />
 }
 
-/** Si el teléfono tiene señal (se actualiza al perderla o recuperarla). */
-function useEnLinea(): boolean {
-  return useSyncExternalStore(
-    (avisar) => {
-      window.addEventListener('online', avisar)
-      window.addEventListener('offline', avisar)
-      return () => {
-        window.removeEventListener('online', avisar)
-        window.removeEventListener('offline', avisar)
-      }
-    },
-    () => navigator.onLine,
-    () => true,
-  )
-}
-
 function Hoy() {
-  const enLinea = useEnLinea()
+  const sinSenal = useSinSenal()
 
   return (
     // Sin margen propio abajo: HoyCelu ya trae el suyo (pb-6), el mismo que Campos, Hacienda y Plata.
     <div className="h-full overflow-y-auto">
       <HoyCelu
         antes={
-          !enLinea && (
+          sinSenal && (
             <p className="flex items-center gap-2.5 rounded-[14px] bg-estado-atencion-suave px-4 py-3 text-[14px] font-semibold text-estado-atencion-texto">
               <Icono nombre="Sin señal" tamano={16} /> Sin señal: trabajás igual y se sube solo cuando vuelva.
             </p>

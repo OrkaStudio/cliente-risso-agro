@@ -1,6 +1,6 @@
 /** El aviso del plan arriba del Inicio (Lau, 23/12). Cuándo aparece y qué dice, en `franja-regla.ts`. */
 import { useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icono } from '@/components/tropero/icono'
 import { useEmpresa } from '@/features/empresa/use-empresa'
@@ -8,6 +8,7 @@ import { CURVA } from '@/lib/animacion'
 import { cn } from '@/lib/utils'
 import { useEstadoCuenta, useMiPlan, useUltimaTransferencia } from '../api'
 import { claveDeCierre, franjaDelInvitado, franjaDelPlan, vaEnTodasLasPantallas, type Franja } from './franja-regla'
+import { Casillas } from './piezas'
 import { useCuentaAtras } from './use-cuenta-atras'
 
 const CERRADA = 'troppero.franja-plan'
@@ -57,7 +58,7 @@ const FONDO: Record<Franja['forma'], string> = {
   renueva: 'bg-[linear-gradient(100deg,#f1f5df,#d5e0ab)] text-[#26341c] shadow-[inset_0_0_0_1px_rgb(90_111_55/.25)]',
   revision: 'bg-[linear-gradient(100deg,#fdf5e0,#f5dc9f)] text-[#3b270c] shadow-[inset_0_0_0_1px_rgb(200_145_44/.3)]',
   invitacion: 'bg-[linear-gradient(100deg,#fdf1e2,#f6d3b3)] text-[#2a140a] shadow-[inset_0_0_0_1px_rgb(201_103_58/.25)]',
-  pausa: 'bg-[radial-gradient(120%_180%_at_88%_0%,#5a2a14,#2a140a_58%)] text-[#fff3e6]',
+  pausa: 'bg-[#2a140a] text-[#fff3e6]',
   problema: 'bg-[linear-gradient(100deg,#fbe9e4,#f3c9bf)] text-[#6b1c15] shadow-[inset_0_0_0_1px_rgb(168_50_42/.25)]',
 }
 const CHIP: Record<Franja['forma'], string> = {
@@ -158,28 +159,8 @@ function Avance({ className }: { className?: string }) {
   )
 }
 
-const UNIDAD = ['días', 'hs', 'min', 'seg']
-
-/** La cuenta atrás: el número con su nombre abajo, y cada cifra que cambia rueda. */
+/** El mismo reloj del Plan, en chico (Lau, 29/12: había dos distintos). */
 function Reloj({ hasta }: { hasta: string }) {
   const falta = useCuentaAtras(hasta)
-  const quieto = useReducedMotion()
-  if (!falta) return null
-  return (
-    <span role="timer" aria-label={`Faltan ${falta.slice(0, 3).map((x) => `${x.n} ${x.u}`).join(', ')}`} className="flex h-11 shrink-0 items-center divide-x divide-white/15 rounded-[14px] bg-white/[0.09] px-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/.1)]">
-      {falta.map((x, i) => {
-        const n = i === 0 ? String(x.n) : String(x.n).padStart(2, '0')
-        return (
-          <span key={i} aria-hidden className={cn('w-[38px] text-center md:w-[46px]', i === 3 && 'text-[#f1d392] max-[374px]:hidden')}>
-            <span className="grid h-[21px] overflow-hidden text-[18px] leading-[21px] font-extrabold tabular-nums md:text-[19px]">
-              <AnimatePresence initial={false}>
-                <motion.span key={n} className="[grid-area:1/1]" initial={quieto ? false : { y: '100%' }} animate={{ y: 0 }} exit={quieto ? { opacity: 0 } : { y: '-100%' }} transition={{ duration: quieto ? 0 : 0.32, ease: CURVA }}>{n}</motion.span>
-              </AnimatePresence>
-            </span>
-            <span className="block text-[11.5px] leading-[13px] font-medium opacity-80">{i === 0 && x.n === 1 ? 'día' : UNIDAD[i]}</span>
-          </span>
-        )
-      })}
-    </span>
-  )
+  return falta && <Casillas chica falta={falta} />
 }

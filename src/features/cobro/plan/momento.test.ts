@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ahorroAlPasarAlAnio, ahorroPorFundador, desgloseDelAhorro, cuantoFalta, cuentaAtras, descuentoFundador, diasHasta, dolares, momentoDelPlan, numeros } from './momento'
+import { estadoDeCuenta, fundadorHasta, ahorroAlPasarAlAnio, ahorroPorFundador, desgloseDelAhorro, cuantoFalta, cuentaAtras, descuentoFundador, diasHasta, dolares, momentoDelPlan, numeros, primerCobro } from './momento'
 
 const AHORA = new Date('2026-12-22T12:00:00-03:00')
 const base = { estado: 'prueba', plan: null, metodo: null, mp_estado: null, prueba_hasta: '2027-01-15T12:00:00-03:00', pagado_hasta: null } as const
@@ -86,5 +86,61 @@ describe('fechas, en hora de Argentina', () => {
     expect(cuentaAtras(new Date(t + 3_600_000 + 5 * 60_000 + 11_000).toISOString(), t)).toEqual([{ n: 0, u: 'días' }, { n: 1, u: 'hora' }, { n: 5, u: 'min' }, { n: 11, u: 'seg' }])
     expect(cuentaAtras(new Date(t + 8 * 86_400_000).toISOString(), t)).toBeNull()
     expect(cuentaAtras(new Date(t - 1000).toISOString(), t)).toBeNull()
+  })
+})
+
+describe('primerCobro', () => {
+  const hoy = new Date('2026-12-28T12:00:00Z')
+  const despues = '2026-12-30T12:00:00Z'
+  it('por mes espera a que terminen los días gratis o pagos', () => {
+    expect(primerCobro({ prueba_hasta: despues, pagado_hasta: null }, 'mes', hoy)).toBe(despues)
+    expect(primerCobro({ prueba_hasta: '2026-11-01T00:00:00Z', pagado_hasta: despues }, 'mes', hoy)).toBe(despues)
+  })
+  it('sin días a favor, o por año, se cobra hoy', () => {
+    expect(primerCobro({ prueba_hasta: '2026-12-20T00:00:00Z', pagado_hasta: null }, 'mes', hoy)).toBeNull()
+    expect(primerCobro({ prueba_hasta: despues, pagado_hasta: null }, 'anio', hoy)).toBeNull()
+  })
+})
+
+describe('fundadorHasta', () => {
+  const p: Parameters<typeof fundadorHasta>[0] = { estado: 'pausada', tipo_precio: 'fundador', lugares_libres: 63, pagado_hasta: null, prueba_hasta: '2026-12-26T12:00:00-03:00' }
+  const el = (iso: string) => new Date(iso)
+  it('cinco días desde que terminó la prueba, o lo pago si pagó', () => {
+    expect(fundadorHasta(p, el('2026-12-28T12:00:00-03:00'))).toBe('2026-12-31T15:00:00.000Z')
+    expect(fundadorHasta({ ...p, pagado_hasta: '2026-12-27T12:00:00-03:00' }, el('2026-12-28T12:00:00-03:00'))).toBe('2027-01-01T15:00:00.000Z')
+  })
+  it('sin lugares, con precio de lista, pasado el plazo o sin pausa: no se ofrece', () => {
+    const hoy = el('2026-12-28T12:00:00-03:00')
+    expect(fundadorHasta({ ...p, lugares_libres: 0 }, hoy)).toBeNull()
+    expect(fundadorHasta({ ...p, tipo_precio: 'lista' }, hoy)).toBeNull()
+    expect(fundadorHasta({ ...p, estado: 'prueba' }, hoy)).toBeNull()
+    expect(fundadorHasta(p, el('2026-12-31T13:00:00-03:00'))).toBeNull()
+  })
+})
+
+describe('estadoDeCuenta', () => {
+  const hoy = new Date('2026-12-28T12:00:00-03:00')
+  const p: Parameters<typeof estadoDeCuenta>[0] = { estado: 'al_dia', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized', prueba_hasta: '2026-12-01T12:00:00-03:00', pagado_hasta: '2027-01-20T12:00:00-03:00', tope_para_pagar: null }
+  const de = (x: Partial<typeof p>) => estadoDeCuenta({ ...p, ...x }, hoy)
+  it('verde si anda, trigo si hay algo por hacer, rojo si está en pausa o por pausarse', () => {
+    expect(de({})).toMatchObject({ tono: 'bien', titulo: 'Cuenta activa', texto: 'Plan mensual, se renueva el 20 de enero' })
+    expect(de({ plan: 'anual', metodo: 'manual', mp_estado: null, pagado_hasta: '2027-12-20T12:00:00-03:00' }).texto).toBe('Pago hasta el 20 de diciembre de 2027')
+    expect(de({ estado: 'prueba', plan: null, metodo: null, pagado_hasta: null, prueba_hasta: '2027-01-15T12:00:00-03:00' }).texto).toBe('Tu plan arranca el 15 de enero')
+    expect(de({ mp_estado: 'cancelled', pagado_hasta: '2026-12-29T12:00:00-03:00' })).toMatchObject({ tono: 'atencion', titulo: 'Plan cancelado', texto: 'Se pausa mañana' })
+    expect(de({ estado: 'pausada' })).toMatchObject({ tono: 'problema', titulo: 'Cuenta en pausa' })
+    expect(de({ estado: 'pago_pendiente', tope_para_pagar: '2026-12-31T12:00:00-03:00' })).toMatchObject({ tono: 'problema', titulo: 'No pudimos cobrar tu plan', texto: 'Se pausa el jueves 31 si no pagás' })
+    expect(de({ estado: 'pago_pendiente', tope_para_pagar: '2026-12-28T20:00:00-03:00' }).texto).toBe('Se pausa hoy si no pagás')
+    expect(de({ estado: 'baja' }).titulo).toBe('Cuenta cancelada')
+  })
+})
+
+describe('el que pasa del año al mes', () => {
+  const p = { estado: 'al_dia', plan: 'anual', metodo: 'manual', prueba_hasta: null, pagado_hasta: '2027-01-02T12:00:00-03:00' } as const
+  it('ya con la tarjeta, ve el próximo cobro y puede cancelar', () => {
+    expect(momentoDelPlan({ ...p, mp_estado: 'authorized' }, AHORA)).toBe('al_dia_mes')
+  })
+  it('con el año recién pago, una suscripción que todavía se está cortando no lo cambia', () => {
+    expect(momentoDelPlan({ ...p, mp_estado: 'authorized', pagado_hasta: '2027-12-02T12:00:00-03:00' }, AHORA)).toBe('al_dia_anio')
+    expect(momentoDelPlan({ ...p, mp_estado: null }, AHORA)).toBe('al_dia_anio')
   })
 })

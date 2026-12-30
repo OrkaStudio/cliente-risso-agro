@@ -18,6 +18,7 @@ import { useAuth } from '@/features/auth/auth-context'
 import { celularLindo, useCambiarNombre } from '@/features/configuracion/api'
 import { Personas } from '@/features/configuracion/configuracion-page'
 import { BajaPedida, DarDeBaja } from '@/features/configuracion/baja'
+import { useEnPausa } from '@/features/cobro/en-pausa'
 import { PantallaPlan } from '@/features/cobro/plan/pantalla-plan'
 import { ResultadoCopia } from '@/features/cobro/pedir-copia'
 import { usePedirCopia } from '@/features/cobro/use-pedir-copia'
@@ -287,7 +288,8 @@ export function ConfiguracionCelu() {
   const [params, setParams] = useSearchParams()
   const pedida = params.get('tab') as Pestana | null
   // En el celular arranca en Tu cuenta (Lau, 19/11): ahí está lo de tenerlo como app.
-  const tab: Pestana = dueno && pedida && PESTANAS_CELU.includes(pedida) ? pedida : 'cuenta'
+  const enPausa = useEnPausa()
+  const tab: Pestana = dueno && pedida && PESTANAS_CELU.includes(pedida) && !(enPausa && pedida === 'personas') ? pedida : enPausa && pedida ? 'plan' : 'cuenta'
   // Volver a donde estaba; si entró directo por el link, a Hoy.
   const volver = () => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/campo'))
 
@@ -295,9 +297,10 @@ export function ConfiguracionCelu() {
     <div className="h-full overflow-y-auto">
       <div className="flex flex-col gap-4 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-[calc(var(--barra,0px)+24px)]">
         <div className="flex items-center gap-3">
-          <motion.button type="button" onClick={volver} whileTap={{ scale: 0.92 }} aria-label="Volver" className={cn('grid size-10 shrink-0 place-items-center rounded-full text-texto', VIDRIO)}>
+          {/* En pausa no hay a dónde volver: lo demás está cerrado. */}
+          {!enPausa && <motion.button type="button" onClick={volver} whileTap={{ scale: 0.92 }} aria-label="Volver" className={cn('grid size-10 shrink-0 place-items-center rounded-full text-texto', VIDRIO)}>
             <Icono nombre="Atrás" />
-          </motion.button>
+          </motion.button>}
           <h1 className="t-seccion text-texto">Configuración</h1>
         </div>
 
@@ -307,8 +310,9 @@ export function ConfiguracionCelu() {
             {PESTANAS_CELU.map((id) => {
               const p = PESTANAS.find((x) => x.id === id)!
               const si = tab === id
+              const cerrada = enPausa && id === 'personas'
               return (
-                <button key={id} type="button" role="tab" aria-selected={si} onClick={() => setParams({ tab: id }, { replace: true })} className="relative flex h-9 flex-1 items-center justify-center rounded-full text-[13.5px] font-bold">
+                <button key={id} type="button" role="tab" aria-selected={si} onClick={() => setParams({ tab: cerrada ? 'plan' : id }, { replace: true, state: cerrada ? { cerrada: p.texto } : undefined })} className="relative flex h-9 flex-1 items-center justify-center rounded-full text-[13.5px] font-bold">
                   {si && (
                     <motion.span
                       layoutId="pestana-config"
@@ -317,7 +321,7 @@ export function ConfiguracionCelu() {
                       style={{ background: 'linear-gradient(180deg, #c46a3a 0%, #b85c2e 55%, #a9532a 100%)' }}
                     />
                   )}
-                  <span className={cn('relative transition-colors', si ? 'text-white' : 'text-[#5c4e40]')}>{p.texto}</span>
+                  <span className={cn('relative transition-colors', 'inline-flex items-center gap-1', si ? 'text-white' : cerrada ? 'text-[#5c4e40]/45' : 'text-[#5c4e40]')}>{p.texto}{cerrada && <span aria-label="Se abre al pagar el plan" className="scale-[.8]"><Icono nombre="Candado" tamano={16} /></span>}</span>
                 </button>
               )
             })}

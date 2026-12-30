@@ -15,6 +15,15 @@ const ESRI_CAMINOS = CLAVE_ESRI
 // La atribución es condición de la licencia: «Powered by Esri» y las fuentes de la imagen.
 const ATRIBUCION_ESRI = 'Powered by Esri · Esri, Vantor, Earthstar Geographics y la comunidad GIS'
 
+/**
+ * Desmonta un mapa. Si estaba en pleno acercamiento, Leaflet deja un timer que lo mueve 250 ms después y
+ * falla porque ya no existe («_leaflet_pos»): se le dice que el acercamiento terminó.
+ */
+export function quitarMapa(map: L.Map) {
+  ;(map as unknown as { _animatingZoom: boolean })._animatingZoom = false
+  map.remove()
+}
+
 /** Un cuadro del satélite de Esri (para las muestras que no usan Leaflet). */
 export const tileEsri = (z: number, y: number, x: number) => ESRI.replace('{z}', String(z)).replace('{y}', String(y)).replace('{x}', String(x))
 

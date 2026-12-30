@@ -102,15 +102,17 @@ export async function suscribirme(cambiarTarjeta = false): Promise<{ url: string
   return data as { url: string }
 }
 
+export type Pago = { id: number; estado: string; monto: number | null; fecha: string | null; created_at: string; origen: string; plan: string; orden_pago: { comprobante: string | null } | null }
+
 /** Los cobros de la suscripción, del más nuevo al más viejo (sólo el dueño, COB-06). */
 export function usePagos(abierto: boolean) {
   const { data: membresia } = useEmpresa()
   return useQuery({
     queryKey: ['pagos', membresia?.empresa_id],
     enabled: abierto && !!membresia?.empresa_id && membresia.rol === 'dueno',
-    queryFn: async () => {
+    queryFn: async (): Promise<Pago[]> => {
       if (import.meta.env.DEV && (await planDeMuestra())) return (await import('./plan/muestra')).pagosDeMuestra()
-      const { data, error } = await supabase.from('pago').select('id, estado, monto, fecha, created_at')
+      const { data, error } = await supabase.from('pago').select('id, estado, monto, fecha, created_at, origen, plan, orden_pago(comprobante)')
         .eq('empresa_id', membresia!.empresa_id).order('fecha', { ascending: false, nullsFirst: false }).limit(36)
       if (error) throw error
       return data ?? []
@@ -196,6 +198,7 @@ export async function mandarComprobante(p: { empresaId: string; ordenId: string;
 
 /** Un link que dura un minuto para ver el comprobante propio. */
 export async function linkDelComprobante(ruta: string): Promise<string | null> {
+  if (import.meta.env.DEV && ruta === 'muestra') return (await import('./plan/muestra')).comprobanteDeMuestra
   const { data } = await supabase.storage.from(BUCKET).createSignedUrl(ruta, 60)
   return data?.signedUrl ?? null
 }

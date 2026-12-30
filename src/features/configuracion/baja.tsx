@@ -9,7 +9,7 @@ import { cancelarSuscripcion, useMiPlan } from '@/features/cobro/api'
 import { ResultadoCopia } from '@/features/cobro/pedir-copia'
 import { usePedirCopia } from '@/features/cobro/use-pedir-copia'
 import { BotonAccion } from '@/features/cobro/plan/hojas'
-import { dolares, fecha as dia } from '@/features/cobro/plan/momento'
+import { descuentoFundador, fecha as dia } from '@/features/cobro/plan/momento'
 import { CAJA, Etiqueta, FilaPlan, Filas, Pasos, SUAVE, TuLugar } from '@/features/cobro/plan/piezas'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { cn } from '@/lib/utils'
@@ -75,7 +75,7 @@ export function DarDeBaja({ seccion }: { seccion: string }) {
         abierto={abierto}
         onCerrar={() => setAbierto(false)}
         titulo={`¿Damos de baja ${empresa}?`}
-        bajada={plan?.mp_estado === 'authorized' ? 'Si sólo querés cortar el cobro, alcanza con dejar de pagar.' : undefined}
+        bajada={plan?.mp_estado === 'authorized' ? 'Si sólo querés cortar el cobro, alcanza con cancelar el plan.' : undefined}
         pie={
           <div className="flex flex-col gap-2.5">
             <BotonPrincipal icono="Siguiente" onClick={() => setAbierto(false)}>Seguir con mi cuenta</BotonPrincipal>
@@ -95,7 +95,7 @@ export function DarDeBaja({ seccion }: { seccion: string }) {
           </section>
           {plan && (
             <TuLugar numero={plan.fundador_numero} titulo="Perdés tu lugar de fundador">
-              Volver sale USD {dolares(plan.mensual_lista_usd)}, no USD {dolares(plan.mensual_usd)}
+              Es el {descuentoFundador(plan)}% menos que pagás hoy
             </TuLugar>
           )}
           <Filas>

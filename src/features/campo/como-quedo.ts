@@ -10,6 +10,7 @@
 //     con su error (la pantalla lo muestra para reintentar o descartar) y reintentar desde el
 //     botón lo cargaría dos veces.
 import { Motivo } from '@/components/tropero/use-accion'
+import { haySenal } from '@/lib/senal'
 
 type EstadoCola = 'pendiente' | 'sincronizada' | 'error'
 
@@ -19,7 +20,7 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export const ESPERA_SUBIDA_MS = 3500
 
 export async function comoQuedo(estado: () => Promise<EstadoCola | undefined>, ms = ESPERA_SUBIDA_MS): Promise<'telefono' | void> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return 'telefono'
+  if (!haySenal()) return 'telefono'
   const hasta = Date.now() + ms
   for (;;) {
     const e = await estado()

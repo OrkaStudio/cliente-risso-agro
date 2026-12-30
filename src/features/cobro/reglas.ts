@@ -25,7 +25,7 @@ export function diasQueQuedan(pruebaHasta: string | null | undefined, ahora: Dat
 }
 
 /** Los días para pagar cuando algo no salió (los mismos que `dias_de_gracia()` en la base). */
-export const DIAS_DE_GRACIA = 7
+export const DIAS_DE_GRACIA = 5
 
 /** Desde cuántos días antes del final se avisa arriba de todo. */
 export const AVISO_DESDE_DIAS = 7
@@ -50,7 +50,7 @@ export function pesos(n: number | null | undefined): string {
 }
 
 /** Hasta cuándo hay tiempo para que se pague un cobro que no salió (lo pago + la gracia). */
-export function finDeLaGracia(desde: string | null | undefined, diasGracia = 7): Date | null {
+export function finDeLaGracia(desde: string | null | undefined, diasGracia = DIAS_DE_GRACIA): Date | null {
   if (!desde) return null
   const d = new Date(desde)
   if (Number.isNaN(d.getTime())) return null

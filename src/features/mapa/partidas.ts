@@ -7,10 +7,9 @@
 // separadas por un camino quedan a 15–40 m (medido en Las Flores el 07/12, 32
 // de 114 pares vecinos). Por eso se unen también las que están a menos de
 // CAMINO metros, cubriendo el camino. Más lejos, es otro pedazo: no se une.
-import area from '@turf/area'
 import union from '@turf/union'
 import { featureCollection, polygon as turfPolygon } from '@turf/helpers'
-import type { LatLng } from './reglas'
+import { haDeAnillo, hectareasDe, type LatLng } from './reglas'
 
 /** El ancho máximo de un camino entre dos partidas del mismo campo. */
 export const CAMINO = 50
@@ -188,11 +187,11 @@ export function unirPartidas(partidas: Partida[]): Partes | null {
       anillos = miembros.map((i) => anilloTurf(rs[i]!, de))
     }
     // Si un puente no alcanzó a unir, quedan como partes aparte (nunca se pierde una partida).
-    const conArea = anillos.map((r) => ({ r, ha: area(turfPolygon([r])) / 10_000 })).filter((x) => x.ha > 0.01)
+    const conArea = anillos.map((r) => ({ r, ha: haDeAnillo(r) })).filter((x) => x.ha > 0.01)
     partes.push({ anillos: conArea.map((x) => x.r.slice(0, -1).map(([lng, lat]) => [lat!, lng!] as LatLng)), miembros })
   }
 
-  const todas = partes.flatMap((p) => p.anillos).map((r) => ({ r, ha: hectareas(r) }))
+  const todas = partes.flatMap((p) => p.anillos).map((r) => ({ r, ha: hectareasDe(r) }))
   todas.sort((x, y) => y.ha - x.ha)
   if (todas.length === 0) return null
   const principal = todas[0]!.r.map(a)
@@ -206,7 +205,6 @@ export function unirPartidas(partidas: Partida[]): Partes | null {
   }
 }
 
-const hectareas = (r: LatLng[]) => area(turfPolygon([[...r.map(([lat, lng]) => [lng, lat]), [r[0]![1], r[0]![0]]]])) / 10_000
 
 /** La suma de las partidas, como la dice la boleta. */
 export const haDePartidas = (ps: Partida[]) => Math.round(ps.reduce((s, p) => s + p.ha, 0) * 100) / 100

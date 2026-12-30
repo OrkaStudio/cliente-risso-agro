@@ -128,10 +128,10 @@ test('de punta a punta: borde a mano, los dos potreros y se abre la app', async 
   await captura(page, 't7-listo')
 
   await page.getByRole('button', { name: 'Dibujar otro' }).click()
-  // Uno encima del otro no se acepta.
-  await dibujar(page, [[420, 320], [580, 320], [580, 600], [420, 600]])
-  await expect(page.getByText('Se pisa con el 1A. Dibujalo al lado.')).toBeVisible()
-  await dibujar(page, [[660, 300], [760, 290], [775, 600], [670, 605]])
+  await page.waitForTimeout(1000) // el mapa se vuelve a encuadrar
+  // Dibujar encima de otro se permite desde el 15/12 y se prueba en editor-campo; acá va al lado.
+  // Adentro del borde: a menos de 24 px, la esquina se pega al alambrado y el cierre no cae donde se hizo clic.
+  await dibujar(page, [[660, 370], [760, 365], [775, 600], [670, 605]])
   // Queda uno solo: va elegido.
   await page.getByRole('button', { name: /Es el 2A|Sí, el 2A mide|El 2A mide [\d.,]+ ha: corregir el alta/ }).click()
   await page.getByRole('button', { name: 'Listo, La Porteña' }).click()

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { CURVA } from '@/lib/animacion'
+import { cuantosEntraron, terminanDeEntrar } from './entran'
 import { cn } from '@/lib/utils'
 
 /** Un número que va del que estaba al nuevo contando, sin parpadear ni mover lo de al lado. */
@@ -60,4 +61,28 @@ export function Cruce({ k, className, children }: { k: string; className?: strin
       </AnimatePresence>
     </span>
   )
+}
+
+/** Los lugares que quedan: baja de 100 al número de verdad mientras la grilla se llena. */
+export function LugaresQueQuedan({ libres }: { libres: number }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const quieto = useReducedMotion()
+  useEffect(() => {
+    const el = ref.current
+    if (!el || quieto) return
+    const ocupados = 100 - libres
+    const t0 = performance.now()
+    let cuadro = 0
+    const paso = (t: number) => {
+      const s = Math.max(0, t - t0) / 1000
+      el.textContent = String(100 - Math.floor(cuantosEntraron(ocupados, s) + 1e-6))
+      if (s < terminanDeEntrar(ocupados)) cuadro = requestAnimationFrame(paso)
+    }
+    cuadro = requestAnimationFrame(paso)
+    return () => {
+      cancelAnimationFrame(cuadro)
+      el.textContent = String(libres)
+    }
+  }, [libres, quieto])
+  return <span ref={ref} aria-hidden>{libres}</span>
 }

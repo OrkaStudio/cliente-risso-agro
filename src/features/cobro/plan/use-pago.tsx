@@ -28,6 +28,8 @@ export function usePago(plan: MiPlan, { alAnio, alMes, inicial = 'mes', grande =
     setPeriodo,
     boton: <BotonPagar grande={grande} texto={texto} monto={numeros(plan, periodo).total} accion={pagar} />,
     abrirTransferencia: plan.transferencia && periodo === 'anio' ? () => setHoja('transferencia') : null,
+    /** Elige el año y abre los datos, desde donde esté. */
+    irATransferencia: plan.transferencia ? () => (setPeriodo('anio'), setHoja('transferencia')) : undefined,
     hojas: (
       <>
         <HojaTransferencia abierto={hoja === 'transferencia'} onCerrar={() => setHoja(null)} />

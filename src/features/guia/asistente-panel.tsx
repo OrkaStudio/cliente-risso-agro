@@ -18,6 +18,9 @@ import { abrirPanel, cerrarPanel, useHayAyudaLocal, usePanelAbierto } from '@/fe
 import { FICHAS, fichasDelCelular, type CategoriaFicha } from '@/features/guia/fichas'
 import { NOMBRE_SECCION, seccionDeRuta, type SeccionGuia } from '@/features/guia/secciones'
 import { useMapa } from '@/features/mapa/api'
+import { useMiPlan } from '@/features/cobro/api'
+import { useEnPausa } from '@/features/cobro/en-pausa'
+import { dudasDelPlan, responderDelPlan } from '@/features/cobro/plan/asistente-regla'
 import { useMapaPendiente } from '@/features/mapa/bloqueo'
 import { cn } from '@/lib/utils'
 import { registrar } from '@/lib/telemetria'
@@ -82,10 +85,14 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
   const tamV = celular && barra ? TAM_VUELO_CELU : TAM
   const abierto = usePanelAbierto()
   const hayAyudaLocal = useHayAyudaLocal()
+  // Sólo el dueño lo tiene (useMiPlan): las preguntas del plan son de quien lo paga.
+  const { data: plan } = useMiPlan()
   const navigate = useNavigate()
   const location = useLocation()
   const seccion = seccionDeRuta(location.pathname) ?? (celular ? seccionDelCelular(location.pathname) : null)
   const mapaPendiente = useMapaPendiente()
+  // En pausa la base no deja leer: «te falta cargar la hacienda» sería mentira.
+  const enPausa = useEnPausa()
   const { user } = useAuth()
   const empresa = useEmpresa()
   const quien = useQuienMira()
@@ -107,7 +114,7 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
   const { data: campos } = useMapa(empresa.data?.empresa_id)
   const nombre = nombreDe(user?.user_metadata)
 
-  const resumen = estado.data?.resumen
+  const resumen = enPausa ? undefined : estado.data?.resumen
   // Los avisos son tareas de puesta a punto: a un invitado, sólo los de lo que puede cargar (permisos, 13/11).
   const avisos = React.useMemo(
     () =>
@@ -125,7 +132,9 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
   // ===== La conversación =====
   // Se le escribe lo que sea. Arranca con lo que notó y ejemplos hechos con sus campos.
   const categoria = mapaPendiente ? 'campos' : seccion ? CATEGORIA_DE_SECCION[seccion] : 'hacienda'
-  const sugerencias = sugerenciasDe(campos ?? [], categoria, fichas, ve)
+  const enElPlan = location.pathname.endsWith('/configuracion') && new URLSearchParams(location.search).get('tab') === 'plan'
+  const delPlan = enElPlan && plan ? dudasDelPlan(plan).map((d) => ({ texto: d.pregunta, icono: 'Ayuda' as const })) : []
+  const sugerencias = delPlan.length > 0 ? delPlan : sugerenciasDe(campos ?? [], categoria, fichas, ve)
   const [mensajes, setMensajes] = React.useState<Mensaje[]>([])
   const [borrador, setBorrador] = React.useState('')
   const [pensando, setPensando] = React.useState(false)
@@ -146,7 +155,8 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
     setPensando(true)
     // Un instante pensando: la respuesta no aparece de golpe.
     setTimeout(() => {
-      const r = responderLocal(t, fichas, ve)
+      const suPlan = responderDelPlan(t, plan)
+      const r = suPlan ? { texto: suPlan } : responderLocal(t, fichas, ve)
       setMensajes((m) => [...m, { id: ++idMensaje.current, de: 'tropero', ...r }])
       setPensando(false)
     }, quieto ? 0 : 700)
@@ -467,7 +477,7 @@ export function AsistentePanel({ celular = false, barra = null }: { celular?: bo
                 )}
 
                 {/* Lo que la app detectó en sus datos, cada cosa con el botón que la resuelve (en la compu). */}
-                {!celular && nAvisos > 0 && (
+                {!celular && nAvisos > 0 && delPlan.length === 0 && (
                   <section className="flex flex-col gap-2">
                     <Titulo>Lo que vi en {quien.enLosCampos}</Titulo>
                     {avisos.map((a) => (

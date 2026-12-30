@@ -39,7 +39,14 @@ export type Database = {
         }
         Insert: never
         Update: never
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "pago_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: true
+            referencedRelation: "orden_pago"
+            referencedColumns: ["id"]
+          },]
       }
       pedido_datos: {
         Row: { empresa_id: string; enviado_at: string | null; id: number; pedido_at: string; pedido_por: string }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useEnPausa } from '@/features/cobro/en-pausa'
 import { PantallaPlan } from '@/features/cobro/plan/pantalla-plan'
 import { ResultadoCopia } from '@/features/cobro/pedir-copia'
 import { usePedirCopia } from '@/features/cobro/use-pedir-copia'
@@ -40,8 +41,10 @@ export function ConfiguracionPage() {
   const dueno = esDueno(membresia)
   const [params, setParams] = useSearchParams()
   const pedida = params.get('tab') as Pestana | null
-  const tab: Pestana = !dueno ? 'cuenta' : pedida && PESTANAS.some((p) => p.id === pedida) ? pedida : 'plan'
-  const elegir = (t: Pestana) => setParams({ tab: t }, { replace: true })
+  // En pausa, Personas también se cierra. Tu cuenta no: ahí están la copia de los datos y la baja, que tienen que estar siempre.
+  const enPausa = useEnPausa()
+  const tab: Pestana = !dueno ? 'cuenta' : pedida && PESTANAS.some((p) => p.id === pedida) && !(enPausa && pedida === 'personas') ? pedida : 'plan'
+  const elegir = (t: Pestana, cerrada?: string) => setParams({ tab: cerrada ? 'plan' : t }, { replace: true, state: cerrada ? { cerrada } : undefined })
 
   return (
     <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8">
@@ -52,6 +55,7 @@ export function ConfiguracionPage() {
           <div role="tablist" aria-label="Configuración" className="flex gap-1 rounded-full bg-superficie p-1 shadow-[inset_0_0_0_1px_var(--borde)]">
             {PESTANAS.map((p) => {
               const si = tab === p.id
+              const cerrada = enPausa && p.id === 'personas'
               return (
                 <button
                   key={p.id}
@@ -59,11 +63,12 @@ export function ConfiguracionPage() {
                   role="tab"
                   aria-selected={si}
                   title={p.para}
-                  onClick={() => elegir(p.id)}
-                  className={cn('inline-flex h-11 items-center gap-2 rounded-full px-5 text-[16px] font-semibold transition-colors', si ? 'bg-principal text-principal-texto' : 'text-texto-suave hover:text-texto')}
+                  onClick={() => elegir(p.id, cerrada ? p.texto : undefined)}
+                  className={cn('inline-flex h-11 items-center gap-2 rounded-full px-5 text-[16px] font-semibold transition-colors', si ? 'bg-principal text-principal-texto' : cerrada ? 'text-texto-suave/60' : 'text-texto-suave hover:text-texto')}
                 >
                   <Icono nombre={p.icono} tamano={16} />
                   {p.texto}
+                  {cerrada && <span aria-label="Se abre al pagar el plan" className="opacity-60"><Icono nombre="Candado" tamano={16} /></span>}
                 </button>
               )
             })}

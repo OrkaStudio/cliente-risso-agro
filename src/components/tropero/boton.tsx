@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { AnimatePresence, motion } from "framer-motion"
@@ -141,6 +142,7 @@ export function Boton({
  *  círculo se llena de pasto desde el centro; al volver, el pasto se recoge. */
 export function BotonPrincipal({
   icono,
+  sello,
   cargando = false,
   accion: propia,
   fallo,
@@ -150,6 +152,8 @@ export function BotonPrincipal({
   ...props
 }: ButtonPrimitive.Props & {
   icono: NombreIcono
+  /** En lugar del ícono, en una píldora blanca: con quién se paga. */
+  sello?: ReactNode
   cargando?: boolean
   /** Para los flujos con su propio `correr`: el motivo del último fallo. El botón se sacude,
    *  lo dice un momento y pasa a «Probar de nuevo» (como con `accion`), sin cambiar su onClick. */
@@ -180,7 +184,7 @@ export function BotonPrincipal({
         {...props}
       >
         <span className="min-w-0 flex-1 truncate">{accion ? <Texto k={k}>{texto}</Texto> : children}</span>
-        <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-acento text-acento-texto">
+        <span className={cn("relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-acento text-acento-texto", sello && "w-auto min-w-12 bg-white px-3 text-texto")}>
           <AnimatePresence initial={false}>
             {listo && (
               <motion.span
@@ -194,7 +198,7 @@ export function BotonPrincipal({
             )}
           </AnimatePresence>
           <span className={cn("relative grid place-items-center", listo && "text-listo-texto")}>
-            {cargando ? <Giro className="size-5" /> : (estadoIcono ?? (accion ? <Vuelve><Icono nombre={icono} /></Vuelve> : <Icono nombre={icono} />))}
+            {cargando ? <Giro className="size-5" /> : (estadoIcono ?? sello ?? (accion ? <Vuelve><Icono nombre={icono} /></Vuelve> : <Icono nombre={icono} />))}
           </span>
         </span>
       </ButtonPrimitive>

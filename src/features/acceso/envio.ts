@@ -87,8 +87,6 @@ export async function pedirCodigo(
   celular: string,
   alta?: DatosAlta,
 ): Promise<{ ok: true } | { ok: false; error: ErrorAlPedir }> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false)
-    return { ok: false, error: { tipo: 'sin-senal' } }
   try {
     const { error } = await supabase.auth.signInWithOtp({
       phone: celular,
@@ -119,7 +117,6 @@ export async function verificarCodigo(
   celular: string,
   codigo: string,
 ): Promise<'ok' | 'incorrecto' | 'sin-senal'> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'sin-senal'
   try {
     const { data, error } = await supabase.auth.verifyOtp({
       phone: celular,

@@ -1,32 +1,21 @@
 import { PantallaAviso } from '@/app/pantalla-aviso'
 import { useAuth } from '@/features/auth/auth-context'
 import { ListaCambiarCuenta } from '@/features/empresa/elegir-cuenta'
-import { esDueno } from '@/features/empresa/secciones'
 import { useCuentas, useEmpresa } from '@/features/empresa/use-empresa'
-import { useIsMobile } from '@/lib/use-is-mobile'
 import { useNombreDelDueno, useSinSubir } from './api'
 import { textoSinSubirPausada } from './reglas'
-import { Pausa } from './plan/pausa'
 
 /**
- * La cuenta está pausada (COB-03, TRO-96; Lau, 14/12: «se bloquea con el call
- * to action para que abone o sino puede pedir los datos»). Tapa toda la app
- * salvo Configuración. Los datos quedan guardados: se dice.
- *
- * El dueño paga desde ahí mismo o pide su copia (plan/pausa.tsx).
- * Un invitado no puede pagar: se le dice quién, y si está en otras cuentas, cambia.
+ * La cuenta está pausada, para un invitado (COB-03, TRO-96). No puede pagar: se le dice
+ * quién, y si está en otras cuentas, cambia. El dueño va a su Plan (require-cuenta-activa).
  */
 export function CuentaPausada() {
-  const movil = useIsMobile()
   const { signOut } = useAuth()
   const { data: membresia } = useEmpresa()
   const { data: cuentas } = useCuentas()
   const sinSubir = textoSinSubirPausada(useSinSubir())
   const duenio = useNombreDelDueno()
   const empresa = membresia?.empresa?.nombre ?? 'tu campo'
-
-  // El dueño paga ahí mismo, sin pasar por Configuración (TASK-083).
-  if (esDueno(membresia)) return <Pausa empresa={empresa} sinSubir={sinSubir} compu={!movil} />
 
   const varias = (cuentas?.cuentas.length ?? 0) > 1
   return (

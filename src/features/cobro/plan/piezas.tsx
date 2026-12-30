@@ -2,27 +2,37 @@
 import { useId } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import grano from '@/assets/tropero/grano.png'
+import { ChevronDown } from 'lucide-react'
 import mercadoPago from '@/assets/tropero/mercado-pago.svg'
 import { LogoWhatsapp } from '@/components/tropero/aviso-partes'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { Icono, type NombreIcono } from '@/components/tropero/icono'
 import type { Accion } from '@/components/tropero/use-accion'
+import { Camino } from './camino'
+import { recorrido } from './recorrido'
 import { cn } from '@/lib/utils'
 import { pesos } from '../reglas'
 import { RESORTE } from '@/lib/animacion'
-import { Cruce, Cuenta } from './cambio'
+import { Cruce, Cuenta, LugaresQueQuedan } from './cambio'
+import { DiezYDos } from './diez-y-dos'
 import { Grilla } from './grilla'
+import { LosCien } from './los-cien'
+import { PERSONA } from './lugares'
+import { HojaChica, TarjetaSegura } from './dibujo-estado'
 import { useCuentaAtras } from './use-cuenta-atras'
-import { ahorroAlPasarAlAnio, desgloseDelAhorro, dolares, fecha, numeros, type MiPlan, type Periodo } from './momento'
+import { ahorroAlPasarAlAnio, diasHasta, desgloseDelAhorro, dolares, fecha, numeros, primerCobro, type MiPlan, type Periodo } from './momento'
 
-export const CAJA = 'rounded-[20px] bg-superficie shadow-[inset_0_0_0_1px_var(--borde)]'
-const TRIGO = 'bg-[linear-gradient(135deg,#f6dc98,#ecc46a_62%,#e6b551)] shadow-[inset_0_0_0_1px_rgb(201_150_47/.4)]'
+export const CAJA = 'rounded-[20px] bg-superficie shadow-[inset_0_0_0_1px_var(--borde),0_1px_2px_rgb(58_26_13/.05),0_18px_32px_-24px_rgb(58_26_13/.32)]'
+/** El recuadro claro arriba de la aurora: apoyado, no pegado (Lau, 30/12: «más calidad»). */
+export const PANEL = 'bg-[linear-gradient(180deg,#fffdf8,#fff8ed)] shadow-[inset_0_1px_0_#fff,0_1px_2px_rgb(74_30_12/.08),0_14px_24px_-16px_rgb(74_30_12/.4)]'
+/** El botón que manda, igual en todas las pantallas del plan. */
+export const RELIEVE = 'bg-[linear-gradient(180deg,#c9683a,#b0531f)] shadow-[inset_0_1px_0_rgb(255_255_255/.28),0_14px_28px_-10px_rgb(150_66_24/.65)]'
 export const SUAVE = 'text-[13.5px] leading-snug text-texto-suave'
 
 /** Una fila que se toca: ícono, qué es y la flecha. */
-export function FilaPlan({ icono, whatsapp, detalle, children, onClick }: { icono?: NombreIcono; whatsapp?: boolean; /** Sólo en la compu, que tiene lugar. */ detalle?: string; children: React.ReactNode; onClick: () => void }) {
+export function FilaPlan({ icono, whatsapp, detalle, children, onClick, abierta, controla }: { /** Se abre en su lugar: la flecha apunta para abajo. */ abierta?: boolean; controla?: string; icono?: NombreIcono; whatsapp?: boolean; /** Sólo en la compu, que tiene lugar. */ detalle?: string; children: React.ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-superficie-hundida/40 active:bg-superficie-hundida/60 md:min-h-[68px] md:gap-4 md:px-5">
+    <button type="button" onClick={onClick} aria-expanded={abierta} aria-controls={abierta ? controla : undefined} className="flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-superficie-hundida/40 active:bg-superficie-hundida/60 md:min-h-[68px] md:gap-4 md:px-5">
       <span className={cn('grid size-8 shrink-0 place-items-center rounded-full md:size-10', whatsapp ? 'bg-[#e3f3e4] text-[#1fae55]' : 'bg-superficie-hundida text-texto')}>
         {whatsapp ? <LogoWhatsapp className="size-[18px]" /> : <Icono nombre={icono!} tamano={16} />}
       </span>
@@ -30,11 +40,11 @@ export function FilaPlan({ icono, whatsapp, detalle, children, onClick }: { icon
         {children}
         {detalle && <span className="hidden text-[14px] font-normal text-texto-suave md:block">{detalle}</span>}
       </span>
-      <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-texto-suave/60" />
+      {abierta === undefined ? <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-texto-suave/60" /> : <ChevronDown aria-hidden className={cn('size-5 shrink-0 text-texto-suave transition-transform duration-200', abierta && 'rotate-180')} />}
     </button>
   )
 }
-export const Filas = ({ children }: { children: React.ReactNode }) => <div className={cn(CAJA, 'divide-y divide-borde/70 overflow-hidden')}>{children}</div>
+export const Filas = ({ children, aLoAncho = false }: { /** En la compu, una al lado de la otra. */ aLoAncho?: boolean; children: React.ReactNode }) => <div className={cn(CAJA, 'divide-y divide-borde/70 overflow-hidden', aLoAncho && 'min-[1180px]:grid min-[1180px]:auto-cols-fr min-[1180px]:grid-flow-col min-[1180px]:divide-x min-[1180px]:divide-y-0')}>{children}</div>
 
 /** La aurora de la tarjeta de fundador: cuatro luces que se corren despacio. */
 const LUCES = [
@@ -43,16 +53,22 @@ const LUCES = [
   { c: '#c9673a', s: { width: '46%', height: '60%', right: '14%', bottom: '4%', opacity: 0.55 }, x: '-18%', y: '-10%', d: 23 },
   { c: '#fbeedd', s: { width: '50%', height: '50%', left: '8%', top: '4%' }, x: '14%', y: '18%', d: 27 },
 ]
-export function Aurora() {
+/** Los mismos lugares, con otra luz: el color de la tarjeta ya dice que algo pasó (Lau, 30/12). */
+const TONOS = {
+  normal: LUCES.map((l) => l.c),
+  problema: ['#dd6a4e', '#f4bba6', '#b8402d', '#fbe4d9'],
+  apagado: ['#b9a58c', '#dccdb8', '#94816b', '#f7f0e5'],
+}
+export function Aurora({ tono = 'normal' }: { tono?: keyof typeof TONOS }) {
   const quieto = useReducedMotion()
   return (
     <span aria-hidden className="absolute inset-0 -z-10">
       <span className="absolute inset-[-30%] blur-[34px]">
-        {LUCES.map((l) => (
+        {LUCES.map((l, i) => (
           <motion.span
             key={l.c}
             className="absolute rounded-full"
-            style={{ ...l.s, background: l.c }}
+            style={{ ...l.s, background: TONOS[tono][i] }}
             animate={quieto ? undefined : { x: l.x, y: l.y, scale: 1.15 }}
             transition={{ duration: l.d, ease: 'easeInOut', repeat: Infinity, repeatType: 'reverse' }}
           />
@@ -69,89 +85,99 @@ export function TarjetaFundador({ plan, empresa, titulo, bajada, pie, tuyo = fal
   const numero = plan.fundador_numero
   const suyo = tuyo && numero !== null
   return (
-    <section aria-label="Fundadores de Troppero" className={cn('relative isolate overflow-hidden rounded-[20px] bg-[#f3d9c2] px-[var(--pa)] pt-[18px] pb-3.5 text-[#2a140a] [--pa:18px] flex flex-col md:rounded-[24px] md:pt-6 md:pb-5 md:[--pa:26px]', grande && 'h-full')}>
+    <section aria-label="Fundadores de Troppero" className={cn('relative isolate overflow-hidden rounded-[20px] bg-[#f3d9c2] px-[var(--pa)] pt-[18px] pb-2.5 text-[#2a140a] text-center [--pa:18px] flex flex-col md:rounded-[24px] md:pt-6 md:pb-5 md:[--pa:26px]', grande && 'h-full')}>
       <Aurora />
       {titulo && <h2 className="titulo-display text-[30px] leading-[1.02] max-[375px]:text-[26px] md:text-[34px]">{titulo}</h2>}
-      {bajada && <p className="mt-1.5 text-[16px] leading-tight font-medium text-[#4a2411]">{bajada}</p>}
-      {suyo && (
-        <div className={cn('flex items-center gap-3', titulo && 'mt-4')}>
-          <p className="titulo-display text-[56px] leading-[0.9] whitespace-nowrap max-[375px]:text-[46px] md:text-[62px]">N° {numero}</p>
-          <p className="min-w-0 leading-tight">
-            <b className="block truncate font-heading text-[17px] font-extrabold">{empresa}</b>
-            <span className="text-[13.5px] text-[#4a2411]">De 100 fundadores</span>
-          </p>
-        </div>
-      )}
-      {beneficio && <Beneficio plan={plan} periodo={beneficio} />}
-      <div className={cn('my-2.5', grande && 'my-auto py-2')}>
+      {bajada && <p className="mt-1.5 text-[clamp(11.5px,3.75vw,16px)] leading-tight font-medium tracking-[-0.01em] text-balance text-[#4a2411]">{bajada}</p>}
+      {beneficio && <Beneficio plan={plan} periodo={beneficio} centro />}
+      <div className={cn('mt-4 mb-2.5', grande && 'flex flex-1 flex-col justify-center pt-3.5 pb-2')}>
         {!suyo && titulo && plan.lugares_libres > 0 && plan.fundador_numero === null && (
-          <p className="mb-1 text-[16px] font-medium text-[#4a2411] md:text-[17px]">
-            {plan.lugares_libres === 1 ? 'Queda ' : 'Quedan '}
-            <b className="font-extrabold text-[#2a140a]">{plan.lugares_libres === 1 ? '1 lugar' : `${plan.lugares_libres} lugares`}</b> de 100
+          <p className="mb-2 flex items-center justify-center gap-3 text-left text-[#4a2411]" aria-label={`${plan.lugares_libres === 1 ? 'Queda 1 lugar' : `Quedan ${plan.lugares_libres} lugares`} de 100`}>
+            <b className="titulo-display text-[46px] !leading-[0.9] tabular-nums text-[#2a140a] md:text-[52px]"><LugaresQueQuedan libres={plan.lugares_libres} /></b>
+            <span aria-hidden className="text-[15px] leading-tight font-medium md:text-[16px]">
+              <b className="block text-[17px] font-extrabold text-[#2a140a] md:text-[18px]">{plan.lugares_libres === 1 ? 'lugar libre' : 'lugares libres'}</b>
+              de los 100 de fundador
+            </span>
           </p>
         )}
-        <Grilla
-          lugar={suyo ? numero : ocupados + 1}
-          ocupados={ocupados}
-          tuyo={suyo}
-          alto={grande ? 92 : 112}
-          etiqueta={suyo ? `${empresa} es el fundador ${numero} de 100` : `${ocupados} de 100 lugares ocupados`}
-        />
+        {suyo ? (
+          <>
+            {/* El mismo dibujo del plan al día (Lau, 29/12: «unificar»). */}
+            <h3 className="titulo-display text-[23px] !leading-tight max-[340px]:text-[20px]">El lugar {numero} es tuyo</h3>
+            <p className="mt-0.5 mb-3 text-[15.5px] leading-snug font-medium">Siempre vas a pagar 25% menos</p>
+            <LosCien lugar={numero} ocupados={ocupados} suyo etiqueta={`${empresa} es el fundador ${numero} de 100`} />
+          </>
+        ) : (
+          /* En la compu toma el alto que quede: apretadas en el medio de un hueco se veían mal (Lau, 28/12). */
+          <div className={cn(grande && 'relative max-h-[168px] min-h-[124px] flex-1')}>
+            <Grilla lugar={ocupados + 1} ocupados={ocupados} tuyo={false} alto={grande ? 'llena' : 104} etiqueta={`${ocupados} de 100 lugares ocupados`} />
+          </div>
+        )}
       </div>
       {pie}
     </section>
   )
 }
-export function AhorroFundador({ ahorro }: { ahorro: number | null }) {
-  if (!ahorro) return null
-  return (
-    <p className="mt-3 flex items-baseline justify-between gap-3 border-t border-[#5a2410]/20 pt-3 text-[15px] font-semibold whitespace-nowrap max-[340px]:text-[14px]">
-      <span>Ahorrás en el año</span>
-      <b className="titulo-display text-[25px] md:text-[29px]">{pesos(ahorro)}</b>
-    </p>
-  )
-}
-
 /**
- * Por qué conviene ser fundador, en números, según cómo elija pagar: su precio contra el que paga
- * el resto por lo mismo (el año, contra el año). `enCaja`: en el celular va pegado a las opciones,
+ * Por qué conviene ser fundador, en números, según cómo elija pagar: su precio contra el normal
+ * por lo mismo (el año, contra el año), en pesos, que es lo que se le cobra. «El resto paga»
+ * confundía (Lau, 26/12). Sin cotización, en dólares. `enCaja`: en el celular va pegado a las opciones,
  * para que el cambio se vea al tocarlas (Lau, 23/12).
  */
-function Beneficio({ plan, periodo, enCaja = false }: { plan: MiPlan; periodo: Periodo; enCaja?: boolean }) {
+export function Beneficio({ plan, periodo, enCaja = false, nota, centro = false }: { /** En la tarjeta de fundador va todo al medio. */ centro?: boolean; /** En vez del detalle del ahorro. */ nota?: React.ReactNode; plan: MiPlan; periodo: Periodo; enCaja?: boolean }) {
   const ahorro = desgloseDelAhorro(plan, periodo)
   const anio = periodo === 'anio'
   if (plan.mensual_usd >= plan.mensual_lista_usd) return null
-  const enUsd = (n: number) => `USD ${dolares(n)}`
+  const [suyo, normal] = anio ? [plan.anual, plan.anual_lista] : [plan.mensual, plan.mensual_lista]
+  const enPesos = suyo !== null && normal !== null
+  const formato = enPesos ? pesos : (n: number) => `USD ${dolares(n)}`
+  const tachado = <span className="line-through decoration-[#b85c2e] decoration-2"><Cuenta valor={enPesos ? normal : anio ? plan.anual_lista_usd : plan.mensual_lista_usd} formato={formato} /></span>
+  // En el celular su precio ya está grande arriba: acá sólo lo que se ahorra.
+  if (enCaja)
+    return (
+      <div className="mt-2.5 rounded-[18px] bg-[linear-gradient(110deg,#fbeedd,#f4cfae)] px-4 py-3 text-[#2a140a]">
+        <p className="flex items-baseline justify-between gap-3 text-[14.5px] font-medium text-[#4a2411] max-[340px]:text-[13.5px]">
+          Precio normal <b className="text-[17px] font-bold whitespace-nowrap">{tachado}</b>
+        </p>
+        {ahorro !== null && (
+          <>
+            <p className="mt-1 flex items-baseline justify-between gap-3 text-[14.5px] font-bold max-[340px]:text-[13.5px]">
+              Ahorrás en el año <b className="titulo-display text-[22px] !leading-tight whitespace-nowrap text-principal"><Cuenta valor={ahorro.total} formato={pesos} /></b>
+            </p>
+            {ahorro.regalo > 0 && <p className="mt-0.5 text-right text-[13.5px] text-[#4a2411]">Con tus 2 meses gratis</p>}
+          </>
+        )}
+      </div>
+    )
   return (
     <div
-      className={cn('rounded-[18px] px-4 py-3 text-[#2a140a]', enCaja ? 'mt-3 bg-[linear-gradient(110deg,#fbeedd,#f4cfae)]' : 'mt-4 bg-[#fffaf2]/75 shadow-[inset_0_0_0_1px_rgb(255_250_242/.9)] md:px-5 md:py-3.5')}
+      className={cn('rounded-[18px] px-4 py-3 text-[#2a140a]', 'mt-4 shrink-0 bg-[#fffaf2]/75 shadow-[inset_0_0_0_1px_rgb(255_250_242/.9)] md:px-5 md:py-3.5')}
     >
-      <div className="flex items-end justify-between gap-3">
-        <p className="text-[14px] leading-tight font-medium whitespace-nowrap text-[#4a2411] max-[340px]:text-[13px] xl:text-[15px]">
-          <Cruce k={periodo}>{anio ? 'Fundador, por año' : 'Fundador, por mes'}</Cruce>
-          <b className={cn('titulo-display mt-1 block !leading-none whitespace-nowrap text-principal', enCaja ? 'text-[28px]' : 'text-[32px] xl:text-[40px]')}><Cuenta valor={anio ? plan.anual_usd : plan.mensual_usd} formato={enUsd} /></b>
-        </p>
-        <p className="text-right text-[14px] leading-tight font-medium whitespace-nowrap text-[#4a2411] max-[340px]:text-[13px] xl:text-[15px]">
-          El resto paga
-          <b className="mt-1 block text-[20px] font-bold whitespace-nowrap xl:text-[24px]"><Cuenta valor={anio ? plan.anual_lista_usd : plan.mensual_lista_usd} formato={enUsd} /></b>
-        </p>
-      </div>
+      <p className="text-[15px] leading-tight font-medium text-[#4a2411] xl:text-[16px]">
+        Precio normal <b className="ml-0.5 text-[17px] font-bold whitespace-nowrap xl:text-[18px]">{tachado}</b>
+      </p>
+      <p className={cn('mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[15px] font-semibold text-[#4a2411] xl:text-[16px]', centro && 'justify-center')}>
+        <b className="titulo-display text-[32px] !leading-none whitespace-nowrap text-principal xl:text-[40px]"><Cuenta valor={enPesos ? suyo : anio ? plan.anual_usd : plan.mensual_usd} formato={formato} /></b>
+        <Cruce k={periodo}>{anio ? 'por año' : 'por mes'}</Cruce>
+      </p>
       {ahorro !== null && (
         <div className="mt-2.5 border-t border-[#5a2410]/15 pt-2.5 text-[15px] leading-snug font-medium xl:text-[16px]">
           Ahorrás <b className="font-extrabold"><Cuenta valor={ahorro.total} formato={pesos} /></b> en el año
           <Cruce k={periodo} className="mt-0.5 text-[13.5px] text-[#4a2411] max-[340px]:text-[12.5px] xl:text-[14px]">
-            {ahorro.regalo > 0 ? <>Incluye tus 2 meses gratis: {pesos(ahorro.regalo)}</> : <>{pesos(Math.round(ahorro.fundador / 12))} menos cada mes</>}
+            {nota ? nota : ahorro.regalo > 0 ? <>Incluye tus 2 meses gratis: {pesos(ahorro.regalo)}</> : <>{pesos(Math.round(ahorro.fundador / 12))} menos cada mes</>}
           </Cruce>
         </div>
       )}
+      {/* Sin cotización no hay ahorro en pesos que contar, pero los lugares sí. */}
+      {ahorro === null && nota && <div className="mt-2.5 border-t border-[#5a2410]/15 pt-2.5 text-[14px]">{nota}</div>}
     </div>
   )
 }
 
 /** Un número de la cuenta atrás: al cambiar, el nuevo cae en su lugar. */
-function Digito({ n, quieto }: { n: number; quieto: boolean }) {
+function Digito({ n, quieto, chica }: { n: number; quieto: boolean; chica: boolean }) {
   return (
-    <span className="titulo-display block h-[26px] overflow-hidden text-[22px] !leading-[26px] tabular-nums md:h-[32px] md:text-[28px] md:!leading-[32px]">
+    <span className={cn('titulo-display block overflow-hidden tabular-nums', chica ? 'h-[22px] text-[17px] !leading-[22px]' : 'h-[26px] text-[22px] !leading-[26px] md:h-[32px] md:text-[28px] md:!leading-[32px]')}>
       <motion.span key={n} className="block" initial={quieto ? false : { y: '-70%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.28, ease: 'easeOut' }}>
         {String(n).padStart(2, '0')}
       </motion.span>
@@ -159,33 +185,42 @@ function Digito({ n, quieto }: { n: number; quieto: boolean }) {
   )
 }
 
-/** Qué pasa cuando termina la prueba y cuánto falta: la cuenta se pausa, lo cargado queda. */
-/** Días, horas, minutos y segundos, sobre fondo oscuro. */
-function Casillas({ falta, className }: { falta: { n: number; u: string }[]; className?: string }) {
+/** Días, horas, minutos y segundos, sobre fondo oscuro. `chica`: en el aviso del Inicio. */
+export function Casillas({ falta, className, chica = false }: { falta: { n: number; u: string }[]; className?: string; chica?: boolean }) {
   const quieto = !!useReducedMotion()
   return (
-    <div role="timer" aria-label={`Faltan ${falta.slice(0, 3).map((x) => `${x.n} ${x.u}`).join(', ')}`} className={cn('grid grid-cols-4 gap-2', className)}>
+    <div role="timer" aria-label={`Faltan ${falta.slice(0, 3).map((x) => `${x.n} ${x.u}`).join(', ')}`} className={cn('grid grid-cols-4', chica ? 'shrink-0 gap-1 max-[374px]:grid-cols-3' : 'gap-2', className)}>
       {falta.map((x, i) => (
-        <span key={i} aria-hidden className={cn('rounded-xl pt-1 pb-1.5 text-center', i === 3 ? 'bg-principal' : 'bg-white/10')}>
-          <Digito n={x.n} quieto={quieto} />
-          <span className="block text-[13px] leading-none font-medium text-[#fff3e6]/85">{x.u}</span>
+        <span key={i} aria-hidden className={cn('text-center', chica ? 'w-[42px] rounded-[10px] pt-0.5 pb-1 md:w-[50px]' : 'rounded-xl px-1 pt-1 pb-1.5', i === 3 ? 'bg-principal' : 'bg-white/10', chica && i === 3 && 'max-[374px]:hidden')}>
+          <Digito n={x.n} quieto={quieto} chica={chica} />
+          <span className={cn('block leading-none font-medium text-[#fff3e6]/85', chica ? 'text-[12px]' : 'text-[13px]')}>{x.u}</span>
         </span>
       ))}
     </div>
   )
 }
 
+/** La última chance del precio de fundador, con la cuenta en pausa: cuánto falta para perderlo. */
+export function UltimaChance({ hasta, className }: { hasta: string; className?: string }) {
+  const falta = useCuentaAtras(hasta)
+  return (
+    <section aria-label="Hasta cuándo tenés el precio de fundador" className={cn('rounded-[18px] bg-[#2a140a] px-4 py-3.5 text-center text-[#fff3e6]', className)}>
+      <p className="text-[16px] leading-tight font-bold xl:text-[17px]">{falta ? 'Perdés el descuento en' : `Tenés hasta el ${fecha.corta(hasta)}`}</p>
+      {falta && <Casillas falta={falta} className="mt-2.5" />}
+    </section>
+  )
+}
+
+/** El reloj: la cuenta se pausa, lo cargado queda. En la prueba, antes de la última semana, la barra. */
 export function TerminaLaPrueba({ hasta, suelta = false }: { hasta: string; /** En el celular va sola, arriba de todo. */ suelta?: boolean }) {
   const falta = useCuentaAtras(hasta)
-  if (!falta)
-    return (
-      <p className={cn('text-[15px] leading-snug font-medium text-[#4a2411]', !suelta && 'border-t border-[#5a2410]/20 pt-3.5 pb-1')}>
-        Tu prueba termina el <b className="font-extrabold text-[#2a140a]">{fecha.conDia(hasta)}</b>
-      </p>
-    )
+  // Llegó a cero con la pantalla abierta: el plan se vuelve a pedir solo (useAlVencer).
+  if (!falta && diasHasta(hasta) === 0) return null
+  // Falta más de una semana: sin reloj ni apuro. Lo que frena al que quiere pagar ya es perder los días gratis.
+  if (!falta) return <DiasQueQuedan hasta={hasta} periodo="prueba" que={['día gratis', 'días gratis']} suelta={suelta}>Suscribite ahora y los usás igual</DiasQueQuedan>
   return (
-    <section aria-label="Cuándo se pausa tu cuenta" className={cn('rounded-[18px] bg-[#2a140a] px-4 py-3.5 text-[#fff3e6]', suelta ? 'rounded-[20px] md:grid md:grid-cols-[1fr_minmax(0,400px)] md:items-center md:gap-x-6 md:rounded-[24px] md:px-6 md:py-4' : '-mx-2')}>
-      <p className="flex items-start gap-2 self-end text-[16px] leading-tight font-bold max-xl:text-[15.5px] md:max-xl:text-[14.5px] xl:text-[17px]">
+    <section aria-label="Cuándo se pausa tu cuenta" className={cn('rounded-[18px] bg-[#2a140a] px-4 py-3.5 text-center text-[#fff3e6]', suelta ? 'md:text-left rounded-[20px] md:grid md:grid-cols-[1fr_minmax(0,400px)] md:items-center md:gap-x-6 md:rounded-[24px] md:px-6 md:py-4' : 'shrink-0')}>
+      <p className={cn('flex items-start justify-center gap-2 self-end text-[16px] leading-tight font-bold max-xl:text-[15.5px] md:max-xl:text-[14.5px] xl:text-[17px]', suelta && 'md:justify-start')}>
         <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0">
           <circle cx="10" cy="10" r="9" fill="none" stroke="#ecc46a" strokeWidth="1.8" />
           <path d="M7.7 6.6v6.8M12.3 6.6v6.8" stroke="#ecc46a" strokeWidth="2.2" strokeLinecap="round" />
@@ -198,14 +233,22 @@ export function TerminaLaPrueba({ hasta, suelta = false }: { hasta: string; /** 
   )
 }
 
-/** Los doce meses, con los dos que van de regalo. */
-function DoceMeses() {
+/**
+ * Los días que tiene por delante, sin apuro. Para decir «se te termina» hay dos dibujos y nada más (Lau, 29/12):
+ * esta barra mientras queda tiempo, y el reloj cuando la cuenta está por pausarse.
+ */
+export function DiasQueQuedan({ hasta, periodo, que = ['día', 'días'], suelta = false, children }: { hasta: string; /** Qué se está terminando. */ periodo: 'prueba' | 'mes' | 'anio'; que?: [uno: string, varios: string]; suelta?: boolean; children: React.ReactNode }) {
+  const n = diasHasta(hasta)
+  const cuantos = `${n} ${que[n === 1 ? 0 : 1]}`
+  const r = recorrido(hasta, periodo)
+  const punta = periodo === 'anio' ? fecha.mesAnio : fecha.corto
   return (
-    <span role="img" aria-label="Pagás 10 meses y usás 12" className="grid grid-cols-12 gap-1">
-      {Array.from({ length: 12 }, (_, i) => (
-        <i key={i} className={cn('h-3 rounded-[4px]', i < 10 ? 'bg-[#7a3a1c]/25' : 'bg-principal')} />
-      ))}
-    </span>
+    <section aria-label={`Te quedan ${cuantos}`} className={cn(PANEL, 'px-4 py-3.5 text-center text-[14.5px] leading-snug font-medium text-[#4a2411] xl:text-[15px]', suelta ? 'rounded-[20px]' : 'shrink-0 rounded-[18px]')}>
+      {n === 1 ? 'Te queda' : 'Te quedan'}
+      <b className="titulo-display my-0.5 block text-[27px] !leading-[1.1] text-principal xl:text-[30px]">{cuantos}</b>
+      <div className="mx-auto mt-4 mb-2.5 max-w-[420px]"><Camino parte={r.parte} desde={r.empezo ? punta(r.inicio.toISOString()) : undefined} hasta={punta(hasta)} /></div>
+      {children}
+    </section>
   )
 }
 
@@ -213,38 +256,147 @@ function DoceMeses() {
  * La única decisión: por mes o por año (Lau, 23/12). Cada opción muestra UN número, el que se paga,
  * en pesos. Sin precios tachados ni dólares al lado: el descuento y el dólar van abajo, en palabras.
  */
-export function CajaPago({ plan, periodo, onPeriodo, primerPago, ancha = false, compu = false, children }: { compu?: boolean; /** Sola en la compu: las opciones de un lado y el pago del otro. */ ancha?: boolean; plan: MiPlan; periodo: Periodo; onPeriodo?: (p: Periodo) => void; /** Cuándo se cobra, si todavía está en la prueba. */ primerPago?: string; children?: React.ReactNode }) {
+export function CajaPago({ plan, periodo, onPeriodo, ancha = false, compu = false, titulo, bajada, sinBeneficio = false, children }: { /** Lo que ahorra ya está dicho arriba. */ sinBeneficio?: boolean; titulo?: string; bajada?: string;  compu?: boolean; /** Sola en la compu: las opciones de un lado y el pago del otro. */ ancha?: boolean; plan: MiPlan; periodo: Periodo; onPeriodo?: (p: Periodo) => void; children?: React.ReactNode }) {
   const n = numeros(plan, periodo)
   const marca = useId()
-  const opciones = onPeriodo ? (['mes', 'anio'] as const) : ([periodo] as const)
-  const cuando =
-    periodo === 'anio'
-      ? { t: 'Pagás 10 meses y usás 12', d: n.ahorroAnio !== null && !desgloseDelAhorro(plan, 'anio') ? `Con los 2 meses gratis ahorrás ${pesos(n.ahorroAnio)}.` : 'Un solo pago. No se renueva solo.' }
-      : primerPago
-        ? { t: `Tu primer pago es el ${primerPago}`, d: 'Dejás la tarjeta hoy y te asegurás este precio.' }
-        : { t: 'Se cobra solo, una vez por mes', d: 'Lo cancelás cuando quieras.' }
+  const enPesos = <EnPesos periodo={periodo} hayPesos={n.total !== null} />
   return (
     <section aria-label="Elegí cómo pagar" className={cn(CAJA, 'flex flex-col p-4 text-texto md:rounded-[24px] md:px-6 md:py-5', compu && !ancha && 'justify-between', ancha && 'grid grid-cols-2 items-center gap-8')}>
       <div>
-      <h2 className="font-heading text-[21px] leading-tight font-extrabold tracking-[-0.015em] md:text-[24px]">{onPeriodo ? 'Elegí cómo pagar' : 'Tu año de Troppero'}</h2>
-      <div role={onPeriodo && 'radiogroup'} aria-label={onPeriodo && 'Cómo pagar'} className={cn('isolate mt-3.5 gap-2.5 md:gap-3', compu && !ancha && onPeriodo ? 'grid grid-cols-2' : 'flex flex-col')}>
-        {opciones.map((p) => (
-          <Opcion key={p} marca={marca} parada={compu && !ancha && !!onPeriodo} plan={plan} periodo={p} elegida={p === periodo} onElegir={onPeriodo && (() => onPeriodo(p))} />
-        ))}
+      <h2 className="font-heading text-[21px] leading-tight font-extrabold tracking-[-0.015em] md:text-[24px]">{titulo ?? (onPeriodo ? 'Elegí cómo pagar' : 'Tu plan anual')}</h2>
+      {bajada && <p className="mt-1 text-[15px] leading-snug text-texto-suave md:text-[16px]">{bajada}</p>}
+      {onPeriodo ? (
+        <div role="radiogroup" aria-label="Cómo pagar" className={cn('isolate mt-3.5 gap-2.5 md:gap-3', compu && !ancha ? 'grid grid-cols-2' : 'flex flex-col')}>
+          {(['mes', 'anio'] as const).map((p) => (
+            <Opcion key={p} marca={marca} parada={compu && !ancha} plan={plan} periodo={p} elegida={p === periodo} onElegir={() => onPeriodo(p)} />
+          ))}
+        </div>
+      ) : (
+        <PrecioDelAnio plan={plan} />
+      )}
+      {!compu && onPeriodo && !sinBeneficio && <Beneficio plan={plan} periodo={periodo} enCaja />}
+      {ancha && enPesos}
       </div>
-      {!compu && <Beneficio plan={plan} periodo={periodo} enCaja />}
-      {n.total !== null && <p className="mt-3 text-center text-[14px] leading-snug text-balance text-texto-suave md:text-[15px]">Tu precio es en dólares. En pesos se mueve con el tipo de cambio.</p>}
-      </div>
-      <div>
-      <p className={cn('text-center text-[15px] leading-snug text-balance text-texto-suave md:text-[16px]', !ancha && 'mt-4')}>
-        <Cruce k={cuando.t} className="min-h-[66px] md:min-h-0">
-          <b className="block text-[16px] text-texto md:text-[17px]">{cuando.t}</b>
-          {cuando.d}
-        </Cruce>
-      </p>
+      {/* Cuánto y cuándo paga, en un solo recuadro: suelto quedaba flotando (Lau, 30/12). */}
+      {compu && !ancha ? (
+        <div className="mt-4 mb-4 flex flex-1 flex-col rounded-[20px] bg-[#fbf5ec] px-3 shadow-[inset_0_0_0_1px_#f1e6d8]">
+          <div className="flex flex-1 items-center justify-center border-b border-[#efe3d4] py-3 [&>div]:mt-0">{enPesos}</div>
+          <CuandoPagas plan={plan} periodo={periodo} compu className="flex flex-[2] flex-col justify-center py-4" />
+        </div>
+      ) : (
+        <>
+          {!ancha && enPesos}
+          <CuandoPagas plan={plan} periodo={periodo} compu={compu} className={ancha ? undefined : 'mt-5 md:mt-4 md:mb-5'} />
+        </>
+      )}
       {children}
-      </div>
     </section>
+  )
+}
+
+/** El año ya elegido: cuánto sale, contra qué, y los dos meses de regalo (Lau, 29/12: «muy vacío»). */
+export function PrecioDelAnio({ plan }: { plan: MiPlan }) {
+  const a = ahorroAlPasarAlAnio(plan)
+  const usd = `USD ${dolares(plan.anual_usd)}`
+  return (
+    <div className="mt-3.5 rounded-[18px] bg-[#fdf6ef] px-4 pt-4 pb-3.5 shadow-[inset_0_0_0_2px_#b85c2e] md:px-5">
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+        <p className="text-[15px] leading-tight font-medium md:text-[16px]">
+          Un solo pago
+          <b className="titulo-display mt-1.5 block text-[34px] !leading-none font-normal whitespace-nowrap max-[389px]:text-[29px] xl:text-[42px]">{plan.anual !== null ? pesos(plan.anual) : usd}</b>
+        </p>
+        {a && (
+          <p className="text-right text-[14px] max-[389px]:flex max-[389px]:w-full max-[389px]:items-baseline max-[389px]:justify-between max-[389px]:[&>s]:mt-0 leading-tight text-texto-suave md:text-[15px]">
+            12 pagos por mes
+            <s className="mt-1.5 block text-[17px] leading-none font-bold decoration-[#b85c2e] decoration-2 md:text-[19px]">{pesos(a.doce)}</s>
+          </p>
+        )}
+      </div>
+      <DiezYDos className="mt-4" />
+    </div>
+  )
+}
+
+/** Que quede tranquilo: se le cobra en pesos (Lau, 28/12: simple y claro, sin recuadros ni etiquetas). */
+function EnPesos({ periodo, hayPesos }: { periodo: Periodo; /** Hay cotización: el monto en pesos está a la vista. */ hayPesos: boolean }) {
+  return (
+    <div className="mt-4 flex items-center justify-center gap-3 text-[14px] leading-snug text-texto-suave md:mt-5 md:text-[15px]">
+      <svg aria-hidden viewBox="0 0 32 32" className="size-8 shrink-0 rounded-full shadow-[0_0_0_1px_var(--borde)]">
+        <path d="M0 0h32v32H0z" fill="#fff" />
+        <path d="M0 0h32v10.500H0zM0 21.500h32V32H0z" fill="#74acdf" />
+        <circle cx="16" cy="16" r="3" fill="#e9a820" />
+      </svg>
+      <p>
+        <b className="block text-[15.5px] leading-tight text-texto md:text-[16px]">Pagás en pesos, no en dólares</b>
+        <Cruce k={`${periodo}${hayPesos}`}>{!hayPesos ? 'El monto lo ves antes de pagar' : periodo === 'anio' ? 'Al tipo de cambio de hoy' : 'El monto sigue al tipo de cambio'}</Cruce>
+      </p>
+    </div>
+  )
+}
+
+/** Lo que une un paso con el que sigue. */
+const HILO = 'absolute rounded-full bg-[#f1ddcb]'
+
+/** El dibujo de cada paso, en un círculo claro: la tarjeta, el día del pago o que se renueva. */
+function DibujoPaso({ icono, dia }: { icono: 'tarjeta' | 'dia' | 'renueva'; dia?: React.ReactNode }) {
+  return (
+    <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#fdf1e6,#f8e0ce)] text-[#a34a1c] shadow-[inset_0_0_0_1px_#f3d8c3,0_4px_8px_-4px_rgb(150_66_24/.35)]">
+      <svg viewBox="0 0 24 24" className="size-[23px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        {icono === 'tarjeta' && <path d="M5.500 5.500h13A2.500 2.500 0 0 1 21 8v8a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 16V8a2.500 2.500 0 0 1 2.500-2.500ZM3 10h18M6.500 14.800h3.500" />}
+        {icono === 'renueva' && <path d="M4.500 11a7.600 7.600 0 0 1 13.400-4L20 9.200M20 4.800v4.400h-4.400M19.500 13a7.600 7.600 0 0 1-13.400 4L4 14.800M4 19.200v-4.400h4.400" />}
+        {icono === 'dia' && <path d="M6 4.500h12A2.500 2.500 0 0 1 20.500 7v11a2.500 2.500 0 0 1-2.500 2.500H6A2.500 2.500 0 0 1 3.500 18V7A2.500 2.500 0 0 1 6 4.500ZM3.500 9h17M8 2.800v3M16 2.800v3" />}
+        {icono === 'dia' && (dia ? <text x="12" y="17.900" textAnchor="middle" fontSize="8.500" fontWeight="800" fill="currentColor" stroke="none">{dia}</text> : <path d="m9 14.500 2.200 2.200 4-4.200" />)}
+      </svg>
+    </span>
+  )
+}
+
+/** Qué paga hoy, qué paga después y cuándo (Lau, 28/12). En la compu, de izquierda a derecha. */
+function CuandoPagas({ plan, periodo, compu, className }: { plan: MiPlan; periodo: Periodo; compu: boolean; className?: string }) {
+  const { total } = numeros(plan, periodo)
+  const usd = `USD ${dolares(periodo === 'anio' ? plan.anual_usd : plan.mensual_usd)}`
+  const monto = total !== null ? pesos(total) : usd
+  const desde = primerCobro(plan, periodo)
+  const dia = desde && fecha.cerca(desde)
+  // Con la prueba larga por delante, el año empieza cuando termina: se dice hasta qué día le dura.
+  // Al que renueva le pasa lo mismo: el nuevo arranca cuando termina el que tiene.
+  const arranca = plan.estado === 'prueba' ? (plan.prueba_hasta && diasHasta(plan.prueba_hasta) >= 7 ? plan.prueba_hasta : null) : plan.estado === 'pausada' ? null : plan.pagado_hasta
+  const finDelAnio = arranca && new Date(new Date(arranca).setFullYear(new Date(arranca).getFullYear() + 1)).toISOString()
+  const cadaMes = { icono: 'renueva' as const, cuando: 'Cada mes', que: 'Cancelás cuando quieras', cuanto: 'Se renueva solo' }
+  const pasos =
+    periodo === 'anio'
+      ? [{ icono: 'tarjeta' as const, cuando: 'Hoy', que: 'Un solo pago', cuanto: monto }, { icono: 'dia' as const, cuando: finDelAnio ? (compu ? fecha.larga : fecha.cortoAnio)(finDelAnio) : 'En un año', que: 'No se renueva solo', cuanto: 'Vos decidís' }]
+      : dia
+        ? [{ icono: 'tarjeta' as const, cuando: 'Hoy', que: 'Sólo dejás la tarjeta', cuanto: '$0' }, { icono: 'dia' as const, cuando: dia.charAt(0).toUpperCase() + dia.slice(1), que: plan.pagado_hasta ? 'Tu próximo pago' : 'Tu primer pago', cuanto: monto }, cadaMes]
+        : [{ icono: 'tarjeta' as const, cuando: 'Hoy', que: plan.estado === 'pago_pendiente' || plan.pagado_hasta ? 'Pagás este mes' : 'Pagás el primer mes', cuanto: monto }, cadaMes]
+  return (
+    <div className={className}>
+      <Cruce k={`${periodo}${pasos.length}`}>
+        <ol aria-label="Qué pagás y cuándo" className={cn('flex', compu ? 'gap-2 text-center' : 'flex-col gap-4')}>
+          {pasos.map((p, i) => {
+            const ultimo = i === pasos.length - 1
+            const redondel = <DibujoPaso icono={p.icono} dia={desde ? fecha.dia(desde) : undefined} />
+            return compu ? (
+              <li key={p.cuando} className="relative flex min-w-0 flex-1 flex-col items-center text-[14px] leading-snug text-texto-suave">
+                {redondel}
+                {!ultimo && <span aria-hidden className={cn(HILO, 'top-[21px] right-[calc(-50%+22px)] left-[calc(50%+30px)] h-[2px]')} />}
+                <span className="mt-2 block">{p.cuando}</span>
+                <b className="block font-heading text-[18px] leading-tight font-extrabold text-texto xl:text-[19px]">{p.cuanto}</b>
+                {p.que}
+              </li>
+            ) : (
+              <li key={p.cuando} className="relative flex items-center gap-3 text-[13.5px] leading-snug text-texto-suave max-[340px]:gap-2">
+                {redondel}
+                {!ultimo && <span aria-hidden className={cn(HILO, 'top-[calc(50%+25px)] -bottom-[13px] left-[21px] w-[2px]')} />}
+                <span className="min-w-0 flex-1"><b className="block text-[15.5px] leading-tight text-texto">{p.icono === 'renueva' ? p.cuanto : p.cuando}</b>{p.que}</span>
+                {/* Sin monto que mostrar, manda «Se renueva solo» y el cada cuánto va al costado. */}
+                {p.icono === 'renueva' ? <span className="shrink-0 text-[14px] font-medium whitespace-nowrap">{p.cuando}</span> : <b className="shrink-0 font-heading text-[16px] leading-tight font-extrabold whitespace-nowrap text-texto">{p.cuanto}</b>}
+              </li>
+            )
+          })}
+        </ol>
+      </Cruce>
+    </div>
   )
 }
 
@@ -338,145 +490,51 @@ export function BotonPagar({ texto, monto, accion, onClick, grande }: { /** En l
   return (
     <BotonPrincipal
       icono="Siguiente"
+      // En el celular el botón dice con quién se paga (Lau, 28/12); en pantallas muy chicas, sólo las manos.
+      sello={grande ? undefined : <span className="block overflow-hidden max-[360px]:w-[29px]"><img src={mercadoPago} alt="" className="h-5 max-w-none" /></span>}
       accion={accion}
       onClick={onClick}
-      className={cn('boton-pagar bg-[linear-gradient(180deg,#c9683a,#b0531f)] shadow-[inset_0_1px_0_rgb(255_255_255/.28),0_14px_28px_-10px_rgb(150_66_24/.65)]', grande ? 'h-[70px] pr-3 pl-8 text-[21px] max-xl:pl-6 max-xl:text-[18px]' : 'h-[62px] pl-7 text-[18.5px] max-[340px]:pl-5 max-[340px]:text-[16px]')}
+      className={cn('boton-pagar', RELIEVE, grande ? 'h-[70px] pr-3 pl-8 text-[21px] max-xl:pl-6 max-xl:text-[18px]' : 'h-[62px] pl-6 text-[17.5px] max-[340px]:pl-5 max-[340px]:text-[16px]')}
       aria-label={monto !== null ? `${texto}, ${pesos(monto)}` : undefined}
     >
       <Cruce k={texto}>{texto}</Cruce>
     </BotonPrincipal>
   )
 }
-export const PagoSeguro = () => (
-  <p className="flex h-9 items-center justify-center text-[14px] font-medium text-texto-suave md:text-[15px]">
-    Pago seguro con <img src={mercadoPago} alt="Mercado Pago" className="-my-3 -mr-3 ml-[-4px] h-[58px]" />
-  </p>
-)
-
-/** Qué lo cuida al pagar, dibujado. Acompaña al botón sin competirle (Lau, 23/12). */
-export function Confianza() {
+/** Qué lo cuida al pagar: su tarjeta y los diez días. En el celular, una sola tarjeta de dos renglones. */
+export function Confianza({ compu = false, primerPago, yaPago = false }: { /** Ya usa Troppero hace rato: no tiene nada que probar. */ yaPago?: boolean; compu?: boolean; /** Cuándo se le cobra. Null: hoy. */ primerPago?: string | null }) {
+  // Los diez días corren desde que contrata: si el primer cobro cae después, no lo cubren y no se prometen.
+  const lejos = primerPago && diasHasta(primerPago) > 10 ? primerPago : null
   return (
-    <ul className="grid w-full grid-cols-2 gap-2.5 md:gap-3">
-      <Garantia dibujo={<DibujoTarjeta />} titulo="Tu tarjeta, protegida">Nosotros no la vemos</Garantia>
-      <Garantia dibujo={<DibujoDiezDias />} titulo="10 días para probar">O te devolvemos la plata</Garantia>
+    <ul className={compu ? 'mt-2 grid w-full grid-cols-2 gap-3' : cn(CAJA, 'w-full divide-y divide-borde/70 px-4')}>
+      <Garantia compu={compu} dibujo={compu ? <img src={mercadoPago} alt="Mercado Pago" className="h-[24px] xl:h-[27px]" /> : <TarjetaSegura />} titulo="Pago seguro">No vemos tu tarjeta</Garantia>
+      {lejos ? (
+        <Garantia compu={compu} dibujo={<HojaChica dia={fecha.dia(lejos)} />} titulo={yaPago ? 'Hoy no pagás nada' : '¿No te convence?'}>{yaPago ? `Recién el ${fecha.diaMes(lejos)}` : 'Cancelás antes y no pagás'}</Garantia>
+      ) : (
+        <Garantia compu={compu} dibujo={<HojaChica dia="10" vuelve />} titulo={yaPago ? '10 días para arrepentirte' : '10 días para probar'}>{yaPago ? 'Y' : 'O'} te devolvemos la plata</Garantia>
+      )}
     </ul>
   )
 }
-function Garantia({ dibujo, titulo, children }: { dibujo: React.ReactNode; titulo: string; children: React.ReactNode }) {
+function Garantia({ compu, dibujo, titulo, children }: { compu: boolean; dibujo: React.ReactNode; titulo: string; children: React.ReactNode }) {
   return (
-    <li className="flex flex-col items-center gap-2 rounded-[18px] bg-superficie px-3 py-3 text-center text-[13.5px] leading-snug text-balance text-texto-suave shadow-[inset_0_0_0_1px_var(--borde)] md:bg-superficie-hundida/45 md:shadow-none md:flex-row md:gap-2 md:px-2 md:py-2 md:text-left xl:gap-2.5 xl:text-[14px] [&_svg]:shrink-0 md:[&_svg]:h-[35px] md:[&_svg]:w-[56px] xl:[&_svg]:h-[45px] xl:[&_svg]:w-[72px]">
+    <li className={cn('flex min-h-[64px] items-center text-left text-[14px] leading-snug text-texto-suave [&_img]:shrink-0', compu ? 'gap-3 rounded-[18px] px-3.5 py-2 shadow-[inset_0_0_0_1px_var(--borde)]' : 'min-h-[74px] flex-row-reverse justify-between gap-3 py-3')}>
       {dibujo}
       <span>
-        <b className="block text-[14.5px] leading-tight text-texto xl:text-[15px]">{titulo}</b>
+        <b className="block text-[15px] leading-tight text-texto">{titulo}</b>
         {children}
       </span>
     </li>
   )
 }
-/** La tarjeta, con los números tapados y el visto bueno. */
-const DibujoTarjeta = () => (
-  <svg aria-hidden viewBox="0 0 96 60" className="h-[60px] w-[96px]">
-    <g transform="rotate(-6 44 32)">
-      <rect x="10" y="12" width="64" height="40" rx="7" fill="#b85c2c" />
-      <rect x="10" y="20" width="64" height="8" fill="#2a140a" />
-      <g fill="#fff3e6">
-        {[18, 24, 30, 40, 46, 52].map((x) => (
-          <circle key={x} cx={x} cy="40" r="2" />
-        ))}
-      </g>
-    </g>
-    <circle cx="72" cy="40" r="15" fill="#fffdf9" />
-    <circle cx="72" cy="40" r="12.500" fill="#4d7a43" />
-    <path d="M66.500 40.500l3.800 3.800 7.200-7.800" fill="none" stroke="#fff" strokeWidth="2.600" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-/** El almanaque con los diez días y la plata que vuelve. */
-const DibujoDiezDias = () => (
-  <svg aria-hidden viewBox="0 0 96 60" className="h-[60px] w-[96px]">
-    <rect x="18" y="8" width="46" height="46" rx="8" fill="#fffdf9" stroke="#d9cdbd" strokeWidth="1.500" />
-    <path d="M18 20v-4a8 8 0 0 1 8-8h30a8 8 0 0 1 8 8v4z" fill="#b85c2c" />
-    <path d="M30 5v7M52 5v7" stroke="#2a140a" strokeWidth="2.600" strokeLinecap="round" />
-    <text x="41" y="45" textAnchor="middle" fontSize="22" fontWeight="900" fill="#17201b" className="font-heading">10</text>
-    <circle cx="70" cy="42" r="15" fill="#fffdf9" />
-    <circle cx="70" cy="42" r="12.500" fill="#ecc46a" />
-    <path d="M64.500 40.500h8a3.600 3.600 0 0 1 0 7.200H68M67.500 37l-3.400 3.500 3.400 3.500" fill="none" stroke="#3d2208" strokeWidth="2.100" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-/** Una hoja de almanaque con la fecha que importa. */
-export function Almanaque({ iso }: { iso: string }) {
-  return (
-    <span aria-hidden className="w-[76px] shrink-0 overflow-hidden md:w-[90px] rounded-2xl bg-white text-center shadow-[inset_0_0_0_1.5px_var(--borde)]">
-      <span className="block bg-principal py-[5px] text-[12.5px] font-bold tracking-[0.05em] text-white uppercase">{fecha.mes(iso)}</span>
-      <span className="titulo-display block pt-2 pb-2.5 text-[34px] !leading-none text-texto md:text-[42px]">{fecha.dia(iso)}</span>
-    </span>
-  )
-}
-
-/** Cuándo y cuánto: lo primero que ve el que ya paga. */
-export function Proximo({ iso, arriba, grande, abajo, children }: { iso: string; arriba: React.ReactNode; grande: React.ReactNode; abajo: React.ReactNode; children?: React.ReactNode }) {
-  const corto = typeof grande === 'string' && grande.startsWith('$')
-  return (
-    <section aria-label="Tu plan" className={cn(CAJA, 'overflow-hidden')}>
-      <div className="flex items-center gap-4 px-4 pt-[18px] pb-4 md:gap-5 md:p-[22px]">
-        <Almanaque iso={iso} />
-        <div className="min-w-0 text-[14.5px] leading-snug text-texto-suave [&_b]:text-texto">
-          <p>{arriba}</p>
-          <p className={cn('titulo-display text-texto', corto ? 'text-[31px] !leading-[1.15] max-[375px]:text-[26px] md:text-[40px]' : 'my-0.5 text-[21px] !leading-[1.2] md:text-[26px]')}>{grande}</p>
-          <p>{abajo}</p>
-        </div>
-      </div>
-      {children}
-    </section>
-  )
-}
 export const Renglon = ({ children }: { children: React.ReactNode }) => <p className="flex min-h-[50px] items-center gap-3 border-t border-borde/70 px-4 py-2 text-[14.5px] leading-snug font-semibold text-texto md:px-[22px] md:text-[15.5px]">{children}</p>
-export const AvisoPorWhatsapp = ({ dias }: { dias: string }) => (
-  <Renglon>
-    <LogoWhatsapp className="size-5 shrink-0 text-[#1fae55]" />
-    {dias}
-  </Renglon>
-)
-export const SeCobraSolo = () => (
-  <Renglon>
-    Se cobra solo con <img src={mercadoPago} alt="Mercado Pago" className="-my-2 -mr-2 ml-auto h-10" />
-  </Renglon>
-)
-
-/** «Pasate al año», para el que paga por mes. */
-export function PasateAlAnio({ plan, onClick }: { plan: MiPlan; onClick: () => void }) {
-  const a = ahorroAlPasarAlAnio(plan)
-  if (!a) return null
-  return (
-    <button type="button" onClick={onClick} className={cn('w-full rounded-[20px] p-4 text-left text-texto transition-transform active:scale-[0.985]', TRIGO)}>
-      <span className="flex items-start justify-between gap-3">
-        <span className="text-[14px] text-[#5b3a14]">
-          <b className="block font-heading text-[19px] leading-tight font-extrabold tracking-[-0.015em] text-texto">Pasate al año</b>
-          Pagás 10 meses y usás 12
-        </span>
-        <span className="-mt-1 -mr-1 grid size-10 shrink-0 place-items-center rounded-full bg-principal text-white">
-          <Icono nombre="Siguiente" tamano={16} />
-        </span>
-      </span>
-      <span className="mt-3 mb-2.5 block">
-        <DoceMeses />
-      </span>
-      <span className="flex items-baseline justify-between gap-2 text-[13.5px] text-[#5b3a14]">
-        <span>
-          {pesos(a.anio)} en vez de {pesos(a.doce)}
-        </span>
-        <b className="text-[14.5px] whitespace-nowrap text-texto">Ahorrás {pesos(a.ahorro)}</b>
-      </span>
-    </button>
-  )
-}
-
 /** Su lugar de fundador, cuando lo puede perder. */
 export function TuLugar({ numero, titulo, children }: { numero: number | null; titulo: string; children: React.ReactNode }) {
   if (numero === null) return null
   return (
     <section className="flex items-center gap-3.5 rounded-[20px] bg-[radial-gradient(90%_160%_at_100%_0,#e59a68,#f3cda8_60%,#f8e2ca)] px-4 py-[13px] text-[#2a140a]">
-      <b className="titulo-display text-[28px] !leading-none whitespace-nowrap">N° {numero}</b>
+      {/* El mismo que marca su lugar entre los cien. */}
+      <svg aria-hidden viewBox="-18 -18 36 36" className="size-11 shrink-0"><circle r="16" fill="#b4521f" stroke="#fffaf2" strokeWidth="2.4" /><path d={PERSONA} transform="translate(0 .6) scale(1.42)" fill="#fffaf2" /></svg>
       <p className="text-[13.5px] leading-snug text-[#4a2411]">
         <b className="block text-[15px] text-[#2a140a]">{titulo}</b>
         {children}
@@ -485,8 +543,24 @@ export function TuLugar({ numero, titulo, children }: { numero: number | null; t
   )
 }
 
-/** Qué pasa y cuándo, unido por el hilo. `hecho`: ese paso ya está. */
-export function Pasos({ pasos }: { pasos: { titulo: string; texto: string; hecho?: boolean }[] }) {
+/** Qué pasa y cuándo, unido por el hilo. `hecho`: ese paso ya está. `ahora`: en ése estamos. */
+export function Pasos({ pasos, grande = false }: { grande?: boolean; pasos: { titulo: string; texto: string; hecho?: boolean; ahora?: boolean }[] }) {
+  const quieto = useReducedMotion()
+  if (grande)
+    return (
+      <ol className="flex flex-col gap-5">
+        {pasos.map((p, i) => (
+          <li key={p.titulo} className="relative flex items-center gap-3.5 text-[14.5px] leading-snug text-[#4a2411] md:text-[15.5px]">
+            <span aria-hidden className={cn('relative z-10 grid size-10 shrink-0 place-items-center rounded-full text-[16px] font-extrabold', p.hecho ? 'bg-estado-bien text-white' : p.ahora ? 'bg-principal text-white' : 'bg-[#f1ddcb] text-[#8f3d14]')}>
+              {p.ahora && !quieto && <motion.i className="absolute inset-0 -z-10 rounded-full bg-principal" animate={{ scale: [1, 1.45], opacity: [0.35, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: 'easeOut' }} />}
+              {p.hecho ? <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.500 4.500 4.500L19 7.500" /></svg> : i + 1}
+            </span>
+            {i < pasos.length - 1 && <span aria-hidden className="absolute top-10 -bottom-5 left-[19px] w-[2px] bg-[#f1ddcb]" />}
+            <p><b className="block text-[16px] leading-tight text-[#2a140a] md:text-[17px]">{p.titulo}</b>{p.texto}</p>
+          </li>
+        ))}
+      </ol>
+    )
   return (
     <ol className="flex flex-col gap-[18px]">
       {pasos.map((p, i) => (
@@ -507,17 +581,6 @@ export function Etiqueta({ tono, children }: { tono: 'atencion' | 'problema'; ch
       <span className="size-[7px] rounded-full bg-current" />
       {children}
     </span>
-  )
-}
-
-/** Cuántos de los días que tiene ya pasaron. */
-export function Tramos({ total, pasados, className }: { total: number; pasados: number; className?: string }) {
-  return (
-    <div role="img" aria-label={`Pasaron ${pasados} de ${total} días`} className={cn('grid gap-[5px]', className)} style={{ gridTemplateColumns: `repeat(${total > 15 ? 15 : total}, 1fr)` }}>
-      {Array.from({ length: total }, (_, i) => (
-        <i key={i} className={cn('rounded-[4px]', total > 15 ? 'h-[11px]' : 'h-[9px]', i < pasados ? 'bg-principal' : 'bg-superficie-hundida')} />
-      ))}
-    </div>
   )
 }
 

@@ -47,8 +47,8 @@ describe('textos del Plan (COB-07)', () => {
     expect(pesos(24674.6)).toBe('$24.675')
     expect(pesos(null)).toBe('—')
   })
-  it('fin de la gracia: 7 días después de lo pago', () => {
-    expect(finDeLaGracia('2027-02-13T12:00:00-03:00')?.toISOString()).toBe('2027-02-20T15:00:00.000Z')
+  it('fin de la gracia: 5 días después de lo pago', () => {
+    expect(finDeLaGracia('2027-02-13T12:00:00-03:00')?.toISOString()).toBe('2027-02-18T15:00:00.000Z')
     expect(finDeLaGracia(null)).toBeNull()
   })
   it('estado de cada cobro', () => {

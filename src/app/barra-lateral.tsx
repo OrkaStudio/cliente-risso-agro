@@ -15,6 +15,7 @@ import { prefetch, CHUNKS_OFICINA } from '@/lib/prefetch'
 import { formatearCelularAR } from '@/lib/telefono'
 import { cn } from '@/lib/utils'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
+import { PLAN_COMPU, useEnPausa } from '@/features/cobro/en-pausa'
 import { nombreDe } from '@/features/guia/nombre-usuario'
 import { useNuevosPlata } from '@/features/analitica/hooks'
 
@@ -43,7 +44,10 @@ export function BarraLateral({ hoy }: { hoy: number }) {
   const nuevosPlata = useNuevosPlata(puedeCargar(membresia, 'plata'))
   // Sin Hacienda no se cuentan cabezas (permisos, 13/11).
   const veHacienda = puedeVer(membresia, 'hacienda')
-  const pendiente = useMapaPendiente()
+  const mapaPendiente = useMapaPendiente()
+  // En pausa todo lleva al Plan (Lau, 28/12): el mapa no manda.
+  const enPausa = useEnPausa()
+  const pendiente = mapaPendiente && !enPausa
   const { data: campos } = useMapa(membresia?.empresa_id)
   const { elegido, elegir } = useCampoElegido()
   const navigate = useNavigate()
@@ -65,13 +69,13 @@ export function BarraLateral({ hoy }: { hoy: number }) {
       <nav aria-label="Oficina" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3">
         <p className="shrink-0 px-3 pb-2 text-[12px] font-semibold tracking-[0.04em] text-texto-suave">Oficina</p>
         {SECCIONES.filter((s) => puedeVer(membresia, s.seccion)).map((s) => {
-          const bloqueada = pendiente && !abiertoSinMapa(s.to)
+          const bloqueada = enPausa || (pendiente && !abiertoSinMapa(s.to))
           return (
             <NavLink
               key={s.to}
-              to={bloqueada ? '/campos' : s.to}
+              to={enPausa ? PLAN_COMPU : bloqueada ? '/campos' : s.to}
               aria-description={s.seccion === 'plata' && (nuevosPlata.data ?? 0) > 0 ? `${nuevosPlata.data} cargados por otros, sin mirar` : undefined}
-              state={bloqueada ? { bloqueada: seccionBloqueada(s.to) } : undefined}
+              state={enPausa ? { cerrada: s.texto } : bloqueada ? { bloqueada: seccionBloqueada(s.to) } : undefined}
               end={s.end}
               onMouseEnter={() => {
                 const t = CHUNKS_OFICINA[s.to]
@@ -97,7 +101,7 @@ export function BarraLateral({ hoy }: { hoy: number }) {
                   </span>
                   {s.texto}
                   {bloqueada && (
-                    <span className="ml-auto opacity-60" aria-label="Se abre al terminar el mapa">
+                    <span className="ml-auto opacity-60" aria-label={enPausa ? 'Se abre al pagar el plan' : 'Se abre al terminar el mapa'}>
                       <Icono nombre="Candado" tamano={16} />
                     </span>
                   )}
@@ -107,7 +111,7 @@ export function BarraLateral({ hoy }: { hoy: number }) {
                       {nuevosPlata.data}
                     </span>
                   )}
-                  {s.to === '/' && hoy > 0 && (
+                  {s.to === '/' && !enPausa && hoy > 0 && (
                     <span aria-label={`${hoy} para hoy`} className="ml-auto grid size-[22px] place-items-center rounded-full bg-principal text-[12px] font-bold text-principal-texto">
                       {hoy}
                     </span>
@@ -125,7 +129,7 @@ export function BarraLateral({ hoy }: { hoy: number }) {
             </p>
             {/* El único lugar donde se elige el campo: filtra toda la app y te quedás donde estás. */}
             <div role="radiogroup" aria-label="Qué campo estás viendo" className="-mx-1 flex shrink-0 flex-col gap-0.5">
-              {campos.length > 1 && (
+              {campos.length > 1 && !enPausa && (
                 <OpcionCampo
                   activo={!elegido}
                   onClick={() => elegir(null)}
@@ -143,8 +147,10 @@ export function BarraLateral({ hoy }: { hoy: number }) {
                 return (
                   <OpcionCampo
                     key={c.id}
-                    activo={elegido?.id === c.id}
+                    activo={!enPausa && elegido?.id === c.id}
+                    cerrado={enPausa}
                     onClick={() => {
+                      if (enPausa) return navigate(PLAN_COMPU, { state: { cerrada: c.nombre } })
                       elegir(c.id)
                       // Sin el mapa, el campo se arma en Campos: lleva a su tutorial.
                       if (pendiente) navigate('/campos')
@@ -155,8 +161,8 @@ export function BarraLateral({ hoy }: { hoy: number }) {
                       </span>
                     }
                     nombre={c.nombre}
-                    cabezas={veHacienda ? c.potreros.reduce((s, p) => s + p.cabezas, 0) : null}
-                    falta={primerPendiente([c]) !== null}
+                    cabezas={veHacienda && !enPausa ? c.potreros.reduce((s, p) => s + p.cabezas, 0) : null}
+                    falta={!enPausa && primerPendiente([c]) !== null}
                   />
                 )
               })}
@@ -203,7 +209,7 @@ export function BarraLateral({ hoy }: { hoy: number }) {
 }
 
 /** Una fila de «Tus campos»: el elegido se ve claro, con fondo oscuro. */
-function OpcionCampo({ activo, onClick, marca, nombre, cabezas, falta = false }: { activo: boolean; onClick: () => void; marca: React.ReactNode; nombre: string; cabezas: number | null; falta?: boolean }) {
+function OpcionCampo({ activo, onClick, marca, nombre, cabezas, falta = false, cerrado = false }: { cerrado?: boolean; activo: boolean; onClick: () => void; marca: React.ReactNode; nombre: string; cabezas: number | null; falta?: boolean }) {
   const dueno = useQuienMira().dueno
   return (
     <button
@@ -213,7 +219,7 @@ function OpcionCampo({ activo, onClick, marca, nombre, cabezas, falta = false }:
       onClick={onClick}
       className={cn(
         'flex min-h-10 shrink-0 items-center gap-2.5 rounded-[12px] px-2.5 py-1 text-left text-[15px] transition-colors',
-        activo ? 'bg-tinta font-bold text-white' : 'text-texto hover:bg-superficie-hundida/70',
+        activo ? 'bg-tinta font-bold text-white' : cerrado ? 'text-texto-suave/60 hover:bg-superficie-hundida/60 [&>span:first-child]:opacity-45' : 'text-texto hover:bg-superficie-hundida/70',
       )}
     >
       {marca}
@@ -223,6 +229,7 @@ function OpcionCampo({ activo, onClick, marca, nombre, cabezas, falta = false }:
         {falta && <span className={cn('block text-[12px] font-bold', activo ? 'text-white/75' : dueno ? 'text-principal' : 'text-texto-suave')}>{dueno ? 'Falta el mapa' : 'Sin mapa todavía'}</span>}
       </span>
       {cabezas !== null && <span className={cn('t-cifra-mini shrink-0', activo ? 'text-white/70' : 'text-texto-suave')}>{cabezas} cab</span>}
+      {cerrado && <span className="mr-0.5 opacity-60" aria-label="Se abre al pagar el plan"><Icono nombre="Candado" tamano={16} /></span>}
     </button>
   )
 }
