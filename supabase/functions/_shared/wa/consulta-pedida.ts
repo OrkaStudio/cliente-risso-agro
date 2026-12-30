@@ -83,7 +83,7 @@ export function leerConsulta(texto: string, campos: CampoRef[]): Consulta | null
   for (const c of [...campos].sort((a, b) => b.nombre.length - a.nombre.length)) {
     const n = norm(c.nombre).replace(/\s+/g, ' ').trim()
     if (n.length < 3) continue
-    const r = new RegExp(`(^| )(?:(?:en|de|del|para|al|a) )?(?:(?:el|la) )?(?:campo )?(?:de )?${esc(n)}(?= |$)`)
+    const r = new RegExp(`(^| )(?:(?:en|de|del|para|al|a) )?(?:(?:el|la) )?(?:campo )?(?:de )?${n}(?= |$)`)
     if (!r.test(t)) continue
     if (campo) return null
     campo = c; t = t.replace(r, '$1').replace(/\s+/g, ' ').trim()
