@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import arreo from '@/assets/tropero/arreo.webp'
 import { Icono } from '@/components/tropero/icono'
@@ -12,7 +12,10 @@ import { ESTADO_TEXTO, filasDeSalidas, filasDelRodeo, juntarSinCaravana, potrero
 
 type Categoria = Database['public']['Enums']['categoria_animal']
 import { hoyLocal } from '@/lib/fecha'
+import { recordado, recordar } from './memoria-de-pantalla'
+import { lineasSinCaravana, loUltimoDeCadaUno, type DatosAnimal, type LineaSinCaravana } from './sin-caravana'
 import { cn } from '@/lib/utils'
+import { SinDatos } from './sin-datos'
 import { BAJADA, TARJETA } from './sistema'
 import { Encabezado, Portada } from './sistema-ui'
 
@@ -30,6 +33,12 @@ const OTRO = '#c8c1b4'
 /** Los filtros que sirven en el campo: lo que pide hacer algo y lo que falta identificar. */
 const FILTROS: Estado[] = ['destetar', 'vender', 'retiro', 'vacia', 'prenada', 'sinCaravana', 'sinElectronica']
 const MAX = 40
+/** Un grupo sin caravana puede ser de cientos: se abre de a tandas. */
+const TANDA = 20
+
+/** Cómo quedó la pantalla al ir a una ficha: «atrás» la encuentra igual. */
+type Recuerdo = { buscar: string; estado: Estado | null; categoria: Categoria | null; abierto: string | null; potrero: string | null | undefined; mas: boolean; grupos: Record<string, number>; scroll: number }
+const PANTALLA = 'hacienda-celu'
 
 export function HaciendaCelu() {
   const reducir = useReducedMotion()
@@ -39,23 +48,47 @@ export function HaciendaCelu() {
   const salidasQ = useSalidasSinIdentificar()
   const elegido = useCampoElegido()
   const campoId = elegido.elegido?.id ?? null
-  const [buscar, setBuscar] = useState('')
-  const [estado, setEstado] = useState<Estado | null>(null)
-  const [categoria, setCategoria] = useState<Categoria | null>(null)
-  const [abierto, setAbierto] = useState<string | null>(null)
+  const entrada = useLocation().key
+  const volviendo = useNavigationType() === 'POP'
+  const [antes] = useState(() => (volviendo ? recordado<Recuerdo>(PANTALLA, entrada) : undefined))
+  const [buscar, setBuscar] = useState(antes?.buscar ?? '')
+  const [estado, setEstado] = useState<Estado | null>(antes?.estado ?? null)
+  const [categoria, setCategoria] = useState<Categoria | null>(antes?.categoria ?? null)
+  const [abierto, setAbierto] = useState<string | null>(antes?.abierto ?? null)
+  // Los grupos sin caravana abiertos y cuántos renglones se ven de cada uno.
+  const [gruposAbiertos, setGruposAbiertos] = useState<Record<string, number>>(antes?.grupos ?? {})
   // Desde Campos («Ver los animales» de un potrero) llega con ?potrero=.
   const [params] = useSearchParams()
-  const [potrero, setPotrero] = useState<string | null | undefined>(params.get('potrero') ?? undefined)
+  const [potrero, setPotrero] = useState<string | null | undefined>(antes ? antes.potrero : (params.get('potrero') ?? undefined))
   const lista$ = useRef<HTMLElement>(null)
   // Llegando con un potrero, se va directo a sus animales.
-  const vinoConPotrero = !!params.get('potrero')
+  const vinoConPotrero = !!params.get('potrero') && !antes
   useEffect(() => {
     if (!vinoConPotrero) return
     const t = setTimeout(() => lista$.current?.scrollIntoView({ block: 'start' }), 300)
     return () => clearTimeout(t)
   }, [vinoConPotrero])
-  const [mas, setMas] = useState(false)
-  const entra = (i: number) => (reducir ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, delay: i * 0.05, ease: CURVA } })
+  const [mas, setMas] = useState(antes?.mas ?? false)
+  // Se anota cómo está todo mientras se usa, y al volver se deja en el mismo lugar de la lista.
+  const caja = useRef<HTMLDivElement>(null)
+  const scroll = useRef(antes?.scroll ?? 0)
+  const anotar = useRef(() => {})
+  useEffect(() => {
+    anotar.current = () => recordar<Recuerdo>(PANTALLA, entrada, { buscar, estado, categoria, abierto, potrero, mas, grupos: gruposAbiertos, scroll: scroll.current })
+    anotar.current()
+  }, [entrada, buscar, estado, categoria, abierto, potrero, mas, gruposAbiertos])
+  // Al volver se esperan también los eventos: cambian el orden de la lista y correrían el lugar.
+  const cargando = animales.isLoading || potreros.isLoading || (!!antes && eventos.isLoading)
+  useLayoutEffect(() => {
+    const lugar = antes?.scroll
+    if (cargando || !lugar) return
+    const poner = () => caja.current?.scrollTo(0, lugar)
+    poner()
+    const r = requestAnimationFrame(poner)
+    return () => cancelAnimationFrame(r)
+  }, [cargando, antes])
+  const irALaLista = () => requestAnimationFrame(() => lista$.current?.scrollIntoView({ block: 'start' }))
+  const entra = (i: number) => (reducir || antes ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, delay: i * 0.05, ease: CURVA } })
 
   const pots = useMemo(() => (potreros.data ?? []).map((p) => ({ id: p.id, nombre: p.nombre, campo_id: p.campo_id })), [potreros.data])
   const base = useMemo(() => {
@@ -70,7 +103,11 @@ export function HaciendaCelu() {
     return campoId ? filas.filter((f) => f.campoId === campoId) : filas
   }, [animales.data, pots, eventos.data, elegido.campos, campoId])
 
-  if (animales.isLoading || potreros.isLoading) return <div className="m-4 h-[300px] animate-pulse rounded-[20px] bg-superficie-hundida" aria-busy />
+  // Lo que distingue a los sin caravana, para cuando se abre su grupo.
+  const datos = useMemo(() => new Map<string, DatosAnimal>((animales.data ?? []).map((a) => [a.id!, a])), [animales.data])
+  const ultimo = useMemo(() => loUltimoDeCadaUno(eventos.data ?? []), [eventos.data])
+
+  if (cargando) return <div className="m-4 h-[300px] animate-pulse rounded-[20px] bg-superficie-hundida" aria-busy />
 
   const salidas = filasDeSalidas(salidasQ.data ?? [], pots, elegido.campos).filter((x) => !campoId || x.campoId === campoId)
   const resumen = resumirRodeo(base, elegido.campos, salidas)
@@ -96,8 +133,23 @@ export function HaciendaCelu() {
     setMas(false)
   }
 
+  // Sin señal y sin nada bajado, «0 cabezas» sería mentira.
+  if (!animales.data)
+    return (
+      <div className="px-4 pt-[calc(var(--enc,0px)+12px)]">
+        <SinDatos que="tu hacienda" cargando={animales.isFetching} onProbar={() => void animales.refetch()} />
+      </div>
+    )
+
   return (
-    <div className="h-full overflow-y-auto">
+    <div
+      ref={caja}
+      onScroll={(e) => {
+        scroll.current = e.currentTarget.scrollTop
+        anotar.current()
+      }}
+      className="h-full overflow-y-auto"
+    >
       <div className="flex flex-col gap-8 px-4 pt-[calc(var(--enc,0px)+12px)] pb-[calc(var(--barra,0px)+24px)]">
         <motion.section {...entra(0)} aria-labelledby="hacienda-titulo" className="flex flex-col gap-3">
           <Portada id="hacienda-titulo" titulo="Hacienda" imagen={arreo} posicion="70% 50%" />
@@ -155,10 +207,10 @@ export function HaciendaCelu() {
           </div>
         </motion.section>
 
-        <motion.section ref={lista$} {...entra(2)} aria-labelledby="hacienda-lista" className={cn(TARJETA, 'scroll-mt-4 p-4')}>
+        <motion.section ref={lista$} {...entra(2)} aria-labelledby="hacienda-lista" className={cn(TARJETA, 'scroll-mt-[calc(var(--enc,0px)+8px)] p-4')}>
           {filtrando ? (
             <>
-              <Encabezado id="hacienda-lista" titulo={`${lista.length.toLocaleString('es-AR')} ${lista.length === 1 ? 'animal' : 'animales'}`} bajada={lista.some((f) => f.visual || f.rfid) ? 'Tocá uno para ver su ficha' : 'Sin caravana no se distingue uno de otro'} />
+              <Encabezado id="hacienda-lista" titulo={`${lista.length.toLocaleString('es-AR')} ${lista.length === 1 ? 'animal' : 'animales'}`} bajada={lista.some((f) => f.visual || f.rfid) ? 'Tocá uno para ver su ficha' : 'Tocá un grupo para ver los que tiene'} />
               {/* Lo que se está filtrando, a la vista: cada cosa con su × para sacarla. */}
               <div className="mt-3 flex flex-wrap gap-2">
                 {q && <Activo onQuitar={() => setBuscar('')}>Caravana «{buscar.trim()}»</Activo>}
@@ -175,7 +227,16 @@ export function HaciendaCelu() {
                 <p className={cn(BAJADA, 'mt-3')}>{q ? 'No hay ningún animal con esa caravana.' : 'No hay animales acá.'}</p>
               ) : (
                 <ul className="mt-3 divide-y divide-borde">
-                  {visibles.map((it) => (it.tipo === 'animal' ? <FilaAnimal key={it.f.id} f={it.f} /> : <FilaGrupo key={it.g.key} g={it.g} />))}
+                  {visibles.map((it) => (it.tipo === 'animal' ? <FilaAnimal key={it.f.id} f={it.f} /> : (
+                    <FilaGrupo
+                      key={it.g.key}
+                      g={it.g}
+                      datos={datos}
+                      ultimo={ultimo}
+                      ver={gruposAbiertos[it.g.key] ?? 0}
+                      onVer={(n) => setGruposAbiertos((x) => ({ ...x, [it.g.key]: n }))}
+                    />
+                  )))}
                 </ul>
               )}
               {items.length > MAX && (
@@ -190,7 +251,7 @@ export function HaciendaCelu() {
               <Encabezado id="hacienda-lista" titulo="Por potrero" bajada="Tocá uno para ver qué tiene" />
               <ul className="mt-3 divide-y divide-borde">
                 {grupos.map((g) => (
-                  <PotreroFila key={g.potreroId ?? 'sin'} g={g} abierto={abierto === `p-${g.potreroId}`} onTocar={() => setAbierto((x) => (x === `p-${g.potreroId}` ? null : `p-${g.potreroId}`))} onVer={() => (setPotrero(g.potreroId), setAbierto(null))} />
+                  <PotreroFila key={g.potreroId ?? 'sin'} g={g} abierto={abierto === `p-${g.potreroId}`} onTocar={() => setAbierto((x) => (x === `p-${g.potreroId}` ? null : `p-${g.potreroId}`))} onVer={(c) => (setPotrero(g.potreroId), setCategoria(c), setMas(false), irALaLista())} />
                 ))}
               </ul>
             </>
@@ -221,26 +282,77 @@ function FilaAnimal({ f }: { f: FilaRodeo }) {
   )
 }
 
-/** Los sin caravana, juntos: sin caravana no hay cómo distinguir uno de otro (Lau, 17/11: no se listan de a uno). */
-function FilaGrupo({ g }: { g: GrupoSinCaravana }) {
+/**
+ * Los sin caravana, juntos (Lau, 17/11: no se listan de a uno, sería «vaca, vaca, vaca»). Tocando el grupo
+ * se abre y cada animal dice lo que sí lo distingue; los que no tienen nada van en un renglón.
+ * Si es uno solo, va directo a su ficha.
+ */
+function FilaGrupo({ g, datos, ultimo, ver, onVer }: { g: GrupoSinCaravana; datos: Map<string, DatosAnimal>; ultimo: Map<string, string[]>; ver: number; onVer: (n: number) => void }) {
+  const navigate = useNavigate()
+  const abierto = ver > 0
+  const lineas = useMemo(() => (abierto ? lineasSinCaravana(g.filas, datos, ultimo) : []), [abierto, g.filas, datos, ultimo])
+  const uno = g.n === 1
+  const faltan = lineas.length - ver
   return (
-    <li className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-superficie-hundida text-texto-suave">
-        <Icono nombre="Vaca" tamano={16} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold text-texto">
-          {g.n.toLocaleString('es-AR')} {g.categoria ? categoriaNombre(g.categoria, g.n).toLocaleLowerCase('es-AR') : 'sin categoría'} sin caravana
+    <li className="py-3 first:pt-0 last:pb-0">
+      <button
+        type="button"
+        aria-expanded={uno ? undefined : abierto}
+        onClick={() => (uno ? navigate(`/campo/hacienda/${g.filas[0]!.id}`) : onVer(abierto ? 0 : TANDA))}
+        className="flex w-full items-center gap-3 text-left"
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-superficie-hundida text-texto-suave">
+          <Icono nombre="Vaca" tamano={16} />
         </span>
-        <span className={cn(BAJADA, 'block')}>{[g.donde ?? 'Sin potrero', 'se distinguen cuando tengan caravana'].join(' · ')}</span>
-      </span>
-      {g.estado !== 'nada' && g.estado !== 'sinCaravana' && <Chip estado={g.estado} />}
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-texto">
+            {g.n.toLocaleString('es-AR')} {g.categoria ? categoriaNombre(g.categoria, g.n).toLocaleLowerCase('es-AR') : 'sin categoría'} sin caravana
+          </span>
+          <span className={cn(BAJADA, 'block truncate')}>{[g.donde ?? 'Sin potrero', uno || abierto ? null : 'tocá para abrirlos'].filter(Boolean).join(' · ')}</span>
+        </span>
+        {g.estado !== 'nada' && g.estado !== 'sinCaravana' && <Chip estado={g.estado} />}
+        <Icono nombre={uno ? 'Siguiente' : 'Desplegar'} tamano={16} className={cn('shrink-0 text-texto-suave transition-transform', abierto && 'rotate-180')} />
+      </button>
+      {abierto && (
+        <div className="mt-3 ml-12 flex flex-col">
+          <ul className="divide-y divide-borde border-t border-borde">
+            {lineas.slice(0, ver).map((l) => (
+              <RenglonSinCaravana key={l.key} l={l} />
+            ))}
+          </ul>
+          {faltan > 0 && (
+            <button type="button" onClick={() => onVer(ver + TANDA)} className="flex min-h-11 items-center justify-center gap-1.5 border-t border-borde pt-1 text-[14px] font-bold text-principal">
+              Ver {Math.min(TANDA, faltan)} más
+              <Icono nombre="Desplegar" tamano={16} />
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+/** Un animal sin caravana (o varios iguales): lo que lo distingue, y su ficha. */
+function RenglonSinCaravana({ l }: { l: LineaSinCaravana }) {
+  const navigate = useNavigate()
+  const n = l.ids.length
+  return (
+    <li>
+      {/* Con varios iguales se abre uno cualquiera; la ficha deja pasar a los otros. */}
+      <button type="button" onClick={() => navigate(`/campo/hacienda/${l.ids[0]}`, n > 1 ? { state: { iguales: l.ids } } : undefined)} className="flex min-h-11 w-full items-center gap-3 py-2.5 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14.5px] font-semibold text-texto">{n > 1 ? `${n.toLocaleString('es-AR')} iguales${l.titulo ? `: ${l.titulo}` : ''}` : (l.titulo ?? 'Sin edad ni raza cargadas')}</span>
+          <span className={cn(BAJADA, 'block')}>{[l.detalle, n > 1 && !l.titulo ? 'sin edad ni raza' : null].filter(Boolean).join(' · ')}</span>
+          {n > 1 && <span className="mt-1 block text-[13.5px] font-bold text-principal">Abrir uno cualquiera</span>}
+        </span>
+        <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-texto-suave" />
+      </button>
     </li>
   )
 }
 
 /** Un potrero: qué tiene en una línea; abierto, cada categoría y cuántos tienen caravana. */
-function PotreroFila({ g, abierto, onTocar, onVer }: { g: GrupoPotrero; abierto: boolean; onTocar: () => void; onVer: () => void }) {
+function PotreroFila({ g, abierto, onTocar, onVer }: { g: GrupoPotrero; abierto: boolean; onTocar: () => void; onVer: (categoria: Categoria | null) => void }) {
   const [nombre, ...resto] = (g.donde ?? '').split(', ')
   const fijo = [resto.join(', '), g.atender > 0 ? `${g.atender} para atender` : null].filter(Boolean).join(' · ')
   return (
@@ -272,19 +384,34 @@ function PotreroFila({ g, abierto, onTocar, onVer }: { g: GrupoPotrero; abierto:
               <span key={c.categoria ?? 'sin'} style={{ flexGrow: c.n, background: (c.categoria && COLOR[c.categoria]) || OTRO }} />
             ))}
           </span>
-          <ul className="flex flex-col gap-1.5">
-            {g.porCategoria.map((c) => (
-              <li key={c.categoria ?? 'sin'} className="flex items-center gap-2 text-[14px] text-texto">
-                <span className="size-2.5 rounded-[3px]" style={{ background: (c.categoria && COLOR[c.categoria]) || OTRO }} />
-                <span className="flex-1">{c.categoria ? categoriaNombre(c.categoria, c.n) : 'Sin categoría'}</span>
-                <b className="tabular-nums">{c.n.toLocaleString('es-AR')}</b>
-              </li>
-            ))}
+          {/* Cada categoría lleva directo a sus animales. */}
+          <ul className="-my-1.5 flex flex-col">
+            {g.porCategoria.map((c) => {
+              const adentro = (
+                <>
+                  <span className="size-2.5 rounded-[3px]" style={{ background: (c.categoria && COLOR[c.categoria]) || OTRO }} />
+                  <span className="flex-1">{c.categoria ? categoriaNombre(c.categoria, c.n) : 'Sin categoría'}</span>
+                  <b className="tabular-nums">{c.n.toLocaleString('es-AR')}</b>
+                </>
+              )
+              return (
+                <li key={c.categoria ?? 'sin'}>
+                  {c.categoria ? (
+                    <button type="button" onClick={() => onVer(c.categoria)} className="flex min-h-11 w-full items-center gap-2 text-left text-[14px] text-texto">
+                      {adentro}
+                      <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-texto-suave" />
+                    </button>
+                  ) : (
+                    <span className="flex min-h-11 items-center gap-2 pr-6 text-[14px] text-texto">{adentro}</span>
+                  )}
+                </li>
+              )
+            })}
           </ul>
           <p className={BAJADA}>
             {g.conCaravana.toLocaleString('es-AR')} con caravana · {(g.total - g.conCaravana).toLocaleString('es-AR')} sin caravana
           </p>
-          <button type="button" onClick={onVer} className="flex h-9 items-center justify-center gap-1.5 self-start rounded-full border-[1.5px] border-principal/55 px-4 text-[13.5px] font-bold text-principal">
+          <button type="button" onClick={() => onVer(null)} className="flex h-11 items-center justify-center gap-1.5 self-start rounded-full border-[1.5px] border-principal/55 px-4 text-[13.5px] font-bold text-principal">
             Ver sus animales
             <Icono nombre="Siguiente" tamano={16} />
           </button>

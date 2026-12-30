@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
@@ -15,6 +15,7 @@ import { useCorregirAnimal, useCrearAnimal, useDarBaja, useMoverAnimales, usePot
 import { categoriaLabel, categoriasPorEspecie, especiePorCategoria, type Especie } from '@/features/hacienda/labels'
 import type { Database } from '@/lib/supabase/types'
 import { hoyLocal } from '@/lib/fecha'
+import { useOnline } from '@/lib/use-online'
 import { cn } from '@/lib/utils'
 
 // Los paneles de Hacienda (página 35): se abren por la derecha sobre el rodeo
@@ -73,6 +74,33 @@ function ErrorDelPanel({ texto }: { texto: string | null }) {
   return <p className="mt-5 rounded-[14px] bg-estado-problema-suave px-4 py-3 text-[14px] font-semibold text-estado-problema-texto">{texto}</p>
 }
 
+/** En el celular, todo lo que se toca adentro del panel tiene al menos 44 px. */
+const TACTIL = 'max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11'
+
+/** Arriba del botón: lo de la ficha no se guarda en el teléfono, y hay que saberlo antes de tocar. */
+function SinSenal() {
+  if (useOnline()) return null
+  return (
+    <p role="status" className="mb-2.5 rounded-[14px] bg-estado-atencion-suave px-4 py-2.5 text-[14px] font-semibold text-estado-atencion-texto">
+      Sin señal: esto todavía no se guarda. Dejá el panel abierto y tocá el botón cuando vuelva.
+    </p>
+  )
+}
+
+/** Al abrirse el teclado queda poco alto: lo que se está escribiendo no puede quedar tapado. */
+function useCampoALaVista(abierto: boolean) {
+  useEffect(() => {
+    const v = window.visualViewport
+    if (!abierto || !v) return
+    const mostrar = () => {
+      const e = document.activeElement
+      if (e instanceof HTMLInputElement && e.closest('[role="dialog"]')) e.scrollIntoView({ block: 'center' })
+    }
+    v.addEventListener('resize', mostrar)
+    return () => v.removeEventListener('resize', mostrar)
+  }, [abierto])
+}
+
 // ===== Anotarle algo =====
 
 type Que = 'sanidad' | 'pesaje' | 'destete' | 'movimiento' | 'tacto' | 'murio' | 'nota'
@@ -106,6 +134,7 @@ export function AnotarleAlgo({ animal, abierto, onCerrar }: { animal: AnimalPane
   const potreros = usePotreros()
   const mover = useMoverAnimales()
   const baja = useDarBaja(animal.id)
+  useCampoALaVista(abierto)
   const elegido = QUE.find((q) => q.valor === que)!
 
   const cerrar = () => {
@@ -155,10 +184,14 @@ export function AnotarleAlgo({ animal, abierto, onCerrar }: { animal: AnimalPane
       abierto={abierto}
       onCerrar={cerrar}
       titulo={`¿Qué le pasó al ${nombreDe(animal)}?`}
+      className={TACTIL}
       pie={
-        <BotonPrincipal icono="Siguiente" accion={accion}>
-          {que === 'movimiento' && destino ? `Moverlo al ${potreros.data?.find((p) => p.id === destino)?.nombre ?? ''}` : elegido.boton}
-        </BotonPrincipal>
+        <>
+          <SinSenal />
+          <BotonPrincipal icono="Siguiente" accion={accion}>
+            {que === 'movimiento' && destino ? `Moverlo al ${potreros.data?.find((p) => p.id === destino)?.nombre ?? ''}` : elegido.boton}
+          </BotonPrincipal>
+        </>
       }
     >
       <div role="radiogroup" aria-label="Qué le pasó" className="grid grid-cols-3 gap-2.5">
@@ -250,6 +283,7 @@ export function CorregirDatos({ animal, abierto, onCerrar }: { animal: AnimalCor
   const [abiertoAntes, setAbiertoAntes] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mut = useCorregirAnimal(animal.id)
+  useCampoALaVista(abierto)
   const { data: mapa } = useMapa(animal.empresaId)
   const { campos: identidad } = useCampoElegido()
   const potreros = usePotreros()
@@ -310,8 +344,10 @@ export function CorregirDatos({ animal, abierto, onCerrar }: { animal: AnimalCor
       onCerrar={onCerrar}
       titulo="Corregir datos"
       bajada="Lo que está mal cargado. Lo de antes queda en su historia."
+      className={TACTIL}
       pie={
         <div className="flex flex-col gap-2">
+          <SinSenal />
           <p className="text-center text-[13.5px] text-texto-suave">{problema ?? (lista.length ? `Cambia: ${lista.join(', ')}.` : 'Cambiá lo que esté mal.')}</p>
           <BotonPrincipal icono="Siguiente" accion={accion} disabled={accion.estado === 'reposo' && (lista.length === 0 || !!problema)}>
             {lista.length === 0 ? 'Guardar' : lista.length === 1 ? 'Guardar 1 cambio' : `Guardar ${lista.length} cambios`}
@@ -384,6 +420,7 @@ export function DarDeBaja({ animal, abierto, onCerrar }: { animal: AnimalPanel; 
   const [fecha, setFecha] = useState(hoyLocal())
   const [nota, setNota] = useState('')
   const [error, setError] = useState<string | null>(null)
+  useCampoALaVista(abierto)
   const mut = useDarBaja(animal.id)
 
   async function guardar() {
@@ -401,10 +438,14 @@ export function DarDeBaja({ animal, abierto, onCerrar }: { animal: AnimalPanel; 
       onCerrar={onCerrar}
       titulo={`Sale el ${nombreDe(animal)}`}
       bajada="Deja de contar en el rodeo. Su ficha y su historia quedan para siempre."
+      className={TACTIL}
       pie={
-        <BotonPrincipal icono="Siguiente" accion={accion}>
-          {por === 'muerto' ? 'Anotar que murió' : por === 'vendido' ? 'Anotar la venta' : 'Darlo de baja'}
-        </BotonPrincipal>
+        <>
+          <SinSenal />
+          <BotonPrincipal icono="Siguiente" accion={accion}>
+            {por === 'muerto' ? 'Anotar que murió' : por === 'vendido' ? 'Anotar la venta' : 'Darlo de baja'}
+          </BotonPrincipal>
+        </>
       }
     >
       <Grupo titulo="Qué pasó">
