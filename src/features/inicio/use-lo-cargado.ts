@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
+import { todasLasFilas } from '@/lib/todas-las-filas'
 import { loCargado, type Crudo, type EventoCrudo } from './lo-cargado'
 
 const DIAS = 7
@@ -20,8 +21,9 @@ export function useLoCargado({ empresaId, ve }: { empresaId: string; campoId?: s
       const nada = Promise.resolve({ data: [] as never[], error: null })
       const [ev, ob, ll, mf, lb] = await Promise.all([
         ve.hacienda
-          ? supabase.from('evento').select('id, tipo, datos, nota, created_at, created_by, canal, animal_id, animal!inner(categoria, potrero_id, potrero(nombre, campo_id))').eq('empresa_id', empresaId).in('tipo', ['alta', 'baja', 'movimiento', 'sanidad']).gte('created_at', desde).order('created_at', { ascending: false }).limit(1500)
-          : nada,
+          ? // Uno por animal: una carga de hacienda pasa las 1000 y la base corta ahí («Entraron 82 vacas» y eran 150, 30/12).
+            todasLasFilas((a, b) => supabase.from('evento').select('id, tipo, datos, nota, created_at, created_by, canal, animal_id, animal!inner(categoria, potrero_id, potrero(nombre, campo_id))').eq('empresa_id', empresaId).in('tipo', ['alta', 'baja', 'movimiento', 'sanidad']).gte('created_at', desde).order('created_at', { ascending: false }).order('id').range(a, b))
+          : ([] as never[]),
         ve.campos
           ? supabase.from('observacion_potrero').select('id, created_at, created_by, canal, pasto, agua, electrico, novedad, potrero_id, potrero!inner(nombre, campo_id)').eq('empresa_id', empresaId).gte('created_at', desde).order('created_at', { ascending: false }).limit(LIMITE)
           : nada,
@@ -31,10 +33,10 @@ export function useLoCargado({ empresaId, ve }: { empresaId: string; campoId?: s
           : nada,
         ve.campos ? supabase.from('labor_potrero').select('id, created_at, created_by, canal, tipo, cultivo, potrero_id, potrero!inner(nombre, campo_id)').eq('empresa_id', empresaId).gte('created_at', desde).order('created_at', { ascending: false }).limit(LIMITE) : nada,
       ])
-      for (const r of [ev, ob, ll, mf, lb]) if (r.error) throw r.error
+      for (const r of [ob, ll, mf, lb]) if (r.error) throw r.error
       type Pot = { nombre: string; campo_id: string | null } | null
       return {
-        eventos: (ev.data ?? []).map((e): EventoCrudo => {
+        eventos: ev.map((e): EventoCrudo => {
           const a = e.animal as unknown as { categoria: string; potrero_id: string | null; potrero: Pot }
           return { id: e.id, tipo: e.tipo, datos: (e.datos ?? null) as Record<string, unknown> | null, nota: e.nota, created_at: e.created_at, created_by: e.created_by, canal: e.canal, animal_id: e.animal_id, categoria: a.categoria, potreroId: a.potrero_id, potrero: a.potrero?.nombre ?? null, campoId: a.potrero?.campo_id ?? null }
         }),
