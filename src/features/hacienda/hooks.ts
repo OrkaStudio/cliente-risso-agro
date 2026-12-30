@@ -39,6 +39,12 @@ function invalidarStock(qc: QueryClient) {
   }
 }
 
+/**
+ * Lo de la ficha no tiene cola en el teléfono: sin señal tiene que fallar ahí mismo y decir «Sin señal».
+ * Con el modo por defecto quedaba en pausa, girando sin fin, y se mandaba solo al volver la señal.
+ */
+const SIN_COLA = { networkMode: 'always' } as const
+
 export const useAnimales = () =>
   useQuery({ queryKey: ['animales'], queryFn: api.listAnimales })
 
@@ -101,6 +107,7 @@ export const useTropasCampo = (campoId: string | null) =>
 export function useMoverAnimales() {
   const qc = useQueryClient()
   return useMutation({
+    ...SIN_COLA,
     mutationFn: api.moverAnimales,
     onSuccess: () => {
       invalidarStock(qc)
@@ -115,6 +122,7 @@ export function useMoverAnimales() {
 export function useRegistrarEvento(animalId: string) {
   const qc = useQueryClient()
   return useMutation({
+    ...SIN_COLA,
     mutationFn: api.registrarEvento,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['eventos', animalId] })
@@ -127,6 +135,7 @@ export function useRegistrarEvento(animalId: string) {
 export function useDarBaja(animalId: string) {
   const qc = useQueryClient()
   return useMutation({
+    ...SIN_COLA,
     mutationFn: api.darBaja,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['animal', animalId] })
@@ -163,7 +172,7 @@ export function useIdentificarSalida() {
 }
 export function useIdentificarAnimal() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: api.identificarAnimal, onSuccess: () => invalidarCaravanas(qc) })
+  return useMutation({ ...SIN_COLA, mutationFn: api.identificarAnimal, onSuccess: () => invalidarCaravanas(qc) })
 }
 export function useResolverSinSaber() {
   const qc = useQueryClient()
@@ -171,7 +180,7 @@ export function useResolverSinSaber() {
 }
 export function useReabrirSinSaber() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: api.reabrirSinSaber, onSuccess: () => invalidarCaravanas(qc) })
+  return useMutation({ ...SIN_COLA, mutationFn: api.reabrirSinSaber, onSuccess: () => invalidarCaravanas(qc) })
 }
 export function useCorregirSalida() {
   const qc = useQueryClient()
@@ -193,6 +202,7 @@ export function useDeshacerCaravanas() {
 export function useCorregirAnimal(animalId: string) {
   const qc = useQueryClient()
   return useMutation({
+    ...SIN_COLA,
     mutationFn: api.corregirAnimal,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['animal', animalId] })

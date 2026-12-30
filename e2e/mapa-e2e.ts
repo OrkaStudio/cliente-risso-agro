@@ -72,3 +72,56 @@ export function sembrarSinCaravana(categoria: 'ternero' | 'toro', cuantos = 1) {
     where p.campo_id = '${BASE}' and p.nombre = '1A';
   `)
 }
+
+/**
+ * Un rodeo para el celular en el potrero de «E2E Campo dos» (devuelve cómo se llama): un novillo con caravana, 60 toros que se
+ * distinguen por cuándo nacieron y 300 sin nada que los distinga. Se borra con `limpiarRodeoCelular`.
+ */
+export function sembrarRodeoCelular(visual: string): string {
+  asegurarSegundoCampo()
+  limpiarRodeoCelular()
+  sql(`
+    with p as (select id from public.potrero where campo_id = 'e2e00000-0000-4000-8000-0000000000c2' order by nombre limit 1),
+    n as (
+      insert into public.animal (empresa_id, categoria, estado, origen, potrero_id)
+      select '${EMPRESA}', 'novillo', 'activo', 'e2e-celular', id from p returning id
+    ),
+    t as (
+      insert into public.animal (empresa_id, categoria, estado, origen, potrero_id, fecha_nacimiento)
+      select '${EMPRESA}', 'toro', 'activo', 'e2e-celular', id, case when i <= 60 then date '2020-01-01' + i end
+      from p, generate_series(1, 360) i
+    )
+    insert into public.caravana (empresa_id, animal_id, numero_visual) select '${EMPRESA}', id, '${visual}' from n;
+  `)
+  return sql(`select nombre from public.potrero where campo_id = 'e2e00000-0000-4000-8000-0000000000c2' order by nombre limit 1`).trim()
+}
+
+export function limpiarRodeoCelular() {
+  // Primero sus salidas sin identificar: si no, quedarían restando del número sin animales posibles.
+  sql(`
+    create temp table mios as select id from public.animal where empresa_id = '${EMPRESA}' and origen = 'e2e-celular';
+    delete from public.salida_pendiente where salida_id in (select salida_id from public.salida_candidato where animal_id in (select id from mios));
+    delete from public.animal where id in (select id from mios);
+  `)
+}
+
+/**
+ * Se vende uno de dos novillos con caravana sin decir cuál, y devuelve uno de los posibles. (Los sin caravana
+ * no sirven para esto: salen directo, no quedan «posibles».)
+ */
+export function venderUnNovilloSinDecirCual(): string {
+  return sql(`
+    with n as (
+      insert into public.animal (empresa_id, categoria, estado, origen, potrero_id)
+      select empresa_id, categoria, estado, origen, potrero_id from public.animal where empresa_id = '${EMPRESA}' and origen = 'e2e-celular' and categoria = 'novillo' limit 1
+      returning id
+    )
+    insert into public.caravana (empresa_id, animal_id, numero_visual) select '${EMPRESA}', id, 'E2E-OTRO' from n;
+    begin;
+    select set_config('request.jwt.claims', '{"sub":"e2e00000-0000-4000-8000-000000000001","role":"authenticated"}', true) \\g /dev/null
+    set local role authenticated;
+    select public.salida_por_cantidad(p_empresa_id => '${EMPRESA}', p_potrero_id => (select potrero_id from public.animal where origen = 'e2e-celular' limit 1), p_items => '[{"categoria":"novillo","cantidad":1}]'::jsonb, p_motivo => 'venta') \\g /dev/null
+    commit;
+    select p.animal_id from public.v_posibles_salida p join public.animal a on a.id = p.animal_id where a.origen = 'e2e-celular' limit 1;
+  `).trim()
+}

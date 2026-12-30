@@ -58,7 +58,7 @@ export function SinCaravanaDibujo({ ancho = 230, onPoner }: { ancho?: number; on
       <div className="absolute inset-x-0 top-[42%] flex flex-col items-center gap-3 text-center">
         <b className="text-[16px] text-superficie">Sin caravana</b>
         {onPoner && (
-          <button type="button" onClick={onPoner} className="inline-flex h-10 items-center rounded-full bg-acento px-4 text-[14.5px] font-bold whitespace-nowrap text-acento-texto hover:brightness-95">
+          <button type="button" onClick={onPoner} className="inline-flex h-10 items-center rounded-full bg-acento max-sm:h-11 px-4 text-[14.5px] font-bold whitespace-nowrap text-acento-texto hover:brightness-95">
             Ponerle caravana
           </button>
         )}
