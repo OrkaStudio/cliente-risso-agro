@@ -11,7 +11,7 @@ import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { SumarCampo } from './sumar-campo'
 import { Segmentos } from '@/components/tropero/segmentos'
 import { MapErrorBoundary } from '@/components/map-error-boundary'
-import type { CampoConPotreros } from '@/features/campos/api'
+import { eliminarPotreroVacio, type CampoConPotreros } from '@/features/campos/api'
 import { elegirCampo as elegirEnBarra, useAlElegirCampo, useCampoDesdeUrl, useCampoElegido, type CampoElegible } from '@/features/campos/campo-elegido'
 import { CampoVisto } from '@/features/campos/campo-visto'
 import { useActualizarCampo, useActualizarPotreroMapa, useCamposConPotreros, useInfraestructura, useUsoVisible } from '@/features/campos/hooks'
@@ -37,6 +37,8 @@ import { ProgresoMapa } from './progreso-mapa'
 import type { EntradaEditor } from './editor-campo'
 import { AvisoCorto } from './aviso-corto'
 import { BotonEliminarCampo, EliminarCampo } from './eliminar-campo'
+import { EliminarPotrero } from './eliminar-potrero'
+import { escribirNumero, numeroMal, partirNombre } from '@/features/campos/numero-potrero'
 import { bordeDistinto, cruceHectareas, haCorta, leerHectareas, textoHectareas } from './hectareas'
 import { AGUA, avisosDelCampo, lluviaDesde, PASTO, textoDias, ultimaPorPotrero, type Aviso, type Lluvia, type Observacion } from './panorama'
 import { useQuienMira } from '@/features/empresa/use-quien-mira'
@@ -373,6 +375,9 @@ export function CamposPage() {
           onCerrar={() => (setPanel(desdeCampo ? 'campo' : null), setDesdeCampo(false))}
           dibujado={dibujados.has(potrero.id)}
           onAccion={dibujarDesdePanel}
+          dueno={quien.dueno}
+          otros={campo.potreros.filter((x) => x.id !== potrero.id).map((x) => x.nombre)}
+          onEliminado={() => (setPanel(desdeCampo ? 'campo' : null), setDesdeCampo(false), setPotreroId(null))}
         />
       )}
     </div>
@@ -994,6 +999,9 @@ function CorregirPotrero({
   onCerrar,
   dibujado,
   onAccion,
+  dueno,
+  otros,
+  onEliminado,
 }: {
   campoId: string
   p: Potrero
@@ -1002,10 +1010,17 @@ function CorregirPotrero({
   /** Tiene dibujo: se corrige el borde o se divide (Lau, 14/12: «dibujarlo de nuevo» confundía). Sin dibujo, sólo dibujarlo. */
   dibujado: boolean
   onAccion: (a: EntradaEditor) => void
+  /** Cambiarle el número y eliminarlo son sólo del dueño, como el dibujo. */
+  dueno: boolean
+  /** Los nombres de los demás potreros del campo: el número no se repite, y si es el único no se elimina. */
+  otros: string[]
+  onEliminado: () => void
 }) {
   const [uso, setUso] = useState<Uso>(usoDeEstado(p.estadoCiclo))
   const [hectareas, setHectareas] = useState(p.hectareas != null ? String(p.hectareas) : '')
   const [cultivo, setCultivo] = useState(p.cultivo ?? '')
+  const actual = partirNombre(p.nombre)
+  const [numero, setNumero] = useState(actual.numero)
   const [abiertoAntes, setAbiertoAntes] = useState(false)
   const mut = useActualizarPotreroMapa(campoId)
   const qc = useQueryClient()
@@ -1015,16 +1030,19 @@ function CorregirPotrero({
       setUso(usoDeEstado(p.estadoCiclo))
       setHectareas(p.hectareas != null ? String(p.hectareas) : '')
       setCultivo(p.cultivo ?? '')
+      setNumero(actual.numero)
     }
   }
+  const nombre = `${numero}${actual.letra}`
+  const nombreMal = numeroMal(numero, actual.letra, otros)
   const nHa = leerHectareas(hectareas)
   const haMal = nHa != null && (!Number.isFinite(nHa) || nHa <= 0)
   async function guardar() {
-    await mut.mutateAsync({ id: p.id, estadoCiclo: usoToEstadoCiclo(uso, p.estadoCiclo), hectareas: nHa, cultivo: uso === 'agricola' ? cultivo.trim() || null : null })
+    await mut.mutateAsync({ id: p.id, nombre: dueno && nombre !== p.nombre ? nombre : undefined, estadoCiclo: usoToEstadoCiclo(uso, p.estadoCiclo), hectareas: nHa, cultivo: uso === 'agricola' ? cultivo.trim() || null : null })
     qc.invalidateQueries({ queryKey: ['mapa'] })
     qc.invalidateQueries({ queryKey: ['campos-con-potreros'] })
     qc.invalidateQueries({ queryKey: ['campo-mapa'] })
-    return () => toast.success(`Listo: el ${p.nombre} quedó corregido`)
+    return () => toast.success(dueno && nombre !== p.nombre ? `Listo: el ${p.nombre} ahora es el ${nombre}` : `Listo: el ${p.nombre} quedó corregido`)
   }
   const guardarAccion = useAccion(guardar, { alTerminar: onCerrar })
   return (
@@ -1034,12 +1052,15 @@ function CorregirPotrero({
       titulo={`Corregir el ${p.nombre}`}
       bajada="Lo que está mal cargado. La hacienda se mueve desde Hacienda."
       pie={
-        <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={guardarAccion.estado === 'reposo' && haMal}>
+        <BotonPrincipal icono="Siguiente" accion={guardarAccion} disabled={guardarAccion.estado === 'reposo' && (haMal || (dueno && nombreMal != null))}>
           Guardar
         </BotonPrincipal>
       }
     >
       <div className="flex flex-col gap-5">
+        {dueno && (
+          <CampoTexto etiqueta="Número del potrero" inputMode="numeric" unidad={actual.letra} value={numero} onChange={(e) => setNumero(escribirNumero(e.target.value))} error={nombreMal ?? undefined} />
+        )}
         <div className="flex flex-col gap-2">
           <span className="text-[14px] font-semibold text-texto">Qué tiene</span>
           <Segmentos
@@ -1077,6 +1098,7 @@ function CorregirPotrero({
             ))}
           </div>
         </section>
+        {dueno && <EliminarPotrero key={`${p.id}-${abierto}`} nombre={p.nombre} cabezas={p.cabezas} unico={otros.length === 0} eliminar={() => eliminarPotreroVacio(p.id)} alTerminar={async () => (onEliminado(), void qc.invalidateQueries())} />}
       </div>
     </PanelLateral>
   )

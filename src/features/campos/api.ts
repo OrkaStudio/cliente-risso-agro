@@ -248,6 +248,8 @@ export async function actualizarActividadCampo(id: string, actividad: ActividadC
  */
 export async function actualizarPotreroMapa(input: {
   id: string
+  /** Sólo si cambia: el número con su letra. La letra la fuerza la base, y sólo la cambia el dueño. */
+  nombre?: string
   estadoCiclo: EstadoCiclo
   hectareas?: number | null
   cultivo?: string | null
@@ -258,9 +260,10 @@ export async function actualizarPotreroMapa(input: {
       estado_ciclo: input.estadoCiclo,
       hectareas: input.hectareas ?? null,
       cultivo: input.cultivo ?? null,
+      ...(input.nombre ? { nombre: input.nombre } : {}),
     })
     .eq('id', input.id)
-  if (error) throw errorDeBase(error)
+  if (error) throw error.code === '23505' ? errorDePotrero(error) : errorDeBase(error)
 }
 
 export async function listPotreros(campoId: string): Promise<Potrero[]> {
@@ -325,6 +328,15 @@ export async function eliminarCampo(x: { id: string; potreroDestino: string | nu
     p_pagado: x.pagado ?? undefined,
     p_pendiente: x.pendiente ?? undefined,
   })
+  if (error) throw errorDeBase(error)
+}
+
+/**
+ * Elimina un potrero vacío (30/12). Lo controla la base: sólo el dueño, y sólo si no tiene nada cargado
+ * ni es el único del campo. Si no se puede, el error dice por qué, escrito para el productor.
+ */
+export async function eliminarPotreroVacio(id: string): Promise<void> {
+  const { error } = await supabase.rpc('eliminar_potrero_vacio', { p_potrero_id: id })
   if (error) throw errorDeBase(error)
 }
 
