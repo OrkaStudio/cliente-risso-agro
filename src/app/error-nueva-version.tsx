@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useRouteError } from 'react-router-dom'
+import { avisarError } from '@/lib/errores'
 import { avisoSoporte } from '@/features/guia/whatsapp'
 import { PantallaAviso } from './pantalla-aviso'
 
@@ -22,6 +23,10 @@ function esErrorDeVersion(err: unknown): boolean {
 export function ErrorNuevaVersion() {
   const error = useRouteError()
   const deVersion = esErrorDeVersion(error)
+
+  useEffect(() => {
+    if (!deVersion) avisarError('pantalla', error)
+  }, [deVersion, error])
 
   useEffect(() => {
     if (!deVersion) return
