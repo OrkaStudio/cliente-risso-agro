@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claveDeCierre, franjaDelInvitado, franjaDelPlan, vaEnTodasLasPantallas } from './franja-regla'
+import { claveDeCierre, franjaDelPlan, vaEnTodasLasPantallas } from './franja-regla'
 import type { MiPlan } from './momento'
 import { queCambio } from './volver-de-pagar'
 
@@ -65,11 +65,6 @@ describe('franjaDelPlan', () => {
       const f = ver(c)!
       expect(`${f.titulo} ${f.texto} ${f.boton ?? ''}`).not.toMatch(/\$|USD|\d{3}/)
     }
-  })
-  it('al invitado sólo si hay riesgo, y sin botón de pagar', () => {
-    expect(franjaDelInvitado('pago_pendiente')?.boton).toBeNull()
-    expect(franjaDelInvitado('prueba')).toBeNull()
-    expect(franjaDelInvitado(undefined)).toBeNull()
   })
   it('fuera del Inicio, sólo lo que no puede esperar', () => {
     expect(vaEnTodasLasPantallas(ver({ prueba_hasta: DE_HOY_A(5) })!)).toBe(false)

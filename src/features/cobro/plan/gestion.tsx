@@ -33,7 +33,7 @@ function useMostrar<T extends HTMLElement>(abierto: string | boolean | null) {
 }
 
 type Abrible = 'tarjeta' | 'pagos' | 'cancelar'
-type EnRevision = { comprobante: string | null; monto: number; enviada_at: string | null }
+type EnRevision = { comprobante: string | null; monto: number; usd?: number | null; enviada_at: string | null }
 
 /** Lo que puede hacer, en filas: una al lado de la otra en la compu. La que toca se abre abajo, en el mismo bloque. */
 export function Gestion({ plan, conTarjeta = false, conCancelar = false, enRevision, onCancelado, adentro = false, children }: { /** Las últimas filas de la tarjeta del plan, en el celular. */ adentro?: boolean; plan: MiPlan; conTarjeta?: boolean; conCancelar?: boolean; /** La transferencia que todavía no confirmamos. */ enRevision?: EnRevision | null; onCancelado: () => void; /** Otras filas, que no se abren. */ children?: React.ReactNode }) {
@@ -87,11 +87,10 @@ function CambiarTarjeta({ plan }: { plan: MiPlan }) {
       <div className="flex min-w-0 flex-1 items-center gap-5 max-[375px]:flex-col max-[375px]:items-start max-[375px]:gap-4">
         <DeUnaAOtra />
         <div className="min-w-0">
-          <b className="titulo-display block text-[22px] !leading-tight text-texto">Poné la tarjeta nueva</b>
+          <b className="titulo-display block text-[20px] !leading-tight text-texto md:text-[22px]">{hoy ? <>Hoy se cobran {montoDelMes(plan)}</> : 'Hoy no pagás nada'}</b>
           <p className="mt-1.5 text-[15px] leading-snug text-texto-suave">
-            {hoy ? <>Hoy se cobran <b className="text-texto">{montoDelMes(plan)}</b> con esa.</> : <>Hoy no pagás nada. El {fecha.diaMes(cuando)} se cobran <b className="text-texto">{montoDelMes(plan)}</b> con esa.</>}
+            {hoy ? 'Con la tarjeta nueva.' : <>El {fecha.diaMes(cuando)} se cobran <b className="text-texto">{montoDelMes(plan)}</b> con la tarjeta nueva.</>}
           </p>
-          <p className="mt-1 text-[15px] leading-snug text-texto-suave">Hasta que la confirmes, sigue la de ahora.</p>
         </div>
       </div>
       <div className="min-[1180px]:w-[270px] min-[1180px]:shrink-0"><BotonPrincipal icono="Siguiente" accion={ir}>Ir a Mercado Pago</BotonPrincipal></div>
@@ -128,8 +127,9 @@ function Pagos({ enRevision }: { enRevision?: EnRevision | null }) {
   const ve = todos ? pagos : pagos?.slice(0, A_LA_VISTA)
   return (
     <>
+      <p className="border-b border-borde/70 bg-superficie-hundida/40 px-4 py-3 text-[15px] leading-snug text-balance text-texto-suave md:px-6"><b className="text-texto">Tu plan vale lo mismo en dólares.</b> En pesos cambia con el tipo de cambio de cada día.</p>
       <ul aria-label="Tus pagos" className="divide-y divide-borde/70">
-        {enRevision && <Renglon iso={enRevision.enviada_at ?? new Date().toISOString()} que="Pago anual" medio="transferencia" estado="En revisión" tono="espera" monto={pesos(enRevision.monto)} comprobante={enRevision.comprobante} escribinos={escribinos} />}
+        {enRevision && <Renglon iso={enRevision.enviada_at ?? new Date().toISOString()} que="Pago anual" medio="transferencia" estado="En revisión" tono="espera" monto={enRevision.monto} usd={enRevision.usd} comprobante={enRevision.comprobante} escribinos={escribinos} />}
         {ve?.map((p) => {
           const e = estadoDelPago(p.estado)
           return (
@@ -140,7 +140,8 @@ function Pagos({ enRevision }: { enRevision?: EnRevision | null }) {
               medio={p.origen === 'transferencia' ? 'transferencia' : 'mp'}
               estado={p.estado === 'rejected' ? 'Rechazado' : e.texto}
               tono={e.tono}
-              monto={pesos(p.monto)}
+              monto={p.monto}
+              usd={p.usd}
               comprobante={p.orden_pago?.comprobante}
             />
           )
@@ -153,7 +154,7 @@ function Pagos({ enRevision }: { enRevision?: EnRevision | null }) {
 /** Los del último tiempo; el resto, si los pide. */
 const A_LA_VISTA = 3
 
-function Renglon({ iso, que, medio, estado, tono, monto, comprobante, escribinos }: { iso: string; que: string; medio: 'mp' | 'transferencia'; estado: string; tono: keyof typeof PASTILLA; monto: string; comprobante?: string | null; escribinos?: (() => void) | null }) {
+function Renglon({ iso, que, medio, estado, tono, monto, usd, comprobante, escribinos }: { /** Cuántos dólares fue: con eso se entiende por qué cambia de un mes al otro (Lau, 30/12). */ usd?: number | null; iso: string; que: string; medio: 'mp' | 'transferencia'; estado: string; tono: keyof typeof PASTILLA; monto: number | null; comprobante?: string | null; escribinos?: (() => void) | null }) {
   const [abierto, setAbierto] = useState(false)
   const renglon = useMostrar<HTMLLIElement>(abierto)
   const boton = (clase: string) => comprobante && <BotonBlanco aria-expanded={abierto} className={cn('h-10 w-auto px-4 text-[14.5px]', clase)} onClick={() => setAbierto(!abierto)}>{abierto ? 'Ocultar' : 'Ver el comprobante'}</BotonBlanco>
@@ -170,7 +171,10 @@ function Renglon({ iso, que, medio, estado, tono, monto, comprobante, escribinos
         </div>
         {boton('max-md:hidden')}
         <p className="flex shrink-0 flex-col items-end gap-1 md:flex-row-reverse md:items-center md:gap-6">
-          <b className={cn('titulo-display text-[21px] !leading-tight whitespace-nowrap md:min-w-[120px] md:text-right md:text-[23px]', tono === 'problema' ? 'text-texto-suave' : 'text-texto')}>{monto}</b>
+          <span className="text-right md:min-w-[176px]">
+            <b className={cn('titulo-display block text-[21px] !leading-tight whitespace-nowrap md:text-[23px]', tono === 'problema' ? 'text-texto-suave' : 'text-texto')}>{pesos(monto)}</b>
+            {!!usd && monto !== null && <span className="block text-[13.500px] leading-tight whitespace-nowrap text-texto-suave tabular-nums md:text-[14.500px]">USD {dolares(usd)} a {pesos(monto / usd)}</span>}
+          </span>
           <span className={cn('rounded-full px-2.5 py-0.5 text-[13px] font-bold md:px-3 md:py-1 md:text-[14px]', PASTILLA[tono])}>{estado}</span>
         </p>
       </div>
@@ -181,12 +185,20 @@ function Renglon({ iso, que, medio, estado, tono, monto, comprobante, escribinos
 }
 const PASTILLA = { bien: 'bg-estado-bien-suave text-estado-bien-texto', problema: 'bg-[#f8d9d2] text-[#7d2519]', neutro: 'bg-superficie-hundida text-texto-suave', espera: 'bg-[#f9e9bf] text-[#5c3d0d]' }
 
-/** El comprobante, abajo de su pago. */
+const Guardado = ({ className }: { className?: string }) => (
+  <div className={cn('flex items-center gap-4 py-2', className)}>
+    <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#f8e2ca] text-[#8f3d14]"><Icono nombre="Comprobante" /></span>
+    <b className="text-[16px] text-texto">Tu comprobante está guardado</b>
+  </div>
+)
+
+/** El archivo que mandó, tal cual, abajo de su pago. */
 function Comprobante({ ruta, escribinos }: { ruta: string; escribinos: (() => void) | null }) {
   // El link dura un minuto: se pide de nuevo cada vez que se abre.
   const { data: link, isLoading, refetch } = useQuery({ queryKey: ['link-comprobante', ruta], queryFn: () => linkDelComprobante(ruta), staleTime: 0, gcTime: 0, refetchOnWindowFocus: false })
-  // Lo que no es una foto (un PDF) se abre aparte.
-  const [sinVista, setSinVista] = useState(/\.pdf$/i.test(ruta))
+  const esPdf = /\.pdf$/i.test(ruta)
+  // Una foto que el navegador no sabe mostrar (HEIC) se abre aparte.
+  const [sinVista, setSinVista] = useState(false)
   const abrir = async () => {
     // La ventana se abre con el toque: si espera a la base, el navegador la bloquea.
     const ventana = window.open('', '_blank')
@@ -203,11 +215,14 @@ function Comprobante({ ruta, escribinos }: { ruta: string; escribinos: (() => vo
           <p role="alert" className="text-[15.5px] text-texto">No pudimos traer el comprobante.</p>
           <BotonBlanco className="w-auto px-6" onClick={() => void refetch()}>Probar de nuevo</BotonBlanco>
         </div>
+      ) : esPdf ? (
+        <>
+          {/* El celular no muestra un PDF adentro de la página: ahí se abre aparte. */}
+          <iframe src={`${link}#toolbar=0&view=FitH`} title="El comprobante que mandaste" className="h-[min(62dvh,560px)] w-full max-w-[620px] rounded-[14px] bg-white shadow-[0_0_0_1px_var(--borde),0_12px_28px_-16px_rgb(58_26_13/.4)] max-md:hidden" />
+          <Guardado className="md:hidden" />
+        </>
       ) : sinVista ? (
-        <div className="flex items-center gap-4 py-2">
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#f8e2ca] text-[#8f3d14]"><Icono nombre="Comprobante" /></span>
-          <b className="text-[16px] text-texto">Tu comprobante está guardado</b>
-        </div>
+        <Guardado />
       ) : (
         <img src={link} alt="El comprobante que mandaste" onError={() => setSinVista(true)} className="mx-auto max-h-[min(56dvh,460px)] max-w-full rounded-[14px] shadow-[0_0_0_1px_var(--borde),0_12px_28px_-16px_rgb(58_26_13/.4)]" />
       )}

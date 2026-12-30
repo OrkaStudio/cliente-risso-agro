@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { pesos } from '../reglas'
 import { fecha } from './momento'
 
-const SOMBRA = 'shadow-[0_1px_1px_rgb(42_20_10/.18),0_10px_18px_-6px_rgb(42_20_10/.38),0_26px_38px_-18px_rgb(42_20_10/.45)]'
+export const SOMBRA = 'shadow-[0_1px_1px_rgb(42_20_10/.18),0_10px_18px_-6px_rgb(42_20_10/.38),0_26px_38px_-18px_rgb(42_20_10/.45)]'
 /** El borde que agarra la luz, como el canto de una tarjeta. */
 const CANTO = 'after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_1px_0_rgb(255_255_255/.32),inset_0_0_0_1px_rgb(255_255_255/.09)]'
 
@@ -29,6 +29,20 @@ function Marca({ tono, children }: { tono: 'mal' | 'corte'; children: string }) 
   )
 }
 const CRUZ = 'M4 4l8 8M12 4l-8 8'
+
+/** La misma marca, donde haga falta: esto sí, esto no. */
+export function Punto({ tono, className }: { tono: 'bien' | 'mal'; className?: string }) {
+  return (
+    <span aria-hidden className={cn('absolute z-10 grid size-[30px] place-items-center rounded-full text-white shadow-[0_0_0_3px_#fffaf2,0_8px_16px_-4px_rgb(42_20_10/.5)]', tono === 'mal' ? 'bg-[linear-gradient(180deg,#c4483a,#a02d20)]' : 'bg-[linear-gradient(180deg,#5f9158,#44703f)]', className)}>
+      <svg viewBox="0 0 16 16" className="size-[15px]" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round"><path d={tono === 'mal' ? CRUZ : 'M4 8.300l2.700 2.700L12 5.500'} /></svg>
+    </span>
+  )
+}
+
+/** Las esquinas del visor: es una foto. */
+export const CamaraCorta = () => (
+  <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-[9px] h-[calc(100%-18px)] w-[calc(100%-18px)]" fill="none" stroke="#fff" strokeOpacity=".75" strokeWidth="2" strokeLinecap="round"><path vectorEffect="non-scaling-stroke" d="M1 13V5q0-4 4-4h8M87 1h8q4 0 4 4v8M99 87v8q0 4-4 4h-8M13 99H5q-4 0-4-4v-8" /></svg>
+)
 
 /** Un reflejo que cruza una sola vez. */
 function Reflejo() {
@@ -88,6 +102,23 @@ function Cancelado({ numero, periodo }: { numero: number | null; periodo: 'mensu
         </span>
       </div>
       <Marca tono="corte">{CRUZ}</Marca>
+    </div>
+  )
+}
+
+/** Su credencial, encendida: la cuenta que anda. */
+export function Credencial({ empresa, dice, className }: { empresa: string; dice: string; className?: string }) {
+  return (
+    <div aria-hidden className={cn('mx-auto w-fit shrink-0', className)}>
+      <div className={cn(PLASTICO, SOMBRA, CANTO, 'rotate-[-4deg] bg-[radial-gradient(130%_150%_at_10%_0%,#d9824f_0%,#b0531f_48%,#7d3512_100%)] text-[#fff6ec]')}>
+        <span className="absolute -right-[2.2em] -bottom-[3.6em] opacity-[.14]"><Logo soloIsotipo tono="hueso" alto={150} className="h-[13em]" /></span>
+        <Reflejo />
+        <Logo tono="hueso" className="relative h-[2em] w-auto self-start" />
+        <span className="relative">
+          <span className="block truncate text-[1.05em] leading-tight font-medium opacity-90">{empresa}</span>
+          <b className="titulo-display block text-[1.9em] !leading-[1.15] font-normal">{dice}</b>
+        </span>
+      </div>
     </div>
   )
 }

@@ -16,7 +16,7 @@ test('el dueño invita eligiendo el nivel de cada sección, el invitado ve sólo
   await page.getByRole('link', { name: 'Configuración' }).click()
   await expect(page.getByRole('heading', { name: 'Configuración', level: 1 })).toBeVisible()
   await page.getByRole('tab', { name: /Plan/ }).click()
-  await expect(page.getByRole('region', { name: 'Tu plan' })).toContainText('Sin cargo')
+  await expect(page.getByRole('region', { name: 'Tu plan', exact: true })).toContainText('Sin cargo')
   await page.getByRole('tab', { name: /Personas/ }).click()
 
   // Invitar: nada viene elegido, ni con un rol (el rol sólo nombra).
@@ -101,7 +101,8 @@ test('Tu cuenta: el dueño se da de baja, ve el trámite y la deshace', async ({
   const panel = page.getByRole('dialog', { name: /¿Damos de baja/ })
   await expect(panel.getByText('Tu cuenta sigue activa y te podés arrepentir')).toBeVisible()
   await panel.getByRole('button', { name: 'Dar de baja la cuenta' }).click()
-  await expect(page.getByRole('heading', { name: /Te podés arrepentir hasta el/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Diste de baja tu cuenta' })).toBeVisible()
+  await expect(page.getByText(/Te podés arrepentir hasta el/)).toBeVisible()
   await expect(page.getByText(/Trámite \d+/)).toBeVisible()
   // Deshacerla deja todo como estaba.
   await page.getByRole('button', { name: 'Seguir con mi cuenta' }).click()

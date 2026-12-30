@@ -6,8 +6,8 @@ import { Icono } from '@/components/tropero/icono'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { CURVA } from '@/lib/animacion'
 import { cn } from '@/lib/utils'
-import { useEstadoCuenta, useMiPlan, useUltimaTransferencia } from '../api'
-import { claveDeCierre, franjaDelInvitado, franjaDelPlan, vaEnTodasLasPantallas, type Franja } from './franja-regla'
+import { useMiPlan, useUltimaTransferencia } from '../api'
+import { claveDeCierre, franjaDelPlan, vaEnTodasLasPantallas, type Franja } from './franja-regla'
 import { Casillas } from './piezas'
 import { useCuentaAtras } from './use-cuenta-atras'
 
@@ -24,7 +24,6 @@ export function FranjaDelPlan({ celular = false, className }: { celular?: boolea
   const navigate = useNavigate()
   const { data: membresia } = useEmpresa()
   const { data: plan } = useMiPlan()
-  const { data: estado } = useEstadoCuenta()
   const { data: transferencia } = useUltimaTransferencia()
   const [cerrada, setCerrada] = useState(leerCerrada)
   // En el Plan mismo la pantalla ya lo dice, y el botón no llevaría a ningún lado.
@@ -33,7 +32,8 @@ export function FranjaDelPlan({ celular = false, className }: { celular?: boolea
   const enElPlan = pathname.endsWith('/configuracion') && (params.get('tab') ?? 'plan') === 'plan'
   if (!membresia || enElPlan) return null
 
-  const f = membresia.rol === 'dueno' ? plan && franjaDelPlan(plan, new Date(), transferencia) : franjaDelInvitado(estado)
+  // De la plata del plan se entera sólo el dueño; a su gente no se le dice que falta pagar (Lau, 30/12).
+  const f = membresia.rol === 'dueno' && plan && franjaDelPlan(plan, new Date(), transferencia)
   if (!f) return null
   const enElInicio = pathname === '/' || celular
   if (!enElInicio && !vaEnTodasLasPantallas(f)) return null

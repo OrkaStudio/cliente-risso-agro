@@ -17,7 +17,7 @@ type Sql = (t: TemplateStringsArray, ...v: any[]) => PromiseLike<any>
 
 /**
  * Deja guardada una cotización de la última hora. Si dolarapi no contesta, sigue
- * valiendo la anterior: la base la da por vieja a los 3 días y ahí no se cobra.
+ * valiendo la anterior: siempre se cobra a la última conocida (Lau, 30/12).
  */
 export async function asegurarCotizacion(sql: Sql, pedir: typeof fetch = fetch): Promise<void> {
   const [r] = await sql`select exists (select 1 from interno.cotizacion where tomada_at > now() - interval '1 hour') as reciente`

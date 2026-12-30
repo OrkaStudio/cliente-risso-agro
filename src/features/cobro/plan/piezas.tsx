@@ -575,15 +575,6 @@ export function Pasos({ pasos, grande = false }: { grande?: boolean; pasos: { ti
   )
 }
 
-export function Etiqueta({ tono, children }: { tono: 'atencion' | 'problema'; children: React.ReactNode }) {
-  return (
-    <span className={cn('inline-flex items-center gap-[7px] rounded-full py-[5px] pr-3 pl-2.5 text-[13px] font-bold', tono === 'atencion' ? 'bg-estado-atencion-suave text-estado-atencion-texto' : 'bg-estado-problema-suave text-estado-problema-texto')}>
-      <span className="size-[7px] rounded-full bg-current" />
-      {children}
-    </span>
-  )
-}
-
 export function BotonBlanco({ children, whatsapp, className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { whatsapp?: boolean }) {
   return (
     <button type="button" {...p} className={cn('inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-superficie px-4 text-[15.5px] font-bold text-texto shadow-[inset_0_0_0_1.5px_var(--borde)] active:bg-superficie-hundida/60 disabled:opacity-60', className)}>

@@ -13,6 +13,8 @@ export type QuePaso = {
   titulo: string
   /** Para el aviso del Inicio: qué pasó y qué hacer, sin plata. */
   corto: string
+  /** El botón de ese aviso: qué va a encontrar al tocarlo (Lau, 30/12: «Resolverlo» no decía a dónde lleva). */
+  boton: string
   pasos: { titulo: string; texto: string }[]
   /** Lo primero que le conviene hacer. */
   hace: 'subir' | 'transferir' | 'escribir'
@@ -28,6 +30,7 @@ export function quePaso(motivo: string | null | undefined, monto: number, recibi
         motivo: 'no_se_lee',
         titulo: 'No pudimos leer tu comprobante',
         corto: 'La imagen no se lee bien. Mandanos otra y la revisamos.',
+        boton: 'Mandar otro comprobante',
         pasos: [
           { titulo: 'Abrí la transferencia en tu banco', texto: 'En la app o en la web.' },
           { titulo: 'Guardá el comprobante', texto: 'En PDF, o con una captura donde se vea entero.' },
@@ -41,6 +44,7 @@ export function quePaso(motivo: string | null | undefined, monto: number, recibi
         motivo: 'no_llego',
         titulo: 'Tu transferencia no nos llegó',
         corto: 'Fijate en tu banco si salió y mandanos el comprobante.',
+        boton: 'Ver cómo encontrarla',
         pasos: [
           { titulo: 'Buscala en tu banco', texto: 'Fijate si salió o si te la devolvieron.' },
           { titulo: 'Si salió, mandanos el comprobante', texto: 'Con eso la buscamos de nuestro lado.' },
@@ -56,6 +60,7 @@ export function quePaso(motivo: string | null | undefined, monto: number, recibi
         motivo: 'monto',
         titulo: 'Llegó menos de lo que era',
         corto: 'Llegó menos de lo que era. Transferí sólo la diferencia.',
+        boton: 'Ver cuánto falta',
         pasos: [
           { titulo: `Transferí ${falta ?? 'la diferencia'}`, texto: 'Lo que ya llegó queda a cuenta de tu plan.' },
           { titulo: 'Mandanos el comprobante', texto: 'Lo subís ahí mismo, al terminar.' },
@@ -70,6 +75,7 @@ export function quePaso(motivo: string | null | undefined, monto: number, recibi
         motivo: 'otra_cuenta',
         titulo: 'La plata fue a otra cuenta',
         corto: 'La plata fue a otra cuenta. Escribinos y te ayudamos.',
+        boton: 'Ver cómo recuperarla',
         pasos: [
           { titulo: 'No transfieras todavía', texto: 'Primero veamos a dónde fue.' },
           { titulo: 'Escribinos', texto: 'Te ayudamos a ver cómo reclamarla en tu banco.' },
@@ -83,6 +89,7 @@ export function quePaso(motivo: string | null | undefined, monto: number, recibi
         motivo: null,
         titulo: 'No pudimos confirmar tu pago',
         corto: 'Escribinos y lo resolvemos.',
+        boton: 'Ver qué pasó',
         pasos: [
           { titulo: 'Qué vimos', texto: motivo?.trim() || 'Hay algo en el comprobante que no pudimos confirmar.' },
           { titulo: 'Escribinos', texto: 'El mensaje ya va escrito. No transfieras de nuevo todavía.' },

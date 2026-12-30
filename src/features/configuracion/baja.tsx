@@ -10,11 +10,13 @@ import { ResultadoCopia } from '@/features/cobro/pedir-copia'
 import { usePedirCopia } from '@/features/cobro/use-pedir-copia'
 import { BotonAccion } from '@/features/cobro/plan/hojas'
 import { descuentoFundador, fecha as dia } from '@/features/cobro/plan/momento'
-import { CAJA, Etiqueta, FilaPlan, Filas, Pasos, SUAVE, TuLugar } from '@/features/cobro/plan/piezas'
+import { DibujoEstado } from '@/features/cobro/plan/dibujo-estado'
+import { Estaciones } from '@/features/cobro/plan/estaciones'
+import { SeCierra } from '@/features/cobro/plan/lo-que-tenes'
+import { Aurora, CAJA, FilaPlan, Filas, PANEL, Pasos, RELIEVE, TuLugar } from '@/features/cobro/plan/piezas'
+import { SuCampo } from '@/features/cobro/plan/su-campo'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { cn } from '@/lib/utils'
-
-const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** La baja ya pedida: hasta cuándo se puede deshacer y cómo. Va en el Plan y en Tu cuenta. */
 export function BajaPedida() {
@@ -28,15 +30,34 @@ export function BajaPedida() {
     },
     { sinListo: true },
   )
+  const { data: plan } = useMiPlan()
   if (!baja.data) return null
+  const hasta = baja.data.borrarDesde
   return (
-    <section aria-label="Baja" className={cn(CAJA, 'flex flex-col gap-3.5 p-4')}>
-      <div>
-        <Etiqueta tono="problema">Baja pedida</Etiqueta>
-        <h2 className="mt-3 font-heading text-[19px] leading-tight font-extrabold tracking-[-0.015em] text-texto">Te podés arrepentir hasta el {fecha(baja.data.borrarDesde)}</h2>
-        <p className={cn(SUAVE, 'mt-1')}>Hasta ese día tu cuenta sigue activa y no se te cobra nada. Después se borra lo que cargaste. Trámite {baja.data.id}.</p>
+    <section aria-label="Baja" className="@container relative isolate overflow-hidden rounded-[24px] bg-[#e6dccd] text-center text-[#2a140a]">
+      <Aurora tono="apagado" />
+      <div className="grid gap-x-8 gap-y-4 px-4 pt-6 pb-5 @min-[760px]:grid-cols-2 @min-[760px]:items-center @min-[760px]:p-8">
+        <div className="min-w-0">
+          <DibujoEstado que="cancelado" numero={plan?.fundador_numero ?? null} periodo={plan?.plan === 'anual' ? 'anual' : 'mensual'} className="text-[10px] md:text-[12px]" />
+          <h2 className="titulo-display mt-3 text-[31px] !leading-[1.04] text-balance max-[375px]:text-[27px] md:text-[38px]">Diste de baja tu cuenta</h2>
+          <p className="mt-2 text-[16.5px] leading-snug font-medium text-balance">Te podés arrepentir hasta el {dia.diaMes(hasta)}</p>
+          <Estaciones
+            etiqueta="Qué pasa con tu cuenta"
+            className={cn(PANEL, 'mt-5 rounded-[20px] px-2 py-4')}
+            pasos={[
+              { tipo: 'corte', titulo: 'Baja', texto: 'No se te cobra más' },
+              { tipo: 'hoy', titulo: 'Hoy', texto: 'Seguís usando todo' },
+              { tipo: 'mal', titulo: dia.corto(hasta), texto: 'Se borra todo' },
+            ]}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <p className="titulo-display text-[22px] !leading-tight text-balance md:text-[25px]">Esto es lo que se borra</p>
+          <SuCampo foto="min-h-[170px] md:min-h-[230px]" siNo={<SeCierra />} />
+          <BotonPrincipal icono="Reintentar" className={RELIEVE} accion={accion}>Seguir con mi cuenta</BotonPrincipal>
+          <p className="text-[14px] leading-tight font-medium text-[#4a3a2c]">Trámite {baja.data.id}</p>
+        </div>
       </div>
-      <BotonPrincipal icono="Reintentar" accion={accion}>Seguir con mi cuenta</BotonPrincipal>
     </section>
   )
 }

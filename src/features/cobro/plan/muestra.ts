@@ -84,7 +84,7 @@ export const transferenciaDeMuestra = () => (cual() === 'rechazada_monto' ? { ..
 
 export const ultimaTransferencia = () => {
   const m = cual()
-  const base = { id: 'muestra', monto: planDeMuestra()?.anual ?? 253_500, comprobante: 'muestra', enviada_at: enDias(-1.5) }
+  const base = { id: 'muestra', monto: planDeMuestra()?.anual ?? 253_500, usd: planDeMuestra()?.anual_usd ?? 150, comprobante: 'muestra', enviada_at: enDias(-1.5) }
   if (m?.startsWith('en_revision')) return { ...base, estado: 'en_revision' as const, motivo: null, monto_recibido: null, resuelta_at: null }
   // rechazada = no se lee; rechazada_monto, rechazada_no_llego, rechazada_otra_cuenta
   if (m?.startsWith('rechazada')) return { ...base, estado: 'rechazada' as const, motivo: m === 'rechazada' ? 'no_se_lee' : m.slice(10), monto_recibido: m === 'rechazada_monto' ? 203_500 : null, resuelta_at: enDias(-0.5) }
@@ -94,10 +94,14 @@ export const ultimaTransferencia = () => {
 export function pagosDeMuestra(): Pago[] {
   const p = planDeMuestra()
   if (!p?.pagado_hasta) return []
-  const de = (id: number, n: number, monto: number, mas: Partial<Pago> = {}): Pago => ({ id, estado: 'approved', monto, fecha: enDias(-n), created_at: enDias(-n), origen: 'mp_suscripcion', plan: 'mensual', orden_pago: null, ...mas })
+  const de = (id: number, n: number, monto: number, mas: Partial<Pago> = {}): Pago => ({ id, estado: 'approved', monto, usd: p.plan === 'anual' ? p.anual_usd : p.mensual_usd, fecha: enDias(-n), created_at: enDias(-n), origen: 'mp_suscripcion', plan: 'mensual', orden_pago: null, ...mas })
   if (p.plan === 'anual') return [de(1, 0, p.anual ?? 253_500, { plan: 'anual', origen: 'transferencia', orden_pago: { comprobante: 'muestra' } })]
-  const mes = p.mensual ?? 25_350
-  return p.estado === 'pago_pendiente' ? [de(3, 2, mes, { estado: 'rejected' }), de(2, 33, mes), de(1, 63, mes - 450)] : [de(3, 0, mes), de(2, 30, mes - 200), de(1, 61, mes - 450)]
+  const mes = p.mensual ?? 25_350, u = p.mensual_usd
+  return p.estado === 'pago_pendiente' ? [de(3, 2, mes, { estado: 'rejected' }), de(2, 33, u * 1675), de(1, 63, u * 1652)] : [de(3, 0, mes), de(2, 30, u * 1675), de(1, 61, u * 1652)]
 }
 
-export const comprobanteDeMuestra = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 520" font-family="Arial" text-anchor="middle"><rect width="400" height="520" fill="#fff"/><circle cx="200" cy="80" r="34" fill="#4d7a43"/><path d="m184 81 11 11 22-24" fill="none" stroke="#fff" stroke-width="7"/><text x="200" y="160" font-size="22" fill="#333">Transferencia enviada</text><text x="200" y="215" font-size="42" font-weight="700" fill="#111">$253.500</text><g font-size="17" fill="#666"><text x="200" y="290">Para: Titular de ejemplo</text><text x="200" y="325">Alias: ALIAS.DE.EJEMPLO</text><text x="200" y="420">Comprobante de muestra</text></g></svg>')
+export const comprobanteDeMuestra =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 640" width="840" height="1280" font-family="Helvetica, Arial"><rect width="420" height="640" fill="#fff"/><rect width="420" height="70" fill="#1f3f66"/><text x="28" y="43" font-size="20" font-weight="700" fill="#fff">Banco de ejemplo</text><circle cx="54" cy="122" r="20" fill="#2e8b57"/><path d="m45 122 7 7 13-14" fill="none" stroke="#fff" stroke-width="4"/><text x="88" y="118" font-size="18" font-weight="700" fill="#1c2430">Transferencia realizada</text><text x="88" y="139" font-size="13" fill="#6a7482">29/12/2026 a las 10:42</text><text x="28" y="206" font-size="40" font-weight="700" fill="#1c2430">$253.500,00</text><g stroke="#e3e7ec"><path d="M28 236h364M28 302h364M28 368h364M28 434h364M28 500h364"/></g><g font-size="13" fill="#6a7482"><text x="28" y="262">Para</text><text x="28" y="328">Alias</text><text x="28" y="394">Desde</text><text x="28" y="460">Concepto</text><text x="28" y="526">Número de operación</text></g><g font-size="17" fill="#1c2430"><text x="28" y="286">Titular de ejemplo</text><text x="28" y="352">ALIAS.DE.EJEMPLO</text><text x="28" y="418">Caja de ahorro en pesos</text><text x="28" y="484">Varios</text><text x="28" y="550">0000 0000 0000</text></g><text x="28" y="606" font-size="13" fill="#6a7482">Comprobante de ejemplo</text></svg>',
+  )

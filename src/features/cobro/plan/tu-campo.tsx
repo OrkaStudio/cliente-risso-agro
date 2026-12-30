@@ -3,13 +3,13 @@
  * Todo de su base. Va adentro de «Tu plan incluye».
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import deArriba from '@/assets/tropero/campo-de-arriba.webp'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { useMapa } from '@/features/mapa/api'
 import { partesDe, type CampoMapa, type LatLng } from '@/features/mapa/reglas'
 import { tileEsri } from '@/features/mapa/satelite'
 import { cn } from '@/lib/utils'
-import { encuadre, lugarParaEscribir } from './encuadre'
+import { EjemploDeArriba } from './ejemplo-de-arriba'
+import { COLOR_DE_USO, encuadre, lugarParaEscribir } from './encuadre'
 import { dibujados, elMasDibujado, seVe } from './lo-suyo'
 
 /** Su campo con más potreros dibujados, con el nombre y, en la compu, para qué usa cada potrero. */
@@ -18,14 +18,23 @@ export function CampoGrande({ compu, className }: { compu: boolean; className?: 
   const { data: campos } = useMapa(membresia?.empresa_id)
   const campo = elMasDibujado(campos)
   const suyo = !!campo && seVe(campo)
+  // Todavía no dibujó nada: un ejemplo, dicho como ejemplo.
+  const ejemplo = !!campos && !suyo
   return (
     <div className={cn('relative isolate overflow-hidden bg-[#3d4a2c] text-white', className)}>
-      {campo && (suyo ? <DeArriba campo={campo} /> : <img src={deArriba} alt="" className="absolute inset-0 -z-10 size-full object-cover" />)}
+      {campo && suyo && <DeArriba campo={campo} />}
+      {ejemplo && <EjemploDeArriba compu={compu} />}
       <div aria-hidden className="absolute inset-0 -z-[5] bg-[linear-gradient(180deg,rgb(20_14_8/.6),transparent_38%)] md:bg-[linear-gradient(90deg,rgb(20_14_8/.72),transparent_46%)]" />
       <div className="absolute inset-x-0 top-0 px-4 pt-4 md:max-w-[38%] md:px-6 md:pt-5">
-        <h2 className="titulo-display line-clamp-2 text-[24px] leading-[1.05] md:text-[34px]">{campo?.nombre ?? 'Tu campo'}</h2>
-        <p className="mt-1 text-[14.5px] font-semibold opacity-90 md:mt-2 md:text-[16px]">{campos && campos.length > 1 ? `y ${campos.length - 1} ${campos.length === 2 ? 'campo' : 'campos'} más` : 'en Troppero'}</p>
+        <h2 className="titulo-display line-clamp-3 text-[24px] leading-[1.05] md:text-[34px]">{ejemplo ? 'Así vas a ver tu campo' : (campo?.nombre ?? '')}</h2>
+        {campos && (ejemplo || campos.length > 1) && <p className="mt-1 text-[14.5px] leading-snug font-semibold opacity-90 md:mt-2 md:text-[16px]">{ejemplo ? 'Dibujás los potreros y sabés qué hay en cada uno' : `y ${campos.length - 1} ${campos.length === 2 ? 'campo' : 'campos'} más`}</p>}
       </div>
+      {ejemplo && (
+        <>
+          <span className="absolute bottom-5 left-6 rounded-full bg-[#fffaf2] px-5 py-2.5 text-[15.500px] font-bold text-[#2a140a]">Dibujar mi campo</span>
+          <span className="absolute top-3 right-3 rounded-full bg-black/45 px-2.5 py-1 text-[13px] font-semibold">Ejemplo</span>
+        </>
+      )}
       {compu && campo && suyo && <Referencias compu potreros={dibujados(campo)} />}
     </div>
   )
@@ -35,8 +44,7 @@ type Potrero = CampoMapa['potreros'][number] & { poligono: LatLng[] }
 /** Para qué usa cada potrero, tenga o no animales hoy (Lau, 28/12). */
 type Uso = 'ganadero' | 'agricola' | 'descanso'
 const usoDe = (p: { tipo?: Potrero['tipo'] }): Uso => (p.tipo === 'sembrado' ? 'agricola' : p.tipo === 'descanso' ? 'descanso' : 'ganadero')
-/** Claros y transparentes: abajo se tiene que ver el campo. El azul del descanso es el de Campos. */
-const COLOR: Record<Uso, string> = { ganadero: '#ffb02e', agricola: '#a9e04f', descanso: '#8aa5c4' }
+const COLOR: Record<Uso, string> = COLOR_DE_USO
 
 /** Cuántos potreros hay de cada uso, con su color, y qué son los números del dibujo. Sólo lo que hay. */
 function Referencias({ potreros, compu }: { potreros: Potrero[]; compu: boolean }) {

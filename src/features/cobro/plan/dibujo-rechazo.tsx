@@ -1,155 +1,145 @@
-/** Qué pasó con la transferencia, dibujado: se entiende antes de leer (Lau, 23/12). */
+/**
+ * Qué pasó con la transferencia, con cosas de verdad: su comprobante, su banco y la cuenta de Troppero
+ * (Lau, 23/12: se entiende antes de leer; 30/12: con la misma calidad que el resto del plan).
+ */
 import { motion, useReducedMotion } from 'framer-motion'
+import { Landmark, UserRound } from 'lucide-react'
+import { Logo } from '@/components/tropero/logo'
 import { cn } from '@/lib/utils'
 import { pesos } from '../reglas'
+import { CamaraCorta, Punto, SOMBRA } from './dibujo-estado'
+import { PANEL } from './piezas'
 import type { MotivoRechazo } from './rechazo'
 
-const TERRA = '#b85c2e'
-const TINTA = '#2a140a'
+const CURVA = [0.22, 1, 0.36, 1] as const
 
 export function DibujoRechazo({ motivo, monto, recibido }: { motivo: MotivoRechazo | null; monto: number; recibido: number | null }) {
   if (motivo === 'monto') return <Montos monto={monto} recibido={recibido} />
-  if (motivo === 'no_llego') return <NoLlego />
-  if (motivo === 'otra_cuenta') return <OtraCuenta />
-  return <Comprobantes />
+  if (motivo === 'no_llego') return <NoLlego monto={monto} />
+  if (motivo === 'otra_cuenta') return <OtraCuenta monto={monto} />
+  return <Comprobantes monto={monto} />
 }
 
-const PAPEL = 'M0 0h64v84l-8-6-8 6-8-6-8 6-8-6-8 6-8-6-8 6z'
-const Papel = () => (
-  <>
-    <path d={PAPEL} fill="#fffdf8" />
-    <circle cx="32" cy="16" r="8" fill="#93a85a" />
-    <path d="m28.500 16 2.500 2.500 4.500-5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M14 36h36" stroke={TINTA} strokeWidth="5" strokeLinecap="round" />
-    <path d="M10 49h44M10 58h30M10 67h38" stroke="#d8c3b2" strokeWidth="3" strokeLinecap="round" />
-  </>
-)
+/** El comprobante de su banco, con su monto. Mide en `em`. */
+function Papel({ monto }: { monto: number }) {
+  return (
+    <span className="block w-[13em] rounded-[.7em] bg-[linear-gradient(180deg,#ffffff,#fbf6ee)] px-[1em] pt-[1.1em] pb-[1.2em] text-left text-[#2a140a] shadow-[0_.6em_1.4em_-.4em_rgb(0_0_0/.5)]">
+      <span className="flex items-center gap-[.5em]">
+        <span className="grid size-[1.7em] shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#5f9158,#44703f)] text-white"><svg viewBox="0 0 16 16" className="size-[1.1em]" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8.300l2.700 2.700L12 5.500" /></svg></span>
+        <span className="text-[.92em] leading-[1.1] font-bold">Transferencia enviada</span>
+      </span>
+      <b className="titulo-display mt-[.65em] block text-[1.75em] !leading-none font-normal tabular-nums">{pesos(monto)}</b>
+      <span className="mt-[1em] flex flex-col gap-[.55em] border-t border-dashed border-[#dccab8] pt-[.9em]">
+        {['72%', '92%', '54%'].map((w) => <i key={w} className="h-[.45em] rounded-full bg-[#e2d3c4]" style={{ width: w }} />)}
+      </span>
+    </span>
+  )
+}
 
 /** La foto que no sirve al lado de la que sí. */
-function Comprobantes() {
+function Comprobantes({ monto }: { monto: number }) {
   return (
-    <div className="flex justify-center gap-5" role="img" aria-label="Una foto borrosa y cortada no sirve; una donde se ve todo el comprobante, sí">
+    <div className="flex justify-center gap-6 pb-1 md:gap-8" role="img" aria-label="Una foto movida y cortada no sirve; una donde se ve todo el comprobante, sí">
       {[false, true].map((si) => (
-        <div key={String(si)} className="w-[116px] text-center md:w-[132px]">
+        <div key={String(si)} className="w-[128px] text-center md:w-[150px]">
           <div className="relative">
-            <svg viewBox="0 0 104 112" className="w-full overflow-hidden rounded-[16px] bg-[#5a2f1a]">
+            <span className={cn('relative grid h-[150px] place-items-center overflow-hidden rounded-[20px] md:h-[172px]', SOMBRA, si ? 'bg-[radial-gradient(120%_100%_at_30%_0%,#8b6a50,#5b3f2d)]' : 'bg-[radial-gradient(120%_100%_at_30%_0%,#4a3427,#1f130c)]')}>
               {si ? (
-                <g transform="translate(20 14)"><Papel /></g>
+                <span className="text-[7.9px] md:text-[9.2px]"><Papel monto={monto} /></span>
               ) : (
-                <g transform="translate(38 30) rotate(17 32 40) scale(1.22)" style={{ filter: 'blur(2.2px)' }}><Papel /></g>
+                <span className="translate-x-[22%] translate-y-[20%] rotate-[15deg] text-[10.500px] opacity-90 blur-[2.400px] md:text-[12px]"><Papel monto={monto} /></span>
               )}
-            </svg>
-            <Sello si={si} className="absolute -right-2 -bottom-2" />
+              <CamaraCorta />
+            </span>
+            <Punto tono={si ? 'bien' : 'mal'} className="-right-2 -bottom-2" />
           </div>
-          <p className="mt-3 text-[14px] font-bold">{si ? 'Así se lee' : 'Así no se lee'}</p>
+          <p className="mt-3.5 text-[15px] leading-tight font-bold">{si ? 'Se ve entero' : 'Movida y cortada'}</p>
         </div>
       ))}
     </div>
   )
 }
 
-function Sello({ si, className }: { si: boolean; className?: string }) {
+const DISCO = 'relative grid size-[74px] shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#fffefb,#fdf3e6)] shadow-[0_1px_1px_rgb(42_20_10/.14),0_12px_22px_-10px_rgb(42_20_10/.55)]'
+
+/** Va de un lado al otro y se corta en el medio. */
+export function CaminoCortado({ desde, desdeQue, monto }: { desde: React.ReactNode; desdeQue: string; monto?: number }) {
+  const quieto = !!useReducedMotion()
   return (
-    <span className={cn('grid size-8 place-items-center rounded-full border-[3px] border-[#fbe9d8] text-white', si ? 'bg-[#5a6f37]' : 'bg-[#a8322a]', className)}>
-      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-        <path d={si ? 'm3.500 8.500 3 3 6-7' : 'M4.500 4.500l7 7M11.500 4.500l-7 7'} />
+    <div className="mx-auto w-full max-w-[350px]">
+      <div className="flex items-center gap-2.5">
+        <span className={DISCO}>{desde}</span>
+        <span className="relative h-[3px] flex-1 rounded-full bg-[#5a2410]/30">
+          {!quieto && <motion.i className="absolute top-1/2 -mt-[7px] size-3.5 rounded-full bg-[#b4521f]" initial={{ left: '0%', opacity: 0, x: '-50%' }} animate={{ left: ['0%', '30%', '100%'], opacity: [0, 1, 0] }} transition={{ duration: 1.8, ease: 'easeInOut', repeat: Infinity, repeatDelay: 1.200 }} />}
+        </span>
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#c4483a,#a02d20)] text-white shadow-[0_0_0_4px_#fff6ec,0_10px_18px_-6px_rgb(42_20_10/.5)]">
+          <svg viewBox="0 0 16 16" className="size-[19px]" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </span>
+        <span className="h-[3px] flex-1 bg-[radial-gradient(circle,#8f3d14_1.500px,transparent_1.700px)] bg-[length:9px_3px] bg-repeat-x opacity-60" />
+        <span className={cn(DISCO, 'opacity-95')}><Logo soloIsotipo alto={28} /></span>
+      </div>
+      <p className="mt-3 flex justify-between text-center text-[15px] leading-tight font-bold">
+        <span className="w-[110px] -translate-x-[18px]">{desdeQue}{monto !== undefined && <span className="mt-1 block text-[14px] font-medium">{pesos(monto)}</span>}</span>
+        <span className="w-[110px] translate-x-[18px]">Troppero{monto !== undefined && <span className="mt-1 block text-[14px] font-medium">No llegó</span>}</span>
+      </p>
+    </div>
+  )
+}
+
+const NoLlego = ({ monto }: { monto: number }) => (
+  <div className="px-3" role="img" aria-label="La transferencia salió de tu banco y no llegó a Troppero">
+    <CaminoCortado desde={<Landmark className="size-8 text-[#8f3d14]" strokeWidth={1.700} />} desdeQue="Tu banco" monto={monto} />
+  </div>
+)
+
+/** A dónde fue la plata y a dónde tenía que ir. */
+function OtraCuenta({ monto }: { monto: number }) {
+  const quieto = !!useReducedMotion()
+  const destino = 'relative flex h-[66px] items-center gap-3 rounded-[18px] pr-3.5 pl-3'
+  return (
+    <div className="flex items-center" role="img" aria-label="La plata salió de tu banco hacia otra cuenta y no hacia la de Troppero">
+      <div className="w-[82px] shrink-0 text-center">
+        <span className={cn(DISCO, 'mx-auto')}><Landmark className="size-8 text-[#8f3d14]" strokeWidth={1.700} /></span>
+        <b className="mt-2 block text-[15px] leading-tight">Tu banco</b>
+      </div>
+      <svg aria-hidden viewBox="0 0 60 146" className="h-[146px] w-[44px] shrink-0 md:w-[60px]" fill="none" preserveAspectRatio="none">
+        <motion.path d="M2 60C34 60 24 33 58 33" stroke="#b4521f" strokeWidth="3.500" strokeLinecap="round" initial={quieto ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.8, delay: 0.25, ease: CURVA }} />
+        <path d="M2 60C34 60 24 113 58 113" stroke="#8f3d14" strokeOpacity=".6" strokeWidth="3" strokeLinecap="round" strokeDasharray="1 8" />
       </svg>
-    </span>
-  )
-}
-
-const Banco = ({ x, y }: { x: number; y: number }) => (
-  <g transform={`translate(${x} ${y})`}>
-    <circle r="27" fill="#fffdf8" />
-    <path d="M-13 -4 0 -12 13 -4zM-9 0v8M-3 0v8M3 0v8M9 0v8M-13 12h26" fill="none" stroke={TINTA} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-  </g>
-)
-/** La cuenta de Troppero: con la T de la marca, y apagada mientras no llegó nada. */
-const Troppero = ({ x, y }: { x: number; y: number }) => (
-  <g transform={`translate(${x} ${y})`}>
-    <circle r="26" fill="#fffdf8" fillOpacity=".55" stroke={TERRA} strokeWidth="2" strokeDasharray="5 5" />
-    <path d="M-9 -8H9M0 -8V10" fill="none" stroke={TERRA} strokeWidth="6" strokeLinecap="round" />
-  </g>
-)
-const Marca = ({ x, y, children }: { x: number; y: number; children: string }) => (
-  <g transform={`translate(${x} ${y})`}>
-    <circle r="16" fill="#a8322a" stroke="#fbe9d8" strokeWidth="3" />
-    <text textAnchor="middle" y="6.500" fontSize="18" fontWeight="800" fill="#fff">{children}</text>
-  </g>
-)
-const Nombre = ({ x, y, children }: { x: number; y: number; children: string }) => (
-  <text x={x} y={y} textAnchor="middle" fontSize="13.500" fontWeight="700" fill={TINTA}>{children}</text>
-)
-
-/** La plata viaja por el camino; con «menos movimiento», queda quieta al final. */
-function Plata({ xs, ys }: { xs: number[]; ys: number[] }) {
-  const quieto = useReducedMotion()
-  const n = xs.length - 1
-  if (quieto) return <circle cx={xs[n]} cy={ys[n]} r="6" fill={TERRA} />
-  return (
-    <motion.circle
-      r="6"
-      fill={TERRA}
-      initial={{ cx: xs[0], cy: ys[0], opacity: 0 }}
-      animate={{ cx: xs, cy: ys, opacity: xs.map((_, i) => (i === 0 || i === n ? 0 : 1)) }}
-      transition={{ duration: 2.2, ease: 'easeInOut', repeat: Infinity, repeatDelay: 1.4 }}
-    />
-  )
-}
-
-function NoLlego() {
-  return (
-    <svg viewBox="0 0 320 124" className="mx-auto w-full max-w-[380px]" role="img" aria-label="La transferencia salió de tu banco y no llegó a Troppero">
-      <path d="M78 46H144" stroke={TERRA} strokeWidth="3" strokeLinecap="round" />
-      <path d="M178 46H236" stroke={TERRA} strokeOpacity=".5" strokeWidth="3" strokeLinecap="round" strokeDasharray="2 9" />
-      <Plata xs={[78, 100, 122, 144]} ys={[46, 46, 46, 46]} />
-      <Banco x={48} y={46} />
-      <Marca x={161} y={46}>?</Marca>
-      <Troppero x={270} y={46} />
-      <Nombre x={48} y={98}>Tu banco</Nombre>
-      <Nombre x={270} y={98}>Troppero</Nombre>
-    </svg>
-  )
-}
-
-function OtraCuenta() {
-  return (
-    <svg viewBox="0 0 320 168" className="mx-auto w-full max-w-[380px]" role="img" aria-label="La plata salió de tu banco hacia otra cuenta y no hacia la de Troppero">
-      <path d="M78 80C120 80 112 34 160 34" fill="none" stroke={TERRA} strokeWidth="3" strokeLinecap="round" />
-      <path d="M78 80C120 80 112 130 160 130" fill="none" stroke={TERRA} strokeOpacity=".5" strokeWidth="3" strokeLinecap="round" strokeDasharray="2 9" />
-      <Plata xs={[78, 104, 121, 146, 160]} ys={[80, 73, 57, 36, 34]} />
-      <Banco x={48} y={80} />
-      <circle cx="188" cy="34" r="26" fill="#fffdf8" />
-      <Marca x={188} y={34}>!</Marca>
-      <Troppero x={188} y={130} />
-      <Nombre x={48} y={128}>Tu banco</Nombre>
-      <text x="222" y="39" fontSize="13.500" fontWeight="700" fill={TINTA}>Otra cuenta</text>
-      <text x="222" y="135" fontSize="13.500" fontWeight="700" fill={TINTA}>Troppero</text>
-    </svg>
-  )
-}
-
-function Montos({ monto, recibido }: { monto: number; recibido: number | null }) {
-  const quieto = useReducedMotion()
-  const dif = recibido === null ? 0 : monto - recibido
-  return (
-    <div className="flex flex-col gap-3.5">
-      {[{ t: 'Tenía que llegar', n: monto, c: 'bg-[#2a140a]' }, ...(recibido === null ? [] : [{ t: 'Llegó', n: recibido, c: 'bg-principal' }])].map((f, i) => (
-        <div key={f.t}>
-          <p className="flex items-baseline justify-between gap-3 text-[15px] font-semibold">
-            {f.t}
-            <b className="titulo-display text-[22px] tabular-nums">{pesos(f.n)}</b>
-          </p>
-          <span aria-hidden className="mt-1.5 block h-3 overflow-hidden rounded-full bg-white/50">
-            <motion.span className={cn('block h-full origin-left rounded-full', f.c)} style={{ width: `${(f.n / monto) * 100}%` }} initial={quieto ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.7, delay: 0.25 + i * 0.15, ease: [0.22, 1, 0.36, 1] }} />
-          </span>
-        </div>
-      ))}
-      {dif > 0 && (
-        <p className="flex items-baseline justify-between gap-3 rounded-[14px] bg-white/65 px-3.5 py-2.5 text-[15px] font-bold text-[#a8322a]">
-          Faltan
-          <b className="titulo-display text-[22px] tabular-nums">{pesos(dif)}</b>
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+        <p className={cn(PANEL, destino)}>
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#f8d9d2] text-[#a02d20]"><UserRound className="size-5" /></span>
+          <span className="min-w-0 text-[14px] leading-tight font-medium">Otra cuenta<b className="titulo-display mt-0.5 block text-[20px] !leading-none font-normal tabular-nums">{pesos(monto)}</b></span>
+          <Punto tono="mal" className="-top-2 -right-1.5" />
         </p>
+        <p className={cn(destino, 'bg-white/45 shadow-[inset_0_0_0_1.500px_rgb(143_61_20/.28)]')}>
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#fffaf2]"><Logo soloIsotipo alto={17} /></span>
+          <span className="min-w-0 text-[14px] leading-tight font-medium">Troppero<b className="mt-0.5 block text-[16px]">No llegó</b></span>
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/** Cuánto llegó y cuánto falta, sobre lo que era. */
+function Montos({ monto, recibido }: { monto: number; recibido: number | null }) {
+  const quieto = !!useReducedMotion()
+  const falta = recibido === null ? null : monto - recibido
+  return (
+    <div className={cn(PANEL, 'rounded-[20px] px-4 pt-4 pb-4 text-center md:px-5')}>
+      <p className="text-[15px] leading-none font-medium text-[#5c4636]">{falta ? 'Te falta transferir' : 'Tenía que llegar'}</p>
+      <p className="titulo-display mt-2 text-[40px] !leading-none tabular-nums max-[375px]:text-[34px]">{pesos(falta ?? monto)}</p>
+      {recibido !== null && (
+        <>
+          <span aria-hidden className="mt-4 flex h-4 gap-[3px] overflow-hidden rounded-full">
+            <motion.i className="block h-full origin-left bg-[linear-gradient(180deg,#5f9158,#44703f)]" style={{ width: `${(recibido / monto) * 100}%` }} initial={quieto ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.8, delay: 0.2, ease: CURVA }} />
+            <i className="block h-full flex-1 bg-[repeating-linear-gradient(135deg,#d0694f_0_6px,#e59a83_6px_12px)]" />
+          </span>
+          <p className="mt-2.5 flex justify-between text-[14.500px] leading-tight font-medium">
+            <span className="text-left">Llegaron <b className="font-extrabold tabular-nums">{pesos(recibido)}</b></span>
+            <span className="text-right">Eran <b className="font-extrabold tabular-nums">{pesos(monto)}</b></span>
+          </p>
+        </>
       )}
     </div>
   )

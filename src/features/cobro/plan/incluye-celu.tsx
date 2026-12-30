@@ -10,6 +10,7 @@ import { WHATSAPP_TROPERO } from '@/features/acceso/reglas'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { useMapa } from '@/features/mapa/api'
 import { cn } from '@/lib/utils'
+import { EjemploDeArriba } from './ejemplo-de-arriba'
 import { elMasDibujado, seVe, useAnotado } from './lo-suyo'
 import { CAJA } from './piezas'
 import { CampoGrande, DeArriba } from './tu-campo'
@@ -43,12 +44,13 @@ export function IncluyeCelu() {
     <section aria-label="Tu plan incluye" className="p-3.5">
       <h3 className="titulo-display px-1 pt-1 text-[20px] !leading-tight text-texto">Tu plan incluye</h3>
       <div className="mt-3 grid grid-cols-2 gap-2 [grid-auto-rows:minmax(98px,auto)]">
-        <Link to="/campo/campos" className={cn(RECUADRO, 'row-span-2', dibujado ? 'pb-5 bg-[#3d4a2c] text-white' : 'bg-[#e6eddc] text-[#2c3d1c]')}>
+        <Link to="/campo/campos" className={cn(RECUADRO, 'row-span-2', 'bg-[#3d4a2c] text-white', dibujado && 'pb-5')}>
+          {campos && !dibujado && <EjemploDeArriba compu={false} />}
           {dibujado && <DeArriba campo={campo} chico />}
-          {dibujado && <span aria-hidden className="absolute inset-0 -z-[5] bg-[linear-gradient(180deg,rgb(20_14_8/.5),transparent_30%,transparent_52%,rgb(20_14_8/.82))]" />}
+          <span aria-hidden className="absolute inset-0 -z-[5] bg-[linear-gradient(180deg,rgb(20_14_8/.5),transparent_30%,transparent_52%,rgb(20_14_8/.82))]" />
           {dibujado && <span className="absolute right-2 bottom-1 text-[9.5px] leading-none text-white/75">Powered by Esri</span>}
           <Nombre icono="Campos">Campos</Nombre>
-          <Dato n={potreros.length} uno="potrero en el mapa" varios="potreros en el mapa" vacio="Tus potreros en el mapa" />
+          <Dato n={potreros.length} uno="potrero en el mapa" varios="potreros en el mapa" vacio="Así vas a ver el tuyo. Tocá y dibujalo" />
         </Link>
         <Link to="/campo/hacienda" className={cn(RECUADRO, 'bg-[#f9e0cd] text-[#5a2410]')}>
           <Nombre icono="Hacienda">Hacienda</Nombre>

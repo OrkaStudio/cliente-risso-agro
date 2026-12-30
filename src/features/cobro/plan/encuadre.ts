@@ -51,3 +51,6 @@ export function lugarParaEscribir(p: [number, number][]): { x: number; y: number
     }
   return mejor
 }
+
+/** Para qué usa cada potrero, tenga o no animales hoy (Lau, 28/12). Claros y transparentes: abajo se ve el campo. */
+export const COLOR_DE_USO = { ganadero: '#ffb02e', agricola: '#a9e04f', descanso: '#8aa5c4' } as const

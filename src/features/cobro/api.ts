@@ -102,7 +102,7 @@ export async function suscribirme(cambiarTarjeta = false): Promise<{ url: string
   return data as { url: string }
 }
 
-export type Pago = { id: number; estado: string; monto: number | null; fecha: string | null; created_at: string; origen: string; plan: string; orden_pago: { comprobante: string | null } | null }
+export type Pago = { id: number; estado: string; monto: number | null; /** Cuántos dólares fue. Null: no se sabe. */ usd: number | null; fecha: string | null; created_at: string; origen: string; plan: string; orden_pago: { comprobante: string | null } | null }
 
 /** Los cobros de la suscripción, del más nuevo al más viejo (sólo el dueño, COB-06). */
 export function usePagos(abierto: boolean) {
@@ -112,7 +112,7 @@ export function usePagos(abierto: boolean) {
     enabled: abierto && !!membresia?.empresa_id && membresia.rol === 'dueno',
     queryFn: async (): Promise<Pago[]> => {
       if (import.meta.env.DEV && (await planDeMuestra())) return (await import('./plan/muestra')).pagosDeMuestra()
-      const { data, error } = await supabase.from('pago').select('id, estado, monto, fecha, created_at, origen, plan, orden_pago(comprobante)')
+      const { data, error } = await supabase.from('pago').select('id, estado, monto, usd, fecha, created_at, origen, plan, orden_pago(comprobante)')
         .eq('empresa_id', membresia!.empresa_id).order('fecha', { ascending: false, nullsFirst: false }).limit(36)
       if (error) throw error
       return data ?? []
@@ -175,7 +175,7 @@ export function useUltimaTransferencia() {
     enabled: !!membresia?.empresa_id && membresia.rol === 'dueno',
     queryFn: async () => {
       if (import.meta.env.DEV && (await planDeMuestra())) return (await import('./plan/muestra')).ultimaTransferencia()
-      const { data, error } = await supabase.from('orden_pago').select('id, estado, monto, monto_recibido, motivo, comprobante, enviada_at, resuelta_at')
+      const { data, error } = await supabase.from('orden_pago').select('id, estado, monto, usd, monto_recibido, motivo, comprobante, enviada_at, resuelta_at')
         .eq('empresa_id', membresia!.empresa_id).eq('medio', 'transferencia').order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (error) throw error
       return data

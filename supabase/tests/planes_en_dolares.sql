@@ -196,9 +196,16 @@ begin
   perform interno.registrar_arrepentimiento((select id from pago where orden_id = o.id));
   assert (pg_temp.sus(2)).pagado_hasta = v_hasta and (pg_temp.sus(2)).fundador_numero = 1, 'arrepentido de renovar';
 
-  -- Sin dólar reciente no se inventa un precio.
-  update interno.cotizacion set tomada_at = now() - interval '4 days';
-  begin perform interno.crear_orden(pg_temp.u(103), 'mp_unico'); assert false, 'sin dólar no hay orden'; exception when raise_exception then null; end;
+  -- Cada pago sabe cuántos dólares fue; si el monto no sale de ningún precio, no se inventa.
+  assert (select usd from pago where orden_id = o.id) = o.usd, 'el anual, los de su orden';
+  assert (select interno.usd_del_pago(p) from jsonb_populate_record(null::pago, '{"monto": 25350}') p) = 15, 'el mensual, por su cotización';
+  assert (select interno.usd_del_pago(p) from jsonb_populate_record(null::pago, '{"monto": 25351}') p) is null, 'no se inventa';
+
+  -- Vale siempre la última cotización, aunque sea vieja (Lau, 30/12). Sin ninguna no hay orden.
+  update interno.cotizacion set tomada_at = now() - interval '40 days';
+  assert (interno.crear_orden(pg_temp.u(103), 'mp_unico')).monto > 0, 'con la última conocida';
+  delete from interno.cotizacion;
+  begin perform interno.crear_orden(pg_temp.u(4), 'mp_unico'); assert false, 'sin dólar no hay orden'; exception when raise_exception then null; end;
 end $$;
 
 -- La app no escribe ni ve lo interno; un dueño no ve lo de otro.

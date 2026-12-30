@@ -1627,6 +1627,6 @@ function abrirTroppero(): Mensaje {
 /** Lo que dice el bot con la cuenta en pausa (COB-04): qué pasó, que no cargó nada y quién lo arregla. */
 function cuentaPausada(cuenta: string | null, dueno: boolean): Mensaje {
   const que = `${cuenta ?? 'La cuenta'} está en pausa. No cargué lo que mandaste, y lo que ya estaba cargado sigue guardado.`
-  if (!dueno) return { texto: `${que}\n\nAvisale al dueño: la reactiva desde Troppero, en su plan.` }
+  if (!dueno) return { texto: `${que}\n\nAvisale al dueño para que la reactive.` }
   return { texto: `${que}\n\nPagás tu plan y seguís donde la dejaste.`, enlace: { titulo: 'Volver a Troppero', url: 'https://app.troppero.com/configuracion?tab=plan' } }
 }

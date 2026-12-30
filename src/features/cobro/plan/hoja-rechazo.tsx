@@ -1,7 +1,8 @@
-/** «Resolverlo»: el aviso en el Plan y la hoja con el motivo, lo que mandó y cómo resolverlo. */
+/** El aviso en el Plan y la hoja con el motivo, lo que mandó y cómo resolverlo. */
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
+import { ReceiptText } from 'lucide-react'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
 import { Motivo, useAccion } from '@/components/tropero/use-accion'
@@ -13,7 +14,7 @@ import { rechazoAbierto } from './franja-regla'
 import { fecha, type MiPlan } from './momento'
 import { DibujoRechazo } from './dibujo-rechazo'
 import { HojaTransferencia } from './hojas'
-import { Aurora, BotonBlanco } from './piezas'
+import { Aurora, BotonBlanco, CAJA, PANEL, RELIEVE } from './piezas'
 import { quePaso } from './rechazo'
 import { useEscribinos } from './use-escribinos'
 
@@ -60,12 +61,15 @@ export function Rechazo({ plan }: { plan: MiPlan }) {
   }
   return (
     <>
-      <section aria-label="Tu transferencia" className="flex flex-col gap-3 rounded-[20px] bg-[linear-gradient(100deg,#fbe9e4,#f3c9bf)] p-4 text-[#6b1c15] shadow-[inset_0_0_0_1px_rgb(168_50_42/.25)] md:flex-row md:items-center md:py-3 md:pr-3">
+      {/* Toma el lugar del cartel del estado: creyó que había pagado y es lo primero que tiene que saber. */}
+      <section aria-label="Tu transferencia" className="relative isolate flex flex-col items-center gap-x-5 gap-y-4 overflow-hidden rounded-[24px] bg-[#f3cfc2] px-5 pt-6 pb-5 text-center text-[#2a140a] md:flex-row md:py-5 md:pr-6 md:pl-6 md:text-left">
+        <Aurora tono="problema" />
+        <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#c4483a,#a02d20)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.28),0_10px_18px_-7px_rgb(42_20_10/.55)]"><ReceiptText className="size-7" strokeWidth={1.900} /></span>
         <div role="status" className="min-w-0 flex-1">
-          <p className="text-[16.5px] leading-tight font-bold">No pudimos confirmar tu transferencia</p>
-          <p className="mt-1 text-[14.5px] leading-snug text-pretty opacity-90">{q.corto}</p>
+          <h2 className="titulo-display text-[25px] !leading-[1.08] text-balance md:text-[27px]">{q.titulo}</h2>
+          <p className="mt-1.5 text-[16px] leading-snug font-medium text-balance">{q.corto.replace(`${q.titulo}. `, '')}</p>
         </div>
-        <button type="button" onClick={() => abrir(true)} className="h-11 shrink-0 rounded-full bg-principal px-5 text-[15px] font-bold whitespace-nowrap text-principal-texto">Resolverlo</button>
+        <button type="button" onClick={() => abrir(true)} className={cn(RELIEVE, 'h-13 shrink-0 rounded-full px-7 text-[16px] font-bold whitespace-nowrap text-white transition-[filter,transform] hover:brightness-105 active:scale-[0.98] max-md:w-full')}>{q.boton}</button>
       </section>
       <PanelLateral
         abierto={abierta}
@@ -95,25 +99,26 @@ export function Rechazo({ plan }: { plan: MiPlan }) {
           </div>
         }
       >
-        <section aria-label="Qué pasó" className="relative isolate overflow-hidden rounded-[22px] bg-[#f3d9c2] text-[#2a140a]">
-          <Aurora />
-          <div className="px-5 pt-5 pb-4 md:px-7 md:pt-7 md:pb-6"><DibujoRechazo motivo={q.motivo} monto={t.monto} recibido={t.monto_recibido} /></div>
-          <div className="flex min-h-[60px] items-center justify-between gap-3 bg-white/55 py-2.5 pr-2.5 pl-4 md:pl-5">
-            <p className="min-w-0 text-[13.5px] leading-snug">
-              <b className="block text-[15px]">Plan anual · {pesos(t.monto)}</b>
-              {t.enviada_at && <>Lo mandaste el {fecha.diaMes(t.enviada_at)}</>}
+        <section aria-label="Qué pasó" className="relative isolate overflow-hidden rounded-[24px] bg-[#f3cfc2] p-3 text-[#2a140a] md:p-3.5">
+          <Aurora tono="problema" />
+          <div className={q.motivo === 'monto' ? '' : 'px-2 pt-5 pb-6 md:px-4 md:pt-6'}><DibujoRechazo motivo={q.motivo} monto={t.monto} recibido={t.monto_recibido} /></div>
+          <div className={cn(PANEL, 'flex min-h-[64px] items-center justify-between gap-3 rounded-[18px] py-2.5 pr-3 pl-4', q.motivo === 'monto' && 'mt-3')}>
+            <p className="min-w-0 text-[14.500px] leading-snug">
+              <b className="block text-[16px]">Plan anual · {pesos(t.monto)}</b>
+              {t.enviada_at && <>Lo mandaste el {fecha.corto(t.enviada_at)}</>}
             </p>
             {t.comprobante && (
-              <button type="button" onClick={() => void ver()} aria-label="Ver el comprobante que mandaste" className="h-10 shrink-0 rounded-full bg-white px-4 text-[14px] font-bold">Verlo</button>
+              <button type="button" onClick={() => void ver()} aria-label="Ver el comprobante que mandaste" className="h-10 shrink-0 rounded-full bg-[#f8e2ca] px-5 text-[15px] font-bold text-[#6e2e0f] transition-colors hover:bg-[#f3d5b6]">Verlo</button>
             )}
           </div>
         </section>
-        <ol className="mt-5 flex flex-col gap-4 md:mt-7 md:gap-5">
+        <h3 className="titulo-display mt-6 text-[20px] !leading-tight text-texto">Cómo se resuelve</h3>
+        <ol className={cn(CAJA, 'mt-3 flex flex-col gap-5 rounded-[22px] p-4 md:p-5')}>
           {q.pasos.map((p, i) => (
             <li key={p.titulo} className="relative flex gap-3.5">
-              {i < q.pasos.length - 1 && <span aria-hidden className="absolute top-9 -bottom-3 left-[15px] w-[2px] rounded-full bg-principal/25" />}
-              <span aria-hidden className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[15px] font-extrabold', i === 0 ? 'bg-principal text-principal-texto' : 'bg-[#f5e2d8] text-[#984b25]')}>{i + 1}</span>
-              <p className="min-w-0 pt-[3px] text-[15px] leading-snug text-pretty text-texto-suave">
+              {i < q.pasos.length - 1 && <span aria-hidden className="absolute top-[46px] -bottom-[14px] left-[19px] w-[2px] rounded-full bg-principal/25" />}
+              <span aria-hidden className={cn('titulo-display grid size-10 shrink-0 place-items-center rounded-full text-[17px]', i === 0 ? 'bg-[linear-gradient(180deg,#cc6d3f,#a94d1c)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/.28),0_8px_14px_-7px_rgb(42_20_10/.55)]' : 'bg-[#fbe6d8] text-[#8f3d14]')}>{i + 1}</span>
+              <p className="min-w-0 self-center text-[15px] leading-snug text-pretty text-texto-suave">
                 <b className="block text-[16.5px] text-texto">{p.titulo}</b>
                 {p.texto}
               </p>

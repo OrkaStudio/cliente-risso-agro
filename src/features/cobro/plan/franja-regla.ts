@@ -9,7 +9,7 @@
  * Informa y dice qué hacer; de plata no habla: eso va en la pantalla de Plan (Lau, 23/12).
  * Sin red ni React.
  */
-import { diasQueQuedan, type EstadoCuenta } from '../reglas'
+import { diasQueQuedan } from '../reglas'
 import { diasHasta, fecha, momentoDelPlan, type MiPlan, type Momento } from './momento'
 import { quePaso } from './rechazo'
 
@@ -58,7 +58,8 @@ export function franjaDelPlan(p: MiPlan, ahora: Date = new Date(), transferencia
   // Creyó que había pagado: esto va antes que cualquier otra cosa.
   if (m !== 'pausada' && rechazoAbierto(p, transferencia, ahora)) {
     const hasta = p.tope_para_pagar ?? p.pagado_hasta ?? p.prueba_hasta
-    return { forma: 'problema', titulo: 'No pudimos confirmar tu transferencia', texto: quePaso(transferencia?.motivo, transferencia?.monto ?? 0).corto, boton: 'Resolverlo', abre: 'transferencia', iso: hasta, cierra: null }
+    const q = quePaso(transferencia?.motivo, transferencia?.monto ?? 0)
+    return { forma: 'problema', titulo: 'No pudimos confirmar tu transferencia', texto: q.corto, boton: q.boton, abre: 'transferencia', iso: hasta, cierra: null }
   }
 
   switch (m) {
@@ -138,12 +139,6 @@ export function franjaDelPlan(p: MiPlan, ahora: Date = new Date(), transferencia
     default:
       return null
   }
-}
-
-/** El que no es dueño no puede pagar: sólo se entera si hay riesgo de que se pause, para avisarle. */
-export function franjaDelInvitado(estado: EstadoCuenta | null | undefined): Franja | null {
-  if (estado !== 'pago_pendiente') return null
-  return { forma: 'problema', titulo: 'Falta pagar el plan de esta cuenta', texto: 'Avisale al dueño para que no se pause.', boton: null, iso: null, cierra: null }
 }
 
 /** Fuera del Inicio sólo se ve lo que no puede esperar. */

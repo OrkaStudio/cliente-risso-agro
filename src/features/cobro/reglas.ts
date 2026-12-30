@@ -62,5 +62,6 @@ export function estadoDelPago(estado: string): { texto: string; tono: 'bien' | '
   if (estado === 'approved') return { texto: 'Pagado', tono: 'bien' }
   if (estado === 'rejected' || estado === 'cancelled') return { texto: 'No salió', tono: 'problema' }
   if (estado === 'recycling') return { texto: 'Mercado Pago lo reintenta', tono: 'problema' }
+  if (estado === 'refunded' || estado === 'charged_back') return { texto: 'Devuelto', tono: 'neutro' }
   return { texto: 'Pendiente', tono: 'neutro' }
 }

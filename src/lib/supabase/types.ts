@@ -36,6 +36,7 @@ export type Database = {
           orden_id: string | null
           origen: 'mp_suscripcion' | 'mp_unico' | 'transferencia'
           plan: 'mensual' | 'anual'
+          usd: number | null
         }
         Insert: never
         Update: never

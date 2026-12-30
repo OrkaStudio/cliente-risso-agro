@@ -4,6 +4,7 @@
  * va todo en una columna y el botón de pagar toma el lugar de la barra; en la compu, en dos.
  */
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Laptop, Smartphone } from 'lucide-react'
 import { ConTrazo } from '@/components/tropero/aviso-partes'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { BajaPedida } from '@/features/configuracion/baja'
@@ -13,7 +14,8 @@ import { useMiPlan, useSinSubir, usePagos, useUltimaTransferencia } from '../api
 import { pesos, textoSinSubirPausada } from '../reglas'
 import { OfertaDelAnio, PlanActivo, RenovarElAnio } from './activo-celu'
 import { Confeti } from './confeti'
-import { ComprobanteEnRevision } from './dibujo-estado'
+import { ComprobanteEnRevision, Credencial } from './dibujo-estado'
+import { CaminoCortado } from './dibujo-rechazo'
 import { EsperaPago } from './espera-viva'
 import { Estaciones, Tilde, type Estacion } from './estaciones'
 import { Gestion } from './gestion'
@@ -26,8 +28,9 @@ import {
 import { AlVolver } from './al-volver'
 import { BannerEstado } from './estado-cuenta'
 import { Cruce, Cuenta } from './cambio'
-import { LoQueTenes } from './lo-que-tenes'
+import { LoQueTenes, SeCierra } from './lo-que-tenes'
 import { QuePaso, type Caso } from './que-paso'
+import { rechazoAbierto } from './franja-regla'
 import { Rechazo } from './hoja-rechazo'
 import { useEscribinos } from './use-escribinos'
 import { usePago } from './use-pago'
@@ -70,7 +73,7 @@ const CORTO: Partial<Record<Momento, string>> = { suscripto: 'Prueba gratis', al
 
 export function PantallaPlan({ compu = false }: { compu?: boolean }) {
   const { data: membresia } = useEmpresa()
-  const { data: plan, isLoading, error, refetch } = useMiPlan()
+  const { data: plan, isLoading, isFetching, error, refetch } = useMiPlan()
   const [params, setParams] = useSearchParams()
   const vuelta = useVolverDePagar(plan)
   const revision = useRevision(plan)
@@ -81,14 +84,12 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
   const navigate = useNavigate()
   const ultimo = usePagos(!!plan).data?.[0]
   const empresa = membresia?.empresa?.nombre ?? 'Tu campo'
+  const { data: transferencia } = useUltimaTransferencia()
 
   if (isLoading) return <p className={cn(CAJA, SUAVE, 'p-4')}>Buscando tu plan…</p>
   if (error || !plan)
     return (
-      <section className={cn(CAJA, 'flex flex-col gap-3 p-4')}>
-        <p role="alert" className="text-[15px] text-texto">No pudimos traer tu plan. Tu cuenta sigue igual.</p>
-        <BotonBlanco onClick={() => void refetch()}>Probar de nuevo</BotonBlanco>
-      </section>
+      <SinPlan compu={compu} probar={() => void refetch()} probando={isFetching} />
     )
 
   const momento = momentoDelPlan(plan)
@@ -112,6 +113,8 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
   if (vuelta.confirmando || vuelta.tarda)
     return <Confirmando tarda={vuelta.tarda} tarjeta={vuelta.soloTarjeta} onCerrar={vuelta.cerrar} />
 
+  // El cartel de la transferencia dice lo mismo y más: dos avisos seguidos se tapaban.
+  const rechazo = !aviso && rechazoAbierto(plan, transferencia)
   const rechazada = ultimo?.estado === 'rejected' || ultimo?.estado === 'recycling'
   const corto: Partial<Record<Momento, string>> = {
     ...CORTO,
@@ -123,7 +126,7 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
   }
   return (
     <div className="flex flex-col gap-3 md:gap-5">
-      <BannerEstado corto={corto[momento]} titulo={EN_RIESGO.includes(momento) ? 'Tu cuenta sigue activa' : undefined} plan={plan} cerrada={llega?.cerrada} aviso={aviso} />
+      {!rechazo && <BannerEstado corto={corto[momento]} titulo={EN_RIESGO.includes(momento) ? 'Tu cuenta sigue activa' : undefined} plan={plan} cerrada={llega?.cerrada} aviso={aviso} />}
       {momento === 'pausada' && sinSubir && <p className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">{sinSubir}</p>}
       <Rechazo plan={plan} />
       {(PARA_PAGAR.includes(momento) && momento !== 'por_vencer') || quierePagar ? (
@@ -139,9 +142,9 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
 const EN_RIESGO: Momento[] = ['no_salio', 'vencido', 'dejo_de_pagar']
 
 /** Una sola cosa en la pantalla, al medio: la espera de un pago (Lau, 30/12: «muy enfocada en solo eso»). */
-function Foco({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+function Foco({ etiqueta, llena = false, children }: { etiqueta: string; /** No hay nada más en la pantalla: la ocupa toda, con lo suyo al medio (Lau, 30/12). */ llena?: boolean; children: React.ReactNode }) {
   return (
-    <section role="status" aria-label={etiqueta} className="relative isolate mx-auto flex w-full max-w-[640px] flex-col items-center overflow-hidden rounded-[24px] bg-[#f3d9c2] px-4 py-8 text-center text-[#2a140a] md:px-10 md:py-10">
+    <section role="status" aria-label={etiqueta} className={cn('relative isolate mx-auto flex w-full flex-col items-center overflow-hidden rounded-[24px] bg-[#f3d9c2] px-4 py-8 text-center text-[#2a140a] md:px-10 md:py-10', llena ? 'min-h-[calc(100dvh-262px)] justify-center md:min-h-[max(560px,calc(100dvh-236px))]' : 'max-w-[640px]')}>
       <Aurora />
       {children}
     </section>
@@ -151,12 +154,60 @@ function Foco({ etiqueta, children }: { etiqueta: string; children: React.ReactN
 /** Volvió de Mercado Pago: que espere tranquilo y no pague dos veces. Al confirmarse pasa sola al «Listo». */
 function Confirmando({ tarda, tarjeta, onCerrar }: { tarda: boolean; /** Sólo la dejó: hoy no pagó. */ tarjeta: boolean; onCerrar: () => void }) {
   return (
-    <Foco etiqueta="Estado de tu cuenta">
+    <Foco llena etiqueta="Estado de tu cuenta">
       <EsperaPago />
-      <h2 className="titulo-display mt-7 text-[30px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:text-[36px]">{tarda ? 'Mercado Pago está tardando' : tarjeta ? 'Estamos confirmando tu tarjeta' : 'Estamos confirmando tu pago'}</h2>
-      <p className="mt-3 max-w-[340px] text-[16.5px] leading-snug font-medium text-balance">{tarjeta ? (tarda ? 'Si ya la pusiste, no hagas nada: se confirma sola.' : 'Puede tardar unos minutos. No la pongas de nuevo.') : tarda ? 'Si ya pagaste, no pagues de nuevo: tu plan se activa solo.' : 'Puede tardar unos minutos. No pagues de nuevo.'}</p>
-      <BotonBlanco className="mt-7 w-auto px-7" onClick={onCerrar}>{tarjeta ? (tarda ? 'No la puse, probar otra vez' : 'No llegué a ponerla') : tarda ? 'No pagué, probar otra vez' : 'No llegué a pagar'}</BotonBlanco>
+      <h2 className="titulo-display mt-7 max-w-[560px] text-[31px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:mt-9 md:text-[46px]">{tarda ? 'Mercado Pago está tardando' : tarjeta ? 'Estamos confirmando tu tarjeta' : 'Estamos confirmando tu pago'}</h2>
+      <p className="mt-3 max-w-[340px] text-[16.5px] leading-snug font-medium text-balance md:max-w-none md:text-[18px]">{tarjeta ? (tarda ? 'Si ya la pusiste, no hagas nada: se confirma sola.' : 'Puede tardar unos minutos. No la pongas de nuevo.') : tarda ? 'Si ya pagaste, no pagues de nuevo: tu plan se activa solo.' : 'Puede tardar unos minutos. No pagues de nuevo.'}</p>
+      <Estaciones
+        etiqueta="Qué está pasando"
+        className={cn(PANEL, 'mt-7 w-full max-w-[560px] rounded-[20px] px-2 py-5')}
+        pasos={[
+          { tipo: 'hecho', titulo: 'Listo', texto: 'Volviste de Mercado Pago' },
+          { tipo: 'revisando', titulo: 'Ahora', texto: tarjeta ? 'Confirmamos tu tarjeta' : 'Confirmamos tu pago' },
+          { tipo: 'marca', titulo: 'Enseguida', texto: 'Queda activo tu plan' },
+        ]}
+      />
+      <BotonBlanco className="mt-6 w-auto px-7" onClick={onCerrar}>{tarjeta ? (tarda ? 'No la puse, probar otra vez' : 'No llegué a ponerla') : tarda ? 'No pagué, probar otra vez' : 'No llegué a pagar'}</BotonBlanco>
     </Foco>
+  )
+}
+
+/** No se pudo traer el plan: qué pasó, que lo suyo está bien y cómo seguir. */
+function SinPlan({ compu, probar, probando }: { compu: boolean; probar: () => void; probando: boolean }) {
+  const escribinos = useEscribinos('No puedo ver mi plan en Configuración.')
+  const sinSenal = !navigator.onLine
+  const Equipo = compu ? Laptop : Smartphone
+  return (
+    <Foco llena etiqueta="No pudimos traer tu plan">
+      <div className="w-full max-w-[380px]"><CaminoCortado desde={<Equipo className="size-8 text-[#8f3d14]" strokeWidth={1.700} />} desdeQue={compu ? 'Tu compu' : 'Tu celular'} /></div>
+      <h2 className="titulo-display mt-6 max-w-[560px] text-[31px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:text-[46px]">{sinSenal ? 'Te quedaste sin señal' : 'No pudimos traer tu plan'}</h2>
+      <p className="mt-3 max-w-[340px] text-[16.500px] leading-snug font-medium text-balance md:max-w-none md:text-[18px]">{sinSenal ? 'Cuando vuelva, probá de nuevo' : 'Fijate si tenés buena señal y probá de nuevo'}</p>
+      <p className={cn(PANEL, 'mt-6 flex items-center gap-3 rounded-[18px] px-5 py-3.5 text-left text-[15.500px] leading-snug font-semibold')}>
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(180deg,#5f9158,#44703f)] text-white"><Tilde className="size-5" /></span>
+        Tu cuenta sigue igual y lo que cargaste está guardado
+      </p>
+      <div className="mt-6 flex w-full max-w-[460px] flex-col gap-2.5 md:flex-row">
+        <BotonPrincipal icono="Reintentar" className={cn(RELIEVE, 'md:flex-[1.500]')} onClick={probar} disabled={probando}>{probando ? 'Probando…' : 'Probar de nuevo'}</BotonPrincipal>
+        {escribinos && <BotonBlanco whatsapp className="h-14 md:flex-1" onClick={escribinos}>Escribinos</BotonBlanco>}
+      </div>
+    </Foco>
+  )
+}
+
+/** Una cuenta que no paga: la credencial encendida y todo lo que usa. */
+function SinCargo({ compu }: { compu: boolean }) {
+  const { data: membresia } = useEmpresa()
+  return (
+    <section aria-label="Tu plan" className={cn('relative isolate flex flex-col items-center justify-center overflow-hidden rounded-[24px] bg-[#f3d9c2] px-5 py-8 text-center text-[#2a140a] md:px-7', compu && 'h-full')}>
+      <Aurora />
+      <Credencial empresa={membresia?.empresa?.nombre ?? 'Tu campo'} dice="Sin cargo" className="text-[12.500px] md:text-[14.500px]" />
+      <h2 className="titulo-display mt-8 text-[32px] !leading-[1.04] text-balance max-[375px]:text-[28px] md:text-[38px]">Usás Troppero completo</h2>
+      <p className="mt-2.5 text-[16.500px] leading-snug font-medium text-balance">Tu cuenta no paga nada</p>
+      <div className={cn(PANEL, 'mt-6 w-full max-w-[380px] rounded-[20px] px-3 pt-4 pb-4')}>
+        <p className="mb-3 text-[16px] font-bold">Tenés todo abierto</p>
+        <SeCierra abierto />
+      </div>
+    </section>
   )
 }
 
@@ -253,13 +304,7 @@ function Estado({ plan, momento, irAPagar, onCancelado, compu }: { onCancelado: 
       return <AlDia compu={compu} pago={{ tarjeta, fundador }} abajo={filas(false)} />
     }
     default:
-      return (
-        <section aria-label="Tu plan" className={cn(CAJA, 'p-4')}>
-          <p className={SUAVE}>Tu plan</p>
-          <p className="titulo-display mt-1 text-[28px] !leading-[1.1] text-texto">Sin cargo</p>
-          <p className={cn(SUAVE, 'mt-1.5')}>Tenés Troppero completo y no tenés que pagar nada.</p>
-        </section>
-      )
+      return <AlDia compu={compu} pago={{ tarjeta: <SinCargo compu={compu} />, fundador: true }} abajo={filas(false)} />
   }
 }
 
