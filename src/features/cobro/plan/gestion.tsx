@@ -95,7 +95,7 @@ function CambiarTarjeta({ plan }: { plan: MiPlan }) {
         <div className="min-w-0">
           <p className="text-[15px] leading-tight font-medium text-texto-suave">{hoy ? 'Se cobran hoy' : `${verbo} el ${fecha.diaMes(cuando)}`}</p>
           <b className="titulo-display mt-1 block text-[26px] !leading-tight text-texto md:text-[30px]">{montoDelMes(plan)}</b>
-          <p className="mt-1 text-[15px] leading-snug text-balance text-texto">{hoy || !paga ? 'Con la tarjeta nueva' : paga.sale === 'cuenta' ? 'Tené la plata en la cuenta' : paga.sale === 'saldo' ? 'Tené saldo ese día' : 'Con esta tarjeta'}</p>
+          <p className="mt-1 text-[15px] leading-snug text-balance text-texto">{hoy || !paga ? 'Con la tarjeta nueva' : paga.sale === 'cuenta' ? 'No te olvides de tener la plata en la cuenta ese día' : paga.sale === 'saldo' ? 'No te olvides de tener saldo ese día' : 'Con esta tarjeta'}</p>
         </div>
       </div>
       <div className="min-[1180px]:w-[270px] min-[1180px]:shrink-0">
