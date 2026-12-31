@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { pesos } from '../reglas'
 import { fecha } from './momento'
 
-export const SOMBRA = 'shadow-[0_1px_1px_rgb(42_20_10/.18),0_10px_18px_-6px_rgb(42_20_10/.38),0_26px_38px_-18px_rgb(42_20_10/.45)]'
+const SOMBRA = 'shadow-[0_1px_1px_rgb(42_20_10/.18),0_10px_18px_-6px_rgb(42_20_10/.38),0_26px_38px_-18px_rgb(42_20_10/.45)]'
 /** El borde que agarra la luz, como el canto de una tarjeta. */
 const CANTO = 'after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_1px_0_rgb(255_255_255/.32),inset_0_0_0_1px_rgb(255_255_255/.09)]'
 
@@ -38,11 +38,6 @@ export function Punto({ tono, className }: { tono: 'bien' | 'mal'; className?: s
     </span>
   )
 }
-
-/** Las esquinas del visor: es una foto. */
-export const CamaraCorta = () => (
-  <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-[9px] h-[calc(100%-18px)] w-[calc(100%-18px)]" fill="none" stroke="#fff" strokeOpacity=".75" strokeWidth="2" strokeLinecap="round"><path vectorEffect="non-scaling-stroke" d="M1 13V5q0-4 4-4h8M87 1h8q4 0 4 4v8M99 87v8q0 4-4 4h-8M13 99H5q-4 0-4-4v-8" /></svg>
-)
 
 /** Un reflejo que cruza una sola vez. */
 function Reflejo() {

@@ -174,13 +174,12 @@ export function usePedirBaja(empresaId: string | undefined) {
   })
 }
 
-export function useDeshacerBaja(empresaId: string | undefined) {
-  const qc = useQueryClient()
+/** Quien la llama refresca los datos: antes tiene que mostrar cómo sigue. */
+export function useDeshacerBaja() {
   return useMutation({
     mutationFn: async () => {
       const { error } = await supabase.rpc('deshacer_baja')
       if (error) throw error
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['baja', empresaId] }),
   })
 }

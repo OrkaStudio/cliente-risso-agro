@@ -97,7 +97,7 @@ await toca(DUENO, viejo)
 ver('un dueño no puede confirmar su propio pago', (await orden()).estado === 'en_revision')
 
 await toca(LAU, rechazar)
-await toca(LAU, boton(LAU, 'Llegó menos plata'))
+await toca(LAU, boton(LAU, 'Llegó otro monto'))
 ver('pregunta cuánto llegó', texto(LAU).includes('¿Cuánto llegó'))
 await escribe(LAU, '203.500')
 ver('muestra la cuenta antes de avisar', texto(LAU).includes('faltan *$50.000*') && (await orden()).estado === 'en_revision')

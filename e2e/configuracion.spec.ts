@@ -104,8 +104,10 @@ test('Tu cuenta: el dueño se da de baja, ve el trámite y la deshace', async ({
   await expect(page.getByRole('heading', { name: 'Diste de baja tu cuenta' })).toBeVisible()
   await expect(page.getByText(/Te podés arrepentir hasta el/)).toBeVisible()
   await expect(page.getByText(/Trámite \d+/)).toBeVisible()
-  // Deshacerla deja todo como estaba.
+  // Deshacerla deja todo como estaba, y le dice cómo sigue.
   await page.getByRole('button', { name: 'Seguir con mi cuenta' }).click()
+  await expect(page.getByRole('heading', { name: 'Seguís con Troppero' })).toBeVisible()
+  await page.goto('/configuracion?tab=cuenta')
   await expect(pedir).toBeVisible()
 })
 

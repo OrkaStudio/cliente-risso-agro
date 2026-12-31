@@ -12,9 +12,9 @@ import { linkDelComprobante, mandarComprobante, TOPE_COMPROBANTE_MB, useUltimaTr
 import { pesos } from '../reglas'
 import { rechazoAbierto } from './franja-regla'
 import { fecha, type MiPlan } from './momento'
-import { DibujoRechazo } from './dibujo-rechazo'
+import { ComoTieneQueSer, DibujoRechazo } from './dibujo-rechazo'
 import { HojaTransferencia } from './hojas'
-import { Aurora, BotonBlanco, CAJA, PANEL, RELIEVE } from './piezas'
+import { Aurora, BotonBlanco, CAJA, PANEL } from './piezas'
 import { quePaso } from './rechazo'
 import { useEscribinos } from './use-escribinos'
 
@@ -69,13 +69,13 @@ export function Rechazo({ plan }: { plan: MiPlan }) {
           <h2 className="titulo-display text-[25px] !leading-[1.08] text-balance md:text-[27px]">{q.titulo}</h2>
           <p className="mt-1.5 text-[16px] leading-snug font-medium text-balance">{q.corto.replace(`${q.titulo}. `, '')}</p>
         </div>
-        <button type="button" onClick={() => abrir(true)} className={cn(RELIEVE, 'h-13 shrink-0 rounded-full px-7 text-[16px] font-bold whitespace-nowrap text-white transition-[filter,transform] hover:brightness-105 active:scale-[0.98] max-md:w-full')}>{q.boton}</button>
+        <button type="button" onClick={() => abrir(true)} className="h-13 shrink-0 rounded-full bg-[#fffaf2] px-7 text-[16px] font-bold whitespace-nowrap text-[#7d2116] shadow-[0_12px_22px_-10px_rgb(60_12_6/.6)] transition-[background-color,transform] hover:bg-white active:scale-[0.98] max-md:w-full">{q.boton}</button>
       </section>
       <PanelLateral
         abierto={abierta}
         onCerrar={() => abrir(false)}
         titulo={q.titulo}
-        bajada={hasta && new Date(hasta) > new Date() ? <>Tenés hasta el <b className="whitespace-nowrap text-texto">{fecha.corta(hasta)}</b> para resolverlo.</> : 'Se resuelve en estos pasos.'}
+        bajada={q.motivo === 'no_se_lee' ? <>El que mandaste no se lee bien. <b className="text-texto">No hace falta que transfieras de nuevo.</b></> : hasta && new Date(hasta) > new Date() ? <>Tenés hasta el <b className="whitespace-nowrap text-texto">{fecha.corta(hasta)}</b> para resolverlo.</> : 'Se resuelve en estos pasos.'}
         pie={
           <div className="flex flex-col gap-2.5">
             {q.hace === 'transferir' ? (
@@ -91,7 +91,7 @@ export function Rechazo({ plan }: { plan: MiPlan }) {
             ) : (
               <>
                 {/* En reposo elige el archivo; al elegirlo, el mismo botón cuenta cómo va. */}
-                <BotonPrincipal icono="Siguiente" accion={mandar.estado === 'reposo' ? undefined : mandar} onClick={mandar.estado === 'reposo' ? subir : undefined}>Mandar el comprobante</BotonPrincipal>
+                <BotonPrincipal icono="Siguiente" accion={mandar.estado === 'reposo' ? undefined : mandar} onClick={mandar.estado === 'reposo' ? subir : undefined}>{q.motivo === 'no_se_lee' ? 'Elegir el comprobante' : 'Mandar el comprobante'}</BotonPrincipal>
                 {escribinos && <BotonBlanco whatsapp onClick={escribinos}>Escribinos</BotonBlanco>}
               </>
             )}
@@ -99,6 +99,10 @@ export function Rechazo({ plan }: { plan: MiPlan }) {
           </div>
         }
       >
+        {q.motivo === 'no_se_lee' ? (
+          <ComoTieneQueSer monto={t.monto} ver={t.comprobante ? () => void ver() : undefined} />
+        ) : (
+          <>
         <section aria-label="Qué pasó" className="relative isolate overflow-hidden rounded-[24px] bg-[#f3cfc2] p-3 text-[#2a140a] md:p-3.5">
           <Aurora tono="problema" />
           <div className={q.motivo === 'monto' ? '' : 'px-2 pt-5 pb-6 md:px-4 md:pt-6'}><DibujoRechazo motivo={q.motivo} monto={t.monto} recibido={t.monto_recibido} /></div>
@@ -125,6 +129,8 @@ export function Rechazo({ plan }: { plan: MiPlan }) {
             </li>
           ))}
         </ol>
+          </>
+        )}
       </PanelLateral>
       <HojaTransferencia abierto={transfiere} onCerrar={() => setTransfiere(false)} />
     </>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { toast } from 'sonner'
+import { useNavigate } from 'react-router-dom'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { useAccion } from '@/components/tropero/use-accion'
 import { PanelLateral } from '@/components/tropero/panel-lateral'
@@ -22,17 +22,23 @@ import { cn } from '@/lib/utils'
 export function BajaPedida() {
   const { data: membresia } = useEmpresa()
   const baja = useBaja(membresia?.empresa_id)
-  const deshacer = useDeshacerBaja(membresia?.empresa_id)
+  const deshacer = useDeshacerBaja()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
   const accion = useAccion(
     async () => {
       await deshacer.mutateAsync(undefined)
-      return () => toast.success('Listo: seguís con Troppero', { description: 'Deshiciste la baja. Si pagabas por mes, volvé a suscribirte en Plan.' })
+      // Primero la pantalla nueva y después los datos: si no, se ve un instante la del plan.
+      navigate('?tab=plan', { state: { anulada: true } })
+      await Promise.all(['mi-plan', 'estado-cuenta', 'baja'].map((k) => qc.invalidateQueries({ queryKey: [k] })))
     },
     { sinListo: true },
   )
   const { data: plan } = useMiPlan()
   if (!baja.data) return null
   const hasta = baja.data.borrarDesde
+  // La baja corta el cobro mensual: que lo sepa antes de tocar.
+  const cortoElMes = plan?.plan === 'mensual' && !!plan.pagado_hasta && plan.metodo !== 'manual'
   return (
     <section aria-label="Baja" className="@container relative isolate overflow-hidden rounded-[24px] bg-[#e6dccd] text-center text-[#2a140a]">
       <Aurora tono="apagado" />
@@ -55,6 +61,7 @@ export function BajaPedida() {
           <p className="titulo-display text-[22px] !leading-tight text-balance md:text-[25px]">Esto es lo que se borra</p>
           <SuCampo foto="min-h-[170px] md:min-h-[230px]" siNo={<SeCierra />} />
           <BotonPrincipal icono="Reintentar" className={RELIEVE} accion={accion}>Seguir con mi cuenta</BotonPrincipal>
+          <p className="text-[15px] leading-snug font-medium text-balance">{cortoElMes ? 'Se anula la baja, no se borra nada y después reactivás tu plan mensual.' : 'Se anula la baja, no se borra nada y seguís como estabas.'}</p>
           <p className="text-[14px] leading-tight font-medium text-[#4a3a2c]">Trámite {baja.data.id}</p>
         </div>
       </div>

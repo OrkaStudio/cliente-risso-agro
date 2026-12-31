@@ -8,6 +8,7 @@ import { Laptop, Smartphone } from 'lucide-react'
 import { ConTrazo } from '@/components/tropero/aviso-partes'
 import { BotonPrincipal } from '@/components/tropero/boton'
 import { BajaPedida } from '@/features/configuracion/baja'
+import { SeguisConTroppero } from './sigue'
 import { useEmpresa } from '@/features/empresa/use-empresa'
 import { cn } from '@/lib/utils'
 import { useMiPlan, useSinSubir, usePagos, useUltimaTransferencia } from '../api'
@@ -80,7 +81,7 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
   useAlVencer(plan)
   const sinSubir = textoSinSubirPausada(useSinSubir())
   // Tocó una sección con candado: el banner dice qué abre al pagar.
-  const llega = useLocation().state as { cerrada?: string; cancelado?: boolean } | null
+  const llega = useLocation().state as { cerrada?: string; cancelado?: boolean; anulada?: boolean } | null
   const navigate = useNavigate()
   const ultimo = usePagos(!!plan).data?.[0]
   const empresa = membresia?.empresa?.nombre ?? 'Tu campo'
@@ -111,7 +112,7 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
         : null
   // Volvió de Mercado Pago y todavía no confirmó: sin botón de pagar a la vista no paga dos veces.
   if (vuelta.confirmando || vuelta.tarda)
-    return <Confirmando tarda={vuelta.tarda} tarjeta={vuelta.soloTarjeta} onCerrar={vuelta.cerrar} />
+    return <Confirmando plan={plan} tarda={vuelta.tarda} tarjeta={vuelta.soloTarjeta} onCerrar={vuelta.cerrar} />
 
   // El cartel de la transferencia dice lo mismo y más: dos avisos seguidos se tapaban.
   const rechazo = !aviso && rechazoAbierto(plan, transferencia)
@@ -128,11 +129,17 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
     <div className="flex flex-col gap-3 md:gap-5">
       {!rechazo && <BannerEstado corto={corto[momento]} titulo={EN_RIESGO.includes(momento) ? 'Tu cuenta sigue activa' : undefined} plan={plan} cerrada={llega?.cerrada} aviso={aviso} />}
       {momento === 'pausada' && sinSubir && <p className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">{sinSubir}</p>}
+      {llega?.anulada && momento !== 'baja' ? (
+        <SeguisConTroppero plan={plan} momento={momento} inicio={compu ? '/' : '/campo'} />
+      ) : (
+        <>
       <Rechazo plan={plan} />
       {(PARA_PAGAR.includes(momento) && momento !== 'por_vencer') || quierePagar ? (
         <Pagar key={momento} onCancelado={cancelado} plan={plan} momento={momento} empresa={empresa} compu={compu} rechazada={rechazada} />
       ) : (
         <Estado plan={plan} momento={momento} irAPagar={irAPagar} onCancelado={cancelado} compu={compu} />
+      )}
+        </>
       )}
     </div>
   )
@@ -142,9 +149,9 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
 const EN_RIESGO: Momento[] = ['no_salio', 'vencido', 'dejo_de_pagar']
 
 /** Una sola cosa en la pantalla, al medio: la espera de un pago (Lau, 30/12: «muy enfocada en solo eso»). */
-function Foco({ etiqueta, llena = false, children }: { etiqueta: string; /** No hay nada más en la pantalla: la ocupa toda, con lo suyo al medio (Lau, 30/12). */ llena?: boolean; children: React.ReactNode }) {
+function Foco({ etiqueta, llena = false, conEstado = false, children }: { etiqueta: string; /** Arriba va el cartel del estado. */ conEstado?: boolean; /** No hay nada más en la pantalla: la ocupa toda, con lo suyo al medio (Lau, 30/12). */ llena?: boolean; children: React.ReactNode }) {
   return (
-    <section role="status" aria-label={etiqueta} className={cn('relative isolate mx-auto flex w-full flex-col items-center overflow-hidden rounded-[24px] bg-[#f3d9c2] px-4 py-8 text-center text-[#2a140a] md:px-10 md:py-10', llena ? 'min-h-[calc(100dvh-262px)] justify-center md:min-h-[max(560px,calc(100dvh-236px))]' : 'max-w-[640px]')}>
+    <section role="status" aria-label={etiqueta} className={cn('relative isolate mx-auto flex w-full flex-col items-center overflow-hidden rounded-[24px] bg-[#f3d9c2] px-4 py-8 text-center text-[#2a140a] md:px-10 md:py-10', !llena ? 'max-w-[640px]' : conEstado ? 'min-h-[calc(100dvh-332px)] justify-center md:min-h-[max(540px,calc(100dvh-300px))]' : 'min-h-[calc(100dvh-262px)] justify-center md:min-h-[max(560px,calc(100dvh-236px))]')}>
       <Aurora />
       {children}
     </section>
@@ -152,9 +159,20 @@ function Foco({ etiqueta, llena = false, children }: { etiqueta: string; /** No 
 }
 
 /** Volvió de Mercado Pago: que espere tranquilo y no pague dos veces. Al confirmarse pasa sola al «Listo». */
-function Confirmando({ tarda, tarjeta, onCerrar }: { tarda: boolean; /** Sólo la dejó: hoy no pagó. */ tarjeta: boolean; onCerrar: () => void }) {
+function Confirmando({ plan, tarda, tarjeta, onCerrar }: { plan: MiPlan; tarda: boolean; /** Sólo la dejó: hoy no pagó. */ tarjeta: boolean; onCerrar: () => void }) {
+  // Cómo está su cuenta mientras espera: que no quede pensando que se corta (Lau, 31/12).
+  const momento = momentoDelPlan(plan)
+  const enPrueba = momento === 'prueba' || momento === 'ultimos_dias'
+  const anda = (titulo: string, texto: string) => ({ aviso: { tono: 'bien', dibujo: 'anda', titulo, texto } as EstadoDeCuenta })
+  const estado = enPrueba && plan.prueba_hasta
+    ? anda('Tu prueba gratis sigue activa', `Hasta el ${fecha.cerca(plan.prueba_hasta)}`)
+    : EN_RIESGO.includes(momento)
+      ? anda('Tu cuenta sigue activa', 'Podés usar todo mientras tanto')
+      : { corto: momento === 'pausada' ? 'Se abre apenas se confirme' : CORTO[momento] }
   return (
-    <Foco llena etiqueta="Estado de tu cuenta">
+    <div className="flex flex-col gap-3 md:gap-5">
+    <BannerEstado plan={plan} {...estado} />
+    <Foco llena conEstado etiqueta={tarjeta ? 'Confirmando tu tarjeta' : 'Confirmando tu pago'}>
       <EsperaPago />
       <h2 className="titulo-display mt-7 max-w-[560px] text-[31px] !leading-[1.06] text-balance max-[375px]:text-[27px] md:mt-9 md:text-[46px]">{tarda ? 'Mercado Pago está tardando' : tarjeta ? 'Estamos confirmando tu tarjeta' : 'Estamos confirmando tu pago'}</h2>
       <p className="mt-3 max-w-[340px] text-[16.5px] leading-snug font-medium text-balance md:max-w-none md:text-[18px]">{tarjeta ? (tarda ? 'Si ya la pusiste, no hagas nada: se confirma sola.' : 'Puede tardar unos minutos. No la pongas de nuevo.') : tarda ? 'Si ya pagaste, no pagues de nuevo: tu plan se activa solo.' : 'Puede tardar unos minutos. No pagues de nuevo.'}</p>
@@ -169,6 +187,7 @@ function Confirmando({ tarda, tarjeta, onCerrar }: { tarda: boolean; /** Sólo l
       />
       <BotonBlanco className="mt-6 w-auto px-7" onClick={onCerrar}>{tarjeta ? (tarda ? 'No la puse, probar otra vez' : 'No llegué a ponerla') : tarda ? 'No pagué, probar otra vez' : 'No llegué a pagar'}</BotonBlanco>
     </Foco>
+    </div>
   )
 }
 

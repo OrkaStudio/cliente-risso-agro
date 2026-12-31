@@ -28,9 +28,9 @@ export function quePaso(motivo: string | null | undefined, monto: number, recibi
     case 'no_se_lee':
       return {
         motivo: 'no_se_lee',
-        titulo: 'No pudimos leer tu comprobante',
-        corto: 'La imagen no se lee bien. Mandanos otra y la revisamos.',
-        boton: 'Mandar otro comprobante',
+        titulo: 'Mandanos otro comprobante',
+        corto: 'El que mandaste no se lee bien. No hace falta que transfieras de nuevo.',
+        boton: 'Mandar el comprobante',
         pasos: [
           { titulo: 'Abrí la transferencia en tu banco', texto: 'En la app o en la web.' },
           { titulo: 'Guardá el comprobante', texto: 'En PDF, o con una captura donde se vea entero.' },

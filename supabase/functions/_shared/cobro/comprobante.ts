@@ -49,7 +49,7 @@ export type Comprobante = { orden: string; intento: string; empresa: string; mon
 export const paraRevisar = (c: Comprobante, recordatorio = false): Mensaje => ({
   texto: `*${recordatorio ? 'Sigue sin revisar' : 'Comprobante para revisar'}*\n\n${c.empresa}\nPlan anual: ${pesos(c.monto)}${
     c.aCuenta > 0 ? `\nYa habían llegado ${pesos(c.aCuenta)}. Esta vez tienen que llegar *${pesos(c.monto - c.aCuenta)}*.` : ''
-  }\n\nAntes de confirmar, fijate que la plata esté en la cuenta.`,
+  }\n\nAntes de confirmar, entrá a la cuenta y fijate que la plata esté y que sea ese monto. Con el comprobante solo no alcanza.`,
   botones: [{ id: id('ok', c), titulo: 'Confirmar' }, { id: id('no', c), titulo: 'Rechazar' }],
 })
 
@@ -59,9 +59,9 @@ export const elegirMotivo = (c: Comprobante): Mensaje => ({
     boton: 'Elegir motivo',
     filas: [
       { id: id('mo', c, 'no_se_lee'), titulo: 'No se lee', detalle: 'Le pido otro comprobante' },
-      { id: id('mo', c, 'no_llego'), titulo: 'No nos llegó', detalle: 'Le pido que mire en su banco' },
-      { id: id('mo', c, 'monto'), titulo: 'Llegó menos plata', detalle: 'Te pregunto cuánto y le pido la diferencia' },
-      { id: id('mo', c, 'otra_cuenta'), titulo: 'Fue a otra cuenta', detalle: 'Le pido que te escriba' },
+      { id: id('mo', c, 'no_llego'), titulo: 'No nos llegó', detalle: 'El CBU está bien, pero la plata no está en la cuenta' },
+      { id: id('mo', c, 'monto'), titulo: 'Llegó otro monto', detalle: 'De más o de menos: te pregunto cuánto llegó' },
+      { id: id('mo', c, 'otra_cuenta'), titulo: 'Fue a otra cuenta', detalle: 'En el comprobante, el CBU o el alias no es el nuestro' },
       { id: id('mo', c, 'otro'), titulo: 'Otro motivo', detalle: 'Lo escribís vos' },
     ],
   },

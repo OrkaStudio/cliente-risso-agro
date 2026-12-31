@@ -7,17 +7,16 @@ import { Landmark, UserRound } from 'lucide-react'
 import { Logo } from '@/components/tropero/logo'
 import { cn } from '@/lib/utils'
 import { pesos } from '../reglas'
-import { CamaraCorta, Punto, SOMBRA } from './dibujo-estado'
-import { PANEL } from './piezas'
+import { Punto } from './dibujo-estado'
+import { Aurora, PANEL } from './piezas'
 import type { MotivoRechazo } from './rechazo'
 
 const CURVA = [0.22, 1, 0.36, 1] as const
 
 export function DibujoRechazo({ motivo, monto, recibido }: { motivo: MotivoRechazo | null; monto: number; recibido: number | null }) {
   if (motivo === 'monto') return <Montos monto={monto} recibido={recibido} />
-  if (motivo === 'no_llego') return <NoLlego monto={monto} />
   if (motivo === 'otra_cuenta') return <OtraCuenta monto={monto} />
-  return <Comprobantes monto={monto} />
+  return <NoLlego monto={monto} />
 }
 
 /** El comprobante de su banco, con su monto. Mide en `em`. */
@@ -36,27 +35,19 @@ function Papel({ monto }: { monto: number }) {
   )
 }
 
-/** La foto que no sirve al lado de la que sí. */
-function Comprobantes({ monto }: { monto: number }) {
+/** Lo único que tiene que hacer es mandarlo de nuevo: cómo tiene que verse y de dónde lo saca (Lau, 31/12). */
+export function ComoTieneQueSer({ monto, ver }: { monto: number; ver?: () => void }) {
   return (
-    <div className="flex justify-center gap-6 pb-1 md:gap-8" role="img" aria-label="Una foto movida y cortada no sirve; una donde se ve todo el comprobante, sí">
-      {[false, true].map((si) => (
-        <div key={String(si)} className="w-[128px] text-center md:w-[150px]">
-          <div className="relative">
-            <span className={cn('relative grid h-[150px] place-items-center overflow-hidden rounded-[20px] md:h-[172px]', SOMBRA, si ? 'bg-[radial-gradient(120%_100%_at_30%_0%,#8b6a50,#5b3f2d)]' : 'bg-[radial-gradient(120%_100%_at_30%_0%,#4a3427,#1f130c)]')}>
-              {si ? (
-                <span className="text-[7.9px] md:text-[9.2px]"><Papel monto={monto} /></span>
-              ) : (
-                <span className="translate-x-[22%] translate-y-[20%] rotate-[15deg] text-[10.500px] opacity-90 blur-[2.400px] md:text-[12px]"><Papel monto={monto} /></span>
-              )}
-              <CamaraCorta />
-            </span>
-            <Punto tono={si ? 'bien' : 'mal'} className="-right-2 -bottom-2" />
-          </div>
-          <p className="mt-3.5 text-[15px] leading-tight font-bold">{si ? 'Se ve entero' : 'Movida y cortada'}</p>
-        </div>
-      ))}
-    </div>
+    <section aria-label="Cómo tiene que ser" className="relative isolate overflow-hidden rounded-[24px] bg-[#f3d9c2] px-4 pt-6 pb-5 text-center text-[#2a140a]">
+      <Aurora />
+      <span aria-hidden className="relative mx-auto block w-fit text-[14px]">
+        <Papel monto={monto} />
+        <Punto tono="bien" className="-right-3 -bottom-3" />
+      </span>
+      <h3 className="titulo-display mt-7 text-[22px] !leading-[1.1] text-balance">Que se vea entero, como este</h3>
+      <p className="mx-auto mt-2 max-w-[310px] text-[16px] leading-snug font-medium text-balance">Bajalo en PDF desde la app de tu banco o sacale una captura a la pantalla</p>
+      {ver && <button type="button" onClick={ver} className="mt-3 min-h-11 px-3 text-[15px] font-semibold underline decoration-[#2a140a]/35 underline-offset-4">Ver el que mandaste</button>}
+    </section>
   )
 }
 

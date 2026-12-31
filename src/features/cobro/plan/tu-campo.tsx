@@ -25,16 +25,12 @@ export function CampoGrande({ compu, className }: { compu: boolean; className?: 
       {campo && suyo && <DeArriba campo={campo} />}
       {ejemplo && <EjemploDeArriba compu={compu} />}
       <div aria-hidden className="absolute inset-0 -z-[5] bg-[linear-gradient(180deg,rgb(20_14_8/.6),transparent_38%)] md:bg-[linear-gradient(90deg,rgb(20_14_8/.72),transparent_46%)]" />
-      <div className="absolute inset-x-0 top-0 px-4 pt-4 md:max-w-[38%] md:px-6 md:pt-5">
-        <h2 className="titulo-display line-clamp-3 text-[24px] leading-[1.05] md:text-[34px]">{ejemplo ? 'Así vas a ver tu campo' : (campo?.nombre ?? '')}</h2>
-        {campos && (ejemplo || campos.length > 1) && <p className="mt-1 text-[14.5px] leading-snug font-semibold opacity-90 md:mt-2 md:text-[16px]">{ejemplo ? 'Dibujás los potreros y sabés qué hay en cada uno' : `y ${campos.length - 1} ${campos.length === 2 ? 'campo' : 'campos'} más`}</p>}
+      <div className={cn('absolute inset-x-0 px-4 md:max-w-[40%] md:px-6', ejemplo ? 'inset-y-0 flex flex-col items-start justify-center' : 'top-0 pt-4 md:pt-5')}>
+        <h2 className="titulo-display line-clamp-3 text-[24px] leading-[1.05] md:text-[34px]">{ejemplo ? 'Dibujá tu campo' : (campo?.nombre ?? '')}</h2>
+        {campos && (ejemplo || campos.length > 1) && <p className="mt-1 text-[14.5px] leading-snug font-semibold opacity-90 md:mt-2 md:text-[16px]">{ejemplo ? 'Lo vas a ver así, con tus potreros y lo que hay en cada uno.' : `y ${campos.length - 1} ${campos.length === 2 ? 'campo' : 'campos'} más`}</p>}
+        {ejemplo && <span className="mt-4 rounded-full bg-[#fffaf2] px-5 py-2.5 text-[15.500px] font-bold text-[#2a140a]">Empezar a dibujar</span>}
       </div>
-      {ejemplo && (
-        <>
-          <span className="absolute bottom-5 left-6 rounded-full bg-[#fffaf2] px-5 py-2.5 text-[15.500px] font-bold text-[#2a140a]">Dibujar mi campo</span>
-          <span className="absolute top-3 right-3 rounded-full bg-black/45 px-2.5 py-1 text-[13px] font-semibold">Ejemplo</span>
-        </>
-      )}
+      {ejemplo && <span className="absolute top-3 right-3 rounded-full bg-black/45 px-2.5 py-1 text-[13px] font-semibold">Ejemplo</span>}
       {compu && campo && suyo && <Referencias compu potreros={dibujados(campo)} />}
     </div>
   )
