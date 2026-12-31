@@ -21,6 +21,7 @@ jobs:
           # Pública: viaja en cada página de la app.
           CLAVE: sb_publishable_WR_BDlBOg-2ybtzyd8uYiA_SgUJLac9
         run: |
+          [ -z "$SLACK" ] && { echo 'Todavía sin canal: correr scripts/conectar-avisos.sh'; exit 0; }
           mirar() {
             curl -sS --max-time 20 -X POST 'https://voippiczkxbxsreiqiqu.supabase.co/rest/v1/rpc/vigilancia_viva' \
               -H "apikey: $CLAVE" -H 'content-type: application/json' -d '{}' || echo 'no contesta'
@@ -33,5 +34,5 @@ jobs:
           else
             texto='🔴 *Supabase no contesta* <!channel>\nEso deja sin andar la app y el bot. Se avisa cada 10 minutos hasta que vuelva.\nEstado de Supabase: https://status.supabase.com'
           fi
-          [ -n "$SLACK" ] && curl -sS --max-time 20 -X POST "$SLACK" -H 'content-type: application/json' -d "{\"text\":\"$texto\"}"
+          curl -sS --max-time 20 -X POST "$SLACK" -H 'content-type: application/json' -d "{\"text\":\"$texto\"}"
           exit 1
