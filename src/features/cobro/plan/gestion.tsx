@@ -18,6 +18,7 @@ import { ConYSinLugar } from './en-juego'
 import { SeCierra } from './lo-que-tenes'
 import { BotonBlanco, CAJA, FilaPlan, SUAVE } from './piezas'
 import { mostrar } from './mostrar'
+import { conQuePaga, type ConQuePaga } from './tarjeta'
 import { useEscribinos } from './use-escribinos'
 import { recordarAntesDePagar } from './volver-de-pagar'
 
@@ -58,7 +59,7 @@ export function Gestion({ plan, conTarjeta = false, conCancelar = false, enRevis
   return (
     <div ref={caja} className={cn(!adentro && [CAJA, 'overflow-hidden'])}>
       <div className="divide-y divide-borde/70 min-[1180px]:grid min-[1180px]:auto-cols-fr min-[1180px]:grid-flow-col min-[1180px]:divide-x min-[1180px]:divide-y-0">
-        {conTarjeta && fila('tarjeta', 'Editar', 'Cambiar la tarjeta', 'Con Mercado Pago.')}
+        {conTarjeta && fila('tarjeta', 'Editar', 'Cambiar la tarjeta', detalleDeTarjeta(conQuePaga(plan)))}
         {conPagos && fila('pagos', 'Comprobante', 'Pagos y comprobantes', 'Lo que ya pagaste.')}
         {conCancelar && fila('cancelar', 'Cerrar', 'Cancelar el plan', 'Cuando quieras, sin costo.')}
         {children}
@@ -69,7 +70,9 @@ export function Gestion({ plan, conTarjeta = false, conCancelar = false, enRevis
   )
 }
 
-/** Antes de salir a Mercado Pago: qué va a hacer allá y que hoy no se le cobra. */
+const detalleDeTarjeta = (p: ConQuePaga | null) => (p ? `${p.nombre}${p.final ? `, termina en ${p.final}` : ''}` : 'Con Mercado Pago.')
+
+/** Con cuál paga hoy, cuándo se debita y, si quiere, poner otra. */
 function CambiarTarjeta({ plan }: { plan: MiPlan }) {
   const cuando = plan.pagado_hasta ?? plan.prueba_hasta
   const hoy = !cuando || diasHasta(cuando) === 0
@@ -82,31 +85,44 @@ function CambiarTarjeta({ plan }: { plan: MiPlan }) {
     },
     { sinListo: true },
   )
+  const paga = conQuePaga(plan)
+  const dia = cuando && fecha.diaMes(cuando)
+  const monto = <b className="whitespace-nowrap text-texto">{montoDelMes(plan)}</b>
   return (
     <div className="flex flex-col gap-5 px-4 py-5 md:px-6 min-[1180px]:flex-row min-[1180px]:items-center min-[1180px]:gap-8">
-      <div className="flex min-w-0 flex-1 items-center gap-5 max-[375px]:flex-col max-[375px]:items-start max-[375px]:gap-4">
-        <DeUnaAOtra />
+      <div className="flex min-w-0 flex-1 items-center gap-5 max-md:flex-col max-md:items-start max-md:gap-4">
+        <LaTarjeta paga={paga} />
         <div className="min-w-0">
-          <b className="titulo-display block text-[20px] !leading-tight text-texto md:text-[22px]">{hoy ? <>Hoy se cobran {montoDelMes(plan)}</> : 'Hoy no pagás nada'}</b>
-          <p className="mt-1.5 text-[15px] leading-snug text-texto-suave">
-            {hoy ? 'Con la tarjeta nueva.' : <>El {fecha.diaMes(cuando)} se cobran <b className="text-texto">{montoDelMes(plan)}</b> con la tarjeta nueva.</>}
+          <b className="titulo-display block text-[20px] !leading-tight text-balance text-texto md:text-[22px]">{!paga ? 'Poné otra tarjeta' : paga.sale === 'saldo' ? 'Pagás con tu saldo de Mercado Pago' : `Pagás con tu ${paga.nombre}`}</b>
+          <p className="mt-1.5 text-[15.5px] leading-snug text-pretty text-texto-suave">
+            {hoy ? (
+              <>Cuando pongas la nueva se cobran {monto}, y desde ahí se usa ésa.</>
+            ) : paga ? (
+              <>
+                El {dia} {paga.sale === 'tarjeta' ? 'se cobran' : 'se debitan'} {monto} {paga.sale === 'saldo' ? 'de ahí' : 'de esta tarjeta'}, así que ese día {paga.sale === 'tarjeta' ? 'tiene que tener límite' : paga.sale === 'cuenta' ? 'tenés que tener la plata en la cuenta' : 'tenés que tener la plata'}. Si preferís usar otra, cambiala ahora: hoy no se te cobra nada.
+              </>
+            ) : (
+              <>Hoy no se te cobra nada. El {dia} se cobran {monto} con la tarjeta nueva.</>
+            )}
           </p>
         </div>
       </div>
-      <div className="min-[1180px]:w-[270px] min-[1180px]:shrink-0"><BotonPrincipal icono="Siguiente" accion={ir}>Ir a Mercado Pago</BotonPrincipal></div>
+      <div className="min-[1180px]:w-[270px] min-[1180px]:shrink-0"><BotonPrincipal icono="Siguiente" accion={ir}>{paga?.sale === 'saldo' ? 'Poner una tarjeta' : 'Poner otra tarjeta'}</BotonPrincipal></div>
     </div>
   )
 }
 
-/** La de ahora queda atrás y la nueva adelante. */
-function DeUnaAOtra() {
+/** La que usa hoy, para reconocerla. */
+function LaTarjeta({ paga }: { paga: ConQuePaga | null }) {
   return (
-    <div aria-hidden className="relative h-[74px] w-[104px] shrink-0">
-      <span className="absolute left-0 top-0 h-[50px] w-[78px] -rotate-6 rounded-[9px] border border-borde bg-fondo">
-        <span className="absolute inset-x-0 top-[10px] h-[8px] bg-texto/15" />
+    <div aria-hidden className="relative flex h-[104px] w-[166px] shrink-0 flex-col justify-between overflow-hidden rounded-[14px] bg-[radial-gradient(130%_150%_at_10%_0%,#6b4530_0%,#452517_48%,#2a140a_100%)] p-3 text-left text-[#fff3e6] shadow-[inset_0_1px_0_rgb(255_255_255/.18),0_12px_22px_-12px_rgb(42_20_10/.7)]">
+      <span className="flex items-center justify-between">
+        <span className="h-[18px] w-[25px] rounded-[5px] bg-[linear-gradient(135deg,#f0d59a,#c99a4b)]" />
+        <span className="rounded-full bg-white px-2 py-[3px]"><img src={mercadoPago} alt="" className="h-[13px]" /></span>
       </span>
-      <span className="absolute bottom-0 right-0 grid h-[54px] w-[84px] place-items-center rounded-[10px] border border-borde bg-superficie shadow-[0_8px_18px_-8px_rgb(0_0_0/0.35)]">
-        <img src={mercadoPago} alt="" className="w-[64px]" />
+      <span>
+        {paga?.sale !== 'saldo' && <span className="block text-[15px] leading-none font-semibold tracking-[.08em] tabular-nums">•••• {paga?.final ?? '••••'}</span>}
+        <span className="mt-1.5 block text-[13px] leading-none font-medium">{paga ? (paga.sale === 'saldo' ? 'Saldo en cuenta' : paga.nombre) : 'Tu tarjeta'}</span>
       </span>
     </div>
   )

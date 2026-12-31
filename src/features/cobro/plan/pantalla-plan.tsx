@@ -3,6 +3,7 @@
  * un propósito (ver momento.ts). Vive en Configuración → Plan; sólo la ve el dueño. En el celular
  * va todo en una columna y el botón de pagar toma el lugar de la barra; en la compu, en dos.
  */
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Laptop, Smartphone } from 'lucide-react'
 import { ConTrazo } from '@/components/tropero/aviso-partes'
@@ -33,6 +34,7 @@ import { LoQueTenes, SeCierra } from './lo-que-tenes'
 import { QuePaso, type Caso } from './que-paso'
 import { rechazoAbierto } from './franja-regla'
 import { Rechazo } from './hoja-rechazo'
+import { conQuePaga } from './tarjeta'
 import { useEscribinos } from './use-escribinos'
 import { usePago } from './use-pago'
 import { useAlVencer, useRevision, useVolverDePagar } from './volver-de-pagar'
@@ -83,6 +85,13 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
   // Tocó una sección con candado: el banner dice qué abre al pagar.
   const llega = useLocation().state as { cerrada?: string; cancelado?: boolean; anulada?: boolean } | null
   const navigate = useNavigate()
+  // «Seguís con Troppero» se ve una vez: si se va y vuelve, encuentra su plan (Lau, 31/12). Por eso se
+  // saca del historial apenas aparece.
+  const [anulada, setAnulada] = useState(!!llega?.anulada)
+  if (llega?.anulada && !anulada) setAnulada(true)
+  useEffect(() => {
+    if (llega?.anulada) navigate('?tab=plan', { replace: true })
+  }, [llega?.anulada, navigate])
   const ultimo = usePagos(!!plan).data?.[0]
   const empresa = membresia?.empresa?.nombre ?? 'Tu campo'
   const { data: transferencia } = useUltimaTransferencia()
@@ -129,8 +138,8 @@ export function PantallaPlan({ compu = false }: { compu?: boolean }) {
     <div className="flex flex-col gap-3 md:gap-5">
       {!rechazo && <BannerEstado corto={corto[momento]} titulo={EN_RIESGO.includes(momento) ? 'Tu cuenta sigue activa' : undefined} plan={plan} cerrada={llega?.cerrada} aviso={aviso} />}
       {momento === 'pausada' && sinSubir && <p className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[14.5px] leading-snug text-texto">{sinSubir}</p>}
-      {llega?.anulada && momento !== 'baja' ? (
-        <SeguisConTroppero plan={plan} momento={momento} inicio={compu ? '/' : '/campo'} />
+      {anulada && momento !== 'baja' ? (
+        <SeguisConTroppero plan={plan} momento={momento} inicio={compu ? '/' : '/campo'} verPlan={() => setAnulada(false)} />
       ) : (
         <>
       <Rechazo plan={plan} />
@@ -270,6 +279,7 @@ function PlanAlDia({ plan }: { plan: MiPlan }) {
   // Desde 3 días antes el monto ya está fijado: es el mismo del aviso y del cobro.
   const monto = plan.proximo_monto ?? plan.mensual
   const camino = recorrido(cuando, primero ? 'prueba' : 'mes')
+  const paga = conQuePaga(plan)
   return (
     <PlanActivo
       plan={plan}
@@ -278,7 +288,7 @@ function PlanAlDia({ plan }: { plan: MiPlan }) {
       grande={fecha.diaMes(cuando)}
       camino={{ parte: camino.parte, desde: camino.empezo ? fecha.corto(camino.inicio.toISOString()) : undefined, hasta: fecha.corto(cuando) }}
       faltan={cuantoFalta(cuando)}
-      cobro={{ rotulo: primero ? 'Ahí arranca tu plan' : 'Se renueva solo', monto: monto !== null ? pesos(monto) : `USD ${dolares(plan.mensual_usd)}`, con: 'mp' }}
+      cobro={{ rotulo: primero ? 'Ahí arranca tu plan' : 'Se renueva solo', monto: monto !== null ? pesos(monto) : `USD ${dolares(plan.mensual_usd)}`, con: 'mp', medio: paga ? `${paga.sale === 'saldo' ? 'De tu saldo' : `Con ${paga.nombre}`}${paga.final ? ` •• ${paga.final}` : ''}` : undefined }}
     />
   )
 }

@@ -107,6 +107,10 @@ test('Tu cuenta: el dueño se da de baja, ve el trámite y la deshace', async ({
   // Deshacerla deja todo como estaba, y le dice cómo sigue.
   await page.getByRole('button', { name: 'Seguir con mi cuenta' }).click()
   await expect(page.getByRole('heading', { name: 'Seguís con Troppero' })).toBeVisible()
+  // Se ve una vez: si recarga o se va y vuelve, está su plan.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Tu cuenta' }).or(page.getByRole('region').first())).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Seguís con Troppero' })).toHaveCount(0)
   await page.goto('/configuracion?tab=cuenta')
   await expect(pedir).toBeVisible()
 })

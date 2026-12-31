@@ -7,7 +7,7 @@ const dias = (n: number) => new Date(AHORA.getTime() + n * 86_400_000).toISOStri
 const plan = (x: Partial<MiPlan>): MiPlan => ({
   empresa_id: 'e', estado: 'prueba', plan: null, metodo: null, tipo_precio: 'fundador', fundador_numero: null, lugares_libres: 63,
   mensual_usd: 15, mensual: 25_350, mensual_lista_usd: 20, mensual_lista: 33_800, anual_usd: 150, anual: 253_500, anual_lista_usd: 200, anual_lista: 338_000,
-  tope_para_pagar: null, transferencia: true, prueba_hasta: null, pagado_hasta: null, mp_estado: null, proximo_monto: null, tarjeta_desde: null, ...x,
+  tope_para_pagar: null, transferencia: true, prueba_hasta: null, pagado_hasta: null, mp_estado: null, proximo_monto: null, tarjeta_desde: null, tarjeta_marca: null, tarjeta_tipo: null, tarjeta_final: null, ...x,
 })
 const MES = { estado: 'al_dia', plan: 'mensual', metodo: 'mp_auto', mp_estado: 'authorized', fundador_numero: 38, pagado_hasta: dias(31) } as const
 

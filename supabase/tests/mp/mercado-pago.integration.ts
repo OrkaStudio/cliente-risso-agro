@@ -37,6 +37,7 @@ const app = async (cual: 'mp-suscribir' | 'mp-pagar-anio' | 'mp-cancelar', cuerp
 }
 const job = async (cual: 'mp-tareas' | 'wa-avisos-cobro' | 'wa-comprobantes') => { salidas = []; return await (await f[cual](new Request('http://x/', { method: 'POST', headers: { authorization: `Bearer ${T}` } }))).json() }
 const avisa = async (a: Aviso[]) => { for (const x of a) { const r = await f['mp-webhook'](await pedidoDeAviso(x, 'secreto')); if (r.status !== 200) throw new Error(`webhook ${r.status}`) } }
+const tarjeta = async () => (await sql<{ t: string }[]>`select concat_ws('/', coalesce(tarjeta_marca, ''), coalesce(tarjeta_tipo, ''), coalesce(tarjeta_final, '')) as t from suscripcion where empresa_id=${E}`)[0].t
 const idDe = (url?: string) => new URL(url!).searchParams.values().next().value as string
 const cta = async () => (await sql`select s.*, interno.estado_de_cuenta(empresa_id) as estado from suscripcion s where empresa_id=${E}`)[0]
 const dicho = (to: string) => salidas.filter((s) => s.to === to).map((s) => s.m.interactive?.body?.text ?? s.m.text?.body ?? '').join('\n')
@@ -65,6 +66,7 @@ ver('un aviso sin nuestra firma se rechaza', (await f['mp-webhook'](falso)).stat
 const s1 = mp.ponerTarjeta(viejo)
 await avisa(s1.avisos); await avisa(s1.avisos)
 ver('puso la tarjeta: suscripción activa', (await cta()).mp_preapproval_id === s1.suscripcion && (await cta()).mp_estado === 'authorized')
+ver('ya se sabe la marca de la tarjeta, no los números', (await tarjeta()) === 'debvisa//', await tarjeta())
 ver('todavía no es fundador', (await cta()).fundador_numero === null)
 ver('no se suscribe dos veces', (await app('mp-suscribir')).status === 409)
 
@@ -97,6 +99,10 @@ ver('le avisa que no salió', dicho(DUENO).includes('No pudimos cobrar'), dicho(
 await avisa(mp.cobrar(s2.suscripcion, true, c1.cobro).avisos)
 let c = await cta()
 ver('entró en el reintento: al día y fundador', c.estado === 'al_dia' && c.fundador_numero !== null && c.metodo === 'mp_auto')
+ver('con el cobro se saben los últimos cuatro', (await tarjeta()) === 'debvisa/debit_card/4521', await tarjeta())
+Object.assign(mp.suscripciones.get(s2.suscripcion), { card_id: 7, payment_method_id: 'master' })
+await avisa([{ tipo: 'subscription_preapproval', id: s2.suscripcion }])
+ver('si la cambia desde Mercado Pago, los números viejos se borran', (await tarjeta()) === 'master//', await tarjeta())
 await avisa(mp.cobros.has(c1.cobro) ? [{ tipo: 'subscription_authorized_payment', id: c1.cobro }] : [])
 ver('el aviso repetido no suma otro mes', (await cta()).pagado_hasta.getTime() === c.pagado_hasta.getTime())
 await job('wa-avisos-cobro')

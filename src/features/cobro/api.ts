@@ -64,7 +64,8 @@ export function useNombreDelDueno(): string | null {
     queryFn: async () => {
       const { data, error } = await supabase.rpc('nombres_de_empresa')
       if (error) throw error
-      return (data ?? []).find((p) => p.rol === 'dueno')?.nombre?.trim() || null
+      // «Alguien» es lo que dice la base cuando no dejó su nombre.
+      return (data ?? []).filter((p) => p.rol === 'dueno').map((p) => p.nombre?.trim()).find((n) => n && n !== 'Alguien') || null
     },
   })
   return q.data ?? null

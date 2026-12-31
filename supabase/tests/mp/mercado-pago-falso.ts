@@ -72,6 +72,7 @@ export class MercadoPagoFalso {
     const id = crypto.randomUUID().replaceAll('-', ''), gratis = p.auto_recurring.free_trial?.frequency ?? 0
     this.suscripciones.set(id, {
       id, preapproval_plan_id: plan, status: 'authorized', reason: p.reason, external_reference: p.external_reference, back_url: p.back_url,
+      card_id: Math.floor(Math.random() * 1e9), payment_method_id: 'debvisa',
       auto_recurring: { ...p.auto_recurring }, next_payment_date: new Date(Date.now() + gratis * DIA).toISOString(),
     })
     const avisos = [{ tipo: 'subscription_preapproval', id }]
@@ -84,7 +85,7 @@ export class MercadoPagoFalso {
     const s = this.suscripciones.get(suscripcion)
     if (s?.status !== 'authorized') throw new Error('No se cobra una suscripción que no está activa')
     const pago = String(Math.floor(Math.random() * 1e11)), estado = sale ? 'approved' : 'rejected'
-    this.pagos.set(pago, { id: Number(pago), status: estado, transaction_amount: s.auto_recurring.transaction_amount, external_reference: null })
+    this.pagos.set(pago, { id: Number(pago), status: estado, transaction_amount: s.auto_recurring.transaction_amount, external_reference: null, payment_method_id: s.payment_method_id, payment_type_id: 'debit_card', card: { last_four_digits: '4521' } })
     this.cobros.set(cobro, {
       id: Number(cobro), preapproval_id: suscripcion, status: sale ? 'processed' : 'recycling', transaction_amount: s.auto_recurring.transaction_amount,
       debit_date: new Date().toISOString(), payment: { id: Number(pago), status: estado },

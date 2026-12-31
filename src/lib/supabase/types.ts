@@ -106,6 +106,10 @@ export type Database = {
           pagado_hasta: string | null
           payer_email: string | null
           prueba_hasta: string | null
+          mp_card_id: string | null
+          tarjeta_marca: string | null
+          tarjeta_tipo: string | null
+          tarjeta_final: string | null
         }
         Insert: never
         Update: never
@@ -2087,6 +2091,9 @@ export type Database = {
           mp_estado: 'pending' | 'authorized' | 'paused' | 'cancelled' | null
           proximo_monto: number | null
           tarjeta_desde: string | null
+          tarjeta_marca: string | null
+          tarjeta_tipo: string | null
+          tarjeta_final: string | null
         }[]
       }
       pagar_por_transferencia: {

@@ -22,7 +22,8 @@ export async function mp<T>(token: string, metodo: 'GET' | 'POST' | 'PUT', ruta:
   return datos
 }
 
-type SuscripcionMp = { id: string; status?: string; preapproval_plan_id?: string }
+type SuscripcionMp = { id: string; status?: string; preapproval_plan_id?: string; payment_method_id?: string | null; card_id?: number | string | null }
+type PagoConTarjeta = { payment_method_id?: string | null; payment_type_id?: string | null; card?: { last_four_digits?: string | null } | null }
 
 /** Lee una suscripción y la anota. Si es nueva y ya tiene la tarjeta, pasa a ser la de la cuenta. */
 async function anotarSuscripcion(sql: Sql, token: string, id: string): Promise<string> {
@@ -30,7 +31,21 @@ async function anotarSuscripcion(sql: Sql, token: string, id: string): Promise<s
   const estado = estadoMp(p.status)
   if (!estado) return `estado desconocido: ${p.status}`
   const [r] = await sql<{ que: string }[]>`select interno.registrar_suscripcion(${p.id}, ${p.preapproval_plan_id ?? null}, ${estado}) as que`
+  if (r.que === 'alta' || r.que === 'estado') await anotarTarjeta(sql, p.id, { card: p.card_id != null ? String(p.card_id) : null, marca: p.payment_method_id ?? null })
   return r.que
+}
+
+const anotarTarjeta = (sql: Sql, id: string, t: { card?: string | null; marca?: string | null; tipo?: string | null; final?: string | null }) =>
+  sql`select interno.anotar_tarjeta(${id}, ${t.card ?? null}, ${t.marca ?? null}, ${t.tipo ?? null}, ${t.final ?? null})`
+
+/** Los últimos números sólo vienen con el cobro. Si no se pueden leer, el cobro queda bien igual. */
+async function anotarTarjetaDelCobro(sql: Sql, token: string, id: string, payment: string): Promise<void> {
+  try {
+    const p = await mp<PagoConTarjeta>(token, 'GET', `/v1/payments/${encodeURIComponent(payment)}`)
+    await anotarTarjeta(sql, id, { marca: p.payment_method_id, tipo: p.payment_type_id, final: p.card?.last_four_digits })
+  } catch (e) {
+    console.error('tarjeta del cobro', e instanceof Error ? e.message : e)
+  }
 }
 
 /** Un aviso de Mercado Pago. Se puede repetir sin cambiar el resultado. */
@@ -47,6 +62,7 @@ export async function procesarAviso(sql: Sql, token: string, tipo: string, id: s
     if (await anotarSuscripcion(sql, token, c.preapproval) === 'ajena') return 'cobro ajeno'
     const [r] = await sql<{ mes: boolean }[]>`
       select interno.registrar_cobro(${c.preapproval}, ${c.cobro}, ${c.payment}, ${c.estado}, ${c.aprobado}, ${c.monto}, ${c.fecha}::timestamptz) as mes`
+    if (c.payment) await anotarTarjetaDelCobro(sql, token, c.preapproval, c.payment)
     return r.mes ? 'cobro aprobado: un mes más' : `cobro ${c.estado}`
   }
   if (tipo === 'payment') {

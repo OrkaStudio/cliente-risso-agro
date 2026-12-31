@@ -28,14 +28,15 @@ function queSigue(plan: MiPlan, momento: Momento): { texto: string; falta?: stri
       pasos: [ANULADA, { tipo: 'pausa', titulo: 'Hoy', texto: 'Falta el pago' }, { tipo: 'marca', titulo: 'Cuando pagues', texto: 'Volvés a usar todo' }],
     }
   if ((momento === 'prueba' || momento === 'ultimos_dias') && plan.prueba_hasta) return { texto: `Tu prueba gratis sigue hasta el ${fecha.diaMes(plan.prueba_hasta)}, igual que antes.`, otro: 'Ver los planes' }
+  if ((momento === 'al_dia_anio' || momento === 'por_vencer') && plan.pagado_hasta)
+    return { texto: `Tu plan anual ya está pago, así que lo seguís usando hasta el ${fecha.larga(plan.pagado_hasta)}.`, otro: 'Ver mi plan' }
   return { texto: 'Tu plan sigue igual que antes y no tenés que hacer nada más.', otro: 'Ver mi plan' }
 }
 
-export function SeguisConTroppero({ plan, momento, inicio }: { plan: MiPlan; momento: Momento; inicio: string }) {
+export function SeguisConTroppero({ plan, momento, inicio, verPlan }: { plan: MiPlan; momento: Momento; inicio: string; verPlan: () => void }) {
   const navigate = useNavigate()
   const { data: membresia } = useEmpresa()
   const q = queSigue(plan, momento)
-  const verPlan = () => navigate('?tab=plan', { replace: true })
   return (
     <section aria-label="Anulaste la baja" className="@container relative isolate overflow-hidden rounded-[24px] bg-[#f3d9c2] text-center text-[#2a140a]">
       <Aurora />
