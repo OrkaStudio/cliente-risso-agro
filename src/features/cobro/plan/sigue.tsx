@@ -14,23 +14,19 @@ import { SuCampo } from './su-campo'
 
 const ANULADA: Estacion = { tipo: 'hecho', titulo: 'La baja', texto: 'Quedó anulada' }
 
+const HOY: Estacion = { tipo: 'hoy', titulo: 'Hoy', texto: 'Seguís usando todo' }
+
+/** Una frase corta; lo demás lo dicen los pasos (Lau, 31/12: «más simple y visual»). */
 function queSigue(plan: MiPlan, momento: Momento): { texto: string; falta?: string; pasos?: Estacion[]; otro?: string } {
   if (momento === 'dejo_de_pagar' && plan.pagado_hasta)
-    return {
-      texto: `Tu plan mensual se había cancelado con la baja, así que reactivalo antes del ${fecha.diaMes(plan.pagado_hasta)} para que la cuenta no se pause.`,
-      falta: 'Reactivar mi plan',
-      pasos: [ANULADA, { tipo: 'hoy', titulo: 'Hoy', texto: 'Seguís usando todo' }, { tipo: 'pausa', titulo: fecha.corto(plan.pagado_hasta), texto: 'Se pausa si no lo reactivás' }],
-    }
+    return { texto: 'Sólo falta reactivar tu plan mensual', falta: 'Reactivar mi plan', pasos: [ANULADA, HOY, { tipo: 'pausa', titulo: fecha.corto(plan.pagado_hasta), texto: 'Se pausa si no lo reactivás' }] }
   if (momento === 'pausada' || momento === 'vencido' || momento === 'no_salio')
-    return {
-      texto: 'Mientras tanto se terminó lo que tenías pago, así que falta que pagues el plan para volver a usar todo.',
-      falta: 'Pagar mi plan',
-      pasos: [ANULADA, { tipo: 'pausa', titulo: 'Hoy', texto: 'Falta el pago' }, { tipo: 'marca', titulo: 'Cuando pagues', texto: 'Volvés a usar todo' }],
-    }
-  if ((momento === 'prueba' || momento === 'ultimos_dias') && plan.prueba_hasta) return { texto: `Tu prueba gratis sigue hasta el ${fecha.diaMes(plan.prueba_hasta)}, igual que antes.`, otro: 'Ver los planes' }
+    return { texto: 'Sólo falta el pago', falta: 'Pagar mi plan', pasos: [ANULADA, { tipo: 'pausa', titulo: 'Hoy', texto: momento === 'pausada' ? 'Está en pausa' : 'Falta el pago' }, { tipo: 'marca', titulo: 'Cuando pagues', texto: 'Volvés a usar todo' }] }
+  if ((momento === 'prueba' || momento === 'ultimos_dias') && plan.prueba_hasta)
+    return { texto: 'Tu prueba gratis sigue igual', otro: 'Ver los planes', pasos: [ANULADA, HOY, { tipo: 'dia', titulo: fecha.corto(plan.prueba_hasta), texto: 'Termina la prueba' }] }
   if ((momento === 'al_dia_anio' || momento === 'por_vencer') && plan.pagado_hasta)
-    return { texto: `Tu plan anual ya está pago, así que lo seguís usando hasta el ${fecha.larga(plan.pagado_hasta)}.`, otro: 'Ver mi plan' }
-  return { texto: 'Tu plan sigue igual que antes y no tenés que hacer nada más.', otro: 'Ver mi plan' }
+    return { texto: 'Tu año ya está pago', otro: 'Ver mi plan', pasos: [ANULADA, HOY, { tipo: 'dia', titulo: fecha.cortoAnio(plan.pagado_hasta), texto: 'Termina tu plan' }] }
+  return { texto: 'Tu plan sigue igual que antes', otro: 'Ver mi plan' }
 }
 
 export function SeguisConTroppero({ plan, momento, inicio, verPlan }: { plan: MiPlan; momento: Momento; inicio: string; verPlan: () => void }) {
@@ -44,7 +40,7 @@ export function SeguisConTroppero({ plan, momento, inicio, verPlan }: { plan: Mi
         <div className="min-w-0">
           <Credencial empresa={membresia?.empresa?.nombre ?? 'Tu campo'} dice={momento === 'pausada' ? 'Falta el pago' : 'Sigue activa'} className="text-[11px] md:text-[13px]" />
           <h2 className="titulo-display mt-7 text-[31px] !leading-[1.04] text-balance max-[375px]:text-[27px] md:text-[38px]">Seguís con Troppero</h2>
-          <p className="mx-auto mt-2.5 max-w-[420px] text-[16.5px] leading-snug font-medium text-pretty">Anulamos la baja y no se borra nada de lo que cargaste. {q.texto}</p>
+          <p className="mx-auto mt-2.5 max-w-[420px] text-[18px] leading-snug font-medium text-balance md:text-[20px]">{q.texto}</p>
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <SuCampo foto="min-h-[170px] md:min-h-[210px]" enPausa={momento === 'pausada'} />

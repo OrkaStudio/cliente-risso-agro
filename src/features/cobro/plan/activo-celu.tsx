@@ -8,9 +8,11 @@ import { cn } from '@/lib/utils'
 import { pesos } from '../reglas'
 import { Camino } from './camino'
 import { LosCien } from './los-cien'
+import { DibujoTarjeta } from './dibujo-tarjeta'
 import { FondoAbstracto } from './fondo-abstracto'
 import { DiezYDos } from './diez-y-dos'
 import { Aurora, BotonBlanco, CAJA, Confianza, PrecioDelAnio, PANEL, RELIEVE } from './piezas'
+import type { ConQuePaga } from './tarjeta'
 import { ahorroAlPasarAlAnio, diasHasta, type MiPlan } from './momento'
 
 /** La misma tarjeta de «Sé fundador», ya ganada. El que no es fundador lleva un fondo abstracto propio (Lau, 29/12: ni la aurora sola, que quedaba vacía, ni un dibujo del campo). */
@@ -24,7 +26,7 @@ export function PlanActivo({ plan, periodo, titulo, bajada, rotulo, grande, cami
   /** Lo primero que se tiene que leer: el día que vence. */ grande: string
   camino?: { parte: number; desde?: string; hasta: string }
   faltan: string
-  cobro: { rotulo: string; monto?: string; con?: 'mp' | 'whatsapp'; /** De dónde sale la plata: «Visa débito ·· 4521». */ medio?: string }
+  cobro: { rotulo: string; monto?: string; con?: 'mp' | 'whatsapp'; /** Con qué paga. Sin saberlo, va el logo solo. */ paga?: ConQuePaga | null }
 }) {
   const numero = plan.fundador_numero
   const suyo = numero !== null
@@ -44,9 +46,8 @@ export function PlanActivo({ plan, periodo, titulo, bajada, rotulo, grande, cami
           <p className="min-w-0 text-[14.5px] leading-[1.3] font-medium text-balance">
             {cobro.rotulo}
             {cobro.monto && <b className="titulo-display block text-[22px] !leading-[1.15] font-normal">{cobro.monto}</b>}
-            {cobro.medio && <span className="mt-1 block">{cobro.medio}</span>}
           </p>
-          {cobro.con === 'mp' && <img src={mercadoPago} alt="Mercado Pago" className="h-[26px] shrink-0 max-[340px]:h-[22px]" />}
+          {cobro.con === 'mp' && (cobro.paga ? <DibujoTarjeta paga={cobro.paga} /> : <img src={mercadoPago} alt="Mercado Pago" className="h-[26px] shrink-0 max-[340px]:h-[22px]" />)}
           {cobro.con === 'whatsapp' && <LogoWhatsapp className="size-[26px] shrink-0 text-[#1a9a4b]" />}
         </div>
       </div>

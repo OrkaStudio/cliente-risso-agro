@@ -18,6 +18,7 @@ import { ConYSinLugar } from './en-juego'
 import { SeCierra } from './lo-que-tenes'
 import { BotonBlanco, CAJA, FilaPlan, SUAVE } from './piezas'
 import { mostrar } from './mostrar'
+import { DibujoTarjeta } from './dibujo-tarjeta'
 import { conQuePaga, type ConQuePaga } from './tarjeta'
 import { useEscribinos } from './use-escribinos'
 import { recordarAntesDePagar } from './volver-de-pagar'
@@ -86,44 +87,21 @@ function CambiarTarjeta({ plan }: { plan: MiPlan }) {
     { sinListo: true },
   )
   const paga = conQuePaga(plan)
-  const dia = cuando && fecha.diaMes(cuando)
-  const monto = <b className="whitespace-nowrap text-texto">{montoDelMes(plan)}</b>
+  const verbo = paga && paga.sale !== 'tarjeta' ? 'Se debitan' : 'Se cobran'
   return (
     <div className="flex flex-col gap-5 px-4 py-5 md:px-6 min-[1180px]:flex-row min-[1180px]:items-center min-[1180px]:gap-8">
-      <div className="flex min-w-0 flex-1 items-center gap-5 max-md:flex-col max-md:items-start max-md:gap-4">
-        <LaTarjeta paga={paga} />
+      <div className="flex min-w-0 flex-1 items-center gap-4 md:gap-6">
+        <DibujoTarjeta paga={paga} />
         <div className="min-w-0">
-          <b className="titulo-display block text-[20px] !leading-tight text-balance text-texto md:text-[22px]">{!paga ? 'Poné otra tarjeta' : paga.sale === 'saldo' ? 'Pagás con tu saldo de Mercado Pago' : `Pagás con tu ${paga.nombre}`}</b>
-          <p className="mt-1.5 text-[15.5px] leading-snug text-pretty text-texto-suave">
-            {hoy ? (
-              <>Cuando pongas la nueva se cobran {monto}, y desde ahí se usa ésa.</>
-            ) : paga ? (
-              <>
-                El {dia} {paga.sale === 'tarjeta' ? 'se cobran' : 'se debitan'} {monto} {paga.sale === 'saldo' ? 'de ahí' : 'de esta tarjeta'}, así que ese día {paga.sale === 'tarjeta' ? 'tiene que tener límite' : paga.sale === 'cuenta' ? 'tenés que tener la plata en la cuenta' : 'tenés que tener la plata'}. Si preferís usar otra, cambiala ahora: hoy no se te cobra nada.
-              </>
-            ) : (
-              <>Hoy no se te cobra nada. El {dia} se cobran {monto} con la tarjeta nueva.</>
-            )}
-          </p>
+          <p className="text-[15px] leading-tight font-medium text-texto-suave">{hoy ? 'Se cobran hoy' : `${verbo} el ${fecha.diaMes(cuando)}`}</p>
+          <b className="titulo-display mt-1 block text-[26px] !leading-tight text-texto md:text-[30px]">{montoDelMes(plan)}</b>
+          <p className="mt-1 text-[15px] leading-snug text-balance text-texto">{hoy || !paga ? 'Con la tarjeta nueva' : paga.sale === 'cuenta' ? 'Tené la plata en la cuenta' : paga.sale === 'saldo' ? 'Tené saldo ese día' : 'Con esta tarjeta'}</p>
         </div>
       </div>
-      <div className="min-[1180px]:w-[270px] min-[1180px]:shrink-0"><BotonPrincipal icono="Siguiente" accion={ir}>{paga?.sale === 'saldo' ? 'Poner una tarjeta' : 'Poner otra tarjeta'}</BotonPrincipal></div>
-    </div>
-  )
-}
-
-/** La que usa hoy, para reconocerla. */
-function LaTarjeta({ paga }: { paga: ConQuePaga | null }) {
-  return (
-    <div aria-hidden className="relative flex h-[104px] w-[166px] shrink-0 flex-col justify-between overflow-hidden rounded-[14px] bg-[radial-gradient(130%_150%_at_10%_0%,#6b4530_0%,#452517_48%,#2a140a_100%)] p-3 text-left text-[#fff3e6] shadow-[inset_0_1px_0_rgb(255_255_255/.18),0_12px_22px_-12px_rgb(42_20_10/.7)]">
-      <span className="flex items-center justify-between">
-        <span className="h-[18px] w-[25px] rounded-[5px] bg-[linear-gradient(135deg,#f0d59a,#c99a4b)]" />
-        <span className="rounded-full bg-white px-2 py-[3px]"><img src={mercadoPago} alt="" className="h-[13px]" /></span>
-      </span>
-      <span>
-        {paga?.sale !== 'saldo' && <span className="block text-[15px] leading-none font-semibold tracking-[.08em] tabular-nums">•••• {paga?.final ?? '••••'}</span>}
-        <span className="mt-1.5 block text-[13px] leading-none font-medium">{paga ? (paga.sale === 'saldo' ? 'Saldo en cuenta' : paga.nombre) : 'Tu tarjeta'}</span>
-      </span>
+      <div className="min-[1180px]:w-[270px] min-[1180px]:shrink-0">
+        <BotonPrincipal icono="Siguiente" accion={ir}>{paga?.sale === 'saldo' ? 'Poner una tarjeta' : 'Poner otra tarjeta'}</BotonPrincipal>
+        {!hoy && <p className="mt-2 text-center text-[14px] leading-tight text-texto-suave">Cambiarla hoy no te cobra nada</p>}
+      </div>
     </div>
   )
 }

@@ -20,7 +20,7 @@ export function CuentaPausada() {
   const { data: cuentas } = useCuentas()
   const sinSubir = textoSinSubirPausada(useSinSubir())
   const duenio = useNombreDelDueno()
-  const empresa = membresia?.empresa?.nombre ?? 'tu campo'
+  const empresa = membresia?.empresa?.nombre ?? 'este campo'
   const varias = (cuentas?.cuentas.length ?? 0) > 1
   const pila = duenio?.split(' ')[0]
   // Sin número: WhatsApp le deja elegir a quién mandárselo.
@@ -31,9 +31,11 @@ export function CuentaPausada() {
       <div className="my-auto flex w-full max-w-[560px] flex-col gap-3">
         <section role="status" aria-label="Cuenta en pausa" className="relative isolate flex flex-col overflow-hidden rounded-[24px] bg-[#f3d9c2] px-4 pt-7 pb-4 text-center text-[#2a140a] md:px-7 md:pt-8 md:pb-7">
           <Aurora />
-          <h1 className="titulo-display text-[32px] !leading-[1.04] text-balance max-[375px]:text-[28px] md:text-[40px]">Troppero está en pausa</h1>
-          <p className="mx-auto mt-2 max-w-[400px] text-[16.500px] leading-snug font-medium text-balance">Por ahora no podés entrar a {empresa}, pero todo lo que cargaste está guardado.</p>
+          <h1 className="titulo-display text-[32px] !leading-[1.04] text-balance max-[375px]:text-[28px] md:text-[40px]">La cuenta <span className="inline-block">de {empresa}</span> está en pausa</h1>
+          <p className="mx-auto mt-2 max-w-[400px] text-[16.500px] leading-snug font-medium text-balance">Todo lo que cargaste está guardado</p>
           <SuCampo enPausa dice="nombre" foto="min-h-[170px] md:min-h-[200px]" className="mt-5" />
+          {/* El que atiende varios campos sigue trabajando en los otros (Lau, 31/12). */}
+          {varias && <div className={cn(PANEL, 'mt-3 overflow-hidden rounded-[20px] text-left')}><ListaCambiarCuenta otras /></div>}
           <p className={cn(PANEL, 'mt-3 rounded-[20px] px-5 py-4 text-[16.5px] leading-snug font-medium text-balance')}>
             Cuando <b className="font-extrabold">{duenio ?? 'el dueño'}</b> reactive la cuenta, vas a poder seguir desde donde dejaste.
           </p>
@@ -46,7 +48,6 @@ export function CuentaPausada() {
           </div>
         </section>
         {sinSubir && <p className="rounded-[18px] bg-estado-atencion-suave px-4 py-3 text-[15px] leading-snug text-texto">{sinSubir}</p>}
-        {varias && <div className="overflow-hidden rounded-[20px] border border-borde bg-superficie"><ListaCambiarCuenta /></div>}
       </div>
     </main>
   )

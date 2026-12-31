@@ -135,21 +135,21 @@ function Inicial({ nombre, chica = false }: { nombre: string; chica?: boolean })
  * La lista para cambiar: la actual marcada (es donde estás, no una sugerencia)
  * y las otras para tocar.
  */
-export function ListaCambiarCuenta({ onElegido }: { onElegido?: () => void }) {
+export function ListaCambiarCuenta({ onElegido, otras = false }: { onElegido?: () => void; /** Sin la actual: para salir de una cuenta en pausa. */ otras?: boolean }) {
   const { cuentas, activa, cambio, cambiar } = useCambiarCuenta()
   const navigate = useNavigate()
   return (
     <div className="flex flex-col">
-      <p className="px-4 pt-3 pb-1.5 text-[12px] font-semibold tracking-[0.04em] text-texto-suave">Tus cuentas</p>
-      <ul role="radiogroup" aria-label="Tus cuentas">
-        {cuentas.map((c) => {
+      <p className="px-4 pt-3 pb-1.5 text-[12px] font-semibold tracking-[0.04em] text-texto-suave">{otras ? 'Entrar a otra cuenta' : 'Tus cuentas'}</p>
+      <ul role={otras ? undefined : 'radiogroup'} aria-label={otras ? 'Entrar a otra cuenta' : 'Tus cuentas'}>
+        {cuentas.filter((c) => !otras || c.empresa_id !== activa?.empresa_id).map((c) => {
           const actual = c.empresa_id === activa?.empresa_id
           return (
             <li key={c.empresa_id}>
               <button
                 type="button"
-                role="radio"
-                aria-checked={actual}
+                role={otras ? undefined : 'radio'}
+                aria-checked={otras ? undefined : actual}
                 onClick={() => {
                   if (actual) return onElegido?.()
                   void cambiar(c)
@@ -162,12 +162,13 @@ export function ListaCambiarCuenta({ onElegido }: { onElegido?: () => void }) {
                   <span className="block truncate text-[12.5px] text-texto-suave">{actual ? 'Estás acá' : queEsEnLaCuenta(c)}</span>
                 </span>
                 {actual && <Check className="size-[18px] shrink-0 text-principal" strokeWidth={2.5} />}
+                {otras && <Icono nombre="Siguiente" tamano={16} className="shrink-0 text-principal" />}
               </button>
             </li>
           )
         })}
       </ul>
-      {puedeSumarSuCampo(cuentas) && (
+      {!otras && puedeSumarSuCampo(cuentas) && (
         <button type="button" onClick={() => navigate('/onboarding?propio=1')} className="flex items-center gap-3 border-t border-borde px-4 py-3 text-left text-[15px] font-bold text-principal hover:bg-superficie-hundida/70">
           <span className="grid size-8 place-items-center rounded-full border-[1.5px] border-dashed border-principal/60">
             <Icono nombre="Agregar" tamano={16} />

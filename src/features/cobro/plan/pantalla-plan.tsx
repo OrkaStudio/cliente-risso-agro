@@ -288,7 +288,7 @@ function PlanAlDia({ plan }: { plan: MiPlan }) {
       grande={fecha.diaMes(cuando)}
       camino={{ parte: camino.parte, desde: camino.empezo ? fecha.corto(camino.inicio.toISOString()) : undefined, hasta: fecha.corto(cuando) }}
       faltan={cuantoFalta(cuando)}
-      cobro={{ rotulo: primero ? 'Ahí arranca tu plan' : 'Se renueva solo', monto: monto !== null ? pesos(monto) : `USD ${dolares(plan.mensual_usd)}`, con: 'mp', medio: paga ? `${paga.sale === 'saldo' ? 'De tu saldo' : `Con ${paga.nombre}`}${paga.final ? ` •• ${paga.final}` : ''}` : undefined }}
+      cobro={{ rotulo: primero ? 'Ahí arranca tu plan' : 'Se renueva solo', monto: monto !== null ? pesos(monto) : `USD ${dolares(plan.mensual_usd)}`, con: 'mp', paga }}
     />
   )
 }
