@@ -37,7 +37,7 @@ import {
 import { confirmarConVerificacion, type EstadoCarga } from '../_shared/wa/confirmacion.ts'
 import { niegaRecorrida, nombraHacienda, periodoRepreguntaLluvia, preguntaLluvia } from '../_shared/wa/consulta-lluvia.ts'
 import { EntradaIncompleta, limpiarInterpretacion, pistaTranscripcion } from '../_shared/wa/interpretar.ts'
-import { Turnos,secretoValido } from '../_shared/wa/servicios.ts'
+import { Turnos } from '../_shared/wa/servicios.ts'
 import * as R from '../_shared/wa/respuestas.ts'
 import { campoPorId, potreroEnPunto, potreroPorId, resolverParaMostrar } from '../_shared/wa/resolver.ts'
 import { esFecha, finDeMes, hoyAR, inicioSemana, sumarDias, norm, plural } from '../_shared/wa/texto.ts'
@@ -61,19 +61,18 @@ import { iniciarReloj, marcar, cerrarReloj } from './reloj.ts'
 import { asistenteHabilitado,atenderAsistente,botonAsistente } from './asistente.ts'
 import { conContextoRecorrida } from '../_shared/wa/recorrida-turno.ts'
 import { poligonoMapa } from '../_shared/wa/mapa-svg.ts'
-import { colaHabilitada, tomarTrabajo, terminarTrabajo, canalesConTrabajo, reclamarCaidos, cerrarTurnoCaido } from './cola.ts'
+import { claveDeColaValida, colaHabilitada, tomarTrabajo, terminarTrabajo, canalesConTrabajo, reclamarCaidos, cerrarTurnoCaido } from './cola.ts'
 import { atenderPiloto } from './piloto.ts'
 import { atenderInfra, cargarEnUbicacion, ofrecerCarga, type IOInfra } from './infra.ts'
 import { potreroCercano } from '../_shared/wa/infraestructura.ts'
 import * as pilotoStore from './piloto-store.ts'
 import { atenderConfirmacion } from './confirmar-celular.ts'
 import { fusionarRecorrida } from '../_shared/wa/piloto.ts'
+import { DEMORA_MS, mensajeSoporte, pideSoporte, TEXTOS_SOPORTE } from '../_shared/wa/soporte.ts'
 import { ahoraEnVarias, ayudaVariasCuentas, cuentaPorTexto, deQueSeTrata, enLaCuenta, leerBotonCuenta, leerBotonInvitacion, loQueMando, preguntaCuenta, preguntaInvitacion } from '../_shared/wa/cuentas.ts'
 import type { Cuenta, MensajeSinCuenta, PendienteCuenta } from '../_shared/wa/tipos.ts'
 
-const NO_VINCULADO =
-  'Hola. Tu número no está vinculado a una cuenta de Troppero. Para pedir acceso, escribí a francisco@troppero.com.'
-const ERROR = 'No pude procesar el mensaje ahora. Probá de nuevo en un rato.'
+const soporte = (texto: string, consulta?: string | null) => mensajeSoporte(Deno.env.get('WA_SOPORTE_NUMERO'), texto, consulta)
 /** Después de esto, lo que el bot preguntó se da por abandonado. */
 const PENDIENTE_VENCE_MS = 12 * 60 * 60 * 1000
 /** La ubicación compartida vale mientras está en ese potrero: después se mueve. */
@@ -99,7 +98,7 @@ type MensajeMeta = {
 Deno.serve(async (req) => {
   const url = new URL(req.url)
   if (url.searchParams.get('job')==='queue') {
-    if(req.method!=='POST' || !colaHabilitada() || !secretoValido(Deno.env.get('WA_QUEUE_JOB_TOKEN'),req.headers.get('x-wa-queue-token'))) return new Response('forbidden',{status:403})
+    if(req.method!=='POST' || !colaHabilitada() || !(await claveDeColaValida(req.headers.get('x-wa-queue-token')))) return new Response('forbidden',{status:403})
     const body=await req.text()
     if(body!==''&&body.trim()!=='{}')return new Response('invalid body',{status:400})
     const trabajos=await canalesConTrabajo()
@@ -207,7 +206,8 @@ async function drenarCola(vinculo:db.Vinculo):Promise<void>{
         const origen=(job.cuerpo as MensajeMeta).troppero_origen
         if(origen&&(origen.actor_id!==actual!.user_id||origen.vinculo_id!==actual!.id))throw new Error('El titular del mensaje cambió; requiere revisión')
         iniciarReloj(job.mensajeId)
-        try { await procesar(job.cuerpo as MensajeMeta, job.mensajeId, actual) } finally { cerrarReloj(job.mensajeId, { tipo: (job.cuerpo as MensajeMeta).type }) }
+        const demora = avisarDemora(job.cuerpo as MensajeMeta, actual, job.mensajeId)
+        try { await procesar(job.cuerpo as MensajeMeta, job.mensajeId, actual) } finally { demora(); cerrarReloj(job.mensajeId, { tipo: (job.cuerpo as MensajeMeta).type }) }
         await terminarTrabajo(job.mensajeId, job.token)
       } catch (e) {
         await terminarTrabajo(job.mensajeId, job.token, true)
@@ -215,6 +215,19 @@ async function drenarCola(vinculo:db.Vinculo):Promise<void>{
         throw e
       }
     }
+}
+
+/** El último envío a cada número, para no avisar una demora si algo ya le llegó. */
+const ultimoEnvio = new Map<string, number>()
+/** Si en DEMORA_MS no le llegó nada, ofrece una persona; la respuesta sigue en camino. Devuelve cómo apagarlo. */
+function avisarDemora(m: MensajeMeta, v: db.Vinculo, mensajeId: string): () => void {
+  const desde = Date.now()
+  const reloj = setTimeout(() => {
+    if ((ultimoEnvio.get(v.telefono) ?? 0) >= desde) return
+    void responder(v, v.telefono, soporte(TEXTOS_SOPORTE.demora, m.text?.body)).catch((e) => console.error('aviso de demora', e))
+    void alertarEquipo('una respuesta está tardando más de 25 segundos', v, `demora:${v.id}`, mensajeId).catch(() => {})
+  }, Number(Deno.env.get('WA_DEMORA_MS')) || DEMORA_MS)
+  return () => clearTimeout(reloj)
 }
 
 /** Un mensaje que murió a mitad de camino recibe una sola respuesta honesta, y el equipo se entera (TASK-077). */
@@ -231,7 +244,7 @@ async function avisarCaidos(v: db.Vinculo): Promise<void> {
         // En el asistente, escribir no guarda nada: sólo el botón confirma.
         ? `Se me cortó mientras respondía ${cita} y no quedó nada cargado. ¿Me lo mandás de nuevo?`
         : `Se me cortó mientras procesaba ${cita}. Lo revisamos con el equipo para no cargarlo dos veces.`
-    await responder(v, v.telefono, { texto }).catch((e) => console.error('aviso caído', e))
+    await responder(v, v.telefono, soporte(`${texto} Si preferís, escribinos y lo resolvemos con vos.`, c.texto)).catch((e) => console.error('aviso caído', e))
   }
 }
 
@@ -239,6 +252,7 @@ async function responder(v: db.Vinculo | null, to: string, m: Mensaje): Promise<
   // Con varias cuentas, todo lo que se contesta en una lleva su nombre arriba.
   for (const parte of meta.prepararMensajes(enLaCuenta(m, v?.cuenta))) {
     const r = await meta.enviar(to, parte)
+    ultimoEnvio.set(to, Date.now())
     await db.guardarSaliente({ wamid: r.wamid, telefono: to, vinculo: v, cuerpo: r.cuerpo })
   }
 }
@@ -259,7 +273,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     // Una cuenta de la empresa o una invitación «Sólo por WhatsApp»: queda vinculado con este mensaje (permisos, 14/11).
     const auto = await db.autovincular(m.from).catch((e) => (console.error('autovincular', e), null))
     if (!auto) {
-      await responder(null, m.from, { texto: NO_VINCULADO })
+      await responder(null, m.from, soporte(TEXTOS_SOPORTE.sinCuenta))
       return
     }
     // Con varias cuentas no se nombra una: se dicen todas y que se va a preguntar (varias cuentas, 14/11).
@@ -450,6 +464,8 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     const confirmacionAnterior=!asistenteHabilitado(v.empresa_id)&&Boolean(crudo)&&['confirmar','cancelar','pedir_correccion'].includes(leer({texto:textoActual},pendiente,ctx).k)
     const nuevo=asistenteHabilitado(v.empresa_id)&&!botonExistente&&!confirmacionAnterior&&['text','audio','image','document','video','sticker','location'].includes(m.type)
     if(botonNuevo||nuevo){
+      // Antes que la IA y que preguntar la cuenta: tiene que andar aunque lo caído sea el modelo (30/12).
+      if(!botonNuevo&&pideSoporte(textoActual)){await responder(v,m.from,soporte(TEXTOS_SOPORTE.pidio));return}
       if(!botonNuevo&&await pedirCuenta(m.text?.body??m.document?.caption??m.image?.caption??previo?.texto??null,m.type==='audio'))return
       if(!botonNuevo&&!colaHabilitada(v.empresa_id))throw new Error('El asistente requiere la cola durable habilitada para esta cuenta')
       await atenderAsistente(m,mensajeId,v,ctx,{responder:ioCompuesto.responder,consultar:ioCompuesto.consultar,
@@ -510,7 +526,7 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
 
     // Varias cuentas y nada abierto: antes de entender nada en una cuenta, de cuál es.
     // Va antes de los PDF, las planillas y los adjuntos (unión, 18/11): un archivo también es algo nuevo.
-    if (varias && !confirmada && !hilo && norm(texto) !== 'soporte') {
+    if (varias && !confirmada && !hilo && !pideSoporte(texto)) {
       if (botonId) {
         await responder(vSinCuenta, m.from, { texto: 'Ese botón es de una conversación anterior. Mandame de nuevo lo que necesitás.' })
         return
@@ -586,8 +602,8 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     }
 
     // Comandos explícitos: funcionan también por audio y conservan cualquier carga pendiente.
-    if(!botonId && norm(texto)==='soporte'){
-      await responder(v,m.from,{texto:SOPORTE})
+    if(!botonId && pideSoporte(texto)){
+      await responder(v,m.from,soporte(TEXTOS_SOPORTE.pidio))
       return
     }
     if (!botonId && saludoSolo(texto)) {
@@ -846,12 +862,13 @@ async function procesarMensaje(m: MensajeMeta, mensajeId: string, v: db.Vinculo 
     console.error('wa-webhook', detalle)
     if (capturaId) await db.actualizarCaptura(capturaId, { estado: 'error', notas: [`Error: ${detalle.slice(0, 500)}`] }).catch(() => {})
     // No borrar el borrador por un fallo de descarga/IA/respuesta.
-    const explicacion = detalle.includes('Servicio de interpretación')
-      ? 'Ahora no puedo entender mensajes nuevos. Probá más tarde.'
-      : m.type === 'audio' ? 'No pude procesar ese audio. Podés mandarme un texto corto con lo mismo.'
-      : m.type === 'image' ? 'No pude procesar esa foto. Probá mandarla de nuevo en un rato.' : ERROR
+    if (e instanceof EntradaIncompleta) { await responder(v, m.from, { texto: e.message }).catch(() => {}); return }
+    // Una persona a un toque, y el equipo se entera a la vez (Lau, 30/12: «no que quede esperando»).
+    const que = m.type === 'audio' ? 'No pude escuchar ese audio. Mandámelo escrito, o escribinos y lo resolvemos con vos.'
+      : m.type === 'image' ? 'No pude leer esa foto. Escribinos y lo resolvemos con vos.' : TEXTOS_SOPORTE.falla
     const conserva = crudo && crudo.tipo !== 'ubicado' ? ' Tu borrador sigue pendiente.' : ''
-    await responder(v, m.from, { texto: e instanceof EntradaIncompleta ? e.message : explicacion + conserva }).catch(() => {})
+    await responder(v, m.from, soporte(que + conserva, m.text?.body)).catch(() => {})
+    await alertarEquipo(`no se pudo procesar un mensaje (${detalle.slice(0, 120)})`, v, `procesar:${v.id}`, mensajeId).catch(() => {})
   }
 }
 
@@ -1446,7 +1463,6 @@ function dichosDe(pc: PendienteCuenta): string[] {
   })
 }
 
-const SOPORTE = 'Para hablar con el equipo, escribí a francisco@troppero.com. Contanos qué intentaste cargar y cuándo. Tu carga pendiente se conserva. También podés pedir una copia de tus datos o la desvinculación del número.'
 
 /**
  * Le preguntamos de qué cuenta era lo que mandó (varias cuentas, 14/11). Si
@@ -1505,8 +1521,8 @@ async function atenderPreguntaDeCuenta(
       await repreguntar(`${ayudaVariasCuentas(null, cuentas)}\n\n`)
       return 'listo'
     }
-    if (t === 'soporte') {
-      await responder(sinCuenta, m.from, { texto: SOPORTE })
+    if (pideSoporte(t)) {
+      await responder(sinCuenta, m.from, soporte(TEXTOS_SOPORTE.pidio))
       await repreguntar('')
       return 'listo'
     }

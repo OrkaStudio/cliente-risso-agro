@@ -2,6 +2,13 @@ import { sql,type Vinculo } from './db.ts'
 import {empresaEnPiloto} from '../_shared/wa/servicios.ts'
 export const colaHabilitada = (empresaId?:string) => Deno.env.get('WA_QUEUE_ENABLED') === 'true' && (!empresaId || empresaEnPiloto(Deno.env.get('WA_PILOT_TENANTS'),empresaId))
 
+/** La clave con la que la base despierta la cola: la crea la migración en el Vault y no sale de ahí. */
+export async function claveDeColaValida(recibida: string | null): Promise<boolean> {
+  if (!recibida || recibida.length < 32) return false
+  const [r] = await sql<{ vale: boolean }[]>`select exists(select 1 from vault.decrypted_secrets where name='wa_queue_job_token' and decrypted_secret=${recibida}) as vale`
+  return r?.vale === true
+}
+
 export async function tomarTrabajo(vinculoId: string): Promise<{ mensajeId: string; cuerpo: unknown; token: string } | null> {
   return await sql.begin(async tx => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${vinculoId},712))`

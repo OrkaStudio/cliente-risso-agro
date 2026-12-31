@@ -10,10 +10,14 @@ import { router } from '@/app/router'
 import { Toaster } from '@/components/ui/sonner'
 import { instalarHundir } from '@/lib/hundir'
 import { escucharInstalacion } from '@/lib/instalar'
+import { escucharErrores } from '@/lib/errores'
 
 // Commit del build, invisible: se lee con `document.documentElement.dataset.build`
 // (DevTools) para saber qué versión tiene un teléfono con la PWA cacheada.
 document.documentElement.dataset.build = __BUILD_SHA__
+
+// Lo que se rompa sin que nadie lo ataje le llega al equipo.
+escucharErrores()
 
 // Todo botón se hunde al apretarlo y rebota al soltarlo (también los escritos a mano).
 instalarHundir()

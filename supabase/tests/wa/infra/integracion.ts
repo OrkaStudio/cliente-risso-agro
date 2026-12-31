@@ -1384,7 +1384,7 @@ await test('WhatsApp completo: ubicación, tanque, guardar una sola vez, eléctr
       assert(viejo, 'Falta la propuesta de lluvia inicial.')
       interpretarComo = null
       const error = await texto(v1, 'Sí, pero eran 35')
-      assert(textos(error).includes('Probá más tarde'), 'Falta una salida clara cuando falla el intérprete.')
+      assert(textos(error).includes('Escribinos y lo resolvemos con vos'), 'Falta una salida clara cuando falla el intérprete.')
       await boton(v1, viejo!)
       assert(!(await admin`select 1 from lluvia where empresa_id=${E1}`).length, 'Se guardó una cantidad que el productor estaba corrigiendo.')
       const no = await texto(v1, 'cancelar')

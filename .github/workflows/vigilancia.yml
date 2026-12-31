@@ -1,0 +1,38 @@
+# El control de afuera. La vigilancia de siempre corre dentro de Supabase (interno.vigilar): si se cae Supabase, se cae
+# con él. Esto mira desde GitHub que Supabase conteste y que la vigilancia siga corriendo. GitHub puede demorarlo unos minutos.
+name: Vigilancia de afuera
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  mirar:
+    if: github.repository == 'OrkaStudio/cliente-risso-agro'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: ¿Contesta Supabase y sigue la vigilancia?
+        env:
+          SLACK: ${{ secrets.SLACK_AVISOS }}
+          # Pública: viaja en cada página de la app.
+          CLAVE: sb_publishable_WR_BDlBOg-2ybtzyd8uYiA_SgUJLac9
+        run: |
+          [ -z "$SLACK" ] && { echo 'Todavía sin canal: correr scripts/conectar-avisos.sh'; exit 0; }
+          mirar() {
+            curl -sS --max-time 20 -X POST 'https://voippiczkxbxsreiqiqu.supabase.co/rest/v1/rpc/vigilancia_viva' \
+              -H "apikey: $CLAVE" -H 'content-type: application/json' -d '{}' || echo 'no contesta'
+          }
+          r=$(mirar)
+          if [ "$r" != 'true' ]; then sleep 90; r=$(mirar); fi
+          [ "$r" = 'true' ] && { echo 'Todo bien'; exit 0; }
+          if [ "$r" = 'false' ]; then
+            texto='🟠 *La vigilancia de Troppero dejó de correr* <!channel>\nSupabase contesta, pero los controles no corren hace más de 10 minutos: si algo falla, no nos vamos a enterar.'
+          else
+            texto='🔴 *Supabase no contesta* <!channel>\nEso deja sin andar la app y el bot. Se avisa cada 10 minutos hasta que vuelva.\nEstado de Supabase: https://status.supabase.com'
+          fi
+          curl -sS --max-time 20 -X POST "$SLACK" -H 'content-type: application/json' -d "{\"text\":\"$texto\"}"
+          exit 1

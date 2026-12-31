@@ -3,6 +3,7 @@ import type { Niveles } from '@/features/empresa/secciones'
 import { VERSION_LEGALES } from '@/features/legales/textos'
 import { guardarCuentaElegida } from '@/features/empresa/cuenta-activa'
 import { env } from '@/lib/env'
+import { avisarError } from '@/lib/errores'
 import { supabase } from '@/lib/supabase/client'
 import { CANAL } from './canal'
 import { pedirConfirmacion, type DatosPedido } from './confirmar'
@@ -102,6 +103,12 @@ export function marcarEnviado(
   return envio
 }
 
+/** «Otro» es lo que la persona no puede resolver (contraseña mal o sin señal tienen su propio aviso): es nuestro. */
+function avisandoSiEsRaro<E extends { tipo: string }>(traducido: E, original: unknown): E {
+  if (traducido.tipo === 'otro') avisarError('acceso', original)
+  return traducido
+}
+
 type DatosAlta = { nombre: string; apellido: string; mail: string }
 
 /**
@@ -137,10 +144,10 @@ export async function pedirCodigo(
           }
         : { shouldCreateUser: false },
     })
-    if (error) return { ok: false, error: errorAlPedir(error) }
+    if (error) return { ok: false, error: avisandoSiEsRaro(errorAlPedir(error), error) }
     return { ok: true }
   } catch (e) {
-    return { ok: false, error: errorAlPedir(e as Error) }
+    return { ok: false, error: avisandoSiEsRaro(errorAlPedir(e as Error), e) }
   }
 }
 
@@ -198,10 +205,10 @@ export async function entrarConContrasena(
 ): Promise<{ ok: true } | { ok: false; error: ErrorAlEntrar }> {
   try {
     const { data, error } = await supabase.auth.signInWithPassword({ phone: celular, password: contrasena })
-    if (error || !data.session) return { ok: false, error: errorAlEntrar(error ?? {}) }
+    if (error || !data.session) return { ok: false, error: avisandoSiEsRaro(errorAlEntrar(error ?? {}), error) }
     return { ok: true }
   } catch (e) {
-    return { ok: false, error: errorAlEntrar(e as Error) }
+    return { ok: false, error: avisandoSiEsRaro(errorAlEntrar(e as Error), e) }
   }
 }
 
@@ -215,11 +222,11 @@ export async function esMiContrasena(celular: string, contrasena: string): Promi
       auth: { storageKey: 'troppero-comprobar', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     })
     const { error } = await aparte.auth.signInWithPassword({ phone: celular, password: contrasena })
-    if (error) return { ok: false, error: errorAlEntrar(error) }
+    if (error) return { ok: false, error: avisandoSiEsRaro(errorAlEntrar(error), error) }
     await aparte.auth.signOut({ scope: 'local' }).catch(() => {})
     return { ok: true }
   } catch (e) {
-    return { ok: false, error: errorAlEntrar(e as Error) }
+    return { ok: false, error: avisandoSiEsRaro(errorAlEntrar(e as Error), e) }
   }
 }
 
@@ -239,7 +246,11 @@ export async function guardarContrasena(contrasena: string, { valeLaMisma }: { v
     const data = { [CONTRASENA_ELEGIDA]: new Date().toISOString() }
     let { error } = await supabase.auth.updateUser({ password: contrasena, data })
     if (valeLaMisma && error?.code === 'same_password') ({ error } = await supabase.auth.updateUser({ data }))
-    if (error) return { ok: false, mensaje: errorAlGuardarContrasena(error) }
+    if (error) {
+      const mensaje = errorAlGuardarContrasena(error)
+      if (mensaje === errorAlGuardarContrasena({})) avisarError('acceso', error)
+      return { ok: false, mensaje }
+    }
     return { ok: true }
   } catch (e) {
     return { ok: false, mensaje: errorAlGuardarContrasena(e as Error) }

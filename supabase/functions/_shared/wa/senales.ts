@@ -28,6 +28,9 @@ const ARREGLAR = /\brot[oa]|cortad|alambr|tranquer|bebedero|molino|tanque|aguada
 const DE_AGUA = /agua|bebedero|tanque|bomba/i, DE_ELECTRICO = /el[eé]ctric|boyero/i
 /** «Sin animales enfermos», «no vi ninguna vaca caída»: no pasó. */
 const NEGADO = /\b(?:sin|no (?:hay|hubo|vi|vimos|tiene|tienen)|ning[uú]n[ao]?)\s+(?:[a-záéíóúñü]+\s+){0,2}$/i
+/** «Alambrado caído», «pasto muerto»: lo caído o muerto es una cosa, no un animal. */
+const DE_UNA_COSA = /(?:^|[^a-záéíóúñü])(?:alambr|tranquer|[aá]rbol|rama|poste|palo|varilla|hilo|cable|torre|techo|chapa|galp|manga|corral|cerco|molino|tanque|bebedero|bomba|cartel|antena|se[ñn]al|pasto|pastura|verdeo|ma[ií]z|soja|trigo|avena|cultivo|planta|monte)[a-záéíóúñü]*\s+(?:(?:que|est[aá]n?|qued[oó]|quedaron|medio|media|muy|casi|todo|toda|todos|todas|del|de|la|el|fondo|entrada)\s+){0,4}$/i
+const CAIDO = /^ca[ií]d/i
 
 /**
  * La urgencia de lo que alguien escribió: 2 (hoy) si es la salud de un animal o falta agua, 5 (esta semana) si hay algo
@@ -36,6 +39,9 @@ const NEGADO = /\b(?:sin|no (?:hay|hubo|vi|vimos|tiene|tienen)|ning[uú]n[ao]?)\
 export function urgenciaDeNovedad(novedad: string, o: { agua: string | null; electrico: string | null }): { texto: string; urgencia: 2 | 5 | 9; deAnimales: boolean } {
   const repetida = (x: string) => ((o.agua === 'seca' || o.agua === 'baja') && DE_AGUA.test(x)) || (o.electrico === 'cortado' && DE_ELECTRICO.test(x))
   const texto = novedad.split(' · ').map((x) => x.trim()).filter((x) => x && !repetida(x)).join(' · ')
-  const deAnimales = [...texto.matchAll(ANIMALES)].some((m) => !NEGADO.test(texto.slice(0, m.index)))
-  return { texto, urgencia: deAnimales || SIN_AGUA.test(texto) ? 2 : ARREGLAR.test(texto) ? 5 : 9, deAnimales }
+  const pasos = [...texto.matchAll(ANIMALES)].filter((m) => !NEGADO.test(texto.slice(0, m.index)))
+  const deCosas = pasos.filter((m) => DE_UNA_COSA.test(texto.slice(0, m.index)))
+  const deAnimales = pasos.length > deCosas.length
+  const arreglar = ARREGLAR.test(texto) || deCosas.some((m) => CAIDO.test(m[0]))
+  return { texto, urgencia: deAnimales || SIN_AGUA.test(texto) ? 2 : arreglar ? 5 : 9, deAnimales }
 }

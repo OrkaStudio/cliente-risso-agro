@@ -21,3 +21,12 @@ export function linkWhatsapp(datos: {
   const texto = `Hola, ${quien ? `soy ${quien}. ` : ''}Uso Troppero.${donde} Tengo una consulta: ${datos.consulta?.trim() ?? ''}`
   return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`
 }
+
+/** El chat con una persona del equipo, con el mensaje ya escrito. null si no hay número cargado. */
+export const linkSoporte = (texto: string): string | null => (WHATSAPP ? `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}` : null)
+
+/** El botón de las pantallas que fallan. Va a una persona, no al bot: si lo caído es el bot, sigue habiendo a quién escribirle (30/12). */
+export function avisoSoporte(texto: string): { texto: string; href: string } | undefined {
+  const href = linkSoporte(texto)
+  return href ? { texto: 'Hablar con soporte', href } : undefined
+}

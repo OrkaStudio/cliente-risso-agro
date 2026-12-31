@@ -90,6 +90,14 @@ function cuentasDelBot(todas: CuentaConUso[]): Cuenta[] {
   return (usa.length ? usa : todas).map(({ id, nombre }) => ({ id, nombre }))
 }
 
+/** «Lautaro, de La Porteña»: para que el equipo sepa a quién escribirle cuando algo falla. */
+export async function quienEs(v: { empresa_id: string; telefono: string }): Promise<string | null> {
+  const [r] = await sql<{ nombre: string | null; empresa: string | null }[]>`
+    select (select nullif(trim(u.raw_user_meta_data->>'nombre'), '') from wa_vinculo w join auth.users u on u.id = w.user_id where w.telefono = ${v.telefono} and w.activo limit 1) as nombre,
+      (select nombre from empresa where id = ${v.empresa_id}) as empresa`
+  return [r?.nombre, r?.empresa ? `de ${r.empresa}` : null].filter(Boolean).join(', ') || null
+}
+
 /** Sus cuentas en el bot, por nombre. */
 export async function cuentasDe(userId: string): Promise<Cuenta[]> {
   return cuentasDelBot(await consultaCuentas(sql, userId) as unknown as CuentaConUso[])

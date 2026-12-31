@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react'
 import { Boton } from '@/components/tropero/boton'
+import { avisarError } from '@/lib/errores'
 
 type Props = { children: ReactNode }
 type State = { failed: boolean }
@@ -18,6 +19,7 @@ export class MapErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown) {
     console.error('[mapa] fallo contenido en la vista satelital:', error)
+    avisarError('pantalla', error)
   }
 
   render() {

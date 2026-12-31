@@ -1,6 +1,7 @@
 // Lo que la app le pide a la función confirmar-celular (canal «boton»). Las reglas viven en el servidor
 // (supabase/functions/_shared/acceso/confirmar.ts); acá sólo se traduce lo que contesta a lo que muestra cada pantalla.
 import { VERSION_LEGALES } from '@/features/legales/textos'
+import { avisarError } from '@/lib/errores'
 import { supabase } from '@/lib/supabase/client'
 import type { ErrorAlPedir } from './reglas'
 
@@ -9,8 +10,13 @@ export type DatosPedido = { motivo: Motivo; celular: string; nombre?: string; ap
 
 async function llamar(cuerpo: Record<string, unknown>): Promise<Record<string, unknown> | 'sin-senal' | null> {
   const { data, error } = await supabase.functions.invoke('confirmar-celular', { body: cuerpo })
-  if (error) return error.name === 'FunctionsFetchError' ? 'sin-senal' : null
-  return data as Record<string, unknown>
+  if (error) {
+    avisarError('acceso', error)
+    return error.name === 'FunctionsFetchError' ? 'sin-senal' : null
+  }
+  const r = data as Record<string, unknown>
+  if (r?.estado === 'error') avisarError('acceso', { message: `confirmar-celular no pudo (${String(cuerpo.accion)})` })
+  return r
 }
 
 /** Traduce la respuesta de «pedir». */

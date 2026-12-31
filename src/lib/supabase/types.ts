@@ -1911,6 +1911,8 @@ export type Database = {
       }
     }
     Functions: {
+      avisar_error_app: { Args: { p_error: Json }; Returns: undefined }
+      vigilancia_viva: { Args: never; Returns: boolean }
       asignar_caravana: {
         Args: {
           p_animal_id: string

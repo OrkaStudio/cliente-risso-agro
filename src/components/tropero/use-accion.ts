@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { DEMORA_CARGANDO_MS, LISTO_MS, MINIMO_CARGANDO_MS, TELEFONO_MS } from "@/lib/animacion"
+import { avisarError } from "@/lib/errores"
 import { haySenal } from "@/lib/senal"
 
 export type EstadoAccion = "reposo" | "cargando" | "listo" | "telefono" | "motivo" | "fallo"
@@ -161,6 +162,8 @@ export function useAccion(fn: () => Promise<ResultadoAccion>, opciones: Opciones
     } catch (e) {
       await girarSuMinimo()
       console.error(e)
+      // Sin un motivo para el productor, es una falla nuestra.
+      if (motivoDe(e) === null) avisarError("accion", e)
       const { boton, aviso } = repartirMotivo(textoDelMotivo(e))
       if (aviso) toast.error(aviso)
       if (montado.current) {

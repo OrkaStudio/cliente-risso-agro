@@ -271,6 +271,9 @@ const reacciones:{wamid:string;emoji:string}[]=[]
 let ultimaRespuestaSimulada:RespuestaModelo|undefined
 /** Simula al proveedor del modelo caído o sin crédito: devuelve este error en lugar de responder. */
 let errorModelo:{status:number;mensaje:string}|null=null
+let demoraModelo=0
+const avisosSlack:string[]=[]
+let slackCaido=false
 let responderModelo:(p:Record<string,unknown>)=>RespuestaModelo=()=>({stop_reason:'end_turn',content:[{type:'text',text:'¿Qué necesitás revisar del campo?'}]})
 const pedirHerramientas=(...h:{nombre:string;entrada:unknown}[]):RespuestaModelo=>({stop_reason:'tool_use',content:h.map((x,i)=>({type:'tool_use',id:'qa_tool_'+(++seq)+'_'+i,name:x.nombre,input:x.entrada}))})
 const finalizar=(texto:string):RespuestaModelo=>({stop_reason:'end_turn',content:[{type:'text',text:texto}]})
@@ -282,6 +285,7 @@ globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   const url=String(input)
   if(url==='https://api.anthropic.com/v1/messages'){
     const p=JSON.parse(String(init?.body));peticiones.push(p)
+    if(demoraModelo&&!realActivo)await new Promise(r=>setTimeout(r,demoraModelo))
     if(errorModelo&&!realActivo)return new Response(JSON.stringify({type:'error',error:{type:'invalid_request_error',message:errorModelo.mensaje}}),{status:errorModelo.status})
     assert(p.model===(Deno.env.get('WA_ASISTENTE_MODELO')||'claude-haiku-5-5')&&!('temperature'in p)&&['auto','none'].includes(p.tool_choice.type),'El asistente no usa el contrato nuevo')
     if(realActivo){const r=await originalFetch(input,init);estadosModelo.push(r.status);const j=await r.clone().json();respuestasDiagnostico.push({status:r.status,stop:j.stop_reason,uso:j.usage,textos:j.content?.filter((b:{type:string})=>b.type==='text').map((b:{text:string})=>b.text),error:j.error?.type});return r}
@@ -322,6 +326,7 @@ globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
   // El clima, con las fechas de hoy: 7 días de 1 mm y 2 mm en lo que va de hoy.
   if(url.includes('api.open-meteo.com')){const t=[...Array(8)].map((_,i)=>new Date(Date.parse(hoyAR()+'T12:00:00Z')-(7-i)*86_400_000).toISOString().slice(0,10));return Response.json({daily:{time:t,precipitation_sum:t.map((_,i)=>i===7?2:1)}})}
   if(url.includes('arcgisonline.com')||url.includes('arcgis.com')){peticionesSatelite++;return new Response('',{status:503})}
+  if(url.startsWith('https://hooks.slack.com/')){if(slackCaido)throw Error('Slack caído simulado');avisosSlack.push(JSON.parse(String(init?.body)).text);return new Response('ok')}
   throw Error('Red externa bloqueada en QA: '+url)
 }) as typeof fetch
 await import('../../../functions/wa-webhook/index.ts')
@@ -336,6 +341,7 @@ async function firmado(v:db.Vinculo,contenido:Record<string,unknown>,wamid='qa-'
 }
 const enviarTexto=(v:db.Vinculo,body:string)=>firmado(v,{type:'text',text:{body}})
 const textoSalida=(salida:Record<string,unknown>[])=>salida.map(s=>(s.text as {body:string}|undefined)?.body??(s.interactive as {body:{text:string}}|undefined)?.body.text??'').filter(Boolean).join('\n')
+const urlSoporte=(salida:Record<string,unknown>[])=>salida.map(s=>(s.interactive as {action?:{parameters?:{url?:string}}}|undefined)?.action?.parameters?.url??'').find(Boolean)??''
 const botonesSalida=(salida:Record<string,unknown>[])=>salida.flatMap(s=>{
   const i=s.interactive as {action?:{buttons?:{reply:{id:string}}[];sections?:{rows:{id:string}[]}[]}}|undefined
   return [...(i?.action?.buttons?.map(b=>b.reply.id)??[]),...(i?.action?.sections?.flatMap(x=>x.rows.map(r=>r.id))??[])]
@@ -867,13 +873,16 @@ await test('03/12: una observación guardada por WhatsApp lleva agua, eléctrico
 await test('03/12: si el modelo no responde (sin crédito), el productor recibe la disculpa y el equipo un aviso con el motivo, una sola vez',async()=>{
   await limpiarCargas()
   ;(await import('../../../functions/wa-webhook/alertas.ts')).olvidarAvisos()
-  Deno.env.set('WA_ALERTA_TELEFONOS','5491100000099')
+  Deno.env.set('WA_ALERTA_TELEFONOS','5491100000099');Deno.env.set('WA_SOPORTE_NUMERO','5491100000077')
   errorModelo={status:400,mensaje:'Your credit balance is too low to access the Anthropic API.'}
   try{
     const a=await enviarTexto(v1,'cuántas vacas hay en el 9B?')
     const alerta=a.filter(x=>x.to==='5491100000099')
     assert(alerta.length===1&&/^\*Bot sin responder\*\n\nEl bot no responde desde las \*\d\d:\d\d\*\.\n\n⚠️ Sin crédito en la API/.test(textoSalida(alerta))&&/¿Lo revisás en Supabase\?$/.test(textoSalida(alerta))&&!/cuántas vacas/.test(textoSalida(alerta)),JSON.stringify(a))
-    assert(a.some(x=>x.to===v1.telefono&&/No pude terminar/.test(textoSalida([x]))),'Sin disculpa al productor')
+    assert(a.some(x=>x.to===v1.telefono&&/No pude contestarte.*No se guardó nada\./.test(textoSalida([x]))),'Sin disculpa al productor')
+    // Con una persona a un toque y la pregunta ya escrita (30/12); el equipo sabe quién es y cómo escribirle.
+    assert(urlSoporte(a.filter(x=>x.to===v1.telefono)).includes(encodeURIComponent('«cuántas vacas hay en el 9B?»')),JSON.stringify(a))
+    assert(textoSalida(alerta).includes(`Escribile: https://wa.me/${v1.telefono.replace(/\D/g,'')}`),textoSalida(alerta))
     const b=await enviarTexto(v1,'y en el 8B?')
     assert(!b.some(x=>x.to==='5491100000099'),'Avisó dos veces la misma falla')
     // Con la plantilla configurada y el número fuera de las 24 h, sale la plantilla con la hora y el motivo.
@@ -884,7 +893,46 @@ await test('03/12: si el modelo no responde (sin crédito), el productor recibe 
     assert(pl?.type==='template'&&pl.template.name==='util_alerta_equipo_v1',JSON.stringify(c))
     const vars=pl!.template.components[0].parameters.map(x=>x.text)
     assert(vars.length===2&&/^\d\d:\d\d$/.test(vars[0])&&/^Sin crédito en la API/.test(vars[1]),JSON.stringify(vars))
-  }finally{errorModelo=null;Deno.env.delete('WA_ALERTA_TELEFONOS');Deno.env.delete('WA_PLANTILLA_ALERTA_EQUIPO')}
+  }finally{errorModelo=null;Deno.env.delete('WA_SOPORTE_NUMERO');Deno.env.delete('WA_ALERTA_TELEFONOS');Deno.env.delete('WA_PLANTILLA_ALERTA_EQUIPO')}
+})
+await test('30/12: la falla avisa en Slack con el número del mensaje, sin lo que escribió ni quién es, y si Slack se cae el productor recibe igual su respuesta',async()=>{
+  await limpiarCargas()
+  const alertas=await import('../../../functions/wa-webhook/alertas.ts')
+  const responderAntes=responderModelo
+  alertas.olvidarAvisos();avisosSlack.length=0
+  Deno.env.set('WA_SLACK_AVISOS','https://hooks.slack.com/services/qa');Deno.env.set('WA_ALERTA_TELEFONOS','5491100000099')
+  responderModelo=()=>{throw Error('no entendí «vendí 20 vacas a Juan»')}
+  try{
+    await enviarTexto(v1,'vendí 20 vacas a Juan')
+    const [m]=await admin`select id from wa_mensaje where direccion='entrante' and telefono=${v1.telefono} order by created_at desc limit 1`
+    assert(avisosSlack.length===1&&avisosSlack[0].includes(m.id),JSON.stringify(avisosSlack))
+    assert(!/vendí|Juan|Productor A|Empresa A|54911/.test(avisosSlack[0]),avisosSlack[0])
+    await enviarTexto(v1,'otra vez')
+    assert(avisosSlack.length===1,'Avisó dos veces la misma falla')
+    alertas.olvidarAvisos();slackCaido=true
+    const b=await enviarTexto(v1,'y ahora?')
+    assert(b.some(x=>x.to===v1.telefono&&/No pude contestarte/.test(textoSalida([x])))&&b.some(x=>x.to==='5491100000099'),JSON.stringify(b))
+  }finally{slackCaido=false;responderModelo=responderAntes;Deno.env.delete('WA_SLACK_AVISOS');Deno.env.delete('WA_ALERTA_TELEFONOS')}
+})
+await test('30/12: si tarda, le ofrece una persona y la respuesta llega igual; si contesta a tiempo, nada',async()=>{
+  Deno.env.set('WA_SOPORTE_NUMERO','5491100000077');Deno.env.set('WA_DEMORA_MS','300')
+  try{
+    demoraModelo=900
+    errorModelo={status:400,mensaje:'credit balance'}
+    const a=(await enviarTexto(v1,'cuánto llovió este mes en el 9B?')).filter(x=>x.to===v1.telefono)
+    assert(/más de lo normal/.test(textoSalida(a.slice(0,1))),JSON.stringify(a))
+    assert(a.length===2,'La respuesta tenía que llegar después del aviso: '+JSON.stringify(a))
+    demoraModelo=0;Deno.env.set('WA_DEMORA_MS','60000')
+    const b=(await enviarTexto(v1,'y en el 8B?')).filter(x=>x.to===v1.telefono)
+    assert(b.length===1&&!/más de lo normal/.test(textoSalida(b)),JSON.stringify(b))
+  }finally{demoraModelo=0;errorModelo=null;Deno.env.delete('WA_DEMORA_MS');Deno.env.delete('WA_SOPORTE_NUMERO')}
+})
+await test('30/12: «quiero hablar con una persona» abre el chat con soporte, sin usar el modelo',async()=>{
+  Deno.env.set('WA_SOPORTE_NUMERO','5491100000077')
+  try{
+    const antes=peticiones.length,a=await enviarTexto(v1,'Quiero hablar con una persona')
+    assert(peticiones.length===antes,'Usó el modelo');assert(urlSoporte(a).startsWith('https://wa.me/5491100000077?text='),JSON.stringify(a))
+  }finally{Deno.env.delete('WA_SOPORTE_NUMERO')}
 })
 await test('03/12: quien sólo avisa recibe el croquis para ubicarse, sin hacienda ni avisos de otros',async()=>{
   await limpiarCargas()
